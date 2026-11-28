@@ -136,6 +136,15 @@ describe("buildFlowRaster", () => {
     expect(-speedAt(raster, 3.96, 73.5).east).toBeCloseTo((1.6 * 0.4) / (Math.PI * 2), 2);
   });
 
+  it("leaves the lagoon's scale to the running channels, not to reef-flat sills on a mild stream", () => {
+    // Two sills on the west rim at a mild gap's reef-flat share (0.8 × 0.4 knots), flooding east.
+    const sills = [3.94, 4.06].map((lat) => ({ lat, lon: 73.4, headingDeg: 90, knots: 0.32, widthKm: 0.4 }));
+    const alone = buildFlowRaster(atoll(uniformLagoon(-1, 0)), { outline: RIM, islands: [] }, [EAST_PASS]);
+    const withSills = buildFlowRaster(atoll(uniformLagoon(-1, 0)), { outline: RIM, islands: [] }, [EAST_PASS, ...sills]);
+    // Mid-lagoon, away from every channel's jet and fan.
+    expect(speedAt(withSills, 4.0, 73.5).east).toBeCloseTo(speedAt(alone, 4.0, 73.5).east, 3);
+  });
+
   it("does not run the lagoon flow into the reef away from a channel", () => {
     // The model runs east, straight at the east rim, which has no channel.
     const raster = buildFlowRaster(atoll(uniformLagoon(0.5, 0)), { outline: RIM, islands: [] }, []);
@@ -287,6 +296,13 @@ describe("reef tops as the walls", () => {
     const pooled = [reefTop(3.9, 73.588, 4.1, 73.61, boxRing(3.98, 73.602, 4.02, 73.605))];
     const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: pooled }, [EAST_PASS]);
     for (const lon of [73.591, 73.6035, 73.607]) expect(raster.kind[cellAt(raster, 4.0, lon)], `at ${lon}`).not.toBe(KIND_LAND);
+  });
+
+  it("feeds particles into a reef-flat gap running on a mild stream, not into slack water", () => {
+    const bridgedMild = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [] }, [{ ...EAST_PASS, knots: 0.32 }]);
+    const slack = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [] }, [{ ...EAST_PASS, knots: 0.1 }]);
+    expect(bridgedMild.jets).toHaveLength(1);
+    expect(slack.jets).toHaveLength(0);
   });
 
   it("cuts no passage through a reef inside the lagoon behind a gap that is already open", () => {
@@ -532,6 +548,18 @@ describe("FlowParticles", () => {
       }
     }
     expect(handed).toBeGreaterThan(0);
+  });
+
+  it("feeds each running gate by its width, whatever named it", () => {
+    // A 200 m gap and a 1.8 km gap on the east rim, both flooding at the same speed.
+    const narrow = { ...EAST_PASS, lat: 3.95, widthKm: 0.2 };
+    const wide = { ...EAST_PASS, lat: 4.05, widthKm: 1.8 };
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [] }, [narrow, wide]);
+    const flock = new FlowParticles(4000, 4, seeded(29));
+    flock.step(0.05, [raster], view, 0.001, false);
+    const near = (gate: FlowChannel) =>
+      Array.from(flock.lat).filter((lat, index) => Math.abs(lat - gate.lat) < 0.012 && flock.lon[index] > 73.6 && flock.lon[index] < 73.615).length;
+    expect(near(wide)).toBeGreaterThan(3 * near(narrow));
   });
 
   it("never places a particle on an island", () => {
