@@ -109,7 +109,7 @@ export type FlowRaster = {
    * gates), so the outline itself is no wall.
    */
   openRim?: boolean;
-  /** The channels running faster than FEED_MIN_KNOTS this hour (a mild reef-flat gap included, slack left out): where particles are fed in, so each channel shows its stream. */
+  /** The channels running at FEED_MIN_KNOTS or faster this hour (a mild reef-flat gap included, slack left out): where particles are fed in, so each channel shows its stream. */
   jets: { lat: number; lon: number; east: number; north: number; widthKm: number }[];
 };
 
