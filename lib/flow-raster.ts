@@ -65,6 +65,11 @@ const LAGOON_SCALE_RANGE: readonly [number, number] = [0.05, 1];
 const FEED_MIN_KNOTS = 0.3;
 /** The share of new particles fed into a channel's stream when one is in view, shared by width (wider, more water). */
 export const FEED_SHARE = 0.25;
+/**
+ * Channels slower than this leave the lagoon's scale alone. Kept above a reef-flat gap's 0.32 knots: that speed is the
+ * share drawn for a sill, and hundreds of them would pull the median down and slow the whole lagoon.
+ */
+const SCALE_MIN_KNOTS = 0.4;
 /** A fed particle starts at most this far out in the channel's upstream fan, km. */
 const FEED_KM = 0.6;
 /**
@@ -639,7 +644,7 @@ function lagoonScale(
 ): number {
   const ratios: number[] = [];
   for (const channel of channels) {
-    if (channel.knots < FEED_MIN_KNOTS) continue;
+    if (channel.knots < SCALE_MIN_KNOTS) continue;
     const radians = (channel.headingDeg * Math.PI) / 180;
     // Inside is downstream on the flood and upstream on the ebb: of the two points SCALE_AT_KM along the channel's
     // heading, use the one in the lagoon. A channel with both or neither there (an island, off the raster) is skipped.

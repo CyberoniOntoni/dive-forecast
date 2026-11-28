@@ -89,16 +89,7 @@ export function gapFlows(
   time: string,
   head = true,
 ): FlowGap[] {
-  const gaps: FlowGap[] = [];
-  // Each channel site goes with its nearest gap, when it lies within GAP_SITE_KM of that gap's edge: a pin on the side
-  // of a wide gap is that gap, and must not open a second gate beside it.
-  const edgeKm = (site: Site, opening: ReefOpening) => kmBetween(site, opening) - opening.widthM / 2000;
-  const gapOf = new Map<string, ReefOpening>();
-  for (const site of channelSites) {
-    let best: ReefOpening | null = null;
-    for (const opening of openings) if (!best || edgeKm(site, opening) < edgeKm(site, best)) best = opening;
-    if (best && edgeKm(site, best) <= GAP_SITE_KM) gapOf.set(site.id, best);
-  }
+  const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
   for (const opening of openings) {
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
     if (inward == null) continue;
@@ -109,15 +100,26 @@ export function gapFlows(
     );
     if (!hour) continue;
     const knots = FLOW_KNOTS[hour.strength] * (opening.reefFlatBridges ? BRIDGED_SHARE : 1);
-    gaps.push({
+    const gap = {
       lat: round(opening.lat, 5),
       lon: round(opening.lon, 5),
       widthM: Math.round(opening.widthM),
       headingDeg: Math.round(hour.direction === "incoming" ? inward : (inward + 180) % 360),
       knots: round(knots, 2),
-      siteIds: channelSites.filter((site) => gapOf.get(site.id) === opening).map((site) => site.id),
-    });
+      siteIds: [] as string[],
+    };
+    flows.push({ opening, gap });
   }
+  // Each channel site goes with its nearest gap that has a flow, when it lies within GAP_SITE_KM of that gap's edge: a
+  // pin on the side of a wide gap is that gap, and must not open a second gate beside it. Only gaps left in count, so a
+  // pin whose nearest gap has no flow this hour still joins another gap within reach rather than opening its own gate.
+  const edgeKm = (site: Site, opening: ReefOpening) => kmBetween(site, opening) - opening.widthM / 2000;
+  for (const site of channelSites) {
+    let best: (typeof flows)[number] | null = null;
+    for (const flow of flows) if (!best || edgeKm(site, flow.opening) < edgeKm(site, best.opening)) best = flow;
+    if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
+  }
+  const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
 }
 

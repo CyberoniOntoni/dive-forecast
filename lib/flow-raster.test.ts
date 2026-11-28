@@ -136,6 +136,15 @@ describe("buildFlowRaster", () => {
     expect(-speedAt(raster, 3.96, 73.5).east).toBeCloseTo((1.6 * 0.4) / (Math.PI * 2), 2);
   });
 
+  it("leaves the lagoon's scale to the running channels, not to reef-flat sills on a mild stream", () => {
+    // Two sills on the west rim at a mild gap's reef-flat share (0.8 × 0.4 knots), flooding east.
+    const sills = [3.94, 4.06].map((lat) => ({ lat, lon: 73.4, headingDeg: 90, knots: 0.32, widthKm: 0.4 }));
+    const alone = buildFlowRaster(atoll(uniformLagoon(-1, 0)), { outline: RIM, islands: [] }, [EAST_PASS]);
+    const withSills = buildFlowRaster(atoll(uniformLagoon(-1, 0)), { outline: RIM, islands: [] }, [EAST_PASS, ...sills]);
+    // Mid-lagoon, away from every channel's jet and fan.
+    expect(speedAt(withSills, 4.0, 73.5).east).toBeCloseTo(speedAt(alone, 4.0, 73.5).east, 3);
+  });
+
   it("does not run the lagoon flow into the reef away from a channel", () => {
     // The model runs east, straight at the east rim, which has no channel.
     const raster = buildFlowRaster(atoll(uniformLagoon(0.5, 0)), { outline: RIM, islands: [] }, []);
