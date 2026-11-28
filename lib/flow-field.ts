@@ -2,7 +2,7 @@ import { atollRing } from "./atoll-ring";
 import { lagoonSinkCells, lagoonVelocity, sinkAt, type LagoonSink, type LagoonSource } from "./lagoon-flow";
 import { lagoonSources } from "./load-site";
 import type { FetchOptions } from "./marine";
-import { allRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
+import { flowLayerRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
 import { crossesRim, flowsAlongReef } from "./site-type";
 import { readCatalog } from "./store";
 import { gapFlows, reefFlows } from "./flow-gaps";
@@ -19,7 +19,8 @@ let seaLand: NonNullable<FlowFieldView["land"]> | null = null;
  */
 export function openSeaLand(): NonNullable<FlowFieldView["land"]> {
   if (seaLand) return seaLand;
-  const rims = [...allRims().values()];
+  // Flow-only outlines too: the flow layer draws their atolls, so their islands are those rasters' business.
+  const rims = [...flowLayerRims().values()];
   const round = (value: number) => Math.round(value * 1e4) / 1e4;
   seaLand = readIslands()
     .filter((island) => !rims.some((rim) => pointInRing(island.ring[0][0], island.ring[0][1], rim)))
@@ -197,7 +198,13 @@ export async function flowField(time: string, options: FetchOptions = { wait: fa
     byOutline.set(wayId, [...(byOutline.get(wayId) ?? []), atoll]);
   }
   const atolls = await Promise.all(
-    [...byOutline.values()].map((group) => outlineFlow(group, catalog.sites, time, options).catch(() => null)),
+    [...byOutline.values()].map((group) =>
+      outlineFlow(group, catalog.sites, time, options).catch((error: unknown) => {
+        // Counted in `missing` like a series not cached yet, but a real failure must not go unseen.
+        console.error(`Flow field: outline ${rimWayId(group[0])} failed`, error);
+        return null;
+      }),
+    ),
   );
   const found = atolls.filter((item) => item != null);
   return { time, atolls: found, missing: atolls.length - found.length, land: openSeaLand() };

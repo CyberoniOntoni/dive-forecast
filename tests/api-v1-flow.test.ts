@@ -75,9 +75,16 @@ describe("GET /api/v1/flow", () => {
     });
   });
 
-  it("takes no time as the current Maldives hour", async () => {
-    await flowRoute.GET(ask(""));
+  it("takes no time as the current Maldives hour, kept only a minute", async () => {
+    const response = await flowRoute.GET(ask(""));
     expect(calls).toEqual([["field", "2026-11-28T14:00"]]);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=60");
+  });
+
+  it("lets a cache keep a whole field for an asked hour, but not one with outlines left out", async () => {
+    expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toContain("max-age=300");
+    field = { time: "2026-11-28T15:00", atolls: [], missing: 1 };
+    expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("refuses a malformed hour, and one outside a day back to the end of the forecast week", async () => {

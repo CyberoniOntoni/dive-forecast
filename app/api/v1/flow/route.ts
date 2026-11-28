@@ -15,6 +15,10 @@ export async function GET(request: Request) {
     const time = asked ?? currentWallHour(MALDIVES_TIME);
     if (!WALL_HOUR.test(time)) return apiError(400, "bad_request", "Give the hour as time=YYYY-MM-DDTHH:00.");
     if (!flowHourInWindow(time)) return apiError(400, "bad_request", "The flow is drawn from a day back to the end of the forecast week.");
-    return apiJson(apiFlowField(await getFlowField(time)));
+    const field = await getFlowField(time);
+    // A field with outlines left out is asked for again in a moment, and "now" is a new hour every hour: neither is
+    // kept long by a cache on the way, which would hold back the outlines that join later.
+    const cacheControl = field.missing ? "no-store" : asked == null ? "public, max-age=60" : undefined;
+    return apiJson(apiFlowField(field), { cacheControl });
   });
 }

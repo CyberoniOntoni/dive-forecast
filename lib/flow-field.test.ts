@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { atollRoles, lagoonFlowGrid, lagoonGrid, oceanPoints, openSeaLand } from "./flow-field";
 import { decodeVectors } from "./flow-wire";
 import { lagoonSink, lagoonSinkCells, sinkAt, type LagoonSource } from "./lagoon-flow";
-import { allRims, pointInRing, type RimRing } from "./rim";
+import { flowLayerRims, pointInRing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, Site } from "./types";
 
 const RIM: RimRing = [
@@ -98,9 +98,9 @@ describe("atollRoles", () => {
 });
 
 describe("openSeaLand", () => {
-  it("lists the islands outside every outline as boxes, none inside one", () => {
+  it("lists the islands outside every outline as boxes, none inside one, flow-only outlines included", () => {
     const land = openSeaLand();
-    const rims = [...allRims().values()];
+    const rims = [...flowLayerRims().values()];
     expect(land.length).toBeGreaterThan(0);
     for (const box of land) {
       expect(box.south).toBeLessThanOrEqual(box.north);
