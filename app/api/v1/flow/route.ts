@@ -1,0 +1,20 @@
+import { getFlowField } from "@/lib/actions";
+import { apiError, apiFlowField, apiHandler, apiJson } from "@/lib/api-v1";
+import { flowHourInWindow } from "@/lib/flow-field-cache";
+import { WALL_HOUR } from "@/lib/shelter-limits";
+import { currentWallHour, MALDIVES_TIME } from "@/lib/site-time";
+
+/**
+ * The map's "Current flow" animation for one Maldives wall hour (`time`, `YYYY-MM-DDTHH:00`, or the current hour):
+ * what the web map's layer asks getFlowField for, each atoll's lagoon flow, reef gaps, along-reef current and ocean
+ * current, which the app builds into its own field (lib/flow-raster.ts, ported). API.md § GET /api/v1/flow.
+ */
+export async function GET(request: Request) {
+  return apiHandler(async () => {
+    const asked = new URL(request.url).searchParams.get("time");
+    const time = asked ?? currentWallHour(MALDIVES_TIME);
+    if (!WALL_HOUR.test(time)) return apiError(400, "bad_request", "Give the hour as time=YYYY-MM-DDTHH:00.");
+    if (!flowHourInWindow(time)) return apiError(400, "bad_request", "The flow is drawn from a day back to the end of the forecast week.");
+    return apiJson(apiFlowField(await getFlowField(time)));
+  });
+}

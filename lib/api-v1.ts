@@ -39,6 +39,7 @@ import { EDIT_ALREADY_LOOKED_AT, EDIT_NOTE_MAX, WIKI_MAX, writtenByLine } from "
 import type { SiteWiki, WikiResult } from "./wiki-actions";
 import { reviewDate, reviewSummaryLine } from "./review-words";
 import { ringBox, type RimRing } from "./rim";
+import type { FlowAtoll, FlowFieldView, FlowGap, FlowReef } from "./flow-wire";
 import type { ShelterAtoll, ShelterView } from "./shelter-grid";
 import { SCALE_MAX_M, SCALE_STOPS, SCALE_TICKS, SHELTER_OPACITY, shelterReadout } from "./shelter-layer";
 import type { PlanLeg, PlanSummary, SavePlanResult } from "./plan-actions";
@@ -1003,6 +1004,83 @@ export type ApiShelterShapes = {
 export function apiShelterShapes(wayId: string, shapes: { outline: RimRing; islands: RimRing[] }): ApiShelterShapes {
   const ring = (points: RimRing) => points.map(([lat, lon]) => [roundCoord(lat), roundCoord(lon)]);
   return { apiVersion: API_VERSION, wayId, outline: ring(shapes.outline), islands: shapes.islands.map(ring) };
+}
+
+/** GET /api/v1/flow: one hour of the map's current-flow animation (lib/flow-wire.ts FlowFieldView, allow-listed). */
+export type ApiFlowField = {
+  apiVersion: number;
+  time: string;
+  /** Outlines left out this hour (series not cached yet, or a failure): ask again in a while. */
+  missing: number;
+  /** Islands outside every outline as boxes, for the open sea between the atolls. */
+  land: FlowBox[];
+  atolls: ApiFlowAtoll[];
+};
+
+type FlowBox = { south: number; north: number; west: number; east: number };
+
+export type ApiFlowAtoll = {
+  wayId: string;
+  atollId: string;
+  box: FlowBox | null;
+  lagoon: FlowAtoll["lagoon"];
+  ocean: FlowAtoll["ocean"];
+  channels: FlowAtoll["channels"];
+  gaps: FlowGap[];
+  reef: FlowReef[];
+};
+
+export function apiFlowField(view: FlowFieldView): ApiFlowField {
+  const box = (item: FlowBox): FlowBox => ({ south: item.south, north: item.north, west: item.west, east: item.east });
+  return {
+    apiVersion: API_VERSION,
+    time: view.time,
+    missing: view.missing ?? 0,
+    land: (view.land ?? []).map(box),
+    atolls: view.atolls.map((atoll) => ({
+      wayId: atoll.wayId,
+      atollId: atoll.atollId,
+      box: atoll.box ? box(atoll.box) : null,
+      lagoon: atoll.lagoon
+        ? {
+            south: atoll.lagoon.south,
+            west: atoll.lagoon.west,
+            stepLat: atoll.lagoon.stepLat,
+            stepLon: atoll.lagoon.stepLon,
+            rows: atoll.lagoon.rows,
+            columns: atoll.lagoon.columns,
+            vectors: atoll.lagoon.vectors,
+          }
+        : null,
+      ocean: atoll.ocean.map(({ lat, lon, east, north }) => ({ lat, lon, east, north })),
+      channels: atoll.channels.map(({ id, widthM }) => ({ id, widthM })),
+      gaps: (atoll.gaps ?? []).map(({ lat, lon, widthM, headingDeg, knots, siteIds }) => ({ lat, lon, widthM, headingDeg, knots, siteIds: [...siteIds] })),
+      reef: (atoll.reef ?? []).map(({ lat, lon, knots }) => ({ lat, lon, knots })),
+    })),
+  };
+}
+
+/** GET /api/v1/flow/shapes/{wayId}: the current-flow animation's walls round one outline. */
+export type ApiFlowShapes = {
+  apiVersion: number;
+  wayId: string;
+  /** The atoll outline, [lat, lon]. */
+  outline: number[][];
+  /** The islands over the outline's flow raster, each a ring of [lat, lon]. */
+  islands: number[][][];
+  /** The reef tops along the rim: each shape its outer ring then its pools, rings in the Atlas tiles' delta encoding. */
+  reefs: number[][][];
+};
+
+export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands: RimRing[]; reefs?: number[][][] }): ApiFlowShapes {
+  const ring = (points: RimRing) => points.map(([lat, lon]) => [roundCoord(lat), roundCoord(lon)]);
+  return {
+    apiVersion: API_VERSION,
+    wayId,
+    outline: ring(shapes.outline),
+    islands: shapes.islands.map(ring),
+    reefs: (shapes.reefs ?? []).map((shape) => shape.map((flat) => [...flat])),
+  };
 }
 
 export type ApiShelterPoint = {

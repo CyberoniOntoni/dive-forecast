@@ -541,6 +541,81 @@ data class ApiShelterShapes(
   val islands: List<List<List<Double>>> = emptyList(),
 )
 
+/** GET /api/v1/flow: one hour of the map's "Current flow" animation, built into a field by domain/FlowRaster. */
+@Serializable
+data class ApiFlowField(
+  val apiVersion: Int = 1,
+  /** The Maldives wall hour it is for. */
+  val time: String,
+  /** Outlines left out (series not cached yet): ask again in a while. */
+  val missing: Int = 0,
+  /** Islands outside every outline, as boxes: the open sea stops there. */
+  val land: List<ApiFlowBox> = emptyList(),
+  val atolls: List<ApiFlowAtoll> = emptyList(),
+)
+
+@Serializable data class ApiFlowBox(val south: Double, val north: Double, val west: Double, val east: Double)
+
+/** One outline's flow this hour (lib/flow-wire.ts FlowAtoll). Speeds are knots, east and north. */
+@Serializable
+data class ApiFlowAtoll(
+  /** The outline's OSM way id: /api/v1/flow/shapes/{wayId}. */
+  val wayId: String,
+  val atollId: String = "",
+  val box: ApiFlowBox? = null,
+  /** The lagoon model's flow on a grid over the box, or null with too few of the rim's openings this hour. */
+  val lagoon: ApiFlowLagoon? = null,
+  /** The ocean model's current at the ring points, 3 km off the outline. */
+  val ocean: List<ApiFlowOcean> = emptyList(),
+  /** Catalog sites whose water crosses the rim, with their width in metres when known. */
+  val channels: List<ApiFlowChannel> = emptyList(),
+  /** Every reef gap's flow this hour. */
+  val gaps: List<ApiFlowGap> = emptyList(),
+  /** The along-reef current at the ring points: positive runs with the inward normal turned 90° clockwise. */
+  val reef: List<ApiFlowReef> = emptyList(),
+)
+
+/** Row 0 at the south, column 0 at the west, cell centres half a step in; [vectors] base64 signed byte pairs. */
+@Serializable
+data class ApiFlowLagoon(
+  val south: Double,
+  val west: Double,
+  val stepLat: Double,
+  val stepLon: Double,
+  val rows: Int,
+  val columns: Int,
+  val vectors: String,
+)
+
+@Serializable data class ApiFlowOcean(val lat: Double, val lon: Double, val east: Double, val north: Double)
+
+@Serializable data class ApiFlowChannel(val id: String, val widthM: Double? = null)
+
+@Serializable
+data class ApiFlowGap(
+  val lat: Double,
+  val lon: Double,
+  val widthM: Double,
+  val headingDeg: Double,
+  val knots: Double,
+  /** Catalog channel sites in the gap: their own forecast sets its speed and way. */
+  val siteIds: List<String> = emptyList(),
+)
+
+@Serializable data class ApiFlowReef(val lat: Double, val lon: Double, val knots: Double)
+
+/** GET /api/v1/flow/shapes/{wayId}: the flow's walls round one outline. */
+@Serializable
+data class ApiFlowShapes(
+  val apiVersion: Int = 1,
+  val wayId: String,
+  /** [lat, lon] pairs. */
+  val outline: List<List<Double>> = emptyList(),
+  val islands: List<List<List<Double>>> = emptyList(),
+  /** The reef tops: each shape its outer ring then its pools, each ring the Atlas tiles' delta encoding. */
+  val reefs: List<List<List<Long>>> = emptyList(),
+)
+
 /** GET /api/v1/shelter/point: the sea state at a tapped spot, with the words to show. */
 @Serializable
 data class ApiShelterPoint(

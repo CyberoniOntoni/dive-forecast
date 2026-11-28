@@ -415,7 +415,7 @@ from `getBoatRoute` (`lib/boat-route.ts`, `lib/route-current-data.ts`). Satellit
 The app's map has every web map layer. The Allen Coral Atlas overlays (reef outline, reef zones, bottom types) read the
 same static tiles the web map does, `/overlays/<folder>/index.json` and its tiles (lib/atlas-overlays.ts), which are
 files on the server rather than API endpoints; the depth layers come straight from OpenSeaMap's and GEBCO's WMS, as on
-the web. Only the "Sheltered water" layer needs the endpoints below.
+the web. The "Sheltered water" and "Current flow" layers need the endpoints below.
 
 ### `GET /api/v1/shelter?south=<deg>&west=<deg>&north=<deg>&east=<deg>[&time=YYYY-MM-DDTHH:00]`
 
@@ -474,6 +474,53 @@ from SW, 11 s · 0.4 m wind chop · wind 14 kt from W. Mon 26 Oct, 21:00."}`. `s
 forecast. Where the layer reaches but has no data that hour, `seaState` is null and the words say so. Where the layer
 has no water to read (an island, or far from any atoll), `inLayer` is false and the rest null; the app then shows
 nothing. 400 for a bad `at` or `time`.
+
+### `GET /api/v1/flow[?time=YYYY-MM-DDTHH:00]`
+
+One hour of the map's "Current flow" animation, as the web map's layer gets it from `getFlowField`
+(`lib/flow-field.ts`, wire types in `lib/flow-wire.ts`): the ingredients, not the field. The app builds the ~200 m field
+round each atoll and the open sea between them itself, from a port of `lib/flow-raster.ts` held to the web's numbers
+(`domain/FlowField.kt`, `FlowFieldTest` against `android/app/src/test/resources/flow-golden.json`, written by
+`scripts/flow-golden.ts` and checked by `tests/flow-golden.test.ts`).
+
+```json
+{
+  "apiVersion": 1,
+  "time": "2026-11-28T15:00",
+  "missing": 0,
+  "land": [{ "south": 4.1, "north": 4.11, "west": 73.2, "east": 73.21 }],
+  "atolls": [
+    { "wayId": "671807065", "atollId": "south-male", "box": { "south": 3.6, "north": 4.1, "west": 73.3, "east": 73.6 },
+      "lagoon": { "south": 3.6, "west": 73.3, "stepLat": 0.009, "stepLon": 0.009, "rows": 56, "columns": 34,
+        "vectors": "<base64>" },
+      "ocean": [{ "lat": 3.62, "lon": 73.28, "east": 0.41, "north": -0.12 }],
+      "channels": [{ "id": "kandooma-thila", "widthM": 300 }],
+      "gaps": [{ "lat": 3.9, "lon": 73.48, "widthM": 250, "headingDeg": 270, "knots": 1.6, "siteIds": ["kandooma-thila"] }],
+      "reef": [{ "lat": 3.95, "lon": 73.55, "knots": -0.8 }] }
+  ]
+}
+```
+
+- `time` defaults to the current Maldives hour; 400 `bad_request` for a malformed hour or one more than a day back or
+  past the forecast week.
+- Speeds are knots. `lagoon` is the lagoon model's flow on a grid over the outline's box (row 0 south, column 0 west,
+  cell centres half a step in), `vectors` base64 of signed byte pairs (east, north) in 0.025 knot steps; null when the
+  rim has too few openings this hour. `ocean` is the surface current at the ring points 3 km off the outline (the open
+  sea is blended from every atoll's). `gaps` are every reef gap's flow (`headingDeg` where the water goes); a gap with
+  catalog channel `siteIds` takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
+  gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 0.8, strong 1.6, very strong
+  2.5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
+  90° clockwise. `land` are islands outside every outline, as boxes.
+- An outline whose series are not cached yet is left out and counted in `missing`: ask again after a while (the web
+  waits 15 s).
+
+### `GET /api/v1/flow/shapes/{wayId}`
+
+`{"apiVersion": 1, "wayId", "outline": [[lat, lon], …], "islands": [[[lat, lon], …], …], "reefs": [[[x0, y0, dx, dy,
+…], …], …]}`: the flow's walls round one outline. `islands` reach over the flow raster's sea margin; `reefs` are the
+Atlas reef tops along the rim (`data/rim-reefs.json`), each shape its outer ring then its pools, in the Atlas tiles'
+delta encoding (1e-5 degree steps, longitude first). With no reef tops the outline itself is the wall but for the gates.
+`Cache-Control: public, max-age=86400, stale-while-revalidate=604800`; 404 for an unknown outline.
 
 ## Ratings and reviews
 

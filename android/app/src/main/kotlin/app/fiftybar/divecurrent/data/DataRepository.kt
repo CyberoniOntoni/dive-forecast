@@ -11,6 +11,8 @@ import app.fiftybar.divecurrent.data.api.ApiPlan
 import app.fiftybar.divecurrent.data.api.ApiPlanLegs
 import app.fiftybar.divecurrent.data.api.ApiRecentReports
 import app.fiftybar.divecurrent.data.api.ApiSite
+import app.fiftybar.divecurrent.data.api.ApiFlowField
+import app.fiftybar.divecurrent.data.api.ApiFlowShapes
 import app.fiftybar.divecurrent.data.api.ApiShelter
 import app.fiftybar.divecurrent.data.api.ApiShelterPoint
 import app.fiftybar.divecurrent.data.api.ApiShelterShapes
@@ -100,6 +102,12 @@ class DataRepository(
   /** The sheltered-water layer: always from the server, it is about one view and one hour. */
   suspend fun shelter(south: Double, west: Double, north: Double, east: Double, time: String?): ApiShelter =
     api.shelter(south, west, north, east, time)
+
+  /** The current-flow animation's field for one hour: always from the server, it changes every hour. */
+  suspend fun flowField(time: String): ApiFlowField = api.flowField(time)
+
+  /** An outline's flow walls (outline, islands, reef tops); the map keeps them in memory once fetched. */
+  suspend fun flowShapes(wayId: String): ApiFlowShapes = api.flowShapes(wayId)
 
   /** An atoll's outline and islands; the map keeps them in memory once fetched (ShelterViewModel). */
   suspend fun shelterShapes(wayId: String): ApiShelterShapes = api.shelterShapes(wayId)
