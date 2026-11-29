@@ -211,7 +211,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
             withContext(Dispatchers.Default) { FlowField.buildFlowRaster(atoll, shape, FlowField.gatesOf(atoll, forArrows), current.atolls.flatMap { it.ocean }) }
           if (built !== into || field !== current) return@launch
           into[atoll.wayId] = raster
-          val latest = view?.let(this::flowViewOf) ?: flowView
+          val latest = view?.let { flowViewOf(it) } ?: flowView
           forgetFar(latest)
           publish(current, latest)
         }
