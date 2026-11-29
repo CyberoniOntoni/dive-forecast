@@ -66,7 +66,6 @@ export function siteFactsLine(site: Site): { text: string; sources: SourceLink[]
   };
 }
 
-
 function channelPhrase(width: number | null, depth: number | null, kind: DepthKind | undefined): string | null {
   const parts: string[] = [];
   if (width != null) parts.push(`${formatMetres(width)} m wide`);
@@ -95,6 +94,7 @@ function publishedSources(hasDiveDepth: boolean, hasChannel: boolean, site: Site
     { href: channelHref, label: "Channel" },
   ];
 }
+
 function positiveMetres(value: number | undefined): number | null {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
   return value;

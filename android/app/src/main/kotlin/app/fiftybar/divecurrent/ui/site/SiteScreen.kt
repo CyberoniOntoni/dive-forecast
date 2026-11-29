@@ -573,8 +573,11 @@ private fun AboutCard(
   // The header above already says the kind of site, its atoll and depths; this card is the divers' words about it.
   SurfaceCard(title = "About the site") {
     // The site page's facts line from the server ("5–30 m, channel 80 m wide, up to 25 m deep"); its sources are
-    // links at the foot of the card.
-    site.factsLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam.copy(alpha = 0.9f)) }
+    // links at the foot of the card. The header already gives the dive depths, so a line with only those and no source
+    // would just say them again.
+    site.factsLine
+      ?.takeIf { site.factsSources.isNotEmpty() || it.contains("channel") }
+      ?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam.copy(alpha = 0.9f)) }
     if (site.userAdded) Text("Added by a diver", style = MaterialTheme.typography.bodySmall, color = colors.mist)
     if (site.approximatePin) {
       Text(
