@@ -212,6 +212,14 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
     return decode(fetch(Request.Builder().url(url).get()))
   }
 
+  /** The map's current flow at a Maldives wall hour (GET /api/v1/flow). */
+  suspend fun flowField(time: String): ApiFlowField {
+    val url = url(listOf("api", "v1", "flow")).newBuilder().addQueryParameter("time", time).build()
+    return decode(fetch(Request.Builder().url(url).get()))
+  }
+
+  suspend fun flowShapes(wayId: String): ApiFlowShapes = get<ApiFlowShapes>(listOf("api", "v1", "flow", "shapes", wayId)).first
+
   /** An Atlas overlay's tile list, a static file on the server (public/overlays/<folder>/index.json). */
   suspend fun atlasIndex(folder: String): AtlasIndex = decode(atlasIndexText(folder))
 

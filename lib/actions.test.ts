@@ -27,6 +27,8 @@ import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
 import { readPhotoBytes } from "./site-photos";
 import { UNSEEDED_ATOLL_ID } from "./types";
+import { withdrawSiteEdit } from "./wiki-actions";
+import { EDIT_ALREADY_LOOKED_AT } from "./site-wiki-limits";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const LIVE_STORE = path.join(DATA_DIR, "store.json");
@@ -610,6 +612,27 @@ describe("addReport guards", () => {
     await expect(addReport({ ...report, strength: "strong" })).resolves.toBeTruthy();
   });
 
+  it("refuses one diver's dive reported again at the pin that shares its channel's forecast, not another diver's", async () => {
+    const dive = { siteId: "kondey-coral-garden", time: "2026-09-27T08:00", direction: "incoming", strength: "mild" };
+    await addReport(dive);
+    await expect(addReport({ ...dive, siteId: "kondey-kandu", time: "2026-09-27T09:00", strength: "strong" })).rejects.toThrow(
+      "You already reported this dive at Coral Garden.",
+    );
+    // Two hours on is another dive; and another diver's report of the same dive is theirs to make.
+    await expect(addReport({ ...dive, siteId: "kondey-kandu", time: "2026-09-27T10:00" })).resolves.toBeTruthy();
+    await signInAs("diver-2");
+    await expect(addReport({ ...dive, siteId: "kondey-kandu" })).resolves.toBeTruthy();
+  });
+
+  it("still refuses the dive at the other pin after a moderator hid the first report", async () => {
+    const dive = { siteId: "kondey-coral-garden", time: "2026-09-27T08:00", direction: "incoming", strength: "mild" };
+    await addReport(dive);
+    await mutateStore((store) => {
+      store.reports[0].hiddenAt = "2026-09-27T12:00:00Z";
+    });
+    await expect(addReport({ ...dive, siteId: "kondey-kandu" })).rejects.toThrow("You already reported this dive at Coral Garden.");
+  });
+
   it("accepts the same report again once the double-submission window has passed", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T09:00", direction: "outgoing", strength: "mild" };
     await addReport(report);
@@ -665,5 +688,21 @@ describe("limits on public and gated actions", () => {
   it("plans boat routes only from and to the Maldives", async () => {
     await expect(getBoatRoute({ lat: 51.5, lon: -0.1 }, "banana-reef")).rejects.toThrow("Routes start in the Maldives");
     await expect(getBoatRoute({ lat: 4.2, lon: 73.5 }, "40.7,-74")).rejects.toThrow("Bad destination");
+  });
+});
+
+describe("withdrawSiteEdit", () => {
+  it("calls another diver's edit unknown and only the diver's own one a moderator looked at already looked at", async () => {
+    const edit = (id: string, userId: string, status: "pending" | "rejected") => ({
+      id, siteId: "maaya-thila", userId, createdAt: "2026-09-27T00:00:00Z", status, changes: { description: "New text." }, based: { description: "" },
+    });
+    await mutateStore((store) => {
+      store.siteEdits.push(edit("theirs", "diver-2", "pending"), edit("looked", "diver-1", "rejected"), edit("mine", "diver-1", "pending"));
+    });
+    expect((await withdrawSiteEdit("theirs")).error).toBe("Unknown edit.");
+    expect((await withdrawSiteEdit("nope")).error).toBe("Unknown edit.");
+    expect((await withdrawSiteEdit("looked")).error).toBe(EDIT_ALREADY_LOOKED_AT);
+    expect((await withdrawSiteEdit("mine")).ok).toBe(true);
+    expect(readStore().siteEdits.map((item) => item.id).sort()).toEqual(["looked", "theirs"]);
   });
 });

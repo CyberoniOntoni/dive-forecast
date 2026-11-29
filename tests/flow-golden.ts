@@ -1,0 +1,79 @@
+/**
+ * The Android app's golden file for its port of the current-flow field (android/app/src/test/resources/
+ * flow-golden.json, written by scripts/flow-golden.ts): what lib/flow-raster.ts and gatesOf build from the file's
+ * inputs. The app's FlowFieldTest builds the same in Kotlin and compares; flow-golden.test.ts checks the file still
+ * says what the web code does.
+ */
+import { gatesOf } from "@/lib/flow-layer";
+import { buildFlowRaster, buildSeaRaster, FlowParticles, type FlowRaster, type FlowShapes } from "@/lib/flow-raster";
+import type { FlowAtoll } from "@/lib/flow-wire";
+
+export type FlowGoldenInput = {
+  atoll: FlowAtoll;
+  shapes: { outline: [number, number][]; islands: [number, number][][]; reefs: number[][][] };
+  arrows: { id: string; lat: number; lon: number; headingDeg: number; knots: number }[];
+  /** Open-sea land boxes besides the atoll's own box. */
+  land: { south: number; north: number; west: number; east: number }[];
+};
+
+/** The particles' run: this many, stepped this often by STEP_S, the trail recorded every other step. */
+export const GOLDEN_PARTICLES = 80;
+export const GOLDEN_STEPS = 12;
+const STEP_S = 0.05;
+const DEG_PER_KNOT_SECOND = 0.03;
+
+/** A seeded generator both sides share (Numerical Recipes' LCG), so the particles go the same way. */
+export function goldenRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+const thousandths = (values: Float32Array) => Array.from(values, (value) => Math.round(value * 1000));
+const digits = (values: Uint8Array) => Array.from(values).join("");
+
+function rasterOut(raster: FlowRaster) {
+  return {
+    south: raster.south,
+    west: raster.west,
+    north: raster.north,
+    east: raster.east,
+    stepLat: raster.stepLat,
+    stepLon: raster.stepLon,
+    rows: raster.rows,
+    columns: raster.columns,
+    openRim: raster.openRim === true,
+    kind: digits(raster.kind),
+    gate: digits(raster.gate),
+    vEast: thousandths(raster.vEast),
+    vNorth: thousandths(raster.vNorth),
+    jets: raster.jets,
+  };
+}
+
+export function flowGolden(input: FlowGoldenInput) {
+  const arrows = new Map(input.arrows.map(({ id, ...arrow }) => [id, arrow]));
+  const gates = gatesOf(input.atoll, arrows);
+  const shapes: FlowShapes = input.shapes;
+  const raster = buildFlowRaster(input.atoll, shapes, gates);
+  const box = input.atoll.box!;
+  const sea = buildSeaRaster(input.atoll.ocean, [...input.land, box])!;
+  const flock = new FlowParticles(GOLDEN_PARTICLES, 16, goldenRandom(20261128));
+  // Wider than the atoll's raster, so some particles start on the open sea and some pass between the two.
+  const view = { south: raster.south - 0.1, west: raster.west - 0.1, north: raster.north + 0.1, east: raster.east + 0.1 };
+  for (let step = 0; step < GOLDEN_STEPS; step += 1) flock.step(STEP_S, [raster, sea], view, DEG_PER_KNOT_SECOND, step % 2 === 1);
+  return {
+    gates,
+    raster: rasterOut(raster),
+    sea: rasterOut(sea),
+    particles: {
+      lat: Array.from(flock.lat),
+      lon: Array.from(flock.lon),
+      raster: Array.from({ length: flock.count }, (_, index) => flock.rasterOf_(index)),
+      filled: Array.from(flock.filled),
+      speed: Array.from(flock.speed),
+    },
+  };
+}

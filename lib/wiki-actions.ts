@@ -187,9 +187,15 @@ export async function withdrawSiteEdit(editId: unknown): Promise<WikiResult> {
   try {
     const session = await requireSession();
     if (typeof editId !== "string" || !editId) return failed(null, "Unknown edit.");
-    const siteId = readStore().siteEdits.find((edit) => edit.id === editId)?.siteId;
+    // Another diver's edit reads as unknown, so it says nothing about theirs; only the diver's own that a moderator
+    // already looked at is "already looked at".
+    const edit = readStore().siteEdits.find((item) => item.id === editId);
+    if (!edit || edit.userId !== session.userId) return failed(null, "Unknown edit.");
+    if (edit.status !== "pending") return failed(null, EDIT_ALREADY_LOOKED_AT);
+    const siteId = edit.siteId;
     const done = await mutateStore((store) => withdrawEdit(store, session.userId, editId));
-    if (!done || !siteId) return failed(null, EDIT_ALREADY_LOOKED_AT);
+    // A moderator can look at it between the read and the change.
+    if (!done) return failed(null, EDIT_ALREADY_LOOKED_AT);
     const moderator = (await moderatorId()) != null;
     return { ok: true, error: null, wiki: siteWiki(readStore(), siteId, session.userId, moderator), live: false };
   } catch (caught) {

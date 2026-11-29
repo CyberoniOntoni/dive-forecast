@@ -5,6 +5,7 @@ import { diverStats } from "./points";
 import {
   approveRefusal,
   countedEdits,
+  editsOnShownSites,
   liveTexts,
   proposeEdit,
   readEditInput,
@@ -164,6 +165,21 @@ describe("site texts and moderation odds and ends", () => {
     moderate(data, { kind: "site", siteId: "pin", userId: "bob" }, "remove", "mod", T0 + 1000);
     expect(waiting).toMatchObject({ status: "rejected", rejectReason: "The site was taken down." });
     expect(approveRefusal(data, waiting)).toMatch(/taken down/);
+  });
+});
+
+describe("a site taken down", () => {
+  it("takes no reports on its texts, and its approved edits earn no points", () => {
+    const data = store();
+    data.sites.push({ ...site, id: "pin", sourceUrl: "user", addedBy: "bob" });
+    const edit = proposeEdit(data, "ann", readEditInput({ siteId: "pin", texts: { description: "Good drift." } }), ORIGINAL, T0).edit;
+    reviewEdit(data, edit.id, "approve", "mod", ORIGINAL, T0 + 1000);
+    expect(editsOnShownSites(data)).toHaveLength(1);
+    moderate(data, { kind: "site", siteId: "pin", userId: "bob" }, "remove", "mod", T0 + 2000);
+    expect(addFlag(data, "bob", { kind: "text", siteId: "pin", field: "description", reason: "spam" }, T0 + 3000)).toEqual({ result: "missing" });
+    expect(editsOnShownSites(data)).toEqual([]);
+    const ann = diverStats([], data.users, [], T0 + 3000, [], editsOnShownSites(data)).find((item) => item.userId === "ann");
+    expect(ann?.points ?? 0).toBe(0);
   });
 });
 

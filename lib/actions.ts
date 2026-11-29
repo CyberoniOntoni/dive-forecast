@@ -6,7 +6,7 @@ import { boatRoute } from "./boat-route-data";
 import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat-route-limits";
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
-import { followNote, siteNoteFor } from "./site-type";
+import { flowLeadOf, followNote, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
 import { alongHeadingFor, flowSite, loadSite, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
@@ -36,14 +36,14 @@ import {
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
 import { reportAwards } from "./points";
-import type { ReportAward } from "./points-rules";
+import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
-  addReport as persistReport,
   addReviewPhotoRecord,
   addSitePhotoRecord,
   addUserSite,
   findSite,
   listMergedSites,
+  mutateStore,
   ratingsForSite,
   readCatalog,
   readStore,
@@ -397,6 +397,7 @@ export async function addReport(input: unknown): Promise<Report> {
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
   requireNotDuplicate(site.id, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
+  requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
   const predicted = past
@@ -422,7 +423,11 @@ export async function addReport(input: unknown): Promise<Report> {
   const along = await reportAlongHeading(site);
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;
-  return persistReport(report);
+  return mutateStore((store) => {
+    requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
+    store.reports.push(report);
+    return report;
+  });
 }
 
 export async function addReportAction(siteId: string, formData: FormData): Promise<ReportActionState> {
@@ -437,7 +442,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
       direction: direction as Direction,
       strength: strength as Strength,
     });
-    return { success: true, error: null, award: reportAwards(countedReports(readStore())).get(report.id) ?? null };
+    return { success: true, error: null, award: reportAwards(countedReports(readStore()), flowLeadOf(readCatalog().sites)).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
     return { success: false, error };
@@ -731,6 +736,30 @@ function requireNotDuplicate(siteId: string, time: string, direction: Direction,
     return Number.isFinite(filed) && nowMs - filed < DUPLICATE_WINDOW_MS;
   });
   if (repeat) throw new Error("This report is already saved.");
+}
+
+/**
+ * A pin that shows a channel's forecast and the channel itself are one place for a dive (forecastReportsForFlow): a
+ * diver who reported this dive at one of them cannot report it again at the other, where it would teach the same
+ * forecast twice and earn twice. Any of the diver's own reports counts, a hidden one too, so hiding a report does not
+ * open the other pin to the same dive. Checked before the tide fetch and again in the write, so two sends at once
+ * cannot both pass.
+ */
+function requireNotReportedAtFlowMate(reports: readonly Report[], userId: string, site: Site, time: string): void {
+  const sites = readCatalog().sites;
+  const leadOf = flowLeadOf(sites);
+  const lead = leadOf(site.id);
+  const diveMs = parseWall(time);
+  const other = reports.find(
+    (report) =>
+      report.userId === userId &&
+      report.siteId !== site.id &&
+      leadOf(report.siteId) === lead &&
+      Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000,
+  );
+  if (!other) return;
+  const name = sites.find((item) => item.id === other.siteId)?.name ?? "the channel it shares a forecast with";
+  throw new Error(`You already reported this dive at ${name}.`);
 }
 
 function requireSiteId(siteId: unknown): asserts siteId is string {

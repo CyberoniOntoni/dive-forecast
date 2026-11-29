@@ -1,0 +1,173 @@
+package app.fiftybar.divecurrent.domain
+
+import app.fiftybar.divecurrent.data.api.ApiFlowAtoll
+import app.fiftybar.divecurrent.data.api.ApiFlowBox
+import app.fiftybar.divecurrent.data.api.ApiFlowGap
+import app.fiftybar.divecurrent.data.api.ApiFlowOcean
+import app.fiftybar.divecurrent.data.api.ApiFlowShapes
+import app.fiftybar.divecurrent.data.api.ApiJson
+import kotlin.math.abs
+import kotlinx.serialization.Serializable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The port held to the web: android/app/src/test/resources/flow-golden.json is what lib/flow-raster.ts and gatesOf
+ * build from one real outline and a made-up hour of flow (scripts/flow-golden.ts; tests/flow-golden.test.ts keeps it
+ * true to the web code). Cells are compared in thousandths of a knot, with room for the last bit of a sine.
+ */
+class FlowFieldTest {
+  @Serializable private data class Arrow(val id: String, val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double)
+
+  @Serializable
+  private data class Shapes(val outline: List<List<Double>>, val islands: List<List<List<Double>>>, val reefs: List<List<List<Long>>>)
+
+  @Serializable private data class Input(val atoll: ApiFlowAtoll, val shapes: Shapes, val arrows: List<Arrow>, val land: List<ApiFlowBox>)
+
+  @Serializable
+  private data class Raster(
+    val south: Double,
+    val west: Double,
+    val north: Double,
+    val east: Double,
+    val stepLat: Double,
+    val stepLon: Double,
+    val rows: Int,
+    val columns: Int,
+    val openRim: Boolean,
+    val kind: String,
+    val gate: String,
+    val vEast: List<Int>,
+    val vNorth: List<Int>,
+    val jets: List<FlowJet>,
+  )
+
+  @Serializable private data class Particles(val lat: List<Double>, val lon: List<Double>, val raster: List<Int>, val filled: List<Int>, val speed: List<Double>)
+
+  @Serializable private data class Output(val gates: List<FlowChannel>, val raster: Raster, val sea: Raster, val particles: Particles)
+
+  @Serializable private data class Golden(val input: Input, val output: Output)
+
+  private val golden: Golden by lazy {
+    val text = javaClass.classLoader!!.getResource("flow-golden.json")!!.readText()
+    ApiJson.decodeFromString(Golden.serializer(), text)
+  }
+
+  private val shapes by lazy {
+    val s = golden.input.shapes
+    FlowShapes.of(ApiFlowShapes(wayId = golden.input.atoll.wayId, outline = s.outline, islands = s.islands, reefs = s.reefs))
+  }
+
+  private val arrows by lazy { golden.input.arrows.associate { it.id to FlowVector(it.lat, it.lon, it.headingDeg, it.knots) } }
+
+  private val gates by lazy { FlowField.gatesOf(golden.input.atoll, arrows) }
+
+  private val raster by lazy { FlowField.buildFlowRaster(golden.input.atoll, shapes, gates) }
+
+  private val sea by lazy { FlowField.buildSeaRaster(golden.input.atoll.ocean, golden.input.land + golden.input.atoll.box!!)!! }
+
+  /** The web's goldenRandom: Numerical Recipes' LCG on 32 bits. */
+  private fun goldenRandom(seed: Long): () -> Double {
+    var state = seed and 0xffffffffL
+    return {
+      state = (state * 1664525L + 1013904223L) and 0xffffffffL
+      state / 4294967296.0
+    }
+  }
+
+  private fun thousandths(value: Float) = Math.floor(value.toDouble() * 1000 + 0.5).toInt()
+
+  private fun assertRaster(name: String, expected: Raster, actual: FlowRaster) {
+    assertEquals("$name rows", expected.rows, actual.rows)
+    assertEquals("$name columns", expected.columns, actual.columns)
+    assertEquals("$name south", expected.south, actual.south, 1e-12)
+    assertEquals("$name west", expected.west, actual.west, 1e-12)
+    assertEquals("$name north", expected.north, actual.north, 1e-12)
+    assertEquals("$name east", expected.east, actual.east, 1e-12)
+    assertEquals("$name stepLat", expected.stepLat, actual.stepLat, 1e-15)
+    assertEquals("$name openRim", expected.openRim, actual.openRim)
+    val kind = actual.kind.joinToString("") { it.toString() }
+    val gate = actual.gate.joinToString("") { it.toString() }
+    assertEquals("$name kind", expected.kind, kind)
+    assertEquals("$name gate", expected.gate, gate)
+    var worst = 0
+    for (cell in 0 until actual.rows * actual.columns) {
+      worst = maxOf(worst, abs(thousandths(actual.vEast[cell]) - expected.vEast[cell]), abs(thousandths(actual.vNorth[cell]) - expected.vNorth[cell]))
+    }
+    assertTrue("$name velocities off by $worst thousandths of a knot", worst <= 1)
+  }
+
+  @Test
+  fun `the gates take a pinned channel's band and way along its gap, and add the pass in no gap`() {
+    assertEquals(golden.output.gates.size, gates.size)
+    golden.output.gates.zip(gates).forEach { (expected, actual) ->
+      assertEquals(expected.lat, actual.lat, 1e-12)
+      assertEquals(expected.lon, actual.lon, 1e-12)
+      assertEquals(expected.headingDeg, actual.headingDeg, 1e-12)
+      assertEquals(expected.knots, actual.knots, 1e-12)
+      assertEquals(expected.widthKm, actual.widthKm, 1e-12)
+    }
+  }
+
+  @Test
+  fun `builds the atoll's raster as the web does, with reef tops, islands, gates, fans, jets and the lagoon scale`() {
+    assertRaster("atoll", golden.output.raster, raster)
+    assertEquals(golden.output.raster.jets.size, raster.jets.size)
+    golden.output.raster.jets.zip(raster.jets).forEach { (expected, actual) ->
+      assertEquals(expected.east, actual.east, 1e-12)
+      assertEquals(expected.north, actual.north, 1e-12)
+      assertEquals(expected.widthKm, actual.widthKm, 1e-12)
+    }
+  }
+
+  @Test
+  fun `builds the open sea between the atolls as the web does`() {
+    assertRaster("sea", golden.output.sea, sea)
+  }
+
+  @Test
+  fun `particles spawn, drift, pass between the rasters and stop at the reef as on the web`() {
+    val expected = golden.output.particles
+    val flock = FlowParticles(expected.lat.size, 16, goldenRandom(20261128))
+    val rasters = listOf(raster, sea)
+    val view = FlowView(raster.south - 0.1, raster.west - 0.1, raster.north + 0.1, raster.east + 0.1)
+    // tests/flow-golden.ts: 12 steps of 0.05 s, 0.03° a knot-second, the trail every other step.
+    for (step in 0 until 12) flock.step(0.05, rasters, view, 0.03, step % 2 == 1)
+    for (index in 0 until flock.count) {
+      assertEquals("particle $index raster", expected.raster[index], flock.rasterOf(index))
+      assertEquals("particle $index lat", expected.lat[index], flock.lat[index], 1e-9)
+      assertEquals("particle $index lon", expected.lon[index], flock.lon[index], 1e-9)
+      assertEquals("particle $index trail", expected.filled[index], flock.filled[index])
+      assertEquals("particle $index speed", expected.speed[index], flock.speed[index].toDouble(), 1e-5)
+    }
+  }
+
+  @Test
+  fun `reads the lagoon vectors as signed byte pairs in steps of a fortieth of a knot, and refuses text that is not base64`() {
+    // [1, -2] and [127, -128]: base64 of 01 FE 7F 80.
+    val (east, north) = FlowField.decodeVectors("Af5/gA==")!!
+    assertEquals(0.025f, east[0])
+    assertEquals(-0.05f, north[0])
+    assertEquals(3.175f, east[1])
+    assertEquals(-3.2f, north[1])
+    assertNull(FlowField.decodeVectors("not base64!"))
+  }
+
+  @Test
+  fun `a raster with no reef tops keeps the outline as the wall but for the gates`() {
+    val square = listOf(listOf(4.0, 73.0), listOf(4.0, 73.1), listOf(4.1, 73.1), listOf(4.1, 73.0), listOf(4.0, 73.0))
+    val atoll = ApiFlowAtoll(wayId = "1", ocean = listOf(ApiFlowOcean(3.95, 73.05, 0.5, 0.0)), gaps = listOf(ApiFlowGap(4.0, 73.05, 300.0, 0.0, 1.6)))
+    val plain = FlowField.buildFlowRaster(atoll, FlowShapes.of(ApiFlowShapes(wayId = "1", outline = square)), FlowField.gatesOf(atoll, emptyMap()))
+    assertFalse(plain.openRim)
+    val inside = FlowField.cellAt(plain, 4.05, 73.05)
+    val outside = FlowField.cellAt(plain, 3.95, 73.02)
+    assertEquals(FlowField.KIND_LAGOON, plain.kind[inside])
+    assertEquals(FlowField.KIND_SEA, plain.kind[outside])
+    // Across the outline away from the gap, the water stops; through the gap it goes on.
+    assertTrue(FlowField.stopsBetween(plain, FlowField.cellAt(plain, 3.999, 73.02), FlowField.cellAt(plain, 4.001, 73.02)))
+    assertFalse(FlowField.stopsBetween(plain, FlowField.cellAt(plain, 3.9995, 73.05), FlowField.cellAt(plain, 4.0005, 73.05)))
+  }
+}

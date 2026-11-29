@@ -250,6 +250,15 @@ export function withdrawEdit(store: StoreData, userId: string, editId: string): 
   return true;
 }
 
+/**
+ * The site edits that can earn points and badges: none on a site taken down (removeSite hides an app-added site and
+ * rejects its waiting edits, but its approved ones stay as the record), so text on a page nobody can see earns nothing.
+ */
+export function editsOnShownSites(store: Pick<StoreData, "sites" | "siteEdits">): SiteEdit[] {
+  const hidden = new Set(store.sites.filter((site) => site.hidden).map((site) => site.id));
+  return hidden.size === 0 ? store.siteEdits : store.siteEdits.filter((edit) => !hidden.has(edit.siteId));
+}
+
 export type Contributor = { userId: string; nickname: string };
 
 /**

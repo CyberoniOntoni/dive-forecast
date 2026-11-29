@@ -38,7 +38,7 @@ export function pointsRuleLines(): string[] {
   return [
     `${POINTS.report} points for each current report.`,
     `+${POINTS.fresh} when you file it within ${FRESH_HOURS} hours of the dive, while it is fresh.`,
-    `+${POINTS.pathfinder} when nobody had reported that site in the ${PATHFINDER_DAYS} days before your dive.`,
+    `+${POINTS.pathfinder} when nobody had reported that site in the ${PATHFINDER_DAYS} days before your dive (a channel and the pins that show its forecast count as one site).`,
     `${POINTS.rating} points for rating a site, once per site, up to ${RATINGS_PER_DAY} ratings a day.`,
     `${POINTS.edit} points for each edit to a site's description or how to dive it that a moderator approves, up to ${EDITS_COUNTED_PER_DAY} a day.`,
     `Up to ${REPORTS_PER_DAY} reports a day count, and one per dive. Agreeing with the forecast earns nothing: report what you felt.`,

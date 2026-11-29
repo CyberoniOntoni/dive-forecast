@@ -98,6 +98,8 @@ export function addFlag(
     if (!site) return { result: "missing" };
     owner = site.addedBy;
   } else if (input.kind === "text") {
+    // A site taken down shows no texts to report, as a report on the site itself is refused.
+    if (store.sites.some((item) => item.id === input.siteId && item.hidden)) return { result: "missing" };
     // Filed against the diver whose revision the reported field shows now (the web card names them per field, the app
     // sends the field). With neither, the newest standing revision's.
     const live = liveSources(store, input.siteId!);

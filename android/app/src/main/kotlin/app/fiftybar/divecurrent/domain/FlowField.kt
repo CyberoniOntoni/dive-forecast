@@ -1,0 +1,1014 @@
+package app.fiftybar.divecurrent.domain
+
+import app.fiftybar.divecurrent.data.api.ApiFlowAtoll
+import app.fiftybar.divecurrent.data.api.ApiFlowBox
+import app.fiftybar.divecurrent.data.api.ApiFlowLagoon
+import app.fiftybar.divecurrent.data.api.ApiFlowOcean
+import app.fiftybar.divecurrent.data.api.ApiFlowReef
+import app.fiftybar.divecurrent.data.api.ApiFlowShapes
+import java.util.Base64
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.serialization.Serializable
+
+/*
+ * The map's "Current flow" field, ported from the web's lib/flow-raster.ts (and gatesOf from lib/flow-layer.ts) so the
+ * app draws the same water: about 200 m cells over each atoll and a few km of sea round it, each with a velocity in
+ * knots and what is there (open sea, lagoon, or land: an island or a reef top along the rim), plus a coarser raster for
+ * the open sea between the atolls. The comments there explain the physics; this port keeps the same steps in the same
+ * order, the arithmetic in doubles and the cells in floats as the web's typed arrays do, so FlowFieldTest can hold it to
+ * the web's numbers (android/app/src/test/resources/flow-golden.json, written by scripts/flow-golden.ts). Change both
+ * together.
+ */
+
+/** A ring of points, [lat] and [lon] side by side. */
+class FlowRing(val lat: DoubleArray, val lon: DoubleArray) {
+  val size: Int
+    get() = lat.size
+
+  companion object {
+    fun of(points: List<List<Double>>): FlowRing {
+      val usable = points.filter { it.size >= 2 }
+      return FlowRing(DoubleArray(usable.size) { usable[it][0] }, DoubleArray(usable.size) { usable[it][1] })
+    }
+
+    /** A ring in the Atlas tiles' encoding (lib/atlas-overlays.ts encodeRing): x0, y0, dx, dy… in 1e-5 degrees, lon first. */
+    fun decoded(flat: List<Long>): FlowRing {
+      val count = flat.size / 2
+      val lat = DoubleArray(count)
+      val lon = DoubleArray(count)
+      var x = 0L
+      var y = 0L
+      for (index in 0 until count) {
+        x += flat[2 * index]
+        y += flat[2 * index + 1]
+        lat[index] = y / 1e5
+        lon[index] = x / 1e5
+      }
+      return FlowRing(lat, lon)
+    }
+  }
+}
+
+/** An outline, its islands, and its reef tops (each shape its outer ring then its pools); no reef tops: the outline is the wall. */
+class FlowShapes(val outline: FlowRing, val islands: List<FlowRing>, val reefs: List<List<FlowRing>>) {
+  companion object {
+    fun of(api: ApiFlowShapes): FlowShapes =
+      FlowShapes(
+        FlowRing.of(api.outline),
+        api.islands.map { FlowRing.of(it) },
+        api.reefs.map { shape -> shape.map { FlowRing.decoded(it) } },
+      )
+  }
+}
+
+/** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
+data class FlowVector(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double)
+
+/** A gate through the reef this hour: a reef gap or a catalog channel, its arrow and width (km). */
+@Serializable
+data class FlowChannel(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double, val widthKm: Double)
+
+/** Where particles are fed into a running channel's stream. */
+@Serializable
+data class FlowJet(val lat: Double, val lon: Double, val east: Double, val north: Double, val widthKm: Double)
+
+class FlowRaster(
+  val wayId: String,
+  val south: Double,
+  val west: Double,
+  val north: Double,
+  val east: Double,
+  val stepLat: Double,
+  val stepLon: Double,
+  val rows: Int,
+  val columns: Int,
+  /** The open sea between the atolls: a particle on it moves to an atoll's raster where one covers it. */
+  val regional: Boolean = false,
+) {
+  /** Knots, row-major from the south-west cell. */
+  val vEast = FloatArray(rows * columns)
+  val vNorth = FloatArray(rows * columns)
+  val kind = ByteArray(rows * columns)
+  val gate = ByteArray(rows * columns)
+  /** The reef tops were drawn as land (but for the gates), so the outline itself is no wall. */
+  var openRim = false
+  var jets: List<FlowJet> = emptyList()
+}
+
+object FlowField {
+  const val KIND_SEA: Byte = 0
+  const val KIND_LAGOON: Byte = 1
+  const val KIND_LAND: Byte = 2
+
+  private const val KM_PER_DEG_LAT = 110.57
+  private const val KM_PER_DEG_LON = 111.32
+  const val SEA_MARGIN_KM = 6.0
+  private const val CELL_KM = 0.2
+  private const val MAX_CELLS = 160_000
+  private const val WALL_BAND_KM = 2.5
+  private const val LAGOON_EDGE_KM = 0.8
+  private const val WALL_GAIN = 1.4
+  private const val SEA_CELL_KM = 2.0
+  private const val MAX_SEA_CELLS = 200_000
+  const val DEFAULT_CHANNEL_KM = 0.4
+  private const val CHANNEL_KM_MIN = 0.1
+  private const val CHANNEL_KM_MAX = 2.0
+  private const val FAN_KM = 2.0
+  private const val JET_DOWN_KM = 4.0
+  private const val JET_SPREAD = 0.11
+  private const val SCALE_AT_KM = 2.0
+  private const val DEFAULT_LAGOON_SCALE = 0.3
+  private const val LAGOON_SCALE_MIN = 0.05
+  private const val LAGOON_SCALE_MAX = 1.0
+  private const val FEED_MIN_KNOTS = 0.3
+  const val FEED_SHARE = 0.25
+  private const val SCALE_MIN_KNOTS = 0.4
+  const val FEED_KM = 0.6
+  const val SCREEN_EXPONENT = 0.6
+  private const val OCEAN_NEAR_KM = 80.0
+  private const val OCEAN_SOFT_KM2 = 25.0
+  private const val PIECE_KM = 0.25
+  private const val WALLED_KM = 0.4
+  private const val FRINGE_REACH_KM = 1.0
+  private const val PASSAGE_START_KM = 0.4
+  private const val PASSAGE_MAX_KM = 3.0
+  private const val PASSAGE_POOL_KM = 0.4
+  private const val SEA_REACH_KM = 30.0
+  /** One step of a lagoon cell's speed on the wire (lib/flow-wire.ts FLOW_QUANTUM_KN). */
+  private const val FLOW_QUANTUM_KN = 0.025
+
+  private class Frame(val kmLon: Double)
+
+  private class Box(val south: Double, val north: Double, val west: Double, val east: Double)
+
+  private fun frameAt(refLat: Double) = Frame(KM_PER_DEG_LON * cos(refLat * PI / 180))
+
+  private fun padded(box: Box, km: Double, frame: Frame) =
+    Box(box.south - km / KM_PER_DEG_LAT, box.north + km / KM_PER_DEG_LAT, box.west - km / frame.kmLon, box.east + km / frame.kmLon)
+
+  /** The lagoon grid's east and north knots per cell, or null when [text] is not base64 (lib/flow-wire.ts decodeVectors). */
+  fun decodeVectors(text: String): Pair<FloatArray, FloatArray>? {
+    val bytes =
+      try {
+        Base64.getDecoder().decode(text)
+      } catch (_: IllegalArgumentException) {
+        return null
+      }
+    val count = bytes.size / 2
+    val east = FloatArray(count)
+    val north = FloatArray(count)
+    for (index in 0 until count) {
+      east[index] = (bytes[2 * index] * FLOW_QUANTUM_KN).toFloat()
+      north[index] = (bytes[2 * index + 1] * FLOW_QUANTUM_KN).toFloat()
+    }
+    return east to north
+  }
+
+  private class Lagoon(val grid: ApiFlowLagoon, val east: FloatArray, val north: FloatArray)
+
+  private fun bilinear(grid: ApiFlowLagoon, values: FloatArray, lat: Double, lon: Double): Double {
+    val y = (lat - grid.south) / grid.stepLat - 0.5
+    val x = (lon - grid.west) / grid.stepLon - 0.5
+    val row = max(0, min(grid.rows - 2, floor(y).toInt()))
+    val column = max(0, min(grid.columns - 2, floor(x).toInt()))
+    val fy = max(0.0, min(1.0, y - row))
+    val fx = max(0.0, min(1.0, x - column))
+    fun at(r: Int, c: Int): Double = values.getOrNull(r * grid.columns + c)?.toDouble() ?: 0.0
+    val low = at(row, column) * (1 - fx) + at(row, column + 1) * fx
+    val high = at(row + 1, column) * (1 - fx) + at(row + 1, column + 1) * fx
+    return low * (1 - fy) + high * fy
+  }
+
+  /** Marks the cells whose centres a shape encloses: even-odd over all its rings, so its holes stay unmarked. */
+  private fun fillRings(raster: FlowRaster, target: ByteArray, rings: List<FlowRing>, value: Byte) {
+    var minLat = Double.POSITIVE_INFINITY
+    var maxLat = Double.NEGATIVE_INFINITY
+    for (ring in rings) {
+      for (lat in ring.lat) {
+        minLat = min(minLat, lat)
+        maxLat = max(maxLat, lat)
+      }
+    }
+    if (minLat > maxLat) return
+    val firstRow = max(0, floor((minLat - raster.south) / raster.stepLat - 0.5).toInt())
+    val lastRow = min(raster.rows - 1, ceil((maxLat - raster.south) / raster.stepLat - 0.5).toInt())
+    val crossings = ArrayList<Double>()
+    for (row in firstRow..lastRow) {
+      val lat = raster.south + (row + 0.5) * raster.stepLat
+      crossings.clear()
+      for (ring in rings) {
+        for (index in 0 until ring.size - 1) {
+          val lat1 = ring.lat[index]
+          val lat2 = ring.lat[index + 1]
+          if ((lat1 > lat) != (lat2 > lat)) {
+            val lon1 = ring.lon[index]
+            val lon2 = ring.lon[index + 1]
+            crossings += lon1 + (lon2 - lon1) * (lat - lat1) / (lat2 - lat1)
+          }
+        }
+      }
+      crossings.sort()
+      var pair = 0
+      while (pair + 1 < crossings.size) {
+        val from = max(0, ceil((crossings[pair] - raster.west) / raster.stepLon - 0.5).toInt())
+        val to = min(raster.columns - 1, floor((crossings[pair + 1] - raster.west) / raster.stepLon - 0.5).toInt())
+        for (column in from..to) target[row * raster.columns + column] = value
+        pair += 2
+      }
+    }
+  }
+
+  private class Band(val distance: FloatArray, val tangentEast: FloatArray, val tangentNorth: FloatArray, val open: FloatArray)
+
+  private fun reefBand(raster: FlowRaster, ring: FlowRing, bandKm: Double, frame: Frame, walled: ((Double, Double) -> Boolean)? = null): Band {
+    val size = raster.rows * raster.columns
+    val distance = FloatArray(size) { Float.POSITIVE_INFINITY }
+    val tangentEast = FloatArray(size)
+    val tangentNorth = FloatArray(size)
+    val open = FloatArray(size) { Float.POSITIVE_INFINITY }
+    val padLat = bandKm / KM_PER_DEG_LAT
+    val padLon = bandKm / frame.kmLon
+    for (index in 0 until ring.size - 1) {
+      val startLat = ring.lat[index]
+      val startLon = ring.lon[index]
+      val endLat = ring.lat[index + 1]
+      val endLon = ring.lon[index + 1]
+      val segmentKm = hypot((endLat - startLat) * KM_PER_DEG_LAT, (endLon - startLon) * frame.kmLon)
+      if (!(segmentKm > 0)) continue
+      val pieces = if (walled != null) max(1, ceil(segmentKm / PIECE_KM).toInt()) else 1
+      for (piece in 0 until pieces) {
+        val lat1 = startLat + (endLat - startLat) * piece / pieces
+        val lon1 = startLon + (endLon - startLon) * piece / pieces
+        val lat2 = startLat + (endLat - startLat) * (piece + 1) / pieces
+        val lon2 = startLon + (endLon - startLon) * (piece + 1) / pieces
+        val isOpen = walled != null && !walled((lat1 + lat2) / 2, (lon1 + lon2) / 2)
+        val ax = (lon2 - lon1) * frame.kmLon
+        val ay = (lat2 - lat1) * KM_PER_DEG_LAT
+        val length2 = ax * ax + ay * ay
+        val length = sqrt(length2)
+        val rowFrom = max(0, floor((min(lat1, lat2) - padLat - raster.south) / raster.stepLat).toInt())
+        val rowTo = min(raster.rows - 1, ceil((max(lat1, lat2) + padLat - raster.south) / raster.stepLat).toInt())
+        val columnFrom = max(0, floor((min(lon1, lon2) - padLon - raster.west) / raster.stepLon).toInt())
+        val columnTo = min(raster.columns - 1, ceil((max(lon1, lon2) + padLon - raster.west) / raster.stepLon).toInt())
+        for (row in rowFrom..rowTo) {
+          val py = (raster.south + (row + 0.5) * raster.stepLat - lat1) * KM_PER_DEG_LAT
+          for (column in columnFrom..columnTo) {
+            val px = (raster.west + (column + 0.5) * raster.stepLon - lon1) * frame.kmLon
+            val share = max(0.0, min(1.0, (px * ax + py * ay) / length2))
+            val d = hypot(px - share * ax, py - share * ay)
+            val cell = row * raster.columns + column
+            if (isOpen) {
+              if (d < open[cell]) open[cell] = d.toFloat()
+              continue
+            }
+            if (d >= distance[cell] || d > bandKm) continue
+            distance[cell] = d.toFloat()
+            tangentEast[cell] = (ax / length).toFloat()
+            tangentNorth[cell] = (ay / length).toFloat()
+          }
+        }
+      }
+    }
+    return Band(distance, tangentEast, tangentNorth, open)
+  }
+
+  private fun smooth(t: Double): Double {
+    val x = max(0.0, min(1.0, t))
+    return x * x * (3 - 2 * x)
+  }
+
+  private fun oceanAt(points: List<ApiFlowOcean>, lat: Double, lon: Double, frame: Frame, out: DoubleArray) {
+    var east = 0.0
+    var north = 0.0
+    var total = 0.0
+    for (point in points) {
+      val dx = (lon - point.lon) * frame.kmLon
+      val dy = (lat - point.lat) * KM_PER_DEG_LAT
+      val weight = 1 / (dx * dx + dy * dy + OCEAN_SOFT_KM2)
+      east += point.east * weight
+      north += point.north * weight
+      total += weight
+    }
+    if (total <= 0) {
+      out[0] = 0.0
+      out[1] = 0.0
+    } else {
+      out[0] = east / total
+      out[1] = north / total
+    }
+  }
+
+  private fun reefAlong(reef: List<ApiFlowReef>, lat: Double, lon: Double, frame: Frame): Double? {
+    var value = 0.0
+    var total = 0.0
+    for (point in reef) {
+      val dx = (lon - point.lon) * frame.kmLon
+      val dy = (lat - point.lat) * KM_PER_DEG_LAT
+      val weight = 1 / (dx * dx + dy * dy + 1)
+      value += point.knots * weight
+      total += weight
+    }
+    return if (total <= 0) null else value / total
+  }
+
+  private fun ringTurn(ring: FlowRing, frame: Frame): Double {
+    var area = 0.0
+    for (index in 0 until ring.size - 1) {
+      val lat1 = ring.lat[index]
+      val lon1 = ring.lon[index]
+      val lat2 = ring.lat[index + 1]
+      val lon2 = ring.lon[index + 1]
+      area += lon1 * frame.kmLon * lat2 * KM_PER_DEG_LAT - lon2 * frame.kmLon * lat1 * KM_PER_DEG_LAT
+    }
+    return if (area >= 0) 1.0 else -1.0
+  }
+
+  private inline fun forCellsNear(raster: FlowRaster, lat: Double, lon: Double, reachKm: Double, frame: Frame, visit: (Int, Double, Double) -> Unit) {
+    val rowFrom = max(0, floor((lat - reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
+    val rowTo = min(raster.rows - 1, ceil((lat + reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
+    val columnFrom = max(0, floor((lon - reachKm / frame.kmLon - raster.west) / raster.stepLon).toInt())
+    val columnTo = min(raster.columns - 1, ceil((lon + reachKm / frame.kmLon - raster.west) / raster.stepLon).toInt())
+    for (row in rowFrom..rowTo) {
+      val dy = (raster.south + (row + 0.5) * raster.stepLat - lat) * KM_PER_DEG_LAT
+      for (column in columnFrom..columnTo) {
+        visit(row * raster.columns + column, (raster.west + (column + 0.5) * raster.stepLon - lon) * frame.kmLon, dy)
+      }
+    }
+  }
+
+  private fun emptyRaster(wayId: String, box: Box, frame: Frame, cellKm: Double, maxCells: Int, regional: Boolean = false): FlowRaster {
+    val areaKm2 = (box.north - box.south) * KM_PER_DEG_LAT * (box.east - box.west) * frame.kmLon
+    val sizeKm = max(cellKm, sqrt(areaKm2 / maxCells))
+    val stepLat = sizeKm / KM_PER_DEG_LAT
+    val stepLon = sizeKm / frame.kmLon
+    val rows = max(1, ceil((box.north - box.south) / stepLat).toInt())
+    val columns = max(1, ceil((box.east - box.west) / stepLon).toInt())
+    return FlowRaster(wayId, box.south, box.west, box.south + rows * stepLat, box.west + columns * stepLon, stepLat, stepLon, rows, columns, regional)
+  }
+
+  private fun widthOf(channel: FlowChannel): Double =
+    max(CHANNEL_KM_MIN, min(CHANNEL_KM_MAX, if (channel.widthKm > 0) channel.widthKm else DEFAULT_CHANNEL_KM))
+
+  private fun inRaster(raster: FlowRaster, lat: Double, lon: Double) =
+    lat >= raster.south && lat <= raster.north && lon >= raster.west && lon <= raster.east
+
+  /**
+   * An atoll's gates this hour (lib/flow-layer.ts gatesOf): every reef gap at its own heading, speed and width, except
+   * that a gap with a catalog channel in it takes that site's band speed and flood or ebb along the gap's axis; then
+   * each catalog channel in no gap at its own arrow and width.
+   */
+  fun gatesOf(atoll: ApiFlowAtoll, arrows: Map<String, FlowVector>): List<FlowChannel> {
+    val inGap = HashSet<String>()
+    val gates = ArrayList<FlowChannel>()
+    for (gap in atoll.gaps) {
+      inGap += gap.siteIds
+      val own = gap.siteIds.firstNotNullOfOrNull { arrows[it] }
+      var headingDeg = gap.headingDeg
+      var knots = gap.knots
+      if (own != null) {
+        val turn = ((own.headingDeg - gap.headingDeg) % 360 + 540) % 360 - 180
+        if (abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360
+        knots = own.knots
+      }
+      gates += FlowChannel(gap.lat, gap.lon, headingDeg, knots, gap.widthM / 1000)
+    }
+    for (channel in atoll.channels) {
+      if (channel.id in inGap) continue
+      val arrow = arrows[channel.id] ?: continue
+      gates += FlowChannel(arrow.lat, arrow.lon, arrow.headingDeg, arrow.knots, channel.widthM?.let { it / 1000 } ?: DEFAULT_CHANNEL_KM)
+    }
+    return gates
+  }
+
+  /** Builds one atoll's raster for one hour (lib/flow-raster.ts buildFlowRaster); [ocean] is every atoll's ring points. */
+  fun buildFlowRaster(atoll: ApiFlowAtoll, shapes: FlowShapes, channels: List<FlowChannel>, ocean: List<ApiFlowOcean> = atoll.ocean): FlowRaster {
+    val outline = shapes.outline
+    var south = Double.POSITIVE_INFINITY
+    var north = Double.NEGATIVE_INFINITY
+    var west = Double.POSITIVE_INFINITY
+    var east = Double.NEGATIVE_INFINITY
+    for (index in 0 until outline.size) {
+      south = min(south, outline.lat[index])
+      north = max(north, outline.lat[index])
+      west = min(west, outline.lon[index])
+      east = max(east, outline.lon[index])
+    }
+    val frame = frameAt((south + north) / 2)
+    val raster = emptyRaster(atoll.wayId, padded(Box(south, north, west, east), SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS)
+    raster.jets =
+      channels
+        .filter { it.knots >= FEED_MIN_KNOTS }
+        .map { FlowJet(it.lat, it.lon, sin(it.headingDeg * PI / 180), cos(it.headingDeg * PI / 180), widthOf(it)) }
+    val rows = raster.rows
+    val columns = raster.columns
+    south = raster.south
+    west = raster.west
+    north = raster.north
+    east = raster.east
+    fillRings(raster, raster.kind, listOf(outline), KIND_LAGOON)
+    for (island in shapes.islands) fillRings(raster, raster.kind, listOf(island), KIND_LAND)
+    val reefTops = if (shapes.reefs.isNotEmpty()) reefMask(raster, shapes.reefs, frame) else null
+    if (reefTops != null) fringeIslands(raster, reefTops, outline, frame)
+    val walled: ((Double, Double) -> Boolean)? = reefTops?.let { tops -> { lat, lon -> wallNear(raster, tops, lat, lon, WALLED_KM, frame) } }
+    val band = reefBand(raster, outline, WALL_BAND_KM, frame, walled)
+    val reef = atoll.reef
+    val turn = ringTurn(outline, frame)
+    val lagoon = atoll.lagoon?.let { grid -> decodeVectors(grid.vectors)?.let { (e, n) -> Lagoon(grid, e, n) } }
+    val scale = if (lagoon != null) lagoonScale(raster, lagoon, channels, frame) else DEFAULT_LAGOON_SCALE
+    val nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT
+    val nearLon = OCEAN_NEAR_KM / frame.kmLon
+    val seaPoints = ocean.filter { it.lat >= south - nearLat && it.lat <= north + nearLat && it.lon >= west - nearLon && it.lon <= east + nearLon }
+    val sea = DoubleArray(2)
+
+    for (row in 0 until rows) {
+      val lat = south + (row + 0.5) * raster.stepLat
+      for (column in 0 until columns) {
+        val cell = row * columns + column
+        val lon = west + (column + 0.5) * raster.stepLon
+        val kind = raster.kind[cell]
+        if (kind == KIND_LAND) continue
+        var ve = 0.0
+        var vn = 0.0
+        if (kind == KIND_LAGOON) {
+          if (lagoon != null) {
+            ve = bilinear(lagoon.grid, lagoon.east, lat, lon) * scale
+            vn = bilinear(lagoon.grid, lagoon.north, lat, lon) * scale
+          }
+        } else {
+          oceanAt(seaPoints, lat, lon, frame, sea)
+          ve = sea[0]
+          vn = sea[1]
+        }
+        val d = band.distance[cell].toDouble()
+        val reach = if (kind == KIND_LAGOON) LAGOON_EDGE_KM else WALL_BAND_KM
+        if (d <= reach) {
+          val te = band.tangentEast[cell].toDouble()
+          val tn = band.tangentNorth[cell].toDouble()
+          val modelled = if (kind == KIND_LAGOON) null else reefAlong(reef, lat, lon, frame)
+          val along = if (modelled != null) modelled * turn else (ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN)
+          val share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM))
+          ve = ve * (1 - share) + along * te * share
+          vn = vn * (1 - share) + along * tn * share
+        }
+        raster.vEast[cell] = ve.toFloat()
+        raster.vNorth[cell] = vn.toFloat()
+      }
+    }
+
+    addFans(raster, channels, frame)
+    applyBlend(raster, jetBlend(raster, channels, frame))
+    if (reefTops != null) {
+      cutPassages(raster, reefTops, channels, frame)
+      for (cell in 0 until rows * columns) {
+        if (reefTops[cell].toInt() == 0 || raster.gate[cell].toInt() != 0) continue
+        raster.kind[cell] = KIND_LAND
+        raster.vEast[cell] = 0f
+        raster.vNorth[cell] = 0f
+      }
+      raster.openRim = true
+    }
+    return raster
+  }
+
+  private fun reefMask(raster: FlowRaster, shapes: List<List<FlowRing>>, frame: Frame): ByteArray {
+    val rows = raster.rows
+    val columns = raster.columns
+    val mask = ByteArray(rows * columns)
+    val outer = ByteArray(rows * columns)
+    for (shape in shapes) {
+      if (shape.isEmpty()) continue
+      fillRings(raster, mask, shape, 1)
+      if (shape.size > 1) fillRings(raster, outer, listOf(shape[0]), 1)
+      val ring = shape[0]
+      for (index in 0 until ring.size - 1) {
+        val lat1 = ring.lat[index]
+        val lon1 = ring.lon[index]
+        val lat2 = ring.lat[index + 1]
+        val lon2 = ring.lon[index + 1]
+        val km = hypot((lat2 - lat1) * KM_PER_DEG_LAT, (lon2 - lon1) * frame.kmLon)
+        val steps = max(1, ceil(km / (raster.stepLat * KM_PER_DEG_LAT / 2)).toInt())
+        for (step in 0..steps) {
+          val t = step.toDouble() / steps
+          val row = floor((lat1 + (lat2 - lat1) * t - raster.south) / raster.stepLat).toInt()
+          val column = floor((lon1 + (lon2 - lon1) * t - raster.west) / raster.stepLon).toInt()
+          if (row in 0 until rows && column in 0 until columns) mask[row * columns + column] = 1
+        }
+      }
+    }
+    val closed = mask.copyOf()
+    for (row in 1 until rows - 1) {
+      for (column in 1 until columns - 1) {
+        val cell = row * columns + column
+        if (mask[cell].toInt() != 0 || outer[cell].toInt() != 0) continue
+        fun at(dr: Int, dc: Int) = mask[cell + dr * columns + dc].toInt() != 0
+        if ((at(-1, 0) && at(1, 0)) || (at(0, -1) && at(0, 1)) || (at(-1, -1) && at(1, 1)) || (at(-1, 1) && at(1, -1))) closed[cell] = 1
+      }
+    }
+    return closed
+  }
+
+  private fun fringeIslands(raster: FlowRaster, reefTops: ByteArray, outline: FlowRing, frame: Frame) {
+    val rows = raster.rows
+    val columns = raster.columns
+    val kind = raster.kind
+    val band = reefBand(raster, outline, FRINGE_REACH_KM, frame)
+    val add = ArrayList<Int>()
+    for (row in 1 until rows - 1) {
+      for (column in 1 until columns - 1) {
+        val cell = row * columns + column
+        if (kind[cell] == KIND_LAND || reefTops[cell].toInt() != 0 || band.distance[cell] > FRINGE_REACH_KM) continue
+        for (next in intArrayOf(cell - 1, cell + 1, cell - columns, cell + columns)) {
+          if (kind[next] == KIND_LAND) {
+            add += cell
+            break
+          }
+        }
+      }
+    }
+    for (cell in add) reefTops[cell] = 1
+  }
+
+  private fun wallNear(raster: FlowRaster, reefTops: ByteArray, lat: Double, lon: Double, km: Double, frame: Frame): Boolean {
+    val rowFrom = max(0, floor((lat - km / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
+    val rowTo = min(raster.rows - 1, floor((lat + km / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
+    val columnFrom = max(0, floor((lon - km / frame.kmLon - raster.west) / raster.stepLon).toInt())
+    val columnTo = min(raster.columns - 1, floor((lon + km / frame.kmLon - raster.west) / raster.stepLon).toInt())
+    for (row in rowFrom..rowTo) {
+      for (column in columnFrom..columnTo) {
+        val cell = row * raster.columns + column
+        if (reefTops[cell].toInt() != 0 || raster.kind[cell] == KIND_LAND) return true
+      }
+    }
+    return false
+  }
+
+  private fun cutPassages(raster: FlowRaster, reefTops: ByteArray, channels: List<FlowChannel>, frame: Frame) {
+    val stepKm = CELL_KM / 2
+    for (site in channels) {
+      if (!inRaster(raster, site.lat, site.lon)) continue
+      val half = max(widthOf(site) / 2, 0.15)
+      val radians = site.headingDeg * PI / 180
+      val he = sin(radians)
+      val hn = cos(radians)
+      val lanes = ceil(half / stepKm).toInt()
+      val startKm = max(PASSAGE_START_KM, half)
+      for (lane in -lanes..lanes) {
+        val across = max(-half, min(half, lane * stepKm))
+        for (way in intArrayOf(1, -1)) {
+          var inReef = false
+          var reefKm = 0.0
+          var waterKm = 0.0
+          var along = 0.0
+          while (along <= startKm + PASSAGE_MAX_KM) {
+            val east = way * along * he + across * hn
+            val north = way * along * hn - across * he
+            val cell = cellAt(raster, site.lat + north / KM_PER_DEG_LAT, site.lon + east / frame.kmLon)
+            if (cell < 0 || raster.kind[cell] == KIND_LAND) break
+            if (reefTops[cell].toInt() != 0) {
+              inReef = true
+              waterKm = 0.0
+              raster.gate[cell] = 1
+              reefKm += stepKm
+              if (reefKm > PASSAGE_MAX_KM) break
+            } else if (inReef) {
+              waterKm += stepKm
+              if (waterKm > PASSAGE_POOL_KM) break
+            } else if (along > startKm) {
+              break
+            }
+            along += stepKm
+          }
+        }
+      }
+    }
+  }
+
+  private fun lagoonScale(raster: FlowRaster, lagoon: Lagoon, channels: List<FlowChannel>, frame: Frame): Double {
+    val ratios = ArrayList<Double>()
+    for (channel in channels) {
+      if (channel.knots < SCALE_MIN_KNOTS) continue
+      val radians = channel.headingDeg * PI / 180
+      val inside =
+        listOf(1, -1)
+          .map { sign -> (channel.lat + sign * SCALE_AT_KM * cos(radians) / KM_PER_DEG_LAT) to (channel.lon + sign * SCALE_AT_KM * sin(radians) / frame.kmLon) }
+          .filter { (lat, lon) ->
+            val cell = cellAt(raster, lat, lon)
+            cell >= 0 && raster.kind[cell] == KIND_LAGOON
+          }
+      if (inside.size != 1) continue
+      val (lat, lon) = inside[0]
+      val model = hypot(bilinear(lagoon.grid, lagoon.east, lat, lon), bilinear(lagoon.grid, lagoon.north, lat, lon))
+      if (!(model > 0.02)) continue
+      ratios += channel.knots * widthOf(channel) / (PI * SCALE_AT_KM) / model
+    }
+    if (ratios.isEmpty()) return DEFAULT_LAGOON_SCALE
+    ratios.sort()
+    val median = ratios[ratios.size / 2]
+    return max(LAGOON_SCALE_MIN, min(LAGOON_SCALE_MAX, median))
+  }
+
+  private class Blend(size: Int) {
+    val weight = FloatArray(size)
+    val east = FloatArray(size)
+    val north = FloatArray(size)
+  }
+
+  private fun addFans(raster: FlowRaster, channels: List<FlowChannel>, frame: Frame) {
+    for (site in channels) {
+      if (!inRaster(raster, site.lat, site.lon)) continue
+      val half = widthOf(site) / 2
+      val radians = site.headingDeg * PI / 180
+      val he = sin(radians)
+      val hn = cos(radians)
+      forCellsNear(raster, site.lat, site.lon, FAN_KM, frame) { cell, dx, dy ->
+        if (raster.kind[cell] == KIND_LAND) return@forCellsNear
+        val r = hypot(dx, dy)
+        if (r <= max(half, 0.15)) raster.gate[cell] = 1
+        val along = dx * he + dy * hn
+        if (along > 0 || r > FAN_KM) return@forCellsNear
+        val speed = site.knots * half / max(r, half)
+        val towardEast = if (r > 0) -dx / r else he
+        val towardNorth = if (r > 0) -dy / r else hn
+        val settle = smooth(1 - r / (2 * half))
+        val fade = 1 - smooth(r / FAN_KM)
+        val de = towardEast * (1 - settle) + he * settle
+        val dn = towardNorth * (1 - settle) + hn * settle
+        raster.vEast[cell] = (raster.vEast[cell] + speed * de * fade).toFloat()
+        raster.vNorth[cell] = (raster.vNorth[cell] + speed * dn * fade).toFloat()
+      }
+    }
+  }
+
+  private fun jetBlend(raster: FlowRaster, channels: List<FlowChannel>, frame: Frame): Blend {
+    val blend = Blend(raster.rows * raster.columns)
+    for (site in channels) {
+      if (!inRaster(raster, site.lat, site.lon)) continue
+      val half0 = widthOf(site) / 2
+      val radians = site.headingDeg * PI / 180
+      val he = sin(radians)
+      val hn = cos(radians)
+      forCellsNear(raster, site.lat, site.lon, JET_DOWN_KM, frame) { cell, dx, dy ->
+        if (raster.kind[cell] == KIND_LAND) return@forCellsNear
+        val along = dx * he + dy * hn
+        if (along < -half0 || along > JET_DOWN_KM) return@forCellsNear
+        val across = -dx * hn + dy * he
+        val s = max(0.0, along)
+        val half = half0 + JET_SPREAD * s
+        val ratio = across / half
+        val weight = exp(-(ratio * ratio)) * (1 - smooth(s / JET_DOWN_KM))
+        if (weight < 0.01) return@forCellsNear
+        val speed = site.knots * sqrt(half0 / half)
+        if (s < half0 && abs(across) < half0) raster.gate[cell] = 1
+        blend.weight[cell] = (blend.weight[cell] + weight).toFloat()
+        blend.east[cell] = (blend.east[cell] + weight * speed * he).toFloat()
+        blend.north[cell] = (blend.north[cell] + weight * speed * hn).toFloat()
+      }
+    }
+    return blend
+  }
+
+  private fun applyBlend(raster: FlowRaster, blend: Blend) {
+    for (cell in blend.weight.indices) {
+      val total = blend.weight[cell].toDouble()
+      if (total <= 0) continue
+      val share = min(1.0, total)
+      raster.vEast[cell] = (raster.vEast[cell] * (1 - share) + blend.east[cell] / total * share).toFloat()
+      raster.vNorth[cell] = (raster.vNorth[cell] * (1 - share) + blend.north[cell] / total * share).toFloat()
+    }
+  }
+
+  /**
+   * The open sea between the atolls (lib/flow-raster.ts buildSeaRaster): every atoll's ring points blended on cells of
+   * about 2 km; [land] (islands out there and the outlines' boxes) stops the water. Null with no points.
+   */
+  fun buildSeaRaster(points: List<ApiFlowOcean>, land: List<ApiFlowBox> = emptyList()): FlowRaster? {
+    if (points.isEmpty()) return null
+    var south = Double.POSITIVE_INFINITY
+    var north = Double.NEGATIVE_INFINITY
+    var west = Double.POSITIVE_INFINITY
+    var east = Double.NEGATIVE_INFINITY
+    for (point in points) {
+      south = min(south, point.lat)
+      north = max(north, point.lat)
+      west = min(west, point.lon)
+      east = max(east, point.lon)
+    }
+    val frame = frameAt((south + north) / 2)
+    val raster = emptyRaster("sea", padded(Box(south, north, west, east), SEA_REACH_KM, frame), frame, SEA_CELL_KM, MAX_SEA_CELLS, regional = true)
+    val rows = raster.rows
+    val columns = raster.columns
+    for (item in land) {
+      val rowFrom = max(0, floor((item.south - raster.south) / raster.stepLat).toInt())
+      val rowTo = min(rows - 1, floor((item.north - raster.south) / raster.stepLat).toInt())
+      val columnFrom = max(0, floor((item.west - raster.west) / raster.stepLon).toInt())
+      val columnTo = min(columns - 1, floor((item.east - raster.west) / raster.stepLon).toInt())
+      for (row in rowFrom..rowTo) for (column in columnFrom..columnTo) raster.kind[row * columns + column] = KIND_LAND
+    }
+    val out = DoubleArray(2)
+    for (row in 0 until rows) {
+      val lat = raster.south + (row + 0.5) * raster.stepLat
+      for (column in 0 until columns) {
+        val cell = row * columns + column
+        if (raster.kind[cell] == KIND_LAND) continue
+        oceanAt(points, lat, raster.west + (column + 0.5) * raster.stepLon, frame, out)
+        raster.vEast[cell] = out[0].toFloat()
+        raster.vNorth[cell] = out[1].toFloat()
+      }
+    }
+    return raster
+  }
+
+  /** The cell index at a point, or -1 off the raster. */
+  fun cellAt(raster: FlowRaster, lat: Double, lon: Double): Int {
+    val rowAt = floor((lat - raster.south) / raster.stepLat)
+    val columnAt = floor((lon - raster.west) / raster.stepLon)
+    if (!(rowAt >= 0 && rowAt < raster.rows && columnAt >= 0 && columnAt < raster.columns)) return -1
+    return rowAt.toInt() * raster.columns + columnAt.toInt()
+  }
+
+  /** On screen, speed goes as knots^SCREEN_EXPONENT: the factor to scale a velocity of [speed] knots by. */
+  fun screenFactor(speed: Double): Double = if (speed > 1e-6) speed.pow(SCREEN_EXPONENT - 1) else 0.0
+
+  /** Whether water moving from cell [from] to cell [to] must stop (lib/flow-raster.ts stopsBetween). */
+  fun stopsBetween(raster: FlowRaster, from: Int, to: Int): Boolean =
+    to < 0 ||
+      raster.kind[to] == KIND_LAND ||
+      (!raster.openRim && from >= 0 && raster.kind[from] != raster.kind[to] && raster.gate[from].toInt() == 0 && raster.gate[to].toInt() == 0) ||
+      (raster.openRim && from >= 0 && landBetween(raster, from, to))
+
+  private fun jsRound(value: Double): Int = floor(value + 0.5).toInt()
+
+  private fun landBetween(raster: FlowRaster, from: Int, to: Int): Boolean {
+    val columns = raster.columns
+    val kind = raster.kind
+    val row1 = from / columns
+    val column1 = from - row1 * columns
+    val row2 = to / columns
+    val column2 = to - row2 * columns
+    val steps = 2 * max(abs(row2 - row1), abs(column2 - column1))
+    var lastRow = row1
+    var lastColumn = column1
+    for (step in 1..steps) {
+      val t = step.toDouble() / steps
+      val row = jsRound(row1 + (row2 - row1) * t)
+      val column = jsRound(column1 + (column2 - column1) * t)
+      if (kind[row * columns + column] == KIND_LAND) return true
+      if (row != lastRow && column != lastColumn) {
+        if (kind[lastRow * columns + column] == KIND_LAND || kind[row * columns + lastColumn] == KIND_LAND) return true
+      }
+      lastRow = row
+      lastColumn = column
+    }
+    return false
+  }
+
+  /** Bilinear velocity (knots) at a point into [out] (east, north); false off the raster. */
+  fun velocityAt(raster: FlowRaster, lat: Double, lon: Double, out: DoubleArray): Boolean {
+    val y = (lat - raster.south) / raster.stepLat - 0.5
+    val x = (lon - raster.west) / raster.stepLon - 0.5
+    if (y < -0.5 || x < -0.5 || y > raster.rows - 0.5 || x > raster.columns - 0.5) return false
+    val row = max(0, min(raster.rows - 2, floor(y).toInt()))
+    val column = max(0, min(raster.columns - 2, floor(x).toInt()))
+    val fy = max(0.0, min(1.0, y - row))
+    val fx = max(0.0, min(1.0, x - column))
+    val c00 = row * raster.columns + column
+    val c01 = c00 + 1
+    val c10 = c00 + raster.columns
+    val c11 = c10 + 1
+    // A raster one cell high or wide reads past its edge, as the web's typed arrays do (NaN).
+    fun mix(values: FloatArray): Double {
+      fun v(index: Int) = if (index < values.size) values[index].toDouble() else Double.NaN
+      return (v(c00) * (1 - fx) + v(c01) * fx) * (1 - fy) + (v(c10) * (1 - fx) + v(c11) * fx) * fy
+    }
+    out[0] = mix(raster.vEast)
+    out[1] = mix(raster.vNorth)
+    return true
+  }
+
+  /** Whether an atoll's raster (not the open sea's) covers a point. */
+  internal fun coveredByAtoll(rasters: List<FlowRaster>, lat: Double, lon: Double): Boolean =
+    rasters.any { !it.regional && cellAt(it, lat, lon) >= 0 }
+
+  /** Whether another atoll's raster than [at] has its reef side (lagoon or land) at the point. */
+  internal fun otherAtollSaysNotSea(rasters: List<FlowRaster>, at: Int, lat: Double, lon: Double): Boolean {
+    for (other in rasters.indices) {
+      if (other == at || rasters[other].regional) continue
+      val cell = cellAt(rasters[other], lat, lon)
+      if (cell >= 0 && rasters[other].kind[cell] != KIND_SEA) return true
+    }
+    return false
+  }
+
+  /** Another atoll's raster than [at] with its lagoon at the point behind an open rim; -1 when none. */
+  internal fun openLagoonOf(rasters: List<FlowRaster>, at: Int, fromLat: Double, fromLon: Double, lat: Double, lon: Double): Int {
+    for (other in rasters.indices) {
+      val raster = rasters[other]
+      if (other == at || raster.regional || !raster.openRim) continue
+      val cell = cellAt(raster, lat, lon)
+      if (cell < 0 || raster.kind[cell] != KIND_LAGOON) continue
+      if (!stopsBetween(raster, cellAt(raster, fromLat, fromLon), cell)) return other
+    }
+    return -1
+  }
+}
+
+/** A view on the map, in degrees. */
+data class FlowView(val south: Double, val west: Double, val north: Double, val east: Double)
+
+/**
+ * Particles drifting through a set of rasters (lib/flow-raster.ts FlowParticles): positions are lat/lon, each with a
+ * short trail of past positions. A particle is reborn somewhere new when it runs out of life, leaves every raster, or
+ * goes off the view; it stops and fades out where the reef or an island stops the water.
+ */
+class FlowParticles(val count: Int, val trail: Int, private val random: () -> Double = Math::random) {
+  val lat = DoubleArray(count)
+  val lon = DoubleArray(count)
+  val speed = FloatArray(count)
+  val age = FloatArray(count)
+  val life = FloatArray(count)
+  /** Trail ring buffers: [trail] positions per particle, newest at [head]; [filled] is how many are set. */
+  val trailLat = DoubleArray(count * trail)
+  val trailLon = DoubleArray(count * trail)
+  val head = IntArray(count)
+  val filled = IntArray(count)
+  private val rasterOf = IntArray(count) { -1 }
+  private val velocity = DoubleArray(2)
+
+  fun rasterOf(index: Int): Int = rasterOf[index]
+
+  /** Places particle [index] at a random water point of the view on some raster, or upstream of a running channel. */
+  fun spawn(index: Int, rasters: List<FlowRaster>, view: FlowView) {
+    filled[index] = 0
+    age[index] = 0f
+    life[index] = (2 + random() * 5).toFloat()
+    rasterOf[index] = -1
+    if (random() < FlowField.FEED_SHARE && feed(index, rasters, view)) return
+    for (attempt in 0 until 6) {
+      val lat = view.south + random() * (view.north - view.south)
+      val lon = view.west + random() * (view.east - view.west)
+      for (at in rasters.indices) {
+        val raster = rasters[at]
+        val cell = FlowField.cellAt(raster, lat, lon)
+        if (cell < 0 || raster.kind[cell] == FlowField.KIND_LAND) continue
+        if (raster.regional && FlowField.coveredByAtoll(rasters, lat, lon)) break
+        if (!raster.regional && FlowField.otherAtollSaysNotSea(rasters, at, lat, lon)) continue
+        this.lat[index] = lat
+        this.lon[index] = lon
+        rasterOf[index] = at
+        pushTrail(index)
+        return
+      }
+    }
+  }
+
+  private fun feed(index: Int, rasters: List<FlowRaster>, view: FlowView): Boolean {
+    fun inView(jet: FlowJet) = jet.lat >= view.south && jet.lat <= view.north && jet.lon >= view.west && jet.lon <= view.east
+    var total = 0.0
+    for (raster in rasters) for (jet in raster.jets) if (inView(jet)) total += jet.widthKm
+    if (!(total > 0)) return false
+    var pick = random() * total
+    for (at in rasters.indices) {
+      for (jet in rasters[at].jets) {
+        if (!inView(jet)) continue
+        pick -= jet.widthKm
+        if (pick > 0) continue
+        val angle = PI + (random() - 0.5) * (2 * PI / 3)
+        val distance = jet.widthKm / 2 + random() * FlowField.FEED_KM
+        val along = distance * cos(angle)
+        val across = distance * sin(angle)
+        val kmLon = 111.32 * cos(jet.lat * PI / 180)
+        val lat = jet.lat + (along * jet.north + across * jet.east) / 110.57
+        val lon = jet.lon + (along * jet.east - across * jet.north) / kmLon
+        val cell = FlowField.cellAt(rasters[at], lat, lon)
+        if (cell < 0 || rasters[at].kind[cell] == FlowField.KIND_LAND) return false
+        this.lat[index] = lat
+        this.lon[index] = lon
+        rasterOf[index] = at
+        pushTrail(index)
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun handOff(rasters: List<FlowRaster>, at: Int, lat: Double, lon: Double): Int {
+    val fromRegional = rasters[at].regional
+    var sea = -1
+    for (other in rasters.indices) {
+      if (other == at) continue
+      val regional = rasters[other].regional
+      if (regional && fromRegional) continue
+      val cell = FlowField.cellAt(rasters[other], lat, lon)
+      if (cell < 0 || rasters[other].kind[cell] != FlowField.KIND_SEA) continue
+      if (!regional) return other
+      sea = other
+    }
+    return sea
+  }
+
+  private fun pushTrail(index: Int) {
+    val next = (head[index] + 1) % trail
+    head[index] = next
+    trailLat[index * trail + next] = lat[index]
+    trailLon[index * trail + next] = lon[index]
+    if (filled[index] < trail) filled[index] += 1
+  }
+
+  /** How visible particle [index] is now, 0 to 1: fading in after it appears and out before it goes. */
+  fun opacity(index: Int): Double {
+    val shownAge = age[index].toDouble()
+    return max(0.0, min(min(1.0, shownAge / FADE_IN_S), (life[index] - shownAge) / FADE_OUT_S))
+  }
+
+  /** Forgets every trail (after the map jumps), keeping the particles where they are. */
+  fun clearTrails() {
+    for (index in 0 until count) {
+      filled[index] = 0
+      if (rasterOf[index] >= 0) pushTrail(index)
+    }
+  }
+
+  /** Forgets every particle's raster, so each is placed again (after the rasters change). */
+  fun reset() {
+    rasterOf.fill(-1)
+    filled.fill(0)
+  }
+
+  /**
+   * Moves every particle [seconds] on: [degPerKnotSecond] turns knots into degrees of latitude per second on screen,
+   * longitude scaled for the latitude. [record] adds the new position to the trail.
+   */
+  fun step(seconds: Double, rasters: List<FlowRaster>, view: FlowView, degPerKnotSecond: Double, record: Boolean) {
+    val lonScale = 1 / cos((view.south + view.north) / 2 * PI / 180)
+    for (index in 0 until count) {
+      val at = rasterOf[index]
+      age[index] = (age[index] + seconds).toFloat()
+      if (at < 0 || at >= rasters.size || age[index] > life[index]) {
+        spawn(index, rasters, view)
+        continue
+      }
+      val raster = rasters[at]
+      val lat = this.lat[index]
+      val lon = this.lon[index]
+      if (!FlowField.velocityAt(raster, lat, lon, velocity)) {
+        spawn(index, rasters, view)
+        continue
+      }
+      val speed = hypot(velocity[0], velocity[1])
+      this.speed[index] = speed.toFloat()
+      val screen = FlowField.screenFactor(speed)
+      val ve = velocity[0] * screen
+      val vn = velocity[1] * screen
+      val nextLat = lat + vn * degPerKnotSecond * seconds
+      val nextLon = lon + ve * degPerKnotSecond * lonScale * seconds
+      val from = FlowField.cellAt(raster, lat, lon)
+      val to = FlowField.cellAt(raster, nextLat, nextLon)
+      val handed =
+        if (raster.regional || to < 0) {
+          handOff(rasters, at, nextLat, nextLon)
+        } else if (raster.kind[to] == FlowField.KIND_SEA && !FlowField.stopsBetween(raster, from, to)) {
+          FlowField.openLagoonOf(rasters, at, lat, lon, nextLat, nextLon)
+        } else {
+          -1
+        }
+      if (handed >= 0) {
+        rasterOf[index] = handed
+        this.lat[index] = nextLat
+        this.lon[index] = nextLon
+        if (record) pushTrail(index)
+        continue
+      }
+      val intoOther =
+        (raster.regional && FlowField.coveredByAtoll(rasters, nextLat, nextLon)) ||
+          (!raster.regional && raster.kind[to] == FlowField.KIND_SEA && FlowField.otherAtollSaysNotSea(rasters, at, nextLat, nextLon))
+      if (FlowField.stopsBetween(raster, from, to) || intoOther) {
+        life[index] = min(life[index].toDouble(), age[index] + FADE_OUT_S).toFloat()
+        this.speed[index] = 0f
+        continue
+      }
+      if (nextLat < view.south || nextLat > view.north || nextLon < view.west || nextLon > view.east) {
+        spawn(index, rasters, view)
+        continue
+      }
+      this.lat[index] = nextLat
+      this.lon[index] = nextLon
+      if (record) pushTrail(index)
+    }
+  }
+
+  private companion object {
+    const val FADE_IN_S = 0.5
+    const val FADE_OUT_S = 0.7
+  }
+}
