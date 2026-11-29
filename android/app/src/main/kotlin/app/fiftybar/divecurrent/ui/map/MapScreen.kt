@@ -164,6 +164,9 @@ fun MapScreen(
   val atlas: AtlasViewModel = viewModel { AtlasViewModel(repository) }
   val atlasState by atlas.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.atlas) { atlas.setOn(layers.atlas) }
+  val flow: FlowViewModel = viewModel { FlowViewModel(repository) }
+  val flowState by flow.state.collectAsStateWithLifecycle()
+  LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
   var layersOpen by remember { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
   // The web list's atoll picker: "" for all atolls. Picking one also moves the map there.
@@ -188,6 +191,12 @@ fun MapScreen(
   // Android has checked the network reaches the internet, not when it merely comes up.
   val online = rememberOnline()
   LaunchedEffect(online) { if (online) viewModel.onNetworkBack() }
+
+  // The flow follows the pins: the same hour, and each pin's arrow. None from an outdated copy or a saved week: the
+  // flow is the server's current hour.
+  val flowHour = remember(state.maldivesWall, state.outdatedWall) { state.maldivesWall?.takeIf { state.outdatedWall == null }?.let(MaldivesTime::nearestHourOf) }
+  val flowArrows = remember(state.rows) { flowArrowsOf(state.rows) }
+  LaunchedEffect(flowHour, flowArrows) { flow.setHour(flowHour, flowArrows) }
 
   // A strength picked from the counts narrows the list and the pins to sites running that strength now.
   var strength by rememberSaveable { mutableStateOf<Strength?>(null) }
@@ -294,6 +303,7 @@ fun MapScreen(
           settled = box
           shelter.onView(box)
           atlas.onView(box)
+          flow.onView(box)
         },
         onTap = shelter::tap,
         atlas = atlasState.shapes,
@@ -303,6 +313,9 @@ fun MapScreen(
         highlight = peekSite?.siteId ?: highlight,
         imagery = savedImageryBoxes(),
         online = online,
+        // Under the list or another screen the map is hidden: no particles drift unseen.
+        flowRasters = if (layers.flow && !listShown && !covered) flowState.rasters else emptyList(),
+        flowStill = reducedMotion,
       )
       Column(
         // Several legends can be on at once: they scroll rather than run off a small screen.
@@ -323,6 +336,7 @@ fun MapScreen(
         for (overlay in MapOverlay.entries.mapNotNull { it.atlas }.filter { it in layers.atlas }) {
           AtlasLegend(overlay, zoomedOut = overlay in atlasState.zoomedOut)
         }
+        if (layers.flow) FlowLegend(flowState)
       }
     }
     AnimatedVisibility(
