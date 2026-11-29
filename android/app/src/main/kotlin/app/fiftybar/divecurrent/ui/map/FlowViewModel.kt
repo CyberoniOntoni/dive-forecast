@@ -193,7 +193,9 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
     build =
       viewModelScope.launch {
         if (!seaBuilt) {
-          val next = withContext(Dispatchers.Default) { buildSea(current) }
+          // The outline boxes are read here, on the main thread that writes them, not inside the background build.
+          val outlines = current.atolls.mapNotNull { boxOf(it.wayId, it.box) }
+          val next = withContext(Dispatchers.Default) { buildSea(current, outlines) }
           if (built !== into || field !== current) return@launch
           sea = next
           seaBuilt = true
@@ -230,8 +232,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   }
 
   /** The open sea, blended from every atoll's ring points, with the islands out there and each outline's box as land. */
-  private fun buildSea(current: ApiFlowField): FlowRaster? {
-    val outlines = current.atolls.mapNotNull { boxOf(it.wayId, it.box) }
+  private fun buildSea(current: ApiFlowField, outlines: List<ApiFlowBox>): FlowRaster? {
     return FlowField.buildSeaRaster(current.atolls.flatMap { it.ocean }, current.land + outlines)
   }
 
