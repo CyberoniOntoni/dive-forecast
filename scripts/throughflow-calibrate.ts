@@ -3,6 +3,7 @@ import { seaLevelSlopeAt, throughflowAt, THROUGHFLOW_SLOPE_PER_MS } from "../lib
 import { readCachedHours, seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
 import { rimForAtoll } from "../lib/rim";
+import { crossesRim } from "../lib/site-type";
 import { readCatalog } from "../lib/store";
 
 /**
@@ -11,9 +12,10 @@ import { readCatalog } from "../lib/store";
  *
  *   npm run throughflow-calibrate
  *
- * Reads only the local marine cache (no fetching). For each rim site (pass, channel thila, outer reef) with a cached
- * series, it takes the tide slope and the drift along the channel's inward axis for every hour, then for a sweep of
- * the constant prints how often sites facing the current run in and sites on the far side run out.
+ * Reads only the local marine cache (no fetching). For each across-rim site (crossesRim: pass, channel thila, corner,
+ * funnel wall) with a cached series, it takes the tide slope and the drift along the channel's inward axis for every
+ * hour, then for a sweep of the constant prints how often sites facing the current run in and sites on the far side
+ * run out.
  */
 const SWEEP = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.5];
 
@@ -24,7 +26,9 @@ async function main(): Promise<void> {
   const samples: SiteSample[] = [];
   let missing = 0;
   for (const site of catalog.sites) {
-    if (site.siteType === "lagoon" || !site.siteType) continue;
+    // Only the across-rim model applies K: walls along the reef, strait walls, lagoon sites and pins that show another
+    // channel's forecast never use it.
+    if (!crossesRim(site, catalog.sites)) continue;
     const atoll = catalog.atolls.find((item) => item.id === site.atollId);
     if (!atoll) continue;
     const { deg } = resolveBearing(site, catalog.sites, { lat: atoll.oceanLat, lon: atoll.oceanLon }, rimForAtoll(atoll));

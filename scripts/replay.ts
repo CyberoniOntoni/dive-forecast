@@ -7,7 +7,8 @@ import { rimForAtoll } from "../lib/rim";
 import { marineCacheDir, marineCacheName, marineFixtureName, parseMarineCache, seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
 import { replayReports, type BenchmarkMetrics, type ReplayResult } from "../lib/replay";
-import { alongReefHeading, flowsAlongReef, followTarget } from "../lib/site-type";
+import { flowSite } from "../lib/load-site";
+import { siteRoute } from "../lib/site-type";
 import { countedReports, listMergedSites, readCatalog, readStore } from "../lib/store";
 import type { MarineHour, Report } from "../lib/types";
 
@@ -161,14 +162,9 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
     const own = siteById.get(siteId);
     if (!own) continue;
     // A pin that shows a channel's forecast (flowFromSiteId) is replayed on that channel, as the live page shows it.
-    const site = followTarget(own, catalog.sites) ?? own;
+    const site = flowSite(own, catalog.sites);
     const atoll = atollById.get(site.atollId);
     if (!atoll) continue;
-    // A lagoon site is forecast from the flow through its atoll's rim and channels, which replay has no data for.
-    // Its fixture reports were written as into or out of the atoll and have no reading along its flow's axis.
-    if (site.siteType === "lagoon") continue;
-    // A strait wall runs east or west through the strait, which the fixtures' in/out reports do not describe.
-    if (site.siteType === "strait-wall") continue;
 
     const bearing = inwardBearingDeg(
       site,
@@ -176,8 +172,13 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       { lat: atoll.oceanLat, lon: atoll.oceanLon },
       rimForAtoll(atoll),
     );
+    // The route loadSite takes. A lagoon site is forecast from the flow through its atoll's rim and channels, which
+    // replay has no data for, and its fixture reports were written as into or out of the atoll, not along its flow's
+    // axis. A strait wall runs east or west through the strait, which the fixtures' in/out reports do not describe.
+    const { route, axisDeg } = siteRoute(site, catalog.sites, bearing);
+    if (route === "lagoon" || route === "strait") continue;
     const seaward = seawardPoint(site.lat, site.lon, bearing, seawardKmFor(site.id));
-    const alongHeadingDeg = flowsAlongReef(site, catalog.sites) ? alongReefHeading(bearing) : undefined;
+    const alongHeadingDeg = route === "along-reef" ? (axisDeg ?? undefined) : undefined;
     const benchmarkOnly = options.mode === "benchmark";
     const hours =
       cachedHoursAt(seaward.lat, seaward.lon, benchmarkOnly) ??
