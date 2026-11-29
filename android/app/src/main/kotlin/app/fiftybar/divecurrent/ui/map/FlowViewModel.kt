@@ -56,6 +56,8 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private val shapes = HashMap<String, FlowShapes>()
   /** Outline boxes from the shapes, for an atoll the field sends no box for. */
   private val shapeBoxes = HashMap<String, ApiFlowBox>()
+  /** Outlines whose shapes failed to load last time they were asked for: the legend says so while one is near. */
+  private val shapesFailed = HashSet<String>()
   private var retries = 0
 
   fun setOn(value: Boolean) {
@@ -202,6 +204,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
           val shape = shapesFor(atoll.wayId)
           if (shape == null) {
             skipped += atoll.wayId
+            publish(current, flowViewOf(view ?: box))
             continue
           }
           // The outline's own box, known once its shapes are in: a far atoll waits for the map to come near.
@@ -234,7 +237,13 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private fun publish(current: ApiFlowField, flowView: FlowView) {
     val near = current.atolls.mapNotNull { built[it.wayId] }.filter { FlowDraw.near(ApiFlowBox(it.south, it.north, it.west, it.east), flowView) }
     val rasters = near + listOfNotNull(sea)
-    val note = if (current.atolls.isEmpty()) "The flow for this hour is still loading. Move the map in a moment." else FlowDraw.NOTE
+    val failed = current.atolls.any { it.wayId in shapesFailed && it.wayId !in built && (boxOf(it.wayId, it.box)?.let { box -> FlowDraw.near(box, flowView) } ?: true) }
+    val note =
+      when {
+        current.atolls.isEmpty() -> "The flow for this hour is still loading. Move the map in a moment."
+        failed -> "An atoll here could not load, so only the open sea moves around it. Move the map to try again."
+        else -> FlowDraw.NOTE
+      }
     _state.value = FlowUiState(rasters = rasters, time = current.time, note = note)
   }
 
@@ -245,8 +254,10 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
         repository.flowShapes(wayId)
       } catch (_: ApiException) {
         // Not kept: this atoll is skipped now and asked for again on the next view.
+        shapesFailed += wayId
         return null
       }
+    shapesFailed -= wayId
     val converted = withContext(Dispatchers.Default) { FlowShapes.of(answer) }
     shapes[wayId] = converted
     if (answer.outline.isNotEmpty()) {
