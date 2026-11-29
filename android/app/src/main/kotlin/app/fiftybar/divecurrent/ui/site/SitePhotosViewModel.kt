@@ -41,6 +41,11 @@ class SitePhotosViewModel(private val siteId: String, private val account: Accou
     // Whose site it is can change with who is signed in.
     viewModelScope.launch {
       account.sessions.session.map { it?.token }.distinctUntilChanged().collect { token ->
+        // What the session kept from the last answer shows at once: GET /api/v1/me can take a while without signal,
+        // and the page (from the phone's copy) is already up.
+        account.sessions.current()?.takeIf { token != null }?.let { kept ->
+          _state.update { it.copy(isAdder = siteId in kept.addedSiteIds, blocked = kept.blocked) }
+        }
         val (adder, blocked) = if (token != null) account.siteViewer(siteId) else false to emptySet()
         _state.update { it.copy(isAdder = adder, blocked = blocked) }
       }
