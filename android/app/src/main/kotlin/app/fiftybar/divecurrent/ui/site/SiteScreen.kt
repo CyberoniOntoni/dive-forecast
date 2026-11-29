@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
@@ -135,6 +136,7 @@ fun SiteScreen(
   onShowOnMap: (ApiSite) -> Unit,
   /** "Suggest an edit" for the site's texts. */
   onEditTexts: (ApiSite) -> Unit,
+  onTextHistory: (ApiSite) -> Unit = {},
   onPeekMap: (ApiSite?) -> Unit,
   reportAt: String? = null,
 ) {
@@ -330,6 +332,7 @@ fun SiteScreen(
               onReportText = { field -> if (session != null) reportingField = field else onSignIn() },
               myNickname = session?.nickname,
               onEditTexts = { onEditTexts(s) },
+              onTextHistory = { onTextHistory(s) },
             ) {
               // The answer to a report of the texts; on a pin added in the app it shows under the site's own Report.
               if (!(s.userAdded && !photosState.isAdder)) {
@@ -557,6 +560,7 @@ private fun AboutCard(
   /** The signed-in diver's nickname: no Report on their own text. */
   myNickname: String? = null,
   onEditTexts: () -> Unit = {},
+  onTextHistory: () -> Unit = {},
   adder: @Composable () -> Unit = {},
 ) {
   val colors = CurrentTheme.colors
@@ -568,6 +572,12 @@ private fun AboutCard(
   }
   // The header above already says the kind of site, its atoll and depths; this card is the divers' words about it.
   SurfaceCard(title = "About the site") {
+    // The site page's facts line from the server ("5–30 m, channel 80 m wide, up to 25 m deep"); its sources are
+    // links at the foot of the card. The header already gives the dive depths, so a line with only those and no source
+    // would just say them again.
+    site.factsLine
+      ?.takeIf { site.factsSources.isNotEmpty() || site.factsChannel }
+      ?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam.copy(alpha = 0.9f)) }
     if (site.userAdded) Text("Added by a diver", style = MaterialTheme.typography.bodySmall, color = colors.mist)
     if (site.approximatePin) {
       Text(
@@ -633,6 +643,10 @@ private fun AboutCard(
         accent = true,
         onClick = onEditTexts,
       )
+      if (site.textHistory) {
+        HorizontalDivider(color = colors.line)
+        LinkRow(Icons.Filled.DateRange, "Text history", detail = "Every approved edit, word by word", onClick = onTextHistory)
+      }
       HorizontalDivider(color = colors.line)
       LinkRow(Icons.AutoMirrored.Filled.ExitToApp, "Open on the web", detail = BuildConfig.WEB_URL.substringAfter("://")) {
         uri.openUri("${BuildConfig.WEB_URL}/sites/${site.id}")
@@ -640,6 +654,12 @@ private fun AboutCard(
       site.sourceUrl?.let { source ->
         HorizontalDivider(color = colors.line)
         LinkRow(Icons.Filled.Info, "Source", detail = Uri.parse(source).host?.removePrefix("www.") ?: source) { uri.openUri(source) }
+      }
+      // Where the depth and channel figures come from ("Depth", "Channel", or one "Source").
+      for (fact in site.factsSources.filter { it.url != site.sourceUrl }) {
+        HorizontalDivider(color = colors.line)
+        val label = if (fact.label == "Source") "Source of the figures" else "${fact.label} source"
+        LinkRow(Icons.Filled.Info, label, detail = Uri.parse(fact.url).host?.removePrefix("www.") ?: fact.url) { uri.openUri(fact.url) }
       }
     }
   }

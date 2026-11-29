@@ -60,6 +60,9 @@ Every site on the map (the catalog and pins added in the app) and the atolls' na
       "sourceUrl": "https://…",
       "diveTopM": 5,
       "diveMaxM": 30,
+      "factsLine": "5–30 m",
+      "factsSources": [{ "label": "Source", "url": "https://…" }],
+      "factsChannel": false,
       "approximatePin": false,
       "pinNote": null,
       "description": null,
@@ -69,6 +72,7 @@ Every site on the map (the catalog and pins added in the app) and the atolls' na
       "writtenByLine": null,
       "editedFields": [],
       "editedBy": {},
+      "textHistory": false,
       "photoUrls": ["/site-photos/<site>/<photo>.jpg"],
       "adderNickname": null
     }
@@ -87,7 +91,12 @@ while `howToDive` is still the adder's own text on a pin added in the app, and `
 whose approved edits wrote them, in the order they first did; `writtenByLine` is that credit as the web says it
 ("Written by Ann, Bob and Cy."), or null. `editedFields` lists the texts that show a diver's approved edit, each
 reportable with `POST /api/v1/flags` (`kind` `"text"`, `field`), and `editedBy` the nickname of whoever wrote each
-(null for a former diver), so the app leaves Report off the signed-in diver's own.
+(null for a former diver), so the app leaves Report off the signed-in diver's own. `textHistory` is true when the
+site has an approved edit still standing, so `GET /api/v1/sites/{id}/history` has something to show.
+`factsLine` is the published dive depths and channel size in one line, as the site page says it ("5–30 m, channel
+80 m wide, up to 25 m deep"), or null; `factsSources` the links to where those figures came from (one `"Source"`, or
+`"Depth"` and `"Channel"` when they are two pages), each an http(s) `url`; `factsChannel` is true when the line gives
+the channel's width or depth, not only the dive depths.
 An atoll's `bounds` is the box round its outline, for saving the atoll for offline use; null when no outline is stored
 (the app then pads the box round the atoll's sites).
 
@@ -622,6 +631,37 @@ the edit went live at once.
 Withdraws the diver's own edit while it waits (`mine.id`); it does not give that day's slot back. It answers 404 when the edit is not that diver's, is on another site, or is no longer waiting, including when a
 moderator approved or rejected it just before the withdraw arrived; read the form again (`GET …/texts`) to see what
 happened to it.
+
+### `GET /api/v1/sites/{id}/history`
+
+The site's text history, as the web's `/sites/{id}/history`: every approved edit of its texts still standing, newest
+first, each diffed word by word against the text it followed. No token needed; with one, a diver who blocked the
+adder sees it without the adder's own how to dive it, and a moderator also sees revisions taken back (`reverted`).
+`Cache-Control: private, no-store`; 404 for a site not on the map.
+
+```json
+{
+  "apiVersion": 1,
+  "siteId": "banana-reef",
+  "siteName": "Banana Reef",
+  "revisions": [
+    {
+      "id": "…",
+      "nickname": "Ann",
+      "at": "2026-11-25T04:12:00.000Z",
+      "reverted": false,
+      "changes": [
+        { "field": "description", "label": "About the site", "cleared": false,
+          "diff": [{ "kind": "same", "text": "A " }, { "kind": "removed", "text": "sandy" }, { "kind": "added", "text": "rocky" }, { "kind": "same", "text": " slope." }] }
+      ]
+    }
+  ],
+  "startedWith": ["About the site"]
+}
+```
+
+`nickname` is null for a former diver. `diff` parts join to the old text without the `added` ones and to the new text
+without the `removed` ones. `startedWith` names the texts the site had before any edit, from its first entry.
 
 ## Adding sites
 

@@ -17,10 +17,10 @@ import { toMaldivesWall } from "@/lib/forecast";
 import { navigateHref } from "@/lib/navigate-tab";
 import { nearestForecastHour } from "@/lib/nowcast";
 import { atollNamesById } from "@/lib/site-labels";
-import { diveDepthPhrase, formatMetres, nonNegativeMetres, siteKindLabel } from "@/lib/site-facts";
+import { siteFactsLine, siteKindLabel } from "@/lib/site-facts";
 import { currentWallHour, MALDIVES_TIME, timeZoneForSite } from "@/lib/site-time";
 import { readCatalog } from "@/lib/store";
-import { UNSEEDED_ATOLL_ID, type DepthKind, type HourForecast, type Site } from "@/lib/types";
+import { UNSEEDED_ATOLL_ID, type HourForecast, type Site } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -169,7 +169,7 @@ function fetchedStamp(fetchedAt: number | null): { wall: string; iso: string } |
 /** "Channel thila · South Male · 16–30 m · Source": the site type, its atoll and the published facts in one line. */
 function SiteFacts({ site }: { site: Site }) {
   const atoll = atollNamesById(readCatalog().atolls)[site.atollId];
-  const line = publishedLine(site);
+  const line = siteFactsLine(site);
   const placed = site.pinPlacement === "imagery" ? "position approximate" : null;
   const parts = [siteKindLabel(site, { source: true }), atoll ?? null, line ? line.text : null, placed].filter(
     (part): part is string => part != null,
@@ -197,61 +197,3 @@ function SiteFacts({ site }: { site: Site }) {
   );
 }
 
-type SourceLink = { href: string; label: string };
-
-function publishedLine(site: Site): { text: string; sources: SourceLink[] } | null {
-  // A dive can start at the surface, so 0 m is a depth here; a channel cannot be 0 m wide or deep.
-  const top = nonNegativeMetres(site.diveTopM);
-  const max = nonNegativeMetres(site.diveMaxM);
-  const width = positiveMetres(site.channelWidthM);
-  const channelDepth = positiveMetres(site.channelDepthM);
-  const phrases = [diveDepthPhrase(top, max), channelPhrase(width, channelDepth, site.channelDepthKind)].filter(
-    (phrase): phrase is string => phrase != null,
-  );
-  if (phrases.length === 0) return null;
-  const text = phrases.join(", ");
-  const hasDiveDepth = top != null || max != null;
-  const hasChannel = width != null || channelDepth != null;
-  return {
-    text: text.charAt(0).toUpperCase() + text.slice(1),
-    sources: publishedSources(hasDiveDepth, hasChannel, site),
-  };
-}
-
-
-function channelPhrase(width: number | null, depth: number | null, kind: DepthKind | undefined): string | null {
-  const parts: string[] = [];
-  if (width != null) parts.push(`${formatMetres(width)} m wide`);
-  if (depth != null) parts.push(channelDepthWords(formatMetres(depth), kind));
-  if (parts.length === 0) return null;
-  return `channel ${parts.join(", ")}`;
-}
-
-/** The source's own kind of depth, so a maximum never reads as the channel's depth. */
-function channelDepthWords(metres: string, kind: DepthKind | undefined): string {
-  if (kind === "max" || kind === "range") return `up to ${metres} m deep`;
-  if (kind === "least") return `at least ${metres} m deep`;
-  return `${metres} m deep`;
-}
-
-function publishedSources(hasDiveDepth: boolean, hasChannel: boolean, site: Site): SourceLink[] {
-  const depthHref = hasDiveDepth ? httpUrl(site.depthSourceUrl) : null;
-  const channelHref = hasChannel ? httpUrl(site.channelSourceUrl) : null;
-  if (depthHref == null || channelHref == null || depthHref === channelHref) {
-    const href = depthHref ?? channelHref;
-    if (!href) return [];
-    return [{ href, label: "Source" }];
-  }
-  return [
-    { href: depthHref, label: "Depth" },
-    { href: channelHref, label: "Channel" },
-  ];
-}
-function positiveMetres(value: number | undefined): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
-  return value;
-}
-
-function httpUrl(value: string | undefined): string | null {
-  return typeof value === "string" && /^https?:\/\//.test(value) ? value : null;
-}

@@ -153,6 +153,9 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
     return decode(fetch(Request.Builder().url(url).get()))
   }
 
+  /** The site's text history; with a token, as that diver sees it (blocks, a moderator's taken-back revisions). */
+  suspend fun siteHistory(siteId: String, token: String?): ApiSiteHistory = get<ApiSiteHistory>(listOf("api", "v1", "sites", siteId, "history"), token).first
+
   /** The site's ratings and reviews; with a token, the diver's own too. */
   suspend fun reviews(siteId: String, token: String?): ApiReviews = get<ApiReviews>(listOf("api", "v1", "sites", siteId, "reviews"), token).first
 
