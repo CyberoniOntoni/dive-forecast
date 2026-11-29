@@ -46,6 +46,8 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private var arrows: Map<String, FlowVector> = emptyMap()
   private var field: ApiFlowField? = null
   private var load: Job? = null
+  /** The wait before the next try after a failed or partial load; while it runs, a map move does not ask again. */
+  private var retry: Job? = null
   private var build: Job? = null
   /** Rasters built for the current field and arrows, by way id. */
   private var built = HashMap<String, FlowRaster>()
@@ -61,6 +63,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
     on = value
     if (!value) {
       load?.cancel()
+      retry?.cancel()
       build?.cancel()
       // The rasters are large: a layer switched off lets them go; the outlines stay for when it comes back.
       field = null
@@ -79,6 +82,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
     arrows = nextArrows
     if (changedTime) {
       load?.cancel()
+      retry?.cancel()
       field = null
       retries = 0
     }
@@ -114,10 +118,11 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
     }
     val current = field
     if (current == null || current.time != hour) {
-      loadField(hour)
+      // After a failed load the next try waits its turn (retryLater), however often the map moves meanwhile.
+      if (retry?.isActive != true) loadField(hour)
       return
     }
-    buildVisible(current, box)
+    buildVisible(current)
   }
 
   private fun loadField(hour: String) {
@@ -153,7 +158,8 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private fun retryLater(hour: String) {
     val wait = minOf(RETRY_MS shl minOf(retries, 4), MAX_RETRY_MS)
     retries += 1
-    viewModelScope.launch {
+    retry?.cancel()
+    retry = viewModelScope.launch {
       delay(wait)
       if (!on || time != hour || load?.isActive == true) return@launch
       loadField(hour)
@@ -162,33 +168,52 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
 
   private fun boxOf(wayId: String, box: ApiFlowBox?): ApiFlowBox? = box ?: shapeBoxes[wayId]
 
-  /** Builds the rasters of the atolls near [box] that are not built yet, one at a time, each shown as it is ready. */
-  private fun buildVisible(current: ApiFlowField, box: MapViewBox) {
-    build?.cancel()
-    val flowView = FlowView(box.south, box.west, box.north, box.east)
-    val wanted = current.atolls.filter { atoll -> boxOf(atoll.wayId, atoll.box)?.let { FlowDraw.near(it, flowView) } ?: true }
-    publish(current, flowView)
-    val todo = wanted.filter { it.wayId !in built }
-    if (todo.isEmpty() && seaBuilt) return
+  private fun flowViewOf(box: MapViewBox) = FlowView(box.south, box.west, box.north, box.east)
+
+  /**
+   * Builds the rasters of the atolls near the view that are not built yet, one at a time, each shown as it is ready.
+   * A build under way is not dropped when the map moves (the raster's work cannot be stopped half way, so it would
+   * only start again): it carries on with the atolls near the newest view.
+   */
+  private fun buildVisible(current: ApiFlowField) {
+    view?.let { publish(current, flowViewOf(it)) }
+    if (build?.isActive == true) return
     val into = built
     val forArrows = arrows
     build =
       viewModelScope.launch {
         if (!seaBuilt) {
-          sea = withContext(Dispatchers.Default) { buildSea(current) }
+          val next = withContext(Dispatchers.Default) { buildSea(current) }
+          if (built !== into || field !== current) return@launch
+          sea = next
           seaBuilt = true
-          publish(current, flowView)
+          view?.let { publish(current, flowViewOf(it)) }
         }
-        for (atoll in todo) {
-          val shape = shapesFor(atoll.wayId) ?: continue
+        // Atolls whose outline did not load this time: skipped now, asked for again on a later view.
+        val skipped = HashSet<String>()
+        while (true) {
+          val box = view ?: return@launch
+          if (box.zoom < FlowDraw.MIN_ZOOM) return@launch
+          val flowView = flowViewOf(box)
+          val atoll =
+            current.atolls.firstOrNull { atoll ->
+              atoll.wayId !in into && atoll.wayId !in skipped && (boxOf(atoll.wayId, atoll.box)?.let { FlowDraw.near(it, flowView) } ?: true)
+            } ?: return@launch
+          val shape = shapesFor(atoll.wayId)
+          if (shape == null) {
+            skipped += atoll.wayId
+            continue
+          }
+          // The outline's own box, known once its shapes are in: a far atoll waits for the map to come near.
           val outlineBox = boxOf(atoll.wayId, atoll.box)
-          if (outlineBox != null && !FlowDraw.near(outlineBox, flowView)) continue
+          if (outlineBox != null && !FlowDraw.near(outlineBox, flowViewOf(view ?: box))) continue
           val raster =
             withContext(Dispatchers.Default) { FlowField.buildFlowRaster(atoll, shape, FlowField.gatesOf(atoll, forArrows), current.atolls.flatMap { it.ocean }) }
           if (built !== into || field !== current) return@launch
           into[atoll.wayId] = raster
-          forgetFar(flowView)
-          publish(current, flowView)
+          val latest = view?.let(this::flowViewOf) ?: flowView
+          forgetFar(latest)
+          publish(current, latest)
         }
       }
   }
