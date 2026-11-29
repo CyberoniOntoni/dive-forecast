@@ -148,9 +148,6 @@ object FlowField {
   /** One step of a lagoon cell's speed on the wire (lib/flow-wire.ts FLOW_QUANTUM_KN). */
   private const val FLOW_QUANTUM_KN = 0.025
 
-  /** The map's speed for each forecast band, knots (lib/flow-wire.ts FLOW_KNOTS), by the API's strength word. */
-  val FLOW_KNOTS: Map<String, Double> = mapOf("slack" to 0.1, "mild" to 0.8, "strong" to 1.6, "too_strong" to 2.5)
-
   private class Frame(val kmLon: Double)
 
   private class Box(val south: Double, val north: Double, val west: Double, val east: Double)
