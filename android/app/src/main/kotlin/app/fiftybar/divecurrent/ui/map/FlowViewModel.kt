@@ -49,6 +49,8 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   /** The wait before the next try after a failed or partial load; while it runs, a map move does not ask again. */
   private var retry: Job? = null
   private var build: Job? = null
+  /** The raster map the running [build] fills; a new field or new arrows start a new map, and a new build with it. */
+  private var buildFor: HashMap<String, FlowRaster>? = null
   /** Rasters built for the current field and arrows, by way id. */
   private var built = HashMap<String, FlowRaster>()
   private var sea: FlowRaster? = null
@@ -179,8 +181,11 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
    */
   private fun buildVisible(current: ApiFlowField) {
     view?.let { publish(current, flowViewOf(it)) }
-    if (build?.isActive == true) return
+    // One under way for this field and these arrows carries on; one for a field or arrows since replaced gives way.
+    if (build?.isActive == true && buildFor === built) return
+    build?.cancel()
     val into = built
+    buildFor = into
     val forArrows = arrows
     build =
       viewModelScope.launch {
