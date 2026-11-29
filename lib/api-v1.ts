@@ -1012,7 +1012,7 @@ export type ApiFlowField = {
   time: string;
   /** Outlines left out this hour (series not cached yet, or a failure): ask again in a while. */
   missing: number;
-  /** Islands outside every outline as boxes, for the open sea between the atolls. */
+  /** Islands outside every outline, and those of an outline left out this hour (`missing`), as boxes: the open sea stops there. */
   land: FlowBox[];
   atolls: ApiFlowAtoll[];
 };

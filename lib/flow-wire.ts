@@ -68,8 +68,8 @@ export type FlowFieldView = {
   atolls: FlowAtoll[];
   missing?: number;
   /**
-   * Islands outside every outline as boxes, for the open sea between the atolls (water stops there). Absent in fields
-   * saved before it was added.
+   * Islands outside every outline, and those of an outline left out this hour (`missing`), as boxes, for the open sea
+   * between the atolls (water stops there). An outline left out is not boxed. Absent in fields saved before it was added.
    */
   land?: { south: number; north: number; west: number; east: number }[];
 };

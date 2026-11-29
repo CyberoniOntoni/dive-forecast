@@ -549,7 +549,7 @@ data class ApiFlowField(
   val time: String,
   /** Outlines left out (series not cached yet): ask again in a while. */
   val missing: Int = 0,
-  /** Islands outside every outline, as boxes: the open sea stops there. */
+  /** Islands outside every outline, and those of an outline left out this hour (missing), as boxes: the open sea stops there. */
   val land: List<ApiFlowBox> = emptyList(),
   val atolls: List<ApiFlowAtoll> = emptyList(),
 )
