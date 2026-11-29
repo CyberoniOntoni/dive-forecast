@@ -58,16 +58,18 @@ def main() -> None:
 def gap_section(profile: np.ndarray) -> dict | None:
     """The open-water gap nearest the transect's middle, as in lib/channel-gap.ts, with its mean and deepest depth.
 
-    A masked grid cell (NaN) is unobserved: it is neither reef nor open water, so it never closes a gap as a shoulder,
-    and a gap with one in it gives no section, the rule sectionFromTransect (lib/floor-sample.ts) applies to an
-    unobserved sample.
+    A masked grid cell (NaN) is unobserved: it is neither reef nor open water, so it never closes a gap as a shoulder
+    and never starts one, and a gap with one in it gives no section, the rule sectionFromTransect (lib/floor-sample.ts)
+    applies to an unobserved sample.
     """
-    reef = np.isfinite(profile) & (profile <= REEF_M)
+    observed = np.isfinite(profile)
+    reef = observed & (profile <= REEF_M)
+    water = observed & (profile > REEF_M)
     n = len(profile)
     mid = (n - 1) // 2
     for off in range(SEARCH_STEPS + 1):
         for i in [mid] if off == 0 else [mid - off, mid + off]:
-            if i < 0 or i >= n or reef[i]:
+            if i < 0 or i >= n or not water[i]:
                 continue
             lo = hi = i
             while lo > 0 and not reef[lo - 1]:
