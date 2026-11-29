@@ -69,7 +69,7 @@ What it does:
   system photo picker (no storage permission) and are shrunk on the phone as the web's picker does them
   (`ui/site/PhotoShrink.kt`: turned upright, 1600 px, JPEG), then sent one by one.
 - **Map layers**: the layers button beside the search pill has the web map's menu: the base (satellite, street map or none) and every
-  overlay, kept between launches. The map starts on satellite with only the coordinate grid (the web also starts seamarks on; on a phone they crowd the badges), and depth shading or
+  overlay, kept between launches. The map starts on satellite with the current flow and the coordinate grid (the web also starts seamarks on; on a phone they crowd the badges), and depth shading or
   contours over satellite show the street map instead. The Allen Coral Atlas reef
   outline, reef zones and bottom types read the web map's static tiles under `/overlays/` (`domain/AtlasOverlay.kt`,
   `ui/map/AtlasViewModel.kt`: only tiles in view, from each overlay's zoom) with the web's colour key; depth shading
@@ -78,7 +78,13 @@ What it does:
   round it shaded by felt wave height, with the web legend's hour picker and a tap readout (`GET /api/v1/shelter`,
   `/shelter/shapes/{wayId}`, `/shelter/point`). The shading is drawn as the web draws it: `domain/ShelterField.kt` ports
   `fieldPixels` (checked pixel for pixel against it), and `ui/map/ShelterRaster.kt` scales each atoll's cells up and
-  cuts them to its outline and islands once, where the web cuts on screen.
+  cuts them to its outline and islands once, where the web cuts on screen. "Current flow" drifts particles with fading
+  trails through each atoll near the view at the pins' hour, as the web's layer: `ui/map/FlowViewModel.kt` reads
+  `GET /api/v1/flow` and `/flow/shapes/{wayId}` and builds each atoll's raster off the main thread with
+  `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), and `ui/map/FlowOverlay.kt`
+  steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes, particle count and
+  on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen it
+  draws nothing. Its legend is folded until tapped.
 - **Offline**: the last body of each read endpoint except boat routes and the sea state layer (about one position or
   view) is kept in Room as raw JSON and shown with its age when the server
   cannot be reached (API.md § Caching). A 404 is never hidden behind an old copy. Allen Coral Atlas tiles are kept the

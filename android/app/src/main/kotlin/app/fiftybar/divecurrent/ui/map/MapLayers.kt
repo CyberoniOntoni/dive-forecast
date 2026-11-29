@@ -11,8 +11,8 @@ enum class BaseMap(val label: String) {
 }
 
 /**
- * The web map's overlays (lib/map-layers.ts OVERLAYS), in its menu order. Only the coordinate grid starts on, over the
- * satellite base (the web also starts seamarks on; on a phone they crowd the badges). [key] is the web's id and the
+ * The web map's overlays (lib/map-layers.ts OVERLAYS), in its menu order. The current flow and the coordinate grid start
+ * on, over the satellite base (the web also starts seamarks on; on a phone they crowd the badges). [key] is the web's id and the
  * saved preference's name.
  */
 enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean, val atlas: AtlasOverlay? = null) {
@@ -24,6 +24,7 @@ enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean
   SonarDepths("sonarDepths", "Sonar depths", false),
   DepthContours("depthContours", "Depth contours", false),
   Shelter("shelter", "Sheltered water", false),
+  Flow("flow", "Current flow", true),
   Grid("grid", "Coordinate grid", true),
 }
 
@@ -40,6 +41,9 @@ data class MapLayers(
 
   val grid: Boolean
     get() = MapOverlay.Grid in overlays
+
+  val flow: Boolean
+    get() = MapOverlay.Flow in overlays
 
   /** The Atlas overlays switched on. */
   val atlas: Set<AtlasOverlay>

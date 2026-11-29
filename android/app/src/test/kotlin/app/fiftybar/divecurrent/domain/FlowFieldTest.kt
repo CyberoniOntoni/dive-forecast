@@ -146,6 +146,16 @@ class FlowFieldTest {
   }
 
   @Test
+  fun `a particle running off an atoll's grid with no open sea to take it is placed again, not read off the grid`() {
+    // The open sea not built yet: a particle leaving the atoll's grid has nowhere to go (a crash on the phone).
+    val flock = FlowParticles(300, 16, goldenRandom(7))
+    val rasters = listOf(raster)
+    val view = FlowView(raster.south - 0.2, raster.west - 0.2, raster.north + 0.2, raster.east + 0.2)
+    for (step in 0 until 400) flock.step(0.05, rasters, view, 0.3, step % 2 == 1)
+    for (index in 0 until flock.count) assertTrue(flock.rasterOf(index) in -1..0)
+  }
+
+  @Test
   fun `reads the lagoon vectors as signed byte pairs in steps of a fortieth of a knot, and refuses text that is not base64`() {
     // [1, -2] and [127, -128]: base64 of 01 FE 7F 80.
     val (east, north) = FlowField.decodeVectors("Af5/gA==")!!

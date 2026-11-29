@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,7 @@ import app.fiftybar.divecurrent.data.api.ApiBounds
 import app.fiftybar.divecurrent.data.api.GlanceTone
 import app.fiftybar.divecurrent.domain.AtlasOverlay
 import app.fiftybar.divecurrent.domain.CoordinateGrid
+import app.fiftybar.divecurrent.domain.FlowRaster
 import app.fiftybar.divecurrent.ui.theme.CurrentColors
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -179,6 +182,10 @@ fun SiteMapView(
   imagery: List<ApiBounds> = emptyList(),
   /** The phone reaches the internet (rememberOnline); without, a saved atoll's imagery shows through the base. */
   online: Boolean = true,
+  /** The current-flow rasters to drift particles through (FlowViewModel); empty draws no flow. */
+  flowRasters: List<FlowRaster> = emptyList(),
+  /** The phone's animations are off: the flow is drawn as still streamlines. */
+  flowStill: Boolean = false,
 ) {
   val context = LocalContext.current
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -335,7 +342,13 @@ fun SiteMapView(
     showShelter(s, shelterIds, shelterImages, shelterOpacity)
   }
 
-  AndroidView(factory = { mapView }, modifier = modifier)
+  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers): faint trails, so the
+  // pins still read through them.
+  Box(modifier) {
+    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+    val m = map
+    if (m != null && style != null && flowRasters.isNotEmpty()) FlowOverlay(m, flowRasters, flowStill, Modifier.fillMaxSize())
+  }
 }
 
 /**
