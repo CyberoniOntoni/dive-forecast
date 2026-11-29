@@ -215,8 +215,11 @@ export function recentActivity(
 
   if (wanted.has("edit")) {
     // The revisions each site's fields show now: only those can be taken back (takeBackTexts in lib/moderation.ts).
+    // A site taken down shows none.
+    const takenDown = new Set(store.sites.filter((site) => site.hidden).map((site) => site.id));
     const shown = new Map<string, Set<string>>();
     const showsNow = (siteId: string, editId: string) => {
+      if (takenDown.has(siteId)) return false;
       if (!shown.has(siteId)) shown.set(siteId, new Set([...liveSources(store, siteId).values()].map((item) => item.id)));
       return shown.get(siteId)!.has(editId);
     };
@@ -234,11 +237,13 @@ export function recentActivity(
             ? `rejected${reviewer ? ` by ${reviewer}` : ""}${edit.rejectReason ? `: ${edit.rejectReason}` : ""}`
             : edit.revertedAt
               ? "approved, then taken back"
-              : !live
-                ? "approved, since written over"
-                : edit.reviewerId === edit.userId
-                  ? "live (a moderator's own)"
-                  : `approved${reviewer ? ` by ${reviewer}` : ""}`;
+              : takenDown.has(edit.siteId)
+                ? "approved, site taken down"
+                : !live
+                  ? "approved, since written over"
+                  : edit.reviewerId === edit.userId
+                    ? "live (a moderator's own)"
+                    : `approved${reviewer ? ` by ${reviewer}` : ""}`;
       const texts = (Object.keys(edit.changes) as WikiField[]).map((field) => `${WIKI_LABELS[field]}: ${edit.changes[field] || "(cleared)"}`);
       push({
         key: `edit:${edit.id}`,

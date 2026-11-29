@@ -624,6 +624,15 @@ describe("addReport guards", () => {
     await expect(addReport({ ...dive, siteId: "kondey-kandu" })).resolves.toBeTruthy();
   });
 
+  it("still refuses the dive at the other pin after a moderator hid the first report", async () => {
+    const dive = { siteId: "kondey-coral-garden", time: "2026-09-27T08:00", direction: "incoming", strength: "mild" };
+    await addReport(dive);
+    await mutateStore((store) => {
+      store.reports[0].hiddenAt = "2026-09-27T12:00:00Z";
+    });
+    await expect(addReport({ ...dive, siteId: "kondey-kandu" })).rejects.toThrow("You already reported this dive at Coral Garden.");
+  });
+
   it("accepts the same report again once the double-submission window has passed", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T09:00", direction: "outgoing", strength: "mild" };
     await addReport(report);

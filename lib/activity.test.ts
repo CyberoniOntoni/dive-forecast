@@ -93,6 +93,11 @@ describe("recent activity for moderators", () => {
     expect(byKey.get("edit:old")).toMatchObject({ summary: "Edit to About the site (approved, since written over)", removable: null });
     expect(byKey.get("edit:over")?.removable).toEqual({ kind: "text", siteId: "cat", userId: "ann" });
     expect(byKey.get("edit:tips")?.removable).toEqual({ kind: "text", siteId: "cat", userId: "bad" });
+    // On a site taken down, no field shows it, so there is nothing to take back.
+    data.sites[0].hidden = true;
+    data.siteEdits.push({ ...approved("down", "ann", "2026-11-23T00:00:00Z", { description: "Gone." }), siteId: data.sites[0].id });
+    const down = recentActivity(data, lookup, NOW, { kinds: ["edit"] }).find((item) => item.key === "edit:down");
+    expect(down).toMatchObject({ summary: "Edit to About the site (approved, site taken down)", removable: null });
   });
 
   it("lists every kind from the last 30 days, newest first, and never an email", () => {

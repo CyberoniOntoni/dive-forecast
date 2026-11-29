@@ -38,12 +38,12 @@ import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
 import { reportAwards } from "./points";
 import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
-  addReport as persistReport,
   addReviewPhotoRecord,
   addSitePhotoRecord,
   addUserSite,
   findSite,
   listMergedSites,
+  mutateStore,
   ratingsForSite,
   readCatalog,
   readStore,
@@ -397,7 +397,7 @@ export async function addReport(input: unknown): Promise<Report> {
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
   requireNotDuplicate(site.id, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
-  requireNotReportedAtFlowMate(session.userId, site, time);
+  requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
   const predicted = past
@@ -423,7 +423,11 @@ export async function addReport(input: unknown): Promise<Report> {
   const along = await reportAlongHeading(site);
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;
-  return persistReport(report);
+  return mutateStore((store) => {
+    requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
+    store.reports.push(report);
+    return report;
+  });
 }
 
 export async function addReportAction(siteId: string, formData: FormData): Promise<ReportActionState> {
@@ -737,15 +741,20 @@ function requireNotDuplicate(siteId: string, time: string, direction: Direction,
 /**
  * A pin that shows a channel's forecast and the channel itself are one place for a dive (forecastReportsForFlow): a
  * diver who reported this dive at one of them cannot report it again at the other, where it would teach the same
- * forecast twice and earn twice.
+ * forecast twice and earn twice. Any of the diver's own reports counts, a hidden one too, so hiding a report does not
+ * open the other pin to the same dive. Checked before the tide fetch and again in the write, so two sends at once
+ * cannot both pass.
  */
-function requireNotReportedAtFlowMate(userId: string, site: Site, time: string): void {
-  const diveMs = parseWall(time);
+function requireNotReportedAtFlowMate(reports: readonly Report[], userId: string, site: Site, time: string): void {
   const sites = readCatalog().sites;
-  const other = forecastReportsForFlow(site, sites).find(
+  const leadOf = flowLeadOf(sites);
+  const lead = leadOf(site.id);
+  const diveMs = parseWall(time);
+  const other = reports.find(
     (report) =>
       report.userId === userId &&
       report.siteId !== site.id &&
+      leadOf(report.siteId) === lead &&
       Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000,
   );
   if (!other) return;
