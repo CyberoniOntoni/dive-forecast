@@ -1,6 +1,7 @@
 package app.fiftybar.divecurrent.data
 
 import app.fiftybar.divecurrent.data.api.AddSiteBody
+import app.fiftybar.divecurrent.data.api.ApiBlocked
 import app.fiftybar.divecurrent.data.api.ApiCodeSent
 import app.fiftybar.divecurrent.data.api.ApiDiver
 import app.fiftybar.divecurrent.data.api.ApiEditablePlan
@@ -179,7 +180,15 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
   suspend fun report(body: FlagBody) = signedIn { api.flag(it, body) }
 
   /** Blocks or unblocks a diver: their reviews and photos are no longer shown to this one. */
-  suspend fun block(nickname: String, blocked: Boolean) = signedIn { api.block(it, nickname, blocked) }
+  /** Blocks or unblocks a diver; the session's block list follows at once, so a site read offline agrees. */
+  suspend fun block(nickname: String, blocked: Boolean): ApiBlocked {
+    val answer = signedIn { api.block(it, nickname, blocked) }
+    sessions.current()?.let { session ->
+      val key = nickname.lowercase()
+      sessions.remember(session.nickname, if (blocked) session.blocked + key else session.blocked - key, session.addedSiteIds)
+    }
+    return answer
+  }
 
   /** Agrees to the content rules (/terms). */
   suspend fun acceptTerms() = signedIn { api.acceptTerms(it) }

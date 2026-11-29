@@ -231,6 +231,10 @@ class AccountRepositoryTest {
     server.enqueue(reply(503, """{"apiVersion":1,"error":{"code":"unavailable","message":"Down."}}"""))
     assertEquals(true to setOf("rude"), account.siteViewer("pin"))
     assertEquals(setOf("rude"), storage.saved?.blocked)
+    // A block made in the app joins the kept list straight away, so offline it holds too.
+    server.enqueue(reply(200, """{"apiVersion":1,"nickname":"Loud","blocked":true}"""))
+    account.block("Loud", true)
+    assertEquals(setOf("rude", "loud"), storage.saved?.blocked)
     account.signOut()
     assertEquals(false to emptySet<String>(), account.siteViewer("pin"))
   }
