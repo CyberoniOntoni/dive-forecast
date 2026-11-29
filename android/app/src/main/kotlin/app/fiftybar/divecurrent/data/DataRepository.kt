@@ -75,8 +75,22 @@ class DataRepository(
   suspend fun forecast(siteId: String): Loaded<ApiForecast> =
     load(Keys.forecast(siteId), ApiForecast.serializer()) { api.forecast(siteId).second }
 
-  suspend fun reports(siteId: String, token: String? = null): Loaded<ApiRecentReports> =
-    load(Keys.reports(siteId), ApiRecentReports.serializer()) { api.reports(siteId, token).second }
+  /**
+   * The site's recent reports. Only the answer to a fetch without a token is kept: the signed-in answer is the diver's
+   * own (API.md: it may hold reports only they may see, and is never kept), so it is returned as it is, and when it
+   * fails the shared copy stands in.
+   */
+  suspend fun reports(siteId: String, token: String? = null): Loaded<ApiRecentReports> {
+    if (token == null) return load(Keys.reports(siteId), ApiRecentReports.serializer()) { api.reports(siteId, null).second }
+    val text =
+      try {
+        api.reports(siteId, token).second
+      } catch (e: ApiException) {
+        if (e is ApiException.Server && e.code == "not_found") throw e
+        return cached(Keys.reports(siteId), ApiRecentReports.serializer(), e) ?: throw e
+      }
+    return Loaded(ApiJson.decodeFromString(ApiRecentReports.serializer(), text), now())
+  }
 
   suspend fun cachedReports(siteId: String): Loaded<ApiRecentReports>? =
     cached(Keys.reports(siteId), ApiRecentReports.serializer(), null)
@@ -204,7 +218,8 @@ class DataRepository(
 
     fun forecast(id: String) = "forecast/$id"
 
-    fun reports(id: String) = "reports/$id"
+    /** Only answers fetched without a token. Not "reports/": copies kept under that key may hold a signed-in answer. */
+    fun reports(id: String) = "reports-public/$id"
 
     fun atlas(folder: String, file: String) = "atlas/$folder/$file"
   }

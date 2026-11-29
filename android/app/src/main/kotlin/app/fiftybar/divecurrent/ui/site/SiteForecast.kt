@@ -304,7 +304,7 @@ private fun FlowNextCell(week: WeekView, selected: Int, modifier: Modifier) {
         modifier = Modifier.padding(top = 4.dp),
       )
       Text(
-        "at ${week.whenLabel(j, selected)} · in ${j - selected} h",
+        "at ${week.whenLabel(j, selected)} · in ${SiteOutlook.hoursBetween(week.hours[selected].time, week.hours[j].time) ?: (j - selected)} h",
         style = MaterialTheme.typography.bodySmall,
         color = colors.mist,
         modifier = Modifier.padding(top = 2.dp),

@@ -261,6 +261,8 @@ data class ApiMe(
   /** Different sites reported at. */
   val reportSites: Int = 0,
   val atolls: Int = 0,
+  /** Site-text edits a moderator approved that earned points. */
+  val siteEdits: Int = 0,
   /** Every badge, earned or not. */
   val badges: List<ApiBadge> = emptyList(),
   /** "How points work", one line each. */
@@ -729,6 +731,8 @@ data class ApiDiver(
   val reportSites: Int = 0,
   val ratings: Int = 0,
   val sitesAdded: Int = 0,
+  /** Site-text edits a moderator approved that earned points. */
+  val siteEdits: Int = 0,
   val allRank: Int? = null,
   /** Earned badges only. */
   val badges: List<ApiBadge> = emptyList(),

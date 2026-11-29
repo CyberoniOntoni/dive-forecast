@@ -63,9 +63,23 @@ object SiteOutlook {
   /** The heading to animate to from [from] so the turn takes the short way round (at most 180 degrees). */
   fun shortTurnTarget(from: Float, to: Float): Float = from + (((to - from) % 360 + 540) % 360 - 180)
 
-  /** The index each Maldives day starts at: the first hour, then every midnight. */
+  /**
+   * The index each Maldives day starts at: the first hour, then the first hour of each new date. The series can skip
+   * hours (the server leaves out an hour it has no reading for), midnight included, so a day starts where the date
+   * changes, as the web's hour slider (daySpans) splits it.
+   */
   fun dayStarts(times: List<String>): List<Int> =
-    times.indices.filter { i -> i == 0 || MaldivesTime.parse(times[i])?.hour == 0 }
+    times.indices.filter { i -> i == 0 || times[i].take(10) != times[i - 1].take(10) }
+
+  /**
+   * Whole hours from wall time [from] to [to], as the web's hoursBetween: the series can skip hours, so the index gap
+   * is not the time. Null when either does not parse.
+   */
+  fun hoursBetween(from: String, to: String): Long? {
+    val a = MaldivesTime.parse(from) ?: return null
+    val b = MaldivesTime.parse(to) ?: return null
+    return Math.round(java.time.Duration.between(a, b).toMinutes() / 60.0)
+  }
 
   /** Which of [starts] hour [index] falls in. */
   fun dayOf(starts: List<Int>, index: Int): Int = starts.indexOfLast { it <= index }.coerceAtLeast(0)

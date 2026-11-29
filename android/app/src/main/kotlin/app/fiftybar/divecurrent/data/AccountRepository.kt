@@ -43,7 +43,7 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
   suspend fun me(): ApiMe? {
     val session = sessions.current() ?: return null
     val me = authed { api.me(session.token) }
-    sessions.rename(me.nickname)
+    sessions.remember(me.nickname, me.blocked.map { it.lowercase() }.toSet(), me.addedSiteIds.toSet())
     return me
   }
 
@@ -141,16 +141,20 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
 
   /**
    * For a site page: whether the signed-in diver added the site, and the nicknames (lower case) of divers they blocked,
-   * whose notes and photos are hidden. False and empty signed out or offline.
+   * whose notes and photos are hidden. False and empty signed out. When GET /api/v1/me fails (offline, a server error)
+   * the last answer kept with the session stands in, so a site read from the phone's copy still hides a blocked adder.
    */
-  suspend fun siteViewer(siteId: String): Pair<Boolean, Set<String>> =
+  suspend fun siteViewer(siteId: String): Pair<Boolean, Set<String>> {
     try {
-      me()?.let { me -> (me.addedSiteIds.contains(siteId)) to me.blocked.map { it.lowercase() }.toSet() } ?: (false to emptySet())
+      me()
     } catch (_: ApiException) {
-      false to emptySet()
+      // The session keeps what the last answer said.
     } catch (_: SignedOutException) {
-      false to emptySet()
+      return false to emptySet()
     }
+    val session = sessions.current() ?: return false to emptySet()
+    return (siteId in session.addedSiteIds) to session.blocked
+  }
 
   private suspend fun <T> signedIn(call: suspend (token: String) -> T): T {
     val session = sessions.current() ?: throw SignedOutException()

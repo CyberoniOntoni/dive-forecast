@@ -63,6 +63,12 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private val shapeBoxes = HashMap<String, ApiFlowBox>()
   /** Outlines whose shapes failed to load last time they were asked for: the legend says so while one is near. */
   private val shapesFailed = HashSet<String>()
+  /**
+   * Atolls the running build passed over because their outline did not load. A new view clears it, so a build still
+   * busy with another atoll asks for them again (the legend says "Move the map to try again"); the same view never
+   * asks twice, so a pass cannot loop on an outline that keeps failing.
+   */
+  private val skipped = HashSet<String>()
   private var retries = 0
 
   fun setOn(value: Boolean) {
@@ -92,6 +98,9 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
       retry?.cancel()
       field = null
       retries = 0
+      // The last hour's particles stop now, as the web's do: a slow or failed load must not leave them drifting
+      // under this hour's legend.
+      _state.value = FlowUiState()
     }
     if (changedTime || changedArrows) {
       build?.cancel()
@@ -106,6 +115,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
 
   /** The map settled on a new view. */
   fun onView(next: MapViewBox) {
+    if (next != view) skipped.clear()
     view = next
     refresh()
   }
@@ -201,8 +211,8 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
           seaBuilt = true
           view?.let { publish(current, flowViewOf(it)) }
         }
-        // Atolls whose outline did not load this time: skipped now, asked for again on a later view.
-        val skipped = HashSet<String>()
+        // Atolls whose outline did not load: skipped now, asked for again on a later view (onView clears the set).
+        skipped.clear()
         while (true) {
           val box = view ?: return@launch
           if (box.zoom < FlowDraw.MIN_ZOOM) return@launch

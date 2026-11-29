@@ -176,7 +176,7 @@ fun DiverScreen(nickname: String, onBack: () -> Unit, onAccount: () -> Unit, onS
         listOf(
           Stat("Points", diver.points),
           Stat("Reports", diver.reports, if (diver.reportSites > 0) "at ${diver.reportSites} site${if (diver.reportSites == 1) "" else "s"}" else null),
-          Stat("Ratings", diver.ratings),
+          Stat("Ratings", diver.ratings, siteEditsNote(diver.siteEdits)),
           Stat("Sites added", diver.sitesAdded),
         )
       )
@@ -217,6 +217,9 @@ fun DiverScreen(nickname: String, onBack: () -> Unit, onAccount: () -> Unit, onS
 
 /** A number tile, as the web's Stat. */
 data class Stat(val label: String, val value: Int, val note: String? = null)
+
+/** "1 site edit", "3 site edits", as the web's account and diver pages note them; null for none. */
+internal fun siteEditsNote(edits: Int): String? = if (edits > 0) "$edits site edit${if (edits == 1) "" else "s"}" else null
 
 /** Number tiles two to a row. */
 @Composable
