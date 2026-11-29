@@ -137,7 +137,8 @@ export function diverStats(
   ratings: readonly Rating[] = [],
   siteEdits: readonly SiteEdit[] = [],
 ): DiverStats[] {
-  const awards = reportAwards(reports, flowLeadOf(sites));
+  const placeOf = flowLeadOf(sites);
+  const awards = reportAwards(reports, placeOf);
   const rated = countedRatings(ratings);
   // A ban takes back a diver's live text; revisions of theirs others wrote over stay standing but earn nothing.
   const banned = new Set(users.filter((user) => user.bannedAt).map((user) => user.id));
@@ -167,7 +168,8 @@ export function diverStats(
         mine.filter((item) => item.report.time.slice(0, 7) === month).reduce((sum, item) => sum + item.award.points, 0) +
         myRatings.filter((item) => item.day.slice(0, 7) === month).length * POINTS.rating +
         myEdits.filter((item) => item.day.slice(0, 7) === month).length * POINTS.edit;
-      const siteIds = new Set(counted.map((report) => report.siteId));
+      // A channel and the pins that show its forecast are one site here too, as the rules say.
+      const siteIds = new Set(counted.map((report) => placeOf(report.siteId)));
       const atollIds = new Set([...siteIds].map((id) => atollOf.get(id)).filter((id): id is string => id != null));
       const bestStreak = longestDayRun(counted.map((report) => report.time.slice(0, 10)));
       const fresh = mine.filter((item) => item.award.reasons.includes("fresh")).length;

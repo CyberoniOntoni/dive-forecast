@@ -49,6 +49,11 @@ describe("reportAwards", () => {
     // diverStats finds the follower from the sites itself.
     const ann = diverStats(reports, users, sites, Date.parse("2026-10-15T00:00:00Z")).find((item) => item.userId === "a")!;
     expect(ann.reports).toBe(1);
+    // Another dive at the garden later that day earns, but is still the one site for the site badges.
+    const later = [...reports, report("4", "a", "garden", "2026-10-01T15:00")];
+    const again = diverStats(later, users, sites, Date.parse("2026-10-15T00:00:00Z")).find((item) => item.userId === "a")!;
+    expect(again.reports).toBe(2);
+    expect(again.sites).toBe(1);
   });
 
   it("lets an anonymous report block a pathfinder bonus but earn nothing itself", () => {

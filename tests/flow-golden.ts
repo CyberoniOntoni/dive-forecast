@@ -1,7 +1,7 @@
 /**
  * The Android app's golden file for its port of the current-flow field (android/app/src/test/resources/
  * flow-golden.json, written by scripts/flow-golden.ts): what lib/flow-raster.ts and gatesOf build from the file's
- * inputs. The app's FlowRasterTest builds the same in Kotlin and compares; flow-golden.test.ts checks the file still
+ * inputs. The app's FlowFieldTest builds the same in Kotlin and compares; flow-golden.test.ts checks the file still
  * says what the web code does.
  */
 import { gatesOf } from "@/lib/flow-layer";

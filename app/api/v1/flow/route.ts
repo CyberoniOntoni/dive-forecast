@@ -17,8 +17,10 @@ export async function GET(request: Request) {
     if (!flowHourInWindow(time)) return apiError(400, "bad_request", "The flow is drawn from a day back to the end of the forecast week.");
     const field = await getFlowField(time);
     // A field with outlines left out is asked for again in a moment, and "now" is a new hour every hour: neither is
-    // kept long by a cache on the way, which would hold back the outlines that join later.
-    const cacheControl = field.missing ? "no-store" : asked == null ? "public, max-age=60" : undefined;
+    // kept long by a cache on the way, which would hold back the outlines that join later. Partial as the web map
+    // reads it (lib/flow-layer.ts): an outline left out, or none in yet (a field saved before `missing` was counted).
+    const partial = (field.missing ?? 0) > 0 || field.atolls.length === 0;
+    const cacheControl = partial ? "no-store" : asked == null ? "public, max-age=60" : undefined;
     return apiJson(apiFlowField(field), { cacheControl });
   });
 }

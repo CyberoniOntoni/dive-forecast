@@ -541,7 +541,7 @@ data class ApiShelterShapes(
   val islands: List<List<List<Double>>> = emptyList(),
 )
 
-/** GET /api/v1/flow: one hour of the map's "Current flow" animation, built into a field by domain/FlowRaster. */
+/** GET /api/v1/flow: one hour of the map's "Current flow" animation, built into a field by domain/FlowField. */
 @Serializable
 data class ApiFlowField(
   val apiVersion: Int = 1,

@@ -9,8 +9,8 @@ import { flowOutlineShapes } from "../lib/shelter-grid";
 /**
  * Writes the Android app's golden file for its port of the current-flow field (android/app/src/test/resources/
  * flow-golden.json): one real outline with its islands and reef tops, a made-up hour of flow round it, and what
- * lib/flow-raster.ts builds from them. The app's FlowRasterTest builds the same from the same inputs and compares;
- * lib/flow-golden.test.ts checks the file still matches the web code. Rerun after changing lib/flow-raster.ts or
+ * lib/flow-raster.ts builds from them. The app's FlowFieldTest builds the same from the same inputs and compares;
+ * tests/flow-golden.test.ts checks the file still matches the web code. Rerun after changing lib/flow-raster.ts or
  * gatesOf in lib/flow-layer.ts.
  *
  *   npx tsx scripts/flow-golden.ts

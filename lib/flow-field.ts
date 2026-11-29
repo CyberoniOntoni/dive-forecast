@@ -11,24 +11,31 @@ import { readIslands } from "./islands";
 import { encodeVectors, KNOTS_PER_MS, lagoonKnots, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 import type { Atoll, MarineHour, Site } from "./types";
 
-let seaLand: NonNullable<FlowFieldView["land"]> | null = null;
+type SeaIsland = { box: NonNullable<FlowFieldView["land"]>[number]; wayId: string | null };
+
+let seaIslands: SeaIsland[] | null = null;
 
 /**
- * The islands outside every atoll outline, as boxes (four decimals): the open sea's raster stops water there. Islands
- * inside an outline are the atoll raster's business. Made once.
+ * The islands the open sea's raster stops water at, as boxes (four decimals): those outside every atoll outline, and
+ * those inside an outline the field leaves out this hour (its series not cached yet, or it failed), which has no
+ * raster of its own to stop them. Islands inside a drawn outline are that atoll raster's business. With no list of
+ * drawn outlines, every outline counts as drawn.
  */
-export function openSeaLand(): NonNullable<FlowFieldView["land"]> {
-  if (seaLand) return seaLand;
-  // Flow-only outlines too: the flow layer draws their atolls, so their islands are those rasters' business.
-  const rims = [...flowLayerRims().values()];
-  const round = (value: number) => Math.round(value * 1e4) / 1e4;
-  seaLand = readIslands()
-    .filter((island) => !rims.some((rim) => pointInRing(island.ring[0][0], island.ring[0][1], rim)))
-    .map((island) => {
+export function openSeaLand(drawn?: ReadonlySet<string>): NonNullable<FlowFieldView["land"]> {
+  if (!seaIslands) {
+    // Flow-only outlines too: the flow layer draws their atolls.
+    const rims = [...flowLayerRims()];
+    const round = (value: number) => Math.round(value * 1e4) / 1e4;
+    seaIslands = readIslands().map((island) => {
       const box = ringBox(island.ring);
-      return { south: round(box.south), north: round(box.north), west: round(box.west), east: round(box.east) };
+      const owner = rims.find(([, rim]) => pointInRing(island.ring[0][0], island.ring[0][1], rim));
+      return {
+        box: { south: round(box.south), north: round(box.north), west: round(box.west), east: round(box.east) },
+        wayId: owner ? owner[0] : null,
+      };
     });
-  return seaLand;
+  }
+  return seaIslands.filter((island) => island.wayId == null || (drawn != null && !drawn.has(island.wayId))).map((island) => island.box);
 }
 
 /**
@@ -207,5 +214,6 @@ export async function flowField(time: string, options: FetchOptions = { wait: fa
     ),
   );
   const found = atolls.filter((item) => item != null);
-  return { time, atolls: found, missing: atolls.length - found.length, land: openSeaLand() };
+  const drawn = new Set(found.map((atoll) => atoll.wayId));
+  return { time, atolls: found, missing: atolls.length - found.length, land: openSeaLand(drawn) };
 }

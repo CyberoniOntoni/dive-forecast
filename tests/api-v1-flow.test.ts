@@ -19,11 +19,14 @@ vi.mock("@/lib/actions", () => ({
 const flowRoute = await import("@/app/api/v1/flow/route");
 const shapesRoute = await import("@/app/api/v1/flow/shapes/[wayId]/route");
 
+const WHOLE: FlowFieldView["atolls"][number] = { wayId: "42", atollId: "felidhoo", lagoon: null, ocean: [], channels: [], walls: [], gaps: [], reef: [] };
+
 const ask = (path: string) => new Request(`https://50bar.app/api/v1/flow${path}`);
 
 beforeEach(() => {
   calls.length = 0;
-  field = { time: "2026-11-28T15:00", atolls: [] };
+  // One outline in and none missing: a whole field.
+  field = { time: "2026-11-28T15:00", atolls: [WHOLE], missing: 0 };
   shapes = null;
   // 28 Nov 2026, 14:40 in the Maldives.
   vi.useFakeTimers({ now: Date.UTC(2026, 10, 28, 9, 40), toFake: ["Date"] });
@@ -84,6 +87,9 @@ describe("GET /api/v1/flow", () => {
   it("lets a cache keep a whole field for an asked hour, but not one with outlines left out", async () => {
     expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toContain("max-age=300");
     field = { time: "2026-11-28T15:00", atolls: [], missing: 1 };
+    expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toBe("no-store");
+    // A field saved before `missing` was counted, with no outline in yet, is partial too.
+    field = { time: "2026-11-28T15:00", atolls: [] };
     expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toBe("no-store");
   });
 

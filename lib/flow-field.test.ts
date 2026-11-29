@@ -110,4 +110,18 @@ describe("openSeaLand", () => {
     const inside = land.filter((box) => rims.some((rim) => pointInRing((box.south + box.north) / 2, (box.west + box.east) / 2, rim)));
     expect(inside.length).toBeLessThan(land.length / 20);
   });
+
+  it("adds the islands of an outline the field leaves out this hour, which has no raster to stop water at them", () => {
+    const [wayId, rim] = [...flowLayerRims()].find(([, ring]) => openSeaLand(new Set()).some((box) => pointInRing((box.south + box.north) / 2, (box.west + box.east) / 2, ring)))!;
+    const all = new Set(flowLayerRims().keys());
+    const withAll = openSeaLand(all);
+    expect(withAll).toEqual(openSeaLand());
+    const without = openSeaLand(new Set([...all].filter((id) => id !== wayId)));
+    expect(without.length).toBeGreaterThan(withAll.length);
+    const key = (box: (typeof withAll)[number]) => `${box.south},${box.west},${box.north},${box.east}`;
+    const kept = new Set(without.map(key));
+    expect(withAll.every((box) => kept.has(key(box)))).toBe(true);
+    const added = without.filter((box) => !new Set(withAll.map(key)).has(key(box)));
+    expect(added.some((box) => pointInRing((box.south + box.north) / 2, (box.west + box.east) / 2, rim))).toBe(true);
+  });
 });
