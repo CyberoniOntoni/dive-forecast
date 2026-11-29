@@ -41,6 +41,10 @@ data class ApiSite(
   val sourceUrl: String? = null,
   val diveTopM: Double? = null,
   val diveMaxM: Double? = null,
+  /** The published dive depths and channel size in one line, as the web says it ("5–30 m, channel 80 m wide"); null with none. */
+  val factsLine: String? = null,
+  /** Where factsLine's figures come from: one "Source", or "Depth" and "Channel". */
+  val factsSources: List<ApiFactSource> = emptyList(),
   val approximatePin: Boolean = false,
   val pinNote: String? = null,
   /** What the site is, written by divers and approved by a moderator; null until somebody has. */
@@ -782,3 +786,38 @@ data class ApiSiteTexts(
 )
 
 @Serializable data class SiteTextsBody(val texts: ApiTextChanges, val based: ApiTextChanges, val note: String? = null)
+
+/** A link to where a site's published figure came from. */
+@Serializable data class ApiFactSource(val label: String, val url: String)
+
+/** GET /api/v1/sites/{id}/history: the site's text history, as the web's /sites/{id}/history. */
+@Serializable
+data class ApiSiteHistory(
+  val apiVersion: Int = 1,
+  val siteId: String,
+  val siteName: String = "",
+  /** Newest first. */
+  val revisions: List<ApiSiteRevision> = emptyList(),
+  /** The texts the site had before any edit ("About the site"), from its first entry. */
+  val startedWith: List<String> = emptyList(),
+)
+
+/** One approved edit of a site's texts. */
+@Serializable
+data class ApiSiteRevision(
+  val id: String,
+  /** Null for a former diver. */
+  val nickname: String? = null,
+  /** ISO UTC, when it went live. */
+  val at: String = "",
+  /** Taken back by a moderator: only a moderator sees these. */
+  val reverted: Boolean = false,
+  val changes: List<ApiTextChange> = emptyList(),
+)
+
+/** One text a revision changed, word by word against the text it followed. */
+@Serializable
+data class ApiTextChange(val field: String, val label: String = "", val cleared: Boolean = false, val diff: List<ApiDiffPart> = emptyList())
+
+/** A run of words: kind "same", "added" or "removed". */
+@Serializable data class ApiDiffPart(val kind: String = "same", val text: String = "")

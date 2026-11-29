@@ -34,9 +34,10 @@ import {
 import type { BoatTrip } from "./boat-route-data";
 import type { PhotoActionResult, ReviewActionResult, SiteReview, SiteReviews } from "./actions";
 import { REVIEW_MAX } from "./site-details";
+import { siteFactsLine } from "./site-facts";
 import { editedSiteIds, liveTexts, originalTexts, siteContributors } from "./site-wiki";
-import { EDIT_ALREADY_LOOKED_AT, EDIT_NOTE_MAX, WIKI_MAX, writtenByLine } from "./site-wiki-limits";
-import type { SiteWiki, WikiResult } from "./wiki-actions";
+import { EDIT_ALREADY_LOOKED_AT, EDIT_NOTE_MAX, WIKI_LABELS, WIKI_MAX, writtenByLine } from "./site-wiki-limits";
+import type { SiteHistory, SiteWiki, WikiResult } from "./wiki-actions";
 import { reviewDate, reviewSummaryLine } from "./review-words";
 import { ringBox, type RimRing } from "./rim";
 import type { FlowAtoll, FlowFieldView, FlowGap, FlowReef } from "./flow-wire";
@@ -107,6 +108,13 @@ export type ApiSite = {
   sourceUrl: string | null;
   diveTopM: number | null;
   diveMaxM: number | null;
+  /**
+   * The published dive depths and channel size in one line, as the site page says it ("5–30 m, channel 80 m wide,
+   * 25 m deep"); null with none (lib/site-facts.ts siteFactsLine).
+   */
+  factsLine: string | null;
+  /** Where `factsLine`'s figures come from: one "Source", or "Depth" and "Channel" when they are two pages. */
+  factsSources: { label: string; url: string }[];
   /** True when the pin was placed from imagery, so its position is approximate. */
   approximatePin: boolean;
   pinNote: string | null;
@@ -247,6 +255,7 @@ export type ApiSiteWiki = { writtenBy: string[]; howToDiveEdited: boolean; edite
 
 export function apiSite(site: Site, atollName?: string | null, adderNickname?: string | null, wiki?: ApiSiteWiki): ApiSite {
   const userAdded = site.sourceUrl === "user";
+  const facts = siteFactsLine(site);
   return {
     id: site.id,
     name: site.name,
@@ -260,6 +269,8 @@ export function apiSite(site: Site, atollName?: string | null, adderNickname?: s
     sourceUrl: userAdded || !/^https?:\/\//i.test(site.sourceUrl) ? null : site.sourceUrl,
     diveTopM: site.diveTopM ?? null,
     diveMaxM: site.diveMaxM ?? null,
+    factsLine: facts?.text ?? null,
+    factsSources: (facts?.sources ?? []).map((source) => ({ label: source.label, url: source.href })),
     approximatePin: site.pinPlacement === "imagery",
     pinNote: site.pinNote ?? null,
     description: site.description ?? null,
@@ -1309,6 +1320,51 @@ export function apiSiteTexts(wiki: SiteWiki, live = false): ApiSiteTexts {
       : null,
     live,
     limits: { description: WIKI_MAX.description, howToDive: WIKI_MAX.howToDive, note: EDIT_NOTE_MAX },
+  };
+}
+
+/** One approved edit of a site's texts, as the history page shows it. */
+export type ApiSiteRevision = {
+  id: string;
+  /** The diver's nickname; null for a former diver (or one whose credit is hidden). */
+  nickname: string | null;
+  /** ISO UTC, when it went live. */
+  at: string;
+  /** Taken back by a moderator: only a moderator's answer holds these. */
+  reverted: boolean;
+  /** Each field it changed, word by word against the text it followed. */
+  changes: { field: WikiField; label: string; cleared: boolean; diff: { kind: "same" | "added" | "removed"; text: string }[] }[];
+};
+
+export type ApiSiteHistory = {
+  apiVersion: number;
+  siteId: string;
+  siteName: string;
+  /** Newest first. */
+  revisions: ApiSiteRevision[];
+  /** The fields that had text before any edit ("About the site"), from the site's first entry. */
+  startedWith: string[];
+};
+
+/** A site's text history (/sites/<id>/history) for the app: no diver ids, and no moderator actions. */
+export function apiSiteHistory(history: SiteHistory): ApiSiteHistory {
+  return {
+    apiVersion: API_VERSION,
+    siteId: history.siteId,
+    siteName: history.siteName,
+    revisions: history.revisions.map((revision) => ({
+      id: revision.id,
+      nickname: revision.diver?.nickname ?? null,
+      at: revision.at,
+      reverted: revision.reverted,
+      changes: revision.changes.map((change) => ({
+        field: change.field,
+        label: change.label,
+        cleared: change.cleared,
+        diff: change.diff.map((part) => ({ kind: part.kind, text: part.text })),
+      })),
+    })),
+    startedWith: (Object.keys(history.original) as WikiField[]).filter((field) => history.original[field]).map((field) => WIKI_LABELS[field]),
   };
 }
 

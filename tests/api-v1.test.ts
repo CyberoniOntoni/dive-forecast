@@ -58,6 +58,8 @@ describe("API v1 shapes", () => {
       sourceUrl: null,
       diveTopM: null,
       diveMaxM: 25,
+      factsLine: "25 m",
+      factsSources: [],
       approximatePin: false,
       pinNote: null,
       description: null,
@@ -98,6 +100,37 @@ describe("API v1 shapes", () => {
     expect(site).toMatchObject({ howToDive: "Ann's way.", howToDiveByAdder: false, writtenBy: ["Ann"], writtenByLine: "Written by Ann." });
     expect(JSON.stringify(site)).not.toContain("ann-id");
     expect(wikiOf(store, () => userPin)({ ...userPin, id: "other" })).toEqual({ writtenBy: [], howToDiveEdited: false, editedFields: [], editedBy: {} });
+  });
+
+  it("sends the site page's facts line with its sources, one link when both figures share a page", () => {
+    const pass: Site = {
+      id: "p",
+      name: "P",
+      atollId: "north-male",
+      lat: 4.3,
+      lon: 73.5,
+      sourceUrl: "https://example.com/p",
+      diveTopM: 5,
+      diveMaxM: 30,
+      depthSourceUrl: "https://example.com/depth",
+      channelWidthM: 80,
+      channelDepthM: 25,
+      channelDepthKind: "max",
+      channelSourceUrl: "https://example.com/channel",
+    };
+    expect(apiSite(pass)).toMatchObject({
+      factsLine: "5–30 m, channel 80 m wide, up to 25 m deep",
+      factsSources: [
+        { label: "Depth", url: "https://example.com/depth" },
+        { label: "Channel", url: "https://example.com/channel" },
+      ],
+    });
+    expect(apiSite({ ...pass, channelSourceUrl: "https://example.com/depth" }).factsSources).toEqual([{ label: "Source", url: "https://example.com/depth" }]);
+    // A link that is not a web page is not sent; a channel cannot be 0 m wide.
+    expect(apiSite({ ...pass, diveTopM: undefined, diveMaxM: undefined, channelWidthM: 0, channelDepthM: undefined, channelSourceUrl: "javascript:x" })).toMatchObject({
+      factsLine: null,
+      factsSources: [],
+    });
   });
 
   it("leaves hidden pins out of the list", () => {

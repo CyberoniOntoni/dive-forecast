@@ -154,6 +154,8 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
   }
 
   /** The site's ratings and reviews; with a token, the diver's own too. */
+  suspend fun siteHistory(siteId: String, token: String?): ApiSiteHistory = get<ApiSiteHistory>(listOf("api", "v1", "sites", siteId, "history"), token).first
+
   suspend fun reviews(siteId: String, token: String?): ApiReviews = get<ApiReviews>(listOf("api", "v1", "sites", siteId, "reviews"), token).first
 
   suspend fun rate(token: String, siteId: String, score: Int): ApiReviews =

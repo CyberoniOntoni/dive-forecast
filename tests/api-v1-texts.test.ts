@@ -6,6 +6,7 @@ import { POST as requestCode } from "@/app/api/v1/sign-in/code/route";
 import { POST as getToken } from "@/app/api/v1/sign-in/token/route";
 import { GET as getTexts, POST as proposeTexts } from "@/app/api/v1/sites/[id]/texts/route";
 import { DELETE as withdraw } from "@/app/api/v1/sites/[id]/texts/[editId]/route";
+import { GET as getHistory } from "@/app/api/v1/sites/[id]/history/route";
 import { apiSiteTextsResult } from "@/lib/api-v1";
 import { reviewEdit, revertEdit } from "@/lib/site-wiki";
 import { EDIT_ALREADY_LOOKED_AT } from "@/lib/site-wiki-limits";
@@ -188,6 +189,43 @@ describe("API v1 site texts", () => {
     await mutateStore((store) => revertEdit(store, id, original, new Date().toISOString()));
     const takenBack = await (await getTexts(call(`/api/v1/sites/${SITE}/texts`, { token }), site(SITE))).json();
     expect(takenBack.mine).toMatchObject({ status: "approved", standing: false });
+  });
+
+  it("sends the text history as the web shows it: standing revisions newest first, word diffs, nicknames only", async () => {
+    const token = await signInApp("e@example.com", "Eve");
+    const userId = readStore().users[0].id;
+    const first = await (await getTexts(call(`/api/v1/sites/${SITE}/texts`, { token }), site(SITE))).json();
+    const original = { description: first.texts.description, howToDive: first.texts.howToDive };
+    const propose = async (description: string) => {
+      const sent = await proposeTexts(call(`/api/v1/sites/${SITE}/texts`, { token, body: { texts: { description }, based: original } }), site(SITE));
+      const id = (await sent.json()).mine.id;
+      await mutateStore((store) => reviewEdit(store, id, "approve", "moderator-id", original, Date.now()));
+      return id;
+    };
+    const older = await propose("A sandy slope.");
+    vi.setSystemTime(new Date("2026-09-28T01:00:00Z"));
+    const newer = await propose("A rocky slope.");
+
+    // No token needed.
+    const answer = await getHistory(call(`/api/v1/sites/${SITE}/history`), site(SITE));
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("cache-control")).toBe("private, no-store");
+    const body = await answer.json();
+    expect(body).toMatchObject({ apiVersion: 1, siteId: SITE, siteName: "Banana Reef" });
+    expect(body.revisions.map((revision: { id: string }) => revision.id)).toEqual([newer, older]);
+    expect(body.revisions[0]).toMatchObject({ nickname: "Eve", reverted: false, changes: [{ field: "description", label: "About the site", cleared: false }] });
+    const parts = body.revisions[0].changes[0].diff as { kind: string; text: string }[];
+    expect(parts.filter((part) => part.kind !== "removed").map((part) => part.text).join("")).toBe("A rocky slope.");
+    expect(parts.filter((part) => part.kind !== "added").map((part) => part.text).join("")).toBe("A sandy slope.");
+    expect(JSON.stringify(body)).not.toContain(userId);
+    expect(JSON.stringify(body)).not.toContain("canRevert");
+
+    // A revision a moderator took back leaves a diver's history.
+    await mutateStore((store) => revertEdit(store, newer, original, new Date().toISOString()));
+    const after = await (await getHistory(call(`/api/v1/sites/${SITE}/history`, { token }), site(SITE))).json();
+    expect(after.revisions.map((revision: { id: string }) => revision.id)).toEqual([older]);
+
+    expect((await getHistory(call("/api/v1/sites/no-such-site/history"), site("no-such-site"))).status).toBe(404);
   });
 
   it("answers 404, not 400, when a moderator looked at the edit just before the withdraw landed", async () => {

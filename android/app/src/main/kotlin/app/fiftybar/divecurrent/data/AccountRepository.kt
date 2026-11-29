@@ -4,6 +4,7 @@ import app.fiftybar.divecurrent.data.api.AddSiteBody
 import app.fiftybar.divecurrent.data.api.ApiCodeSent
 import app.fiftybar.divecurrent.data.api.ApiDiver
 import app.fiftybar.divecurrent.data.api.ApiEditablePlan
+import app.fiftybar.divecurrent.data.api.ApiSiteHistory
 import app.fiftybar.divecurrent.data.api.PlanBody
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.ApiMe
@@ -79,6 +80,9 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
    * the card is read signed out, so it still shows.
    */
   suspend fun reviews(siteId: String): ApiReviews = withTokenIfAny { api.reviews(siteId, it) }
+
+  /** The site's text history; with the token, as the signed-in diver sees it (blocks, a moderator's taken-back ones). */
+  suspend fun siteHistory(siteId: String): ApiSiteHistory = withTokenIfAny { api.siteHistory(siteId, it) }
 
   /** A scoreboard, with the diver's own row marked when signed in. */
   suspend fun scoreboard(board: String): ApiScoreboard = withTokenIfAny { api.scoreboard(board, it) }

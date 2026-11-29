@@ -231,6 +231,28 @@ class AccountRepositoryTest {
     assertEquals(false to emptySet<String>(), account.siteViewer("pin"))
   }
 
+  @Test
+  fun `reads a site's text history, with the token when signed in and without it when not`() = runTest {
+    val body =
+      """{"apiVersion":1,"siteId":"kuda-thila","siteName":"Kuda Thila","revisions":[{"id":"e2","nickname":null,"at":"2026-11-25T04:12:09.000Z","reverted":false,
+      "changes":[{"field":"description","label":"About the site","cleared":false,"diff":[{"kind":"same","text":"A small "},{"kind":"removed","text":"reef"},{"kind":"added","text":"thila"}]}]}],
+      "startedWith":["About the site"],"future":1}"""
+    server.enqueue(reply(200, body))
+    val history = account.siteHistory("kuda-thila")
+    val sent = server.takeRequest()
+    assertEquals("/api/v1/sites/kuda-thila/history", sent.path)
+    assertNull(sent.getHeader("Authorization"))
+    val revision = history.revisions.single()
+    assertNull(revision.nickname)
+    assertEquals(listOf("same", "removed", "added"), revision.changes.single().diff.map { it.kind })
+    assertEquals(listOf("About the site"), history.startedWith)
+
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    server.enqueue(reply(200, body))
+    account.siteHistory("kuda-thila")
+    assertEquals("Bearer t.sig", server.takeRequest().getHeader("Authorization"))
+  }
+
   private class MemoryStorage : SessionStorage {
     var saved: Session? = null
 
