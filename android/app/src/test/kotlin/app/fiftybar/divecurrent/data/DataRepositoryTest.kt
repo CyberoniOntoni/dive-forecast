@@ -46,6 +46,29 @@ class DataRepositoryTest {
   }
 
   @Test
+  fun `keeps only the shared reports answer, never the signed-in one`() = runTest {
+    val shared = """{"apiVersion":1,"siteId":"kuda","reports":[]}"""
+    server.enqueue(reply(200, shared))
+    repository.reports("kuda")
+    assertNull(server.takeRequest().getHeader("Authorization"))
+    assertEquals(shared, dao.rows["reports-public/kuda"]?.json)
+
+    // The signed-in answer may hold reports only this diver sees: returned, not kept.
+    server.enqueue(reply(200, """{"apiVersion":1,"siteId":"kuda","reports":[],"mine":1}"""))
+    assertFalse(repository.reports("kuda", "t.sig").fromCache)
+    assertEquals("Bearer t.sig", server.takeRequest().getHeader("Authorization"))
+    assertEquals(shared, dao.rows["reports-public/kuda"]?.json)
+
+    // Without signal the shared copy stands in.
+    server.enqueue(reply(503, "down"))
+    assertTrue(repository.reports("kuda", "t.sig").fromCache)
+    // A copy under the old key may be a signed-in answer: it is never read.
+    dao.rows.clear()
+    dao.rows["reports/kuda"] = CachedBody("reports/kuda", shared, savedAt = 500L)
+    assertNull(repository.cachedReports("kuda"))
+  }
+
+  @Test
   fun `keeps each Atlas tile and draws it again without signal`() = runTest {
     server.enqueue(reply(200, "[]"))
     assertEquals("[]", repository.atlasTile("reef-outline", "4.00_73.25.json"))

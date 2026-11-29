@@ -54,6 +54,7 @@ import app.fiftybar.divecurrent.ui.appAccount
 import app.fiftybar.divecurrent.ui.scoreboard.BadgeList
 import app.fiftybar.divecurrent.ui.scoreboard.ProfileCard
 import app.fiftybar.divecurrent.ui.scoreboard.Stat
+import app.fiftybar.divecurrent.ui.scoreboard.siteEditsNote
 import app.fiftybar.divecurrent.ui.scoreboard.StatGrid
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -207,7 +208,7 @@ fun AccountScreen(
       state.me?.let { me ->
         StatGrid(
           listOf(
-            Stat("Points", me.points),
+            Stat("Points", me.points, siteEditsNote(me.siteEdits)),
             Stat("This month", me.monthPoints, me.monthRank?.let { "#$it" }),
             Stat("Reports", me.reports, if (me.ratings > 0) "${me.ratings} rating${if (me.ratings == 1) "" else "s"}" else null),
             Stat("Sites", me.reportSites, if (me.atolls > 0) "${me.atolls} atoll${if (me.atolls == 1) "" else "s"}" else null),

@@ -63,6 +63,12 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private val shapeBoxes = HashMap<String, ApiFlowBox>()
   /** Outlines whose shapes failed to load last time they were asked for: the legend says so while one is near. */
   private val shapesFailed = HashSet<String>()
+  /**
+   * Way ids whose outline failed to load during this pass of the build, so the pass moves on instead of asking again.
+   * Cleared when a build starts and when the map settles on a new view: a build still busy with another atoll then
+   * asks for them again ("Move the map to try again"), while the same view never asks twice.
+   */
+  private val failedThisPass = HashSet<String>()
   private var retries = 0
 
   fun setOn(value: Boolean) {
@@ -92,6 +98,9 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
       retry?.cancel()
       field = null
       retries = 0
+      // The last hour's particles stop now, as the web's do: a slow or failed load must not leave them drifting
+      // under this hour's legend.
+      _state.value = FlowUiState()
     }
     if (changedTime || changedArrows) {
       build?.cancel()
@@ -106,6 +115,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
 
   /** The map settled on a new view. */
   fun onView(next: MapViewBox) {
+    if (next != view) failedThisPass.clear()
     view = next
     refresh()
   }
@@ -201,19 +211,19 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
           seaBuilt = true
           view?.let { publish(current, flowViewOf(it)) }
         }
-        // Atolls whose outline did not load this time: skipped now, asked for again on a later view.
-        val skipped = HashSet<String>()
+        // A new pass: outlines that failed before are asked for again.
+        failedThisPass.clear()
         while (true) {
           val box = view ?: return@launch
           if (box.zoom < FlowDraw.MIN_ZOOM) return@launch
           val flowView = flowViewOf(box)
           val atoll =
             current.atolls.firstOrNull { atoll ->
-              atoll.wayId !in into && atoll.wayId !in skipped && (boxOf(atoll.wayId, atoll.box)?.let { FlowDraw.near(it, flowView) } ?: true)
+              atoll.wayId !in into && atoll.wayId !in failedThisPass && (boxOf(atoll.wayId, atoll.box)?.let { FlowDraw.near(it, flowView) } ?: true)
             } ?: return@launch
           val shape = shapesFor(atoll.wayId)
           if (shape == null) {
-            skipped += atoll.wayId
+            failedThisPass += atoll.wayId
             publish(current, flowViewOf(view ?: box))
             continue
           }

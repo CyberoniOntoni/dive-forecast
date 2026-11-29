@@ -75,8 +75,13 @@ class DataRepository(
   suspend fun forecast(siteId: String): Loaded<ApiForecast> =
     load(Keys.forecast(siteId), ApiForecast.serializer()) { api.forecast(siteId).second }
 
+  /**
+   * The site's recent reports. Only the answer to a fetch without a token is kept: the signed-in answer is the diver's
+   * own (API.md: it may hold reports only they may see, and is never kept), so it is returned as it is, and when it
+   * fails the shared copy stands in.
+   */
   suspend fun reports(siteId: String, token: String? = null): Loaded<ApiRecentReports> =
-    load(Keys.reports(siteId), ApiRecentReports.serializer()) { api.reports(siteId, token).second }
+    load(Keys.reports(siteId), ApiRecentReports.serializer(), keep = token == null) { api.reports(siteId, token).second }
 
   suspend fun cachedReports(siteId: String): Loaded<ApiRecentReports>? =
     cached(Keys.reports(siteId), ApiRecentReports.serializer(), null)
@@ -154,19 +159,21 @@ class DataRepository(
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
     fetchOrCopy(key, fetch) { error -> cache.get(key)?.json ?: throw error }
 
-  private suspend fun <T> load(key: String, serializer: KSerializer<T>, fetch: suspend () -> String): Loaded<T> {
+  private suspend fun <T> load(key: String, serializer: KSerializer<T>, keep: Boolean = true, fetch: suspend () -> String): Loaded<T> {
     var savedAt = 0L
-    val text = fetchOrCopy(key, fetch, onFresh = { savedAt = it }) { error -> return cached(key, serializer, error) ?: throw error }
+    val text = fetchOrCopy(key, fetch, keep, onFresh = { savedAt = it }) { error -> return cached(key, serializer, error) ?: throw error }
     return Loaded(ApiJson.decodeFromString(serializer, text), savedAt)
   }
 
   /**
    * The one network-first rule: a fetch that works replaces the copy under [key] and is returned; any other failure
-   * goes to [onFailure], which falls back to the copy. A 404 (`not_found`) is never hidden behind an old copy.
+   * goes to [onFailure], which falls back to the copy. A 404 (`not_found`) is never hidden behind an old copy. With
+   * [keep] false the answer is returned but not kept (one only this diver may see), and the copy is left as it is.
    */
   private suspend inline fun fetchOrCopy(
     key: String,
     noinline fetch: suspend () -> String,
+    keep: Boolean = true,
     onFresh: (savedAt: Long) -> Unit = {},
     onFailure: (ApiException) -> String,
   ): String {
@@ -178,7 +185,7 @@ class DataRepository(
         return onFailure(e)
       }
     val savedAt = now()
-    cache.put(CachedBody(key, text, savedAt))
+    if (keep) cache.put(CachedBody(key, text, savedAt))
     onFresh(savedAt)
     return text
   }
@@ -204,7 +211,8 @@ class DataRepository(
 
     fun forecast(id: String) = "forecast/$id"
 
-    fun reports(id: String) = "reports/$id"
+    /** Only answers fetched without a token. Not "reports/": copies kept under that key may hold a signed-in answer. */
+    fun reports(id: String) = "reports-public/$id"
 
     fun atlas(folder: String, file: String) = "atlas/$folder/$file"
   }

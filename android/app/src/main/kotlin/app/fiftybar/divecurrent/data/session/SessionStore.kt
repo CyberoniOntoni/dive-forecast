@@ -5,8 +5,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The signed-in diver on this phone. Only the nickname is ever shown; the email is not kept. */
-data class Session(val token: String, val nickname: String, val expiresAt: Long)
+/**
+ * The signed-in diver on this phone. Only the nickname is ever shown; the email is not kept. [blocked] (nicknames,
+ * lower case) and [addedSiteIds] are the last ones GET /api/v1/me gave, so a site read offline still hides what the
+ * diver blocked.
+ */
+data class Session(
+  val token: String,
+  val nickname: String,
+  val expiresAt: Long,
+  val blocked: Set<String> = emptySet(),
+  val addedSiteIds: Set<String> = emptySet(),
+)
 
 /** Where the session lives between launches. A fake in tests. */
 interface SessionStorage {
@@ -25,7 +35,13 @@ class PrefsSessionStorage(context: Context) : SessionStorage {
   override fun read(): Session? {
     val token = prefs.getString("token", null) ?: return null
     val nickname = prefs.getString("nickname", null) ?: return null
-    return Session(token, nickname, prefs.getLong("expiresAt", 0L))
+    return Session(
+      token,
+      nickname,
+      prefs.getLong("expiresAt", 0L),
+      prefs.getStringSet("blocked", null)?.toSet().orEmpty(),
+      prefs.getStringSet("addedSiteIds", null)?.toSet().orEmpty(),
+    )
   }
 
   override fun write(session: Session?) {
@@ -33,7 +49,12 @@ class PrefsSessionStorage(context: Context) : SessionStorage {
       .edit()
       .apply {
         if (session == null) clear()
-        else putString("token", session.token).putString("nickname", session.nickname).putLong("expiresAt", session.expiresAt)
+        else
+          putString("token", session.token)
+            .putString("nickname", session.nickname)
+            .putLong("expiresAt", session.expiresAt)
+            .putStringSet("blocked", session.blocked)
+            .putStringSet("addedSiteIds", session.addedSiteIds)
       }
       .apply()
   }
@@ -61,5 +82,12 @@ class SessionStore(private val storage: SessionStorage, private val now: () -> L
   fun rename(nickname: String) {
     val session = _session.value ?: return
     if (session.nickname != nickname) set(session.copy(nickname = nickname))
+  }
+
+  /** What GET /api/v1/me last said: the nickname, whom the diver blocked and the sites they added. */
+  fun remember(nickname: String, blocked: Set<String>, addedSiteIds: Set<String>) {
+    val session = _session.value ?: return
+    val next = session.copy(nickname = nickname, blocked = blocked, addedSiteIds = addedSiteIds)
+    if (next != session) set(next)
   }
 }

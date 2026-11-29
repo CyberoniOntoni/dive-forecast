@@ -227,6 +227,14 @@ class AccountRepositoryTest {
       reply(200, """{"apiVersion":1,"nickname":"Manta","points":0,"monthPoints":0,"reports":0,"addedSiteIds":["pin"],"blocked":["Rude"]}""")
     )
     assertEquals(true to setOf("rude"), account.siteViewer("pin"))
+    // Offline or a server error: the last answer stands, so a blocked adder's notes stay hidden.
+    server.enqueue(reply(503, """{"apiVersion":1,"error":{"code":"unavailable","message":"Down."}}"""))
+    assertEquals(true to setOf("rude"), account.siteViewer("pin"))
+    assertEquals(setOf("rude"), storage.saved?.blocked)
+    // A block made in the app joins the kept list straight away, so offline it holds too.
+    server.enqueue(reply(200, """{"apiVersion":1,"nickname":"Loud","blocked":true}"""))
+    account.block("Loud", true)
+    assertEquals(setOf("rude", "loud"), storage.saved?.blocked)
     account.signOut()
     assertEquals(false to emptySet<String>(), account.siteViewer("pin"))
   }

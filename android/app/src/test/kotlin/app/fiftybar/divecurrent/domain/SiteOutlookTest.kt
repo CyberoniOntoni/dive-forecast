@@ -83,4 +83,18 @@ class SiteOutlookTest {
     assertEquals(1, SiteOutlook.dayOf(starts, 3))
     assertEquals(2, SiteOutlook.dayOf(starts, 4))
   }
+
+  @Test
+  fun `a day whose midnight hour is missing still starts at its first hour`() {
+    // The server leaves out hours it has no reading for: here 21:00 is followed by 02:00 the next day.
+    val times = listOf("2026-10-06T20:00", "2026-10-06T21:00", "2026-10-07T02:00", "2026-10-07T03:00", "2026-10-08T00:00")
+    assertEquals(listOf(0, 2, 4), SiteOutlook.dayStarts(times))
+  }
+
+  @Test
+  fun `hours between counts the clock, not the steps, as the web's flow-next line`() {
+    assertEquals(5L, SiteOutlook.hoursBetween("2026-10-06T21:00", "2026-10-07T02:00"))
+    assertEquals(1L, SiteOutlook.hoursBetween("2026-10-06T21:00", "2026-10-06T22:00"))
+    assertEquals(null, SiteOutlook.hoursBetween("soon", "2026-10-06T22:00"))
+  }
 }
