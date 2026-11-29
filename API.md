@@ -511,7 +511,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 0.8, strong 1.6, very strong
   2.5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
   90° clockwise. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
-- An outline whose series are not cached yet is left out and counted in `missing`: ask again after a while (the web
+- An outline whose series are not cached yet, or that failed to build, is left out and counted in `missing`: ask again after a while (the web
   waits 15 s). Such a field is sent `no-store`, and one asked for with no `time` is kept a minute; a whole field for
   a given hour has the usual five minutes.
 

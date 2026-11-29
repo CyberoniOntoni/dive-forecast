@@ -547,7 +547,7 @@ data class ApiFlowField(
   val apiVersion: Int = 1,
   /** The Maldives wall hour it is for. */
   val time: String,
-  /** Outlines left out (series not cached yet): ask again in a while. */
+  /** Outlines left out this hour (series not cached yet, or a failure): ask again in a while. */
   val missing: Int = 0,
   /** Islands outside every outline, and those of an outline left out this hour (missing), as boxes: the open sea stops there. */
   val land: List<ApiFlowBox> = emptyList(),
