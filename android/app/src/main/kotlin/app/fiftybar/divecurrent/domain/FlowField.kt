@@ -991,7 +991,7 @@ class FlowParticles(val count: Int, val trail: Int, private val random: () -> Do
       }
       val intoOther =
         (raster.regional && FlowField.coveredByAtoll(rasters, nextLat, nextLon)) ||
-          (!raster.regional && raster.kind[to] == FlowField.KIND_SEA && FlowField.otherAtollSaysNotSea(rasters, at, nextLat, nextLon))
+          (!raster.regional && to >= 0 && raster.kind[to] == FlowField.KIND_SEA && FlowField.otherAtollSaysNotSea(rasters, at, nextLat, nextLon))
       if (FlowField.stopsBetween(raster, from, to) || intoOther) {
         life[index] = min(life[index].toDouble(), age[index] + FADE_OUT_S).toFloat()
         this.speed[index] = 0f

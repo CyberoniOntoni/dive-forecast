@@ -57,15 +57,16 @@ fun FlowLegend(state: FlowUiState, modifier: Modifier = Modifier) {
             Box(
               Modifier.width(18.dp)
                 .height((item.widthDp + 1f).dp)
-                .background(Color(0xFF000000.toInt() or item.rgb), RoundedCornerShape(1.dp))
+                // At the trail head's own strength, as the map draws it: slack fainter than mild, so the two pale classes part.
+                .background(Color(0xFF000000.toInt() or item.rgb).copy(alpha = (item.alpha + 0.2f).coerceAtMost(1f)), RoundedCornerShape(1.dp))
             )
             Text(item.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
           }
         }
-        state.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.foam.copy(alpha = 0.8f)) }
+        state.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f)) }
       } else if (state.note != null && state.note != FlowDraw.NOTE) {
         // Folded, it still says why nothing moves.
-        Text(state.note, style = MaterialTheme.typography.labelSmall, color = colors.foam.copy(alpha = 0.8f))
+        Text(state.note, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f))
       }
     }
   }
