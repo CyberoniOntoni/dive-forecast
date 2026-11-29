@@ -45,6 +45,8 @@ data class ApiSite(
   val factsLine: String? = null,
   /** Where factsLine's figures come from: one "Source", or "Depth" and "Channel". */
   val factsSources: List<ApiFactSource> = emptyList(),
+  /** True when factsLine gives the channel's size, not only the dive depths the header shows. */
+  val factsChannel: Boolean = false,
   val approximatePin: Boolean = false,
   val pinNote: String? = null,
   /** What the site is, written by divers and approved by a moderator; null until somebody has. */

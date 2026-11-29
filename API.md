@@ -62,6 +62,7 @@ Every site on the map (the catalog and pins added in the app) and the atolls' na
       "diveMaxM": 30,
       "factsLine": "5–30 m",
       "factsSources": [{ "label": "Source", "url": "https://…" }],
+      "factsChannel": false,
       "approximatePin": false,
       "pinNote": null,
       "description": null,
@@ -92,7 +93,8 @@ reportable with `POST /api/v1/flags` (`kind` `"text"`, `field`), and `editedBy` 
 (null for a former diver), so the app leaves Report off the signed-in diver's own.
 `factsLine` is the published dive depths and channel size in one line, as the site page says it ("5–30 m, channel
 80 m wide, up to 25 m deep"), or null; `factsSources` the links to where those figures came from (one `"Source"`, or
-`"Depth"` and `"Channel"` when they are two pages), each an http(s) `url`.
+`"Depth"` and `"Channel"` when they are two pages), each an http(s) `url`; `factsChannel` is true when the line gives
+the channel's width or depth, not only the dive depths.
 An atoll's `bounds` is the box round its outline, for saving the atoll for offline use; null when no outline is stored
 (the app then pads the box round the atoll's sites).
 

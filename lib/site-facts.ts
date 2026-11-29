@@ -47,7 +47,7 @@ export type SourceLink = { href: string; label: string };
  * their sources (one "Source" when both come from one page). Null with none. The site page and the app's site screen
  * (API `factsLine`) say it the same way.
  */
-export function siteFactsLine(site: Site): { text: string; sources: SourceLink[] } | null {
+export function siteFactsLine(site: Site): { text: string; sources: SourceLink[]; hasChannel: boolean } | null {
   // A dive can start at the surface, so 0 m is a depth here; a channel cannot be 0 m wide or deep.
   const top = nonNegativeMetres(site.diveTopM);
   const max = nonNegativeMetres(site.diveMaxM);
@@ -63,6 +63,7 @@ export function siteFactsLine(site: Site): { text: string; sources: SourceLink[]
   return {
     text: text.charAt(0).toUpperCase() + text.slice(1),
     sources: publishedSources(hasDiveDepth, hasChannel, site),
+    hasChannel,
   };
 }
 

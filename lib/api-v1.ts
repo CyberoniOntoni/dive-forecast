@@ -115,6 +115,8 @@ export type ApiSite = {
   factsLine: string | null;
   /** Where `factsLine`'s figures come from: one "Source", or "Depth" and "Channel" when they are two pages. */
   factsSources: { label: string; url: string }[];
+  /** True when `factsLine` gives the channel's width or depth, not only the dive depths. */
+  factsChannel: boolean;
   /** True when the pin was placed from imagery, so its position is approximate. */
   approximatePin: boolean;
   pinNote: string | null;
@@ -271,6 +273,7 @@ export function apiSite(site: Site, atollName?: string | null, adderNickname?: s
     diveMaxM: site.diveMaxM ?? null,
     factsLine: facts?.text ?? null,
     factsSources: (facts?.sources ?? []).map((source) => ({ label: source.label, url: source.href })),
+    factsChannel: facts?.hasChannel ?? false,
     approximatePin: site.pinPlacement === "imagery",
     pinNote: site.pinNote ?? null,
     description: site.description ?? null,

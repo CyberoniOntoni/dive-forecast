@@ -576,7 +576,7 @@ private fun AboutCard(
     // links at the foot of the card. The header already gives the dive depths, so a line with only those and no source
     // would just say them again.
     site.factsLine
-      ?.takeIf { site.factsSources.isNotEmpty() || it.contains("channel") }
+      ?.takeIf { site.factsSources.isNotEmpty() || site.factsChannel }
       ?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam.copy(alpha = 0.9f)) }
     if (site.userAdded) Text("Added by a diver", style = MaterialTheme.typography.bodySmall, color = colors.mist)
     if (site.approximatePin) {

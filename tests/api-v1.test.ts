@@ -60,6 +60,7 @@ describe("API v1 shapes", () => {
       diveMaxM: 25,
       factsLine: "25 m",
       factsSources: [],
+      factsChannel: false,
       approximatePin: false,
       pinNote: null,
       description: null,
@@ -120,6 +121,7 @@ describe("API v1 shapes", () => {
     };
     expect(apiSite(pass)).toMatchObject({
       factsLine: "5–30 m, channel 80 m wide, up to 25 m deep",
+      factsChannel: true,
       factsSources: [
         { label: "Depth", url: "https://example.com/depth" },
         { label: "Channel", url: "https://example.com/channel" },
@@ -130,6 +132,13 @@ describe("API v1 shapes", () => {
     expect(apiSite({ ...pass, diveTopM: undefined, diveMaxM: undefined, channelWidthM: 0, channelDepthM: undefined, channelSourceUrl: "javascript:x" })).toMatchObject({
       factsLine: null,
       factsSources: [],
+      factsChannel: false,
+    });
+    // A channel figure with no dive depths and no source still says it is one.
+    expect(apiSite({ ...pass, diveTopM: undefined, diveMaxM: undefined, depthSourceUrl: undefined, channelSourceUrl: undefined })).toMatchObject({
+      factsLine: "Channel 80 m wide, up to 25 m deep",
+      factsSources: [],
+      factsChannel: true,
     });
   });
 
