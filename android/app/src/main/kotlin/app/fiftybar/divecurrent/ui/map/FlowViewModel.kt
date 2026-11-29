@@ -49,8 +49,11 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   /** The wait before the next try after a failed or partial load; while it runs, a map move does not ask again. */
   private var retry: Job? = null
   private var build: Job? = null
-  /** The raster map the running [build] fills; a new field or new arrows start a new map, and a new build with it. */
-  private var buildFor: HashMap<String, FlowRaster>? = null
+  /**
+   * The [built] map the running [build] fills, kept only to compare by identity: a new field or new arrows replace
+   * [built], which tells a build for the old one to give way to a new build.
+   */
+  private var buildingInto: HashMap<String, FlowRaster>? = null
   /** Rasters built for the current field and arrows, by way id. */
   private var built = HashMap<String, FlowRaster>()
   private var sea: FlowRaster? = null
@@ -160,7 +163,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
 
   /** Atolls left out (their series not cached yet) or a failed load: ask again, less often each time, up to 5 min. */
   private fun retryLater(hour: String) {
-    val wait = minOf(RETRY_MS shl minOf(retries, 4), MAX_RETRY_MS)
+    val wait = minOf(RETRY_MS shl minOf(retries, 5), MAX_RETRY_MS)
     retries += 1
     retry?.cancel()
     retry = viewModelScope.launch {
@@ -182,10 +185,10 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   private fun buildVisible(current: ApiFlowField) {
     view?.let { publish(current, flowViewOf(it)) }
     // One under way for this field and these arrows carries on; one for a field or arrows since replaced gives way.
-    if (build?.isActive == true && buildFor === built) return
+    if (build?.isActive == true && buildingInto === built) return
     build?.cancel()
     val into = built
-    buildFor = into
+    buildingInto = into
     val forArrows = arrows
     build =
       viewModelScope.launch {
@@ -232,15 +235,20 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
     return FlowField.buildSeaRaster(current.atolls.flatMap { it.ocean }, current.land + outlines)
   }
 
-  /** Keeps memory in check: past [KEEP_RASTERS] built atolls, those far from the view go (they build again on return). */
+  /**
+   * Keeps memory in check: past [KEEP_RASTERS] built atolls, those far from the view go (they build again on return).
+   * Every atoll near the view stays, so a wide view keeps more (all 22 at the layer's lowest zoom, up to about 1.6 MB each).
+   */
   private fun forgetFar(flowView: FlowView) {
     if (built.size <= KEEP_RASTERS) return
-    val far = built.values.filter { !FlowDraw.near(ApiFlowBox(it.south, it.north, it.west, it.east), flowView) }
+    val far = built.values.filter { !nearView(it, flowView) }
     far.take(built.size - KEEP_RASTERS).forEach { built.remove(it.wayId) }
   }
 
+  private fun nearView(raster: FlowRaster, flowView: FlowView) = FlowDraw.near(ApiFlowBox(raster.south, raster.north, raster.west, raster.east), flowView)
+
   private fun publish(current: ApiFlowField, flowView: FlowView) {
-    val near = current.atolls.mapNotNull { built[it.wayId] }.filter { FlowDraw.near(ApiFlowBox(it.south, it.north, it.west, it.east), flowView) }
+    val near = current.atolls.mapNotNull { built[it.wayId] }.filter { nearView(it, flowView) }
     val rasters = near + listOfNotNull(sea)
     val failed = current.atolls.any { it.wayId in shapesFailed && it.wayId !in built && (boxOf(it.wayId, it.box)?.let { box -> FlowDraw.near(box, flowView) } ?: true) }
     val note =
@@ -275,7 +283,7 @@ class FlowViewModel(private val repository: DataRepository) : ViewModel() {
   companion object {
     private const val RETRY_MS = 15_000L
     private const val MAX_RETRY_MS = 5 * 60_000L
-    /** Built atolls kept at once: an atoll's raster is up to about 1.6 MB. */
+    /** Built atolls kept past those near the view: an atoll's raster is up to about 1.6 MB. */
     private const val KEEP_RASTERS = 6
   }
 }
