@@ -62,6 +62,8 @@ data class ApiSite(
   val editedFields: List<String> = emptyList(),
   /** Who wrote what each of editedFields shows (null: a former diver): no Report on the signed-in diver's own. */
   val editedBy: Map<String, String?> = emptyMap(),
+  /** True when the site has an approved edit still standing: the Text history screen has something to show. */
+  val textHistory: Boolean = false,
   /** Paths on the server, oldest first. */
   val photoUrls: List<String> = emptyList(),
   /** Who added the pin (null on a catalog site): their notes and photos are hidden from a diver who blocked them. */

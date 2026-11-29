@@ -72,6 +72,7 @@ Every site on the map (the catalog and pins added in the app) and the atolls' na
       "writtenByLine": null,
       "editedFields": [],
       "editedBy": {},
+      "textHistory": false,
       "photoUrls": ["/site-photos/<site>/<photo>.jpg"],
       "adderNickname": null
     }
@@ -90,7 +91,8 @@ while `howToDive` is still the adder's own text on a pin added in the app, and `
 whose approved edits wrote them, in the order they first did; `writtenByLine` is that credit as the web says it
 ("Written by Ann, Bob and Cy."), or null. `editedFields` lists the texts that show a diver's approved edit, each
 reportable with `POST /api/v1/flags` (`kind` `"text"`, `field`), and `editedBy` the nickname of whoever wrote each
-(null for a former diver), so the app leaves Report off the signed-in diver's own.
+(null for a former diver), so the app leaves Report off the signed-in diver's own. `textHistory` is true when the
+site has an approved edit still standing, so `GET /api/v1/sites/{id}/history` has something to show.
 `factsLine` is the published dive depths and channel size in one line, as the site page says it ("5–30 m, channel
 80 m wide, up to 25 m deep"), or null; `factsSources` the links to where those figures came from (one `"Source"`, or
 `"Depth"` and `"Channel"` when they are two pages), each an http(s) `url`; `factsChannel` is true when the line gives

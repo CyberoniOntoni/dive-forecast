@@ -643,7 +643,7 @@ private fun AboutCard(
         accent = true,
         onClick = onEditTexts,
       )
-      if (site.writtenBy.isNotEmpty() || site.editedFields.isNotEmpty()) {
+      if (site.textHistory) {
         HorizontalDivider(color = colors.line)
         LinkRow(Icons.Filled.DateRange, "Text history", detail = "Every approved edit, word by word", onClick = onTextHistory)
       }

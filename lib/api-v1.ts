@@ -136,6 +136,11 @@ export type ApiSite = {
   editedFields: WikiField[];
   /** Who wrote what each of `editedFields` shows (null: a former diver), so the app hides Report on a diver's own. */
   editedBy: Partial<Record<WikiField, string | null>>;
+  /**
+   * True when the site has an approved edit still standing, so `GET /api/v1/sites/{id}/history` has something to show
+   * (the web's "History of this text" link).
+   */
+  textHistory: boolean;
   /** Paths on this server, oldest first. */
   photoUrls: string[];
   /**
@@ -253,7 +258,13 @@ export type ApiErrorCode =
   | "needs_terms";
 
 /** Who wrote a site's texts, for apiSite: by default nobody, with how to dive it the adder's own. */
-export type ApiSiteWiki = { writtenBy: string[]; howToDiveEdited: boolean; editedFields: WikiField[]; editedBy: Partial<Record<WikiField, string | null>> };
+export type ApiSiteWiki = {
+  writtenBy: string[];
+  howToDiveEdited: boolean;
+  editedFields: WikiField[];
+  editedBy: Partial<Record<WikiField, string | null>>;
+  textHistory: boolean;
+};
 
 export function apiSite(site: Site, atollName?: string | null, adderNickname?: string | null, wiki?: ApiSiteWiki): ApiSite {
   const userAdded = site.sourceUrl === "user";
@@ -283,6 +294,7 @@ export function apiSite(site: Site, atollName?: string | null, adderNickname?: s
     writtenByLine: writtenByLine(wiki?.writtenBy ?? []),
     editedFields: wiki?.editedFields ?? [],
     editedBy: wiki?.editedBy ?? {},
+    textHistory: wiki?.textHistory ?? false,
     photoUrls: (site.photos ?? []).map((photo) => photoUrl(site.id, photo.id)),
     adderNickname: userAdded ? (adderNickname ?? null) : null,
   };
@@ -295,7 +307,7 @@ export function apiSite(site: Site, atollName?: string | null, adderNickname?: s
 export function wikiOf(store: Pick<StoreData, "users" | "siteEdits">, record: (siteId: string) => Site | null): (site: Site) => ApiSiteWiki {
   const edited = editedSiteIds(store.siteEdits);
   return (site) => {
-    if (!edited.has(site.id)) return { writtenBy: [], howToDiveEdited: false, editedFields: [], editedBy: {} };
+    if (!edited.has(site.id)) return { writtenBy: [], howToDiveEdited: false, editedFields: [], editedBy: {}, textHistory: false };
     const { texts, source } = liveTexts(originalTexts(record(site.id)), store.siteEdits, site.id);
     const editedFields = WIKI_FIELDS.filter((field) => source[field] != null && texts[field] !== "");
     const nickname = (userId: string) => {
@@ -307,6 +319,7 @@ export function wikiOf(store: Pick<StoreData, "users" | "siteEdits">, record: (s
       howToDiveEdited: source.howToDive != null,
       editedFields,
       editedBy: Object.fromEntries(editedFields.map((field) => [field, nickname(source[field]!.userId)])),
+      textHistory: true,
     };
   };
 }
