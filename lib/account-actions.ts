@@ -12,6 +12,7 @@ import {
   setSessionCookie,
 } from "./auth";
 import { mailRoutes, sendLoginEmail } from "./email";
+import { editsOnShownSites } from "./site-wiki";
 import { diverStats, leaderboard, type DiverStats, type LeaderboardPeriod } from "./points";
 import { BADGES, type BadgeId } from "./points-rules";
 import { ready } from "./ready";
@@ -193,7 +194,7 @@ function allDiverStats(store: StoreData): DiverStats[] {
   // The store-review account's reports and ratings earn nothing (lib/review-account.ts).
   const reviewers = storeReviewIds(store.users);
   const ratings = store.ratings.filter((rating) => !(rating.userId && reviewers.has(rating.userId)));
-  return diverStats(countedReports(store), store.users, listMergedSites(), Date.now(), ratings, store.siteEdits);
+  return diverStats(countedReports(store), store.users, listMergedSites(), Date.now(), ratings, editsOnShownSites(store));
 }
 
 /** One diver's numbers, every badge (earned or not) and their ranks, worked out from the whole store. */

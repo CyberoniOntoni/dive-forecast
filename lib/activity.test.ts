@@ -79,6 +79,22 @@ describe("recent activity for moderators", () => {
     expect(items[0].site?.name).toBe("Catalog Kandu");
   });
 
+  it("offers Take back only on an approved edit a field still shows, and says when one was written over", () => {
+    const data = store();
+    const approved = (id: string, userId: string, at: string, changes: Record<string, string>) => ({
+      id, siteId: "cat", userId, createdAt: at, status: "approved" as const, changes, based: {}, reviewerId: "mod", reviewedAt: at,
+    });
+    data.siteEdits.push(
+      approved("old", "bad", "2026-11-20T00:00:00Z", { description: "Spam" }),
+      approved("over", "ann", "2026-11-21T00:00:00Z", { description: "A thila." }),
+      approved("tips", "bad", "2026-11-22T00:00:00Z", { howToDive: "Drop on the corner." }),
+    );
+    const byKey = new Map(recentActivity(data, lookup, NOW, { kinds: ["edit"] }).map((item) => [item.key, item]));
+    expect(byKey.get("edit:old")).toMatchObject({ summary: "Edit to About the site (approved, since written over)", removable: null });
+    expect(byKey.get("edit:over")?.removable).toEqual({ kind: "text", siteId: "cat", userId: "ann" });
+    expect(byKey.get("edit:tips")?.removable).toEqual({ kind: "text", siteId: "cat", userId: "bad" });
+  });
+
   it("lists every kind from the last 30 days, newest first, and never an email", () => {
     const items = recentActivity(store(), lookup, NOW);
     expect(items.map((item) => item.key)).toEqual([

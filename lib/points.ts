@@ -1,4 +1,5 @@
 import { parseWall, toMaldivesWall } from "./forecast";
+import { flowLeadOf } from "./site-type";
 import { countedEdits } from "./site-wiki";
 import {
   BADGES,
@@ -52,8 +53,12 @@ function filedMs(report: Report): number {
   return parseWall(report.time);
 }
 
-/** Every report's award, in the order they were filed. Reports without a diver earn nothing and are left out. */
-export function reportAwards(reports: readonly Report[]): Map<string, ReportAward> {
+/**
+ * Every report's award, in the order they were filed. Reports without a diver earn nothing and are left out.
+ * `placeOf` names the place a report is for: a pin that shows a channel's forecast is that channel (flowLeadOf in
+ * lib/site-type.ts), so one dive reported at both pins earns once and the second pin is no pathfinder.
+ */
+export function reportAwards(reports: readonly Report[], placeOf: (siteId: string) => string = (siteId) => siteId): Map<string, ReportAward> {
   const ordered = [...reports]
     .filter((report) => !Number.isNaN(parseWall(report.time)))
     .sort((a, b) => filedMs(a) - filedMs(b) || a.id.localeCompare(b.id));
@@ -64,12 +69,13 @@ export function reportAwards(reports: readonly Report[]): Map<string, ReportAwar
 
   for (const report of ordered) {
     const diveMs = parseWall(report.time);
-    const earlier = seenAtSite.get(report.siteId) ?? [];
+    const place = placeOf(report.siteId);
+    const earlier = seenAtSite.get(place) ?? [];
     const pathfinder = !earlier.some((ms) => ms <= diveMs && diveMs - ms <= PATHFINDER_DAYS * DAY_MS);
-    seenAtSite.set(report.siteId, [...earlier, diveMs]);
+    seenAtSite.set(place, [...earlier, diveMs]);
     if (!report.userId) continue;
 
-    const siteKey = `${report.userId}|${report.siteId}`;
+    const siteKey = `${report.userId}|${place}`;
     const sameDive = (countedAtSite.get(siteKey) ?? []).some((ms) => Math.abs(ms - diveMs) < SAME_DIVE_HOURS * HOUR_MS);
     if (sameDive) {
       awards.set(report.id, { reportId: report.id, points: 0, reasons: [], uncounted: "same-dive" });
@@ -125,12 +131,13 @@ export function countedRatings(ratings: readonly Rating[]): Map<string, { day: s
 export function diverStats(
   reports: readonly Report[],
   users: readonly User[],
-  sites: readonly Pick<Site, "id" | "atollId" | "addedBy">[],
+  // With what flowLeadOf reads, so a follower pin's reports count as its channel's.
+  sites: readonly (Pick<Site, "id" | "atollId" | "addedBy"> & Partial<Pick<Site, "flowFromSiteId" | "sourceUrl" | "siteType">>)[],
   nowMs: number = Date.now(),
   ratings: readonly Rating[] = [],
   siteEdits: readonly SiteEdit[] = [],
 ): DiverStats[] {
-  const awards = reportAwards(reports);
+  const awards = reportAwards(reports, flowLeadOf(sites));
   const rated = countedRatings(ratings);
   // A ban takes back a diver's live text; revisions of theirs others wrote over stay standing but earn nothing.
   const banned = new Set(users.filter((user) => user.bannedAt).map((user) => user.id));

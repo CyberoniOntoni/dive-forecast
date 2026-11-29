@@ -37,6 +37,20 @@ describe("reportAwards", () => {
     expect([...awards.values()].filter((award) => award.points > 0)).toHaveLength(4);
   });
 
+  it("counts a pin that shows a channel's forecast as that channel: one dive at both earns once, no second pathfinder", () => {
+    const reports = [report("1", "a", "channel", "2026-10-01T09:00"), report("2", "a", "garden", "2026-10-01T10:00"), report("3", "b", "garden", "2026-10-01T11:00")];
+    const sites = [
+      { id: "channel", atollId: "x", siteType: "pass" as const },
+      { id: "garden", atollId: "x", flowFromSiteId: "channel" },
+    ];
+    const awards = reportAwards(reports, (siteId) => (siteId === "garden" ? "channel" : siteId));
+    expect(awards.get("2")).toMatchObject({ points: 0, uncounted: "same-dive" });
+    expect(awards.get("3")?.reasons).toEqual(["report"]);
+    // diverStats finds the follower from the sites itself.
+    const ann = diverStats(reports, users, sites, Date.parse("2026-10-15T00:00:00Z")).find((item) => item.userId === "a")!;
+    expect(ann.reports).toBe(1);
+  });
+
   it("lets an anonymous report block a pathfinder bonus but earn nothing itself", () => {
     const awards = reportAwards([
       report("old", undefined, "s1", "2026-10-01T09:00"),

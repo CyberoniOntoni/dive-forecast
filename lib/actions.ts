@@ -6,7 +6,7 @@ import { boatRoute } from "./boat-route-data";
 import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat-route-limits";
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
-import { followNote, siteNoteFor } from "./site-type";
+import { flowLeadOf, followNote, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
 import { alongHeadingFor, flowSite, loadSite, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
@@ -36,7 +36,7 @@ import {
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
 import { reportAwards } from "./points";
-import type { ReportAward } from "./points-rules";
+import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
   addReport as persistReport,
   addReviewPhotoRecord,
@@ -397,6 +397,7 @@ export async function addReport(input: unknown): Promise<Report> {
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
   requireNotDuplicate(site.id, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
+  requireNotReportedAtFlowMate(session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
   const predicted = past
@@ -437,7 +438,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
       direction: direction as Direction,
       strength: strength as Strength,
     });
-    return { success: true, error: null, award: reportAwards(countedReports(readStore())).get(report.id) ?? null };
+    return { success: true, error: null, award: reportAwards(countedReports(readStore()), flowLeadOf(readCatalog().sites)).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
     return { success: false, error };
@@ -731,6 +732,25 @@ function requireNotDuplicate(siteId: string, time: string, direction: Direction,
     return Number.isFinite(filed) && nowMs - filed < DUPLICATE_WINDOW_MS;
   });
   if (repeat) throw new Error("This report is already saved.");
+}
+
+/**
+ * A pin that shows a channel's forecast and the channel itself are one place for a dive (forecastReportsForFlow): a
+ * diver who reported this dive at one of them cannot report it again at the other, where it would teach the same
+ * forecast twice and earn twice.
+ */
+function requireNotReportedAtFlowMate(userId: string, site: Site, time: string): void {
+  const diveMs = parseWall(time);
+  const sites = readCatalog().sites;
+  const other = forecastReportsForFlow(site, sites).find(
+    (report) =>
+      report.userId === userId &&
+      report.siteId !== site.id &&
+      Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000,
+  );
+  if (!other) return;
+  const name = sites.find((item) => item.id === other.siteId)?.name ?? "the channel it shares a forecast with";
+  throw new Error(`You already reported this dive at ${name}.`);
 }
 
 function requireSiteId(siteId: unknown): asserts siteId is string {

@@ -13,6 +13,7 @@ import { bearerToken, currentSession } from "@/lib/auth";
 import { routeFor } from "@/lib/load-site";
 import { reportAwards } from "@/lib/points";
 import { ready } from "@/lib/ready";
+import { flowLeadOf } from "@/lib/site-type";
 import { SIGN_IN_FIRST } from "@/lib/sign-in";
 import { countedReports, readCatalog, readStore } from "@/lib/store";
 
@@ -61,7 +62,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // The checks in addReport throw words meant for the diver, as the web form shows them.
       return apiError(400, "bad_request", message);
     }
-    const award = reportAwards(countedReports(readStore())).get(report.id) ?? null;
+    const award = reportAwards(countedReports(readStore()), flowLeadOf(readCatalog().sites)).get(report.id) ?? null;
     return apiJson(apiReportSaved(report, award), { status: 201, cacheControl: API_NO_STORE });
   });
 }

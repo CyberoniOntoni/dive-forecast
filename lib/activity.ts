@@ -1,6 +1,6 @@
 import { countedReports } from "./accounts";
 import { parseWall } from "./forecast";
-import { banRefusal, FLAG_REASON_LABELS } from "./moderation";
+import { banRefusal, FLAG_REASON_LABELS, liveSources } from "./moderation";
 import { strengthLabel } from "./nowcast-glance";
 import { photoUrl } from "./site-photos-limits";
 import { WIKI_LABELS } from "./site-wiki-limits";
@@ -214,12 +214,19 @@ export function recentActivity(
   }
 
   if (wanted.has("edit")) {
+    // The revisions each site's fields show now: only those can be taken back (takeBackTexts in lib/moderation.ts).
+    const shown = new Map<string, Set<string>>();
+    const showsNow = (siteId: string, editId: string) => {
+      if (!shown.has(siteId)) shown.set(siteId, new Set([...liveSources(store, siteId).values()].map((item) => item.id)));
+      return shown.get(siteId)!.has(editId);
+    };
     for (const edit of store.siteEdits) {
       // Dated by its last step (proposed, reviewed, taken back), so a late approval still shows in the feed.
       const last = [edit.createdAt, edit.reviewedAt, edit.revertedAt].filter((at): at is string => Boolean(at)).sort().at(-1)!;
       if (!recent(last)) continue;
       const fields = (Object.keys(edit.changes) as WikiField[]).map((field) => WIKI_LABELS[field]).join(" and ");
       const reviewer = edit.reviewerId && edit.reviewerId !== edit.userId ? diver(edit.reviewerId)?.nickname : null;
+      const live = edit.status === "approved" && !edit.revertedAt && showsNow(edit.siteId, edit.id);
       const status =
         edit.status === "pending"
           ? "waiting for review"
@@ -227,9 +234,11 @@ export function recentActivity(
             ? `rejected${reviewer ? ` by ${reviewer}` : ""}${edit.rejectReason ? `: ${edit.rejectReason}` : ""}`
             : edit.revertedAt
               ? "approved, then taken back"
-              : edit.reviewerId === edit.userId
-                ? "live (a moderator's own)"
-                : `approved${reviewer ? ` by ${reviewer}` : ""}`;
+              : !live
+                ? "approved, since written over"
+                : edit.reviewerId === edit.userId
+                  ? "live (a moderator's own)"
+                  : `approved${reviewer ? ` by ${reviewer}` : ""}`;
       const texts = (Object.keys(edit.changes) as WikiField[]).map((field) => `${WIKI_LABELS[field]}: ${edit.changes[field] || "(cleared)"}`);
       push({
         key: `edit:${edit.id}`,
@@ -241,8 +250,9 @@ export function recentActivity(
         text: [edit.note ? `Note: ${edit.note}` : null, ...texts].filter(Boolean).join("\n") || null,
         photos: [],
         href: edit.status === "approved" ? `/sites/${edit.siteId}/history` : edit.status === "pending" ? "/moderation#site-edits" : null,
-        // Take back their text: every revision of theirs still standing on the site (removeFlagged, kind "text").
-        removable: edit.status === "approved" && !edit.revertedAt ? { kind: "text", siteId: edit.siteId, userId: edit.userId } : null,
+        // Take back their text (removeFlagged, kind "text"): only while a field shows this revision. One written over
+        // stays, as takeBackTexts leaves it, so the button would do nothing (or take back another of theirs).
+        removable: live ? { kind: "text", siteId: edit.siteId, userId: edit.userId } : null,
       }, edit.userId, { kind: "text", siteId: edit.siteId, userId: edit.userId });
     }
   }

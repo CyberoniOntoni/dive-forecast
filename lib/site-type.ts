@@ -116,6 +116,20 @@ export function followTarget<T extends FollowMate>(site: FollowMate, mates: read
 }
 
 /**
+ * Which site's forecast each pin shows: a pin that follows a channel (followTarget) maps to that channel, every other
+ * pin to itself. Reports at a channel and its followers teach one forecast (forecastReportsForFlow in lib/store.ts),
+ * so they are one place for a diver's dive: one report, one award.
+ */
+export function flowLeadOf(sites: readonly FollowMate[]): (siteId: string) => string {
+  const lead = new Map<string, string>();
+  for (const site of sites) {
+    const target = followTarget(site, sites);
+    if (target) lead.set(site.id, target.id);
+  }
+  return (siteId) => lead.get(siteId) ?? siteId;
+}
+
+/**
  * True for a site whose current runs into and out of the atoll across the rim: a pass, a channel thila, or an outer
  * reef corner or funnel wall. Walls running along the reef, strait walls and lagoon sites are not. A site that shows
  * another's forecast (`followTarget`) is not either: its channel is already counted once, by that site, as a drift
