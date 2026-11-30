@@ -504,6 +504,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
         "vectors": "<base64>" },
       "ocean": [{ "lat": 3.62, "lon": 73.28, "east": 0.41, "north": -0.12 }],
       "channels": [{ "id": "kandooma-thila", "widthM": 300 }],
+      "walls": ["cocoa-corner"],
       "gaps": [{ "lat": 3.9, "lon": 73.48, "widthM": 250, "headingDeg": 270, "knots": 1.6, "siteIds": ["kandooma-thila"] }],
       "reef": [{ "lat": 3.95, "lon": 73.55, "knots": -0.8 }] }
   ]
@@ -519,7 +520,10 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   catalog channel `siteIds` takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
   gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 0.8, strong 1.6, very strong
   2.5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
-  90° clockwise. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
+  90° clockwise. `walls` are the catalog wall sites (outer and strait walls): near each pin the water along the reef
+  follows that site's own forecast arrow, blended with `reef` by inverse distance (`wallsOf`, any atoll's walls, so
+  a strait follows the pins on both sides); within 1 km of a pin it turns along the reef even where no reef top is
+  mapped. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
 - An outline whose series are not cached yet, or that failed to build, is left out and counted in `missing`: ask again after a while (the web
   waits 15 s). Such a field is sent `no-store`, and one asked for with no `time` is kept a minute; a whole field for
   a given hour has the usual five minutes.

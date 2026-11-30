@@ -68,13 +68,13 @@ describe("GET /api/v1/flow", () => {
     expect(response.status).toBe(200);
     expect(calls).toEqual([["field", "2026-11-28T15:00"]]);
     const body = await response.json();
-    const { walls: _walls, ...first } = field.atolls[0];
+    const first = field.atolls[0];
     expect(body).toEqual({
       apiVersion: 1,
       time: "2026-11-28T15:00",
       missing: 2,
       land: field.land,
-      atolls: [first, { wayId: "42", atollId: "felidhoo", box: null, lagoon: null, ocean: [], channels: [], gaps: [], reef: [] }],
+      atolls: [first, { wayId: "42", atollId: "felidhoo", box: null, lagoon: null, ocean: [], channels: [], walls: [], gaps: [], reef: [] }],
     });
   });
 

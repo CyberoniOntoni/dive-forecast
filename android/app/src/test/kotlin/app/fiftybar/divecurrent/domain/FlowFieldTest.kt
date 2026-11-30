@@ -6,7 +6,10 @@ import app.fiftybar.divecurrent.data.api.ApiFlowGap
 import app.fiftybar.divecurrent.data.api.ApiFlowOcean
 import app.fiftybar.divecurrent.data.api.ApiFlowShapes
 import app.fiftybar.divecurrent.data.api.ApiJson
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,7 +50,10 @@ class FlowFieldTest {
 
   @Serializable private data class Particles(val lat: List<Double>, val lon: List<Double>, val raster: List<Int>, val filled: List<Int>, val speed: List<Double>)
 
-  @Serializable private data class Output(val gates: List<FlowChannel>, val raster: Raster, val sea: Raster, val particles: Particles)
+  @Serializable private data class Wall(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double)
+
+  @Serializable
+  private data class Output(val gates: List<FlowChannel>, val walls: List<Wall>, val raster: Raster, val sea: Raster, val particles: Particles)
 
   @Serializable private data class Golden(val input: Input, val output: Output)
 
@@ -65,7 +71,9 @@ class FlowFieldTest {
 
   private val gates by lazy { FlowField.gatesOf(golden.input.atoll, arrows) }
 
-  private val raster by lazy { FlowField.buildFlowRaster(golden.input.atoll, shapes, gates) }
+  private val walls by lazy { FlowField.wallsOf(listOf(golden.input.atoll), arrows) }
+
+  private val raster by lazy { FlowField.buildFlowRaster(golden.input.atoll, shapes, gates, golden.input.atoll.ocean, walls) }
 
   private val sea by lazy { FlowField.buildSeaRaster(golden.input.atoll.ocean, golden.input.land + golden.input.atoll.box!!)!! }
 
@@ -110,6 +118,13 @@ class FlowFieldTest {
       assertEquals(expected.knots, actual.knots, 1e-12)
       assertEquals(expected.widthKm, actual.widthKm, 1e-12)
     }
+  }
+
+  @Test
+  fun `the wall pins are the atoll's wall sites with an arrow, as the web's wallsOf`() {
+    assertEquals(golden.output.walls.map { FlowVector(it.lat, it.lon, it.headingDeg, it.knots) }, walls)
+    assertEquals(golden.output.walls, golden.output.walls.distinct())
+    assertTrue(walls.isNotEmpty())
   }
 
   @Test
@@ -179,5 +194,43 @@ class FlowFieldTest {
     // Across the outline away from the gap, the water stops; through the gap it goes on.
     assertTrue(FlowField.stopsBetween(plain, FlowField.cellAt(plain, 3.999, 73.02), FlowField.cellAt(plain, 4.001, 73.02)))
     assertFalse(FlowField.stopsBetween(plain, FlowField.cellAt(plain, 3.9995, 73.05), FlowField.cellAt(plain, 4.0005, 73.05)))
+  }
+
+  /** 12 ocean points on a ring of [km] round a centre, all running ([east], [north]) knots (lib/flow-raster.test.ts ringOf). */
+  private fun ringOf(lat: Double, lon: Double, km: Double, east: Double, north: Double): List<ApiFlowOcean> =
+    (0 until 12).map { index ->
+      val angle = index / 12.0 * 2 * PI
+      ApiFlowOcean(lat + km * cos(angle) / 110.57, lon + km * sin(angle) / 111, east, north)
+    }
+
+  private fun northAt(raster: FlowRaster, lat: Double, lon: Double): Double {
+    val out = DoubleArray(2)
+    assertTrue(FlowField.velocityAt(raster, lat, lon, out))
+    return out[1]
+  }
+
+  @Test
+  fun `keeps a wall pin's turn near it when the atoll has no along-reef samples, as the web does`() {
+    val rim = listOf(listOf(3.9, 73.4), listOf(3.9, 73.6), listOf(4.1, 73.6), listOf(4.1, 73.4), listOf(3.9, 73.4))
+    val atoll = ApiFlowAtoll(wayId = "1", ocean = ringOf(4.0, 73.5, 14.0, 0.0, 1.0))
+    val wall = FlowVector(4.0, 73.602, 180.0, 1.6)
+    val raster = FlowField.buildFlowRaster(atoll, FlowShapes.of(ApiFlowShapes(wayId = "1", outline = rim)), emptyList(), atoll.ocean, listOf(wall))
+    assertTrue(northAt(raster, 4.0, 73.603) < -0.8)
+    // Across the atoll, 22 km off, the ocean's own along-reef part.
+    assertTrue(northAt(raster, 4.0, 73.397) > 0.5)
+  }
+
+  @Test
+  fun `by a small atoll its own raster draws the sea though a big atoll's box reaches deeper, as the web does`() {
+    val big = listOf(listOf(3.5, 73.0), listOf(4.5, 73.0), listOf(3.5, 74.0), listOf(3.5, 73.0))
+    val small = listOf(listOf(4.3, 73.85), listOf(4.3, 73.89), listOf(4.34, 73.89), listOf(4.34, 73.85), listOf(4.3, 73.85))
+    val a = FlowField.buildFlowRaster(ApiFlowAtoll(wayId = "1", ocean = ringOf(4.0, 73.5, 60.0, 0.0, 1.0)), FlowShapes.of(ApiFlowShapes(wayId = "1", outline = big)), emptyList())
+    val b = FlowField.buildFlowRaster(ApiFlowAtoll(wayId = "2", ocean = ringOf(4.32, 73.87, 5.0, 0.0, -1.0)), FlowShapes.of(ApiFlowShapes(wayId = "2", outline = small)), emptyList())
+    val rasters = listOf(a, b)
+    // 1 km north of the small atoll's reef, 40 km from the big one's: the small one keeps it, and takes it from the big.
+    assertEquals(FlowField.KIND_SEA, a.kind[FlowField.cellAt(a, 4.35, 73.87)])
+    assertEquals(FlowField.KIND_SEA, b.kind[FlowField.cellAt(b, 4.35, 73.87)])
+    assertEquals(-1, FlowField.nearerAtollSea(rasters, 1, 4.35, 73.87, FlowField.HAND_OVER_KM))
+    assertEquals(1, FlowField.nearerAtollSea(rasters, 0, 4.35, 73.87, FlowField.HAND_OVER_KM))
   }
 }

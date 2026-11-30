@@ -579,6 +579,8 @@ data class ApiFlowAtoll(
   val ocean: List<ApiFlowOcean> = emptyList(),
   /** Catalog sites whose water crosses the rim, with their width in metres when known. */
   val channels: List<ApiFlowChannel> = emptyList(),
+  /** Catalog wall sites (outer and strait walls): near each pin the water along the reef follows its forecast. */
+  val walls: List<String> = emptyList(),
   /** Every reef gap's flow this hour. */
   val gaps: List<ApiFlowGap> = emptyList(),
   /** The along-reef current at the ring points: positive runs with the inward normal turned 90° clockwise. */
