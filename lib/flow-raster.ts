@@ -41,6 +41,13 @@ export const WALL_BAND_KM = 2.5;
 const LAGOON_EDGE_KM = 0.8;
 /** With no along-reef samples (old saved fields), the ocean's along-reef part is sped up by this much near the reef. */
 const WALL_GAIN = 1.4;
+/**
+ * An outline piece within this of a wall site's pin, km, counts as walled even with no reef top mapped there: the pin
+ * is a dive wall, so there is reef, and the water outside turns along it.
+ */
+const WALL_PIN_KM = 1;
+/** Wall pins this far beyond a raster add nothing to it, km. */
+const WALL_PIN_NEAR_KM = 10;
 /** The open-sea raster's cells, km, and its most cells. The ring points are a few km apart round each atoll and tens of
  * km apart between them, so finer cells would show nothing more. */
 const SEA_CELL_KM = 2;
@@ -85,6 +92,8 @@ const FADE_OUT_S = 0.7;
 export type FlowVector = { lat: number; lon: number; headingDeg: number; knots: number };
 /** A channel's arrow and its width (km), from the catalog's measured width or DEFAULT_CHANNEL_KM. */
 export type FlowChannel = FlowVector & { widthKm: number };
+/** A wall site's forecast this hour: where its arrow points, as a unit vector, and its band speed. */
+type FlowWall = { lat: number; lon: number; east: number; north: number; knots: number };
 /**
  * An atoll's outline, its islands, and the reef tops along its rim (rings in the map tiles' encoding,
  * lib/rim-reefs.ts: each shape its outer ring, then the pools in it). With `reefs`, the reef tops and islands are the walls and water crosses the outline anywhere
@@ -289,14 +298,61 @@ function oceanAt(points: readonly OceanPoint[], lat: number, lon: number, frame:
   return blendNear(points, lat, lon, frame, OCEAN_SOFT_KM2, oceanPart, out) ? [out[0], out[1]] : [0, 0];
 }
 
-/**
- * The along-reef model's current at a point near the reef, signed knots (FlowReef): the ring points' values blended by
- * inverse distance squared. Null with no samples.
- */
-function reefAlong(reef: readonly NonNullable<FlowAtoll["reef"]>[number][], lat: number, lon: number, frame: Frame): number | null {
-  const out = [0];
-  return blendNear(reef, lat, lon, frame, 1, (point) => point.knots, out) ? out[0] : null;
+/** The wall pins within WALL_PIN_NEAR_KM of a raster, each its arrow as a unit vector. */
+function nearWalls(walls: readonly FlowVector[], raster: FlowRaster, frame: Frame): FlowWall[] {
+  const padLat = WALL_PIN_NEAR_KM / KM_PER_DEG_LAT;
+  const padLon = WALL_PIN_NEAR_KM / frame.kmLon;
+  return walls
+    .filter((wall) => wall.lat >= raster.south - padLat && wall.lat <= raster.north + padLat && wall.lon >= raster.west - padLon && wall.lon <= raster.east + padLon)
+    .map((wall) => ({
+      lat: wall.lat,
+      lon: wall.lon,
+      east: Math.sin((wall.headingDeg * Math.PI) / 180),
+      north: Math.cos((wall.headingDeg * Math.PI) / 180),
+      knots: wall.knots,
+    }));
 }
+
+/** Whether a wall pin is within WALL_PIN_KM of a point. */
+function nearPin(walls: readonly FlowWall[], lat: number, lon: number, frame: Frame): boolean {
+  for (const wall of walls) {
+    const dx = (lon - wall.lon) * frame.kmLon;
+    const dy = (lat - wall.lat) * KM_PER_DEG_LAT;
+    if (dx * dx + dy * dy < WALL_PIN_KM * WALL_PIN_KM) return true;
+  }
+  return false;
+}
+
+/**
+ * The current along the reef at a point near it, knots along the tangent (te, tn) there: the ring points' along-reef
+ * model (FlowReef, signed, so times the outline's `turn`) and the wall sites' own forecasts (each its arrow's part
+ * along the tangent) blended by inverse distance squared, so near a wall's pin its own forecast shows. Null with
+ * neither.
+ */
+function reefAlong(
+  reef: readonly NonNullable<FlowAtoll["reef"]>[number][],
+  walls: readonly FlowWall[],
+  lat: number,
+  lon: number,
+  te: number,
+  tn: number,
+  turn: number,
+  frame: Frame,
+): number | null {
+  let sum = 0;
+  let total = 0;
+  const add = (point: { lat: number; lon: number }, value: number) => {
+    const dx = (lon - point.lon) * frame.kmLon;
+    const dy = (lat - point.lat) * KM_PER_DEG_LAT;
+    const weight = 1 / (dx * dx + dy * dy + 1);
+    sum += value * weight;
+    total += weight;
+  };
+  for (const point of reef) add(point, point.knots * turn);
+  for (const wall of walls) add(wall, wall.knots * (wall.east * te + wall.north * tn));
+  return total > 0 ? sum / total : null;
+}
+
 
 /**
  * +1 when the ring runs anticlockwise on the map (interior on the left of each segment), -1 clockwise. A segment's
@@ -386,6 +442,7 @@ export function buildFlowRaster(
   shapes: FlowShapes,
   channels: readonly FlowChannel[],
   ocean: readonly OceanPoint[] = atoll.ocean,
+  walls: readonly FlowVector[] = [],
 ): FlowRaster {
   const outline = shapes.outline;
   let south = Infinity;
@@ -418,8 +475,12 @@ export function buildFlowRaster(
       ? reefMask(raster, shapes.reefs.map((shape) => shape.map((flat) => decodeRing(flat))), frame)
       : null;
   if (reefTops) fringeIslands(raster, reefTops, outline, frame);
+  const wallPins = nearWalls(walls, raster, frame);
   // Only where reef or an island backs the outline does the water there turn along it: across open water it goes on.
-  const walled = reefTops ? (lat: number, lon: number) => wallNear(raster, reefTops, lat, lon, WALLED_KM, frame) : null;
+  // A wall site's pin says there is reef too, mapped or not.
+  const walled = reefTops
+    ? (lat: number, lon: number) => wallNear(raster, reefTops, lat, lon, WALLED_KM, frame) || nearPin(wallPins, lat, lon, frame)
+    : null;
   const band = reefBand(raster, outline, WALL_BAND_KM, frame, walled);
   const reef = atoll.reef ?? [];
   const turn = ringTurn(outline, frame);
@@ -454,8 +515,8 @@ export function buildFlowRaster(
         // The reef stops the part running at it: close to it the water slides along it (outside, faster: the wall).
         const te = band.tangentEast[cell];
         const tn = band.tangentNorth[cell];
-        const modelled = kind === KIND_LAGOON ? null : reefAlong(reef, lat, lon, frame);
-        const along = modelled != null ? modelled * turn : (ve * te + vn * tn) * (kind === KIND_LAGOON ? 1 : WALL_GAIN);
+        const modelled = kind === KIND_LAGOON ? null : reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame);
+        const along = modelled != null ? modelled : (ve * te + vn * tn) * (kind === KIND_LAGOON ? 1 : WALL_GAIN);
         // Where an open stretch of the outline is nearer than the reef, the water there goes straight on: the turn
         // hands over across about one piece where reef gives way to open water.
         const share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM));
@@ -819,6 +880,36 @@ function otherAtollSaysNotSea(rasters: readonly FlowRaster[], at: number, lat: n
   return false;
 }
 
+/** How far a point is inside a raster's box, km: each atoll's raster is its outline's box grown by SEA_MARGIN_KM. */
+function depthIn(raster: FlowRaster, lat: number, lon: number): number {
+  const kmLon = KM_PER_DEG_LON * Math.cos((lat * Math.PI) / 180);
+  return Math.min((lat - raster.south) * KM_PER_DEG_LAT, (raster.north - lat) * KM_PER_DEG_LAT, (lon - raster.west) * kmLon, (raster.east - lon) * kmLon);
+}
+
+/** A particle on one atoll's sea moves to a neighbour's only once the neighbour's outline is this much nearer, km. */
+export const HAND_OVER_KM = 0.5;
+
+/**
+ * Another atoll's raster than `at` with open sea at the point and its own outline nearer by more than `byKm` (deeper
+ * in its box), or -1. Where two atolls' sea margins overlap, the nearer atoll draws the water: its walls and channels
+ * are there, the other knows only its own. The deepest such raster wins.
+ */
+function nearerAtollSea(rasters: readonly FlowRaster[], at: number, lat: number, lon: number, byKm: number): number {
+  let best = -1;
+  let bestDepth = depthIn(rasters[at], lat, lon) + byKm;
+  for (let other = 0; other < rasters.length; other += 1) {
+    if (other === at || rasters[other].regional) continue;
+    const cell = cellAt(rasters[other], lat, lon);
+    if (cell < 0 || rasters[other].kind[cell] !== KIND_SEA) continue;
+    const depth = depthIn(rasters[other], lat, lon);
+    if (depth > bestDepth) {
+      best = other;
+      bestDepth = depth;
+    }
+  }
+  return best;
+}
+
 /**
  * Another atoll's raster than `at` with its lagoon at the point behind an open rim (reef tops drawn, so its outline is
  * no wall there): water running in from this raster's sea goes on into that lagoon on that raster. -1 when none.
@@ -970,9 +1061,11 @@ export class FlowParticles {
         if (rasters[at].regional && coveredByAtoll(rasters, lat, lon)) break;
         // Over a neighbour's reef, lagoon or island, that neighbour's raster decides.
         if (!rasters[at].regional && otherAtollSaysNotSea(rasters, at, lat, lon)) continue;
+        // On the sea where two atolls' margins overlap, the nearer atoll's raster.
+        const nearer = !rasters[at].regional && rasters[at].kind[cell] === KIND_SEA ? nearerAtollSea(rasters, at, lat, lon, 0) : -1;
         this.lat[index] = lat;
         this.lon[index] = lon;
-        this.rasterOf[index] = at;
+        this.rasterOf[index] = nearer >= 0 ? nearer : at;
         this.pushTrail(index);
         return;
       }
@@ -1133,6 +1226,11 @@ export class FlowParticles {
       if (nextLat < view.south || nextLat > view.north || nextLon < view.west || nextLon > view.east) {
         this.spawn(index, rasters, view);
         continue;
+      }
+      // Out on the sea between two atolls, past the middle: onto the nearer one's raster, which has its walls.
+      if (!raster.regional && raster.kind[to] === KIND_SEA) {
+        const nearer = nearerAtollSea(rasters, at, nextLat, nextLon, HAND_OVER_KM);
+        if (nearer >= 0) this.rasterOf[index] = nearer;
       }
       this.lat[index] = nextLat;
       this.lon[index] = nextLon;

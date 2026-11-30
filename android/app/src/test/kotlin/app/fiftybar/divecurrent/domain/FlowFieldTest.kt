@@ -47,7 +47,10 @@ class FlowFieldTest {
 
   @Serializable private data class Particles(val lat: List<Double>, val lon: List<Double>, val raster: List<Int>, val filled: List<Int>, val speed: List<Double>)
 
-  @Serializable private data class Output(val gates: List<FlowChannel>, val raster: Raster, val sea: Raster, val particles: Particles)
+  @Serializable private data class Wall(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double)
+
+  @Serializable
+  private data class Output(val gates: List<FlowChannel>, val walls: List<Wall>, val raster: Raster, val sea: Raster, val particles: Particles)
 
   @Serializable private data class Golden(val input: Input, val output: Output)
 
@@ -65,7 +68,9 @@ class FlowFieldTest {
 
   private val gates by lazy { FlowField.gatesOf(golden.input.atoll, arrows) }
 
-  private val raster by lazy { FlowField.buildFlowRaster(golden.input.atoll, shapes, gates) }
+  private val walls by lazy { FlowField.wallsOf(listOf(golden.input.atoll), arrows) }
+
+  private val raster by lazy { FlowField.buildFlowRaster(golden.input.atoll, shapes, gates, golden.input.atoll.ocean, walls) }
 
   private val sea by lazy { FlowField.buildSeaRaster(golden.input.atoll.ocean, golden.input.land + golden.input.atoll.box!!)!! }
 
@@ -110,6 +115,13 @@ class FlowFieldTest {
       assertEquals(expected.knots, actual.knots, 1e-12)
       assertEquals(expected.widthKm, actual.widthKm, 1e-12)
     }
+  }
+
+  @Test
+  fun `the wall pins are the atoll's wall sites with an arrow, as the web's wallsOf`() {
+    assertEquals(golden.output.walls.map { FlowVector(it.lat, it.lon, it.headingDeg, it.knots) }, walls)
+    assertEquals(golden.output.walls, golden.output.walls.distinct())
+    assertTrue(walls.isNotEmpty())
   }
 
   @Test

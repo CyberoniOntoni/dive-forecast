@@ -1053,6 +1053,8 @@ export type ApiFlowAtoll = {
   lagoon: FlowAtoll["lagoon"];
   ocean: FlowAtoll["ocean"];
   channels: FlowAtoll["channels"];
+  /** Catalog wall sites (outer and strait walls): near each pin the map turns the water along the reef to its forecast. */
+  walls: string[];
   gaps: FlowGap[];
   reef: FlowReef[];
 };
@@ -1081,6 +1083,7 @@ export function apiFlowField(view: FlowFieldView): ApiFlowField {
         : null,
       ocean: atoll.ocean.map(({ lat, lon, east, north }) => ({ lat, lon, east, north })),
       channels: atoll.channels.map(({ id, widthM }) => ({ id, widthM })),
+      walls: [...(atoll.walls ?? [])],
       gaps: (atoll.gaps ?? []).map(({ lat, lon, widthM, headingDeg, knots, siteIds }) => ({ lat, lon, widthM, headingDeg, knots, siteIds: [...siteIds] })),
       reef: (atoll.reef ?? []).map(({ lat, lon, knots }) => ({ lat, lon, knots })),
     })),

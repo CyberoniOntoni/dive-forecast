@@ -11,7 +11,7 @@ import { flowOutlineShapes } from "../lib/shelter-grid";
  * flow-golden.json): one real outline with its islands and reef tops, a made-up hour of flow round it, and what
  * lib/flow-raster.ts builds from them. The app's FlowFieldTest builds the same from the same inputs and compares;
  * tests/flow-golden.test.ts checks the file still matches the web code. Rerun after changing lib/flow-raster.ts or
- * gatesOf in lib/flow-layer.ts.
+ * gatesOf or wallsOf in lib/flow-layer.ts.
  *
  *   npx tsx scripts/flow-golden.ts
  */
@@ -73,15 +73,20 @@ const atoll: FlowAtoll = {
     { id: "golden-channel", widthM: 300 },
     { id: "golden-pass", widthM: null },
   ],
-  walls: [],
+  walls: ["golden-wall", "golden-strait"],
   gaps,
   reef,
 };
-// The pinned channel in the first gap runs the other way (an ebb), and a catalog pass in no gap runs too.
+// The pinned channel in the first gap runs the other way (an ebb), and a catalog pass in no gap runs too. Two wall
+// pins just off the outline steer the water along the reef near them.
 const passAt = at(0.85);
+const wallAt = at(0.3);
+const straitAt = at(0.6);
 const arrows = new Map([
   ["golden-channel", { lat: gaps[0].lat, lon: gaps[0].lon, headingDeg: 250, knots: 2.5 }],
   ["golden-pass", { lat: passAt[0], lon: passAt[1], headingDeg: 135, knots: 1.6 }],
+  ["golden-wall", { lat: wallAt[0], lon: wallAt[1], headingDeg: 20, knots: 1.6 }],
+  ["golden-strait", { lat: straitAt[0], lon: straitAt[1], headingDeg: 190, knots: 0.8 }],
 ]);
 
 const input: FlowGoldenInput = {

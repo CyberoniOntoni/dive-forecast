@@ -110,6 +110,9 @@ class FlowRaster(
    */
   var oceanReach: ApiFlowBox? = null
   var seaPoints: List<ApiFlowOcean> = emptyList()
+  /** Where wall pins count for this raster (its box and WALL_PIN_NEAR_KM round it), and the wall arrows that shaped it. */
+  var wallReach: ApiFlowBox? = null
+  var walls: List<FlowVector> = emptyList()
 }
 
 object FlowField {
@@ -125,6 +128,12 @@ object FlowField {
   private const val WALL_BAND_KM = 2.5
   private const val LAGOON_EDGE_KM = 0.8
   private const val WALL_GAIN = 1.4
+  /** An outline piece within this of a wall site's pin, km, counts as walled even with no reef top mapped there. */
+  private const val WALL_PIN_KM = 1.0
+  /** Wall pins this far beyond a raster add nothing to it, km. */
+  private const val WALL_PIN_NEAR_KM = 10.0
+  /** A particle on one atoll's sea moves to a neighbour's only once the neighbour's outline is this much nearer, km. */
+  const val HAND_OVER_KM = 0.5
   private const val SEA_CELL_KM = 2.0
   private const val MAX_SEA_CELLS = 200_000
   const val DEFAULT_CHANNEL_KM = 0.4
@@ -315,18 +324,50 @@ object FlowField {
     }
   }
 
-  private fun reefAlong(reef: List<ApiFlowReef>, lat: Double, lon: Double, frame: Frame): Double? {
+  /** A wall site's forecast this hour: its arrow as a unit vector, and its band speed. */
+  private class FlowWall(val lat: Double, val lon: Double, val east: Double, val north: Double, val knots: Double)
+
+  /**
+   * The current along the reef at a point near it, knots along the tangent ([te], [tn]) there (lib/flow-raster.ts
+   * reefAlong): the ring points' along-reef model, signed so times the outline's [turn], and the wall sites' forecasts,
+   * each its arrow's part along the tangent, blended by inverse distance squared. Null with neither.
+   */
+  private fun reefAlong(reef: List<ApiFlowReef>, walls: List<FlowWall>, lat: Double, lon: Double, te: Double, tn: Double, turn: Double, frame: Frame): Double? {
     var value = 0.0
     var total = 0.0
     for (point in reef) {
       val dx = (lon - point.lon) * frame.kmLon
       val dy = (lat - point.lat) * KM_PER_DEG_LAT
       val weight = 1 / (dx * dx + dy * dy + 1)
-      value += point.knots * weight
+      value += point.knots * turn * weight
+      total += weight
+    }
+    for (wall in walls) {
+      val dx = (lon - wall.lon) * frame.kmLon
+      val dy = (lat - wall.lat) * KM_PER_DEG_LAT
+      val weight = 1 / (dx * dx + dy * dy + 1)
+      value += wall.knots * (wall.east * te + wall.north * tn) * weight
       total += weight
     }
     return if (total <= 0) null else value / total
   }
+
+  /** Whether a wall pin is within WALL_PIN_KM of a point (lib/flow-raster.ts nearPin). */
+  private fun nearPin(walls: List<FlowWall>, lat: Double, lon: Double, frame: Frame): Boolean {
+    for (wall in walls) {
+      val dx = (lon - wall.lon) * frame.kmLon
+      val dy = (lat - wall.lat) * KM_PER_DEG_LAT
+      if (dx * dx + dy * dy < WALL_PIN_KM * WALL_PIN_KM) return true
+    }
+    return false
+  }
+
+
+  /**
+   * Every wall site's arrow this hour (lib/flow-layer.ts wallsOf): the outer and strait walls of every atoll in the
+   * field, so a strait follows its pins on both sides.
+   */
+  fun wallsOf(atolls: List<ApiFlowAtoll>, arrows: Map<String, FlowVector>): List<FlowVector> = atolls.flatMap { atoll -> atoll.walls.mapNotNull { arrows[it] } }
 
   private fun ringTurn(ring: FlowRing, frame: Frame): Double {
     var area = 0.0
@@ -398,7 +439,13 @@ object FlowField {
   }
 
   /** Builds one atoll's raster for one hour (lib/flow-raster.ts buildFlowRaster); [ocean] is every atoll's ring points. */
-  fun buildFlowRaster(atoll: ApiFlowAtoll, shapes: FlowShapes, channels: List<FlowChannel>, ocean: List<ApiFlowOcean> = atoll.ocean): FlowRaster {
+  fun buildFlowRaster(
+    atoll: ApiFlowAtoll,
+    shapes: FlowShapes,
+    channels: List<FlowChannel>,
+    ocean: List<ApiFlowOcean> = atoll.ocean,
+    walls: List<FlowVector> = emptyList(),
+  ): FlowRaster {
     val outline = shapes.outline
     var south = Double.POSITIVE_INFINITY
     var north = Double.NEGATIVE_INFINITY
@@ -426,7 +473,15 @@ object FlowField {
     for (island in shapes.islands) fillRings(raster, raster.kind, listOf(island), KIND_LAND)
     val reefTops = if (shapes.reefs.isNotEmpty()) reefMask(raster, shapes.reefs, frame) else null
     if (reefTops != null) fringeIslands(raster, reefTops, outline, frame)
-    val walled: ((Double, Double) -> Boolean)? = reefTops?.let { tops -> { lat, lon -> wallNear(raster, tops, lat, lon, WALLED_KM, frame) } }
+    val wallLat = WALL_PIN_NEAR_KM / KM_PER_DEG_LAT
+    val wallLon = WALL_PIN_NEAR_KM / frame.kmLon
+    raster.wallReach = ApiFlowBox(south - wallLat, north + wallLat, west - wallLon, east + wallLon)
+    val nearWalls = wallsFor(raster, walls)
+    raster.walls = nearWalls
+    val wallPins = nearWalls.map { FlowWall(it.lat, it.lon, sin(it.headingDeg * PI / 180), cos(it.headingDeg * PI / 180), it.knots) }
+    // A wall site's pin says there is reef too, mapped or not.
+    val walled: ((Double, Double) -> Boolean)? =
+      reefTops?.let { tops -> { lat, lon -> wallNear(raster, tops, lat, lon, WALLED_KM, frame) || nearPin(wallPins, lat, lon, frame) } }
     val band = reefBand(raster, outline, WALL_BAND_KM, frame, walled)
     val reef = atoll.reef
     val turn = ringTurn(outline, frame)
@@ -464,8 +519,8 @@ object FlowField {
         if (d <= reach) {
           val te = band.tangentEast[cell].toDouble()
           val tn = band.tangentNorth[cell].toDouble()
-          val modelled = if (kind == KIND_LAGOON) null else reefAlong(reef, lat, lon, frame)
-          val along = if (modelled != null) modelled * turn else (ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN)
+          val modelled = if (kind == KIND_LAGOON) null else reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame)
+          val along = modelled ?: ((ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN))
           val share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM))
           ve = ve * (1 - share) + along * te * share
           vn = vn * (1 - share) + along * tn * share
@@ -742,6 +797,10 @@ object FlowField {
     ocean.filter { it.lat >= reach.south && it.lat <= reach.north && it.lon >= reach.west && it.lon <= reach.east }
 
   /** The ocean points of [ocean] that [raster] would be built from, to tell whether a new field changes it. */
+  /** The wall arrows of [walls] that a raster built now would read: those within its reach. */
+  fun wallsFor(raster: FlowRaster, walls: List<FlowVector>): List<FlowVector> =
+    raster.wallReach?.let { reach -> walls.filter { it.lat >= reach.south && it.lat <= reach.north && it.lon >= reach.west && it.lon <= reach.east } } ?: emptyList()
+
   fun oceanFor(raster: FlowRaster, ocean: List<ApiFlowOcean>): List<ApiFlowOcean> = raster.oceanReach?.let { within(it, ocean) } ?: emptyList()
 
   /** The cell index at a point, or -1 off the raster. */
@@ -825,6 +884,32 @@ object FlowField {
     return false
   }
 
+  /** How far a point is inside a raster's box, km (lib/flow-raster.ts depthIn). */
+  private fun depthIn(raster: FlowRaster, lat: Double, lon: Double): Double {
+    val kmLon = KM_PER_DEG_LON * cos(lat * PI / 180)
+    return min(min((lat - raster.south) * KM_PER_DEG_LAT, (raster.north - lat) * KM_PER_DEG_LAT), min((lon - raster.west) * kmLon, (raster.east - lon) * kmLon))
+  }
+
+  /**
+   * Another atoll's raster than [at] with open sea at the point and its own outline nearer by more than [byKm], or -1
+   * (lib/flow-raster.ts nearerAtollSea): where two atolls' sea margins overlap, the nearer atoll draws the water.
+   */
+  internal fun nearerAtollSea(rasters: List<FlowRaster>, at: Int, lat: Double, lon: Double, byKm: Double): Int {
+    var best = -1
+    var bestDepth = depthIn(rasters[at], lat, lon) + byKm
+    for (other in rasters.indices) {
+      if (other == at || rasters[other].regional) continue
+      val cell = cellAt(rasters[other], lat, lon)
+      if (cell < 0 || rasters[other].kind[cell] != KIND_SEA) continue
+      val depth = depthIn(rasters[other], lat, lon)
+      if (depth > bestDepth) {
+        best = other
+        bestDepth = depth
+      }
+    }
+    return best
+  }
+
   /** Another atoll's raster than [at] with its lagoon at the point behind an open rim; -1 when none. */
   internal fun openLagoonOf(rasters: List<FlowRaster>, at: Int, fromLat: Double, fromLon: Double, lat: Double, lon: Double): Int {
     for (other in rasters.indices) {
@@ -878,9 +963,11 @@ class FlowParticles(val count: Int, val trail: Int, private val random: () -> Do
         if (cell < 0 || raster.kind[cell] == FlowField.KIND_LAND) continue
         if (raster.regional && FlowField.coveredByAtoll(rasters, lat, lon)) break
         if (!raster.regional && FlowField.otherAtollSaysNotSea(rasters, at, lat, lon)) continue
+        // On the sea where two atolls' margins overlap, the nearer atoll's raster.
+        val nearer = if (!raster.regional && raster.kind[cell] == FlowField.KIND_SEA) FlowField.nearerAtollSea(rasters, at, lat, lon, 0.0) else -1
         this.lat[index] = lat
         this.lon[index] = lon
-        rasterOf[index] = at
+        rasterOf[index] = if (nearer >= 0) nearer else at
         pushTrail(index)
         return
       }
@@ -1015,6 +1102,11 @@ class FlowParticles(val count: Int, val trail: Int, private val random: () -> Do
       if (nextLat < view.south || nextLat > view.north || nextLon < view.west || nextLon > view.east) {
         spawn(index, rasters, view)
         continue
+      }
+      // Out on the sea between two atolls, past the middle: onto the nearer one's raster, which has its walls.
+      if (!raster.regional && raster.kind[to] == FlowField.KIND_SEA) {
+        val nearer = FlowField.nearerAtollSea(rasters, at, nextLat, nextLon, FlowField.HAND_OVER_KM)
+        if (nearer >= 0) rasterOf[index] = nearer
       }
       this.lat[index] = nextLat
       this.lon[index] = nextLon

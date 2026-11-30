@@ -35,9 +35,8 @@ export type FlowAtoll = {
    */
   channels: { id: string; widthM: number | null }[];
   /**
-   * Catalog sites whose current runs along the reef (outer walls, strait walls). The map no longer reads it (the
-   * along-reef model at the ring points, `reef`, took its place; a field saved before that falls back to the ocean
-   * current turned along the reef); still sent so the shape stays the same.
+   * Catalog sites whose current runs along the reef (outer walls, strait walls). Near each one's pin the map turns the
+   * water along the reef to that site's own forecast, blended with the along-reef model at the ring points (`reef`).
    */
   walls: string[];
   /** Every reef gap of the outline with its flow this hour (lib/flow-gaps.ts). Absent in fields saved before it. */

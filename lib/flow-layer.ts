@@ -233,7 +233,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         scheduleBuild();
         return;
       }
-      rasters.set(wayId, buildFlowRaster(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points));
+      rasters.set(wayId, buildFlowRaster(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows)));
       refreshActive();
       start();
       scheduleBuild();
@@ -640,10 +640,26 @@ function sameField(a: FlowFieldView, b: FlowFieldView): boolean {
     return (
       atoll.wayId === other.wayId &&
       atoll.lagoon?.vectors === other.lagoon?.vectors &&
-      JSON.stringify([atoll.lagoon && { ...atoll.lagoon, vectors: "" }, atoll.ocean, atoll.channels, atoll.gaps, atoll.reef]) ===
-        JSON.stringify([other.lagoon && { ...other.lagoon, vectors: "" }, other.ocean, other.channels, other.gaps, other.reef])
+      JSON.stringify([atoll.lagoon && { ...atoll.lagoon, vectors: "" }, atoll.ocean, atoll.channels, atoll.walls, atoll.gaps, atoll.reef]) ===
+        JSON.stringify([other.lagoon && { ...other.lagoon, vectors: "" }, other.ocean, other.channels, other.walls, other.gaps, other.reef])
     );
   });
+}
+
+/**
+ * Every wall site's arrow this hour (outer walls and strait walls, FlowAtoll.walls, of every atoll in the field): near
+ * its pin the water along the reef runs as its own forecast says. A neighbour's walls count too, so a strait between two
+ * atolls follows its pins on either side.
+ */
+export function wallsOf(field: Pick<FlowFieldView, "atolls">, arrows: FlowArrows): FlowVector[] {
+  const walls: FlowVector[] = [];
+  for (const atoll of field.atolls) {
+    for (const id of atoll.walls ?? []) {
+      const arrow = arrows.get(id);
+      if (arrow) walls.push(arrow);
+    }
+  }
+  return walls;
 }
 
 /**

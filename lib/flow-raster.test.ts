@@ -214,6 +214,21 @@ describe("buildFlowRaster", () => {
     expect(Math.hypot(...Object.values(speedAt(raster, 4.05, 73.59)))).toBeLessThan(0.05);
   });
 
+  it("runs the water at a wall's pin as its own forecast says, against the ring points nearby", () => {
+    // The ring point on the east rim says 1.6 knots north along the reef; a wall pin 5 km south of it says 1.6 knots
+    // south. At the pin the wall's own way shows; at the ring point the ring's still does.
+    const reef = [{ lat: 4.05, lon: 73.6, knots: 1.6 }];
+    const wall = { lat: 4.005, lon: 73.602, headingDeg: 180, knots: 1.6 };
+    const raster = buildFlowRaster({ ...atoll(uniformLagoon(0, 0)), reef }, { outline: RIM, islands: [] }, [], [], [wall]);
+    expect(speedAt(raster, 4.005, 73.603).north).toBeLessThan(-0.9);
+    expect(speedAt(raster, 4.05, 73.603).north).toBeGreaterThan(0.5);
+    // With no pin the same place runs north with the ring.
+    const plain = buildFlowRaster({ ...atoll(uniformLagoon(0, 0)), reef }, { outline: RIM, islands: [] }, []);
+    expect(speedAt(plain, 4.005, 73.603).north).toBeGreaterThan(0.9);
+    // Behind the reef, in the lagoon, the pin changes nothing.
+    expect(speedAt(raster, 4.005, 73.59)).toEqual(speedAt(plain, 4.005, 73.59));
+  });
+
   it("blends its open sea from a neighbouring atoll's ring points too", () => {
     // The atoll's own points run east; a neighbour 40 km west runs north. Midway between, both show.
     const own = ringOf(4.0, 73.5, 14, 1, 0);
@@ -350,6 +365,17 @@ describe("reef tops as the walls", () => {
     expect(speedAt(raster, 3.985, 73.603).east).toBeLessThan(-0.93);
     // Off the reef itself it still turns.
     expect(Math.abs(speedAt(raster, 3.93, 73.603).east)).toBeLessThan(0.2);
+  });
+
+  it("turns the water along the reef at a wall's pin even where no reef top is mapped", () => {
+    // The same open stretch, with a wall pin there running north at 0.8 knots.
+    const wall = { lat: 3.985, lon: 73.602, headingDeg: 0, knots: 0.8 };
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, -1, 0)), { outline: RIM, islands: [], reefs }, [], undefined, [wall]);
+    const at = speedAt(raster, 3.985, 73.603);
+    expect(at.north).toBeGreaterThan(0.5);
+    expect(Math.abs(at.east)).toBeLessThan(0.2);
+    // 3 km along the open stretch, beyond the pin's reach, the ocean runs straight in again.
+    expect(speedAt(raster, 4.012, 73.603).east).toBeLessThan(-0.6);
   });
 });
 
@@ -524,6 +550,31 @@ describe("FlowParticles", () => {
     }
   });
 
+  it("draws the sea between two atolls from the nearer one's raster, whichever comes first", () => {
+    // The neighbour 3 km east; each raster's sea runs a different way, so which one a particle is on shows.
+    const shift = 0.23;
+    const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, 0, 1)), { outline: RIM, islands: [] }, []);
+    const b = buildFlowRaster({ ...atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5 + shift, 14, 0, -1)), wayId: "2" }, { outline: east, islands: [] }, []);
+    const strip = { south: 3.95, west: 73.6, north: 4.05, east: 73.63 };
+    const middle = 73.615;
+    for (const order of [
+      [a, b],
+      [b, a],
+    ]) {
+      const flock = new FlowParticles(200, 4, seeded(29));
+      for (let step = 0; step < 40; step += 1) flock.step(0.05, order, strip, 0.0005, true);
+      let checked = 0;
+      for (let index = 0; index < flock.count; index += 1) {
+        const at = flock.rasterOf_(index);
+        if (at < 0 || Math.abs(flock.lon[index] - middle) < 0.006) continue;
+        expect(order[at] === (flock.lon[index] < middle ? a : b)).toBe(true);
+        checked += 1;
+      }
+      expect(checked).toBeGreaterThan(50);
+    }
+  });
+
   it("hands a particle from one atoll's margin into its neighbour's lagoon across an open rim", () => {
     // The neighbour 3 km east has reef tops only at its far east side, so its west rim is open water.
     const shift = 0.23;
@@ -537,13 +588,16 @@ describe("FlowParticles", () => {
     );
     const strip = { south: 3.95, west: 73.6, north: 4.05, east: 73.68 };
     const flock = new FlowParticles(300, 4, seeded(23));
+    // Each particle's life since it was last on a's raster: it may pass onto b's sea first (b is nearer there).
+    const fromA = new Array<boolean>(flock.count).fill(false);
     let handed = 0;
     for (let step = 0; step < 300; step += 1) {
-      const before = Array.from({ length: flock.count }, (_, index) => flock.rasterOf_(index));
       const ages = Float32Array.from(flock.age);
-      flock.step(0.1, [a, b], strip, 0.001, true);
+      flock.step(0.1, [a, b], strip, 0.003, true);
       for (let index = 0; index < flock.count; index += 1) {
-        if (before[index] !== 0 || flock.rasterOf_(index) !== 1 || flock.age[index] < ages[index]) continue;
+        if (flock.age[index] < ages[index]) fromA[index] = false;
+        if (flock.rasterOf_(index) === 0) fromA[index] = true;
+        if (!fromA[index] || flock.rasterOf_(index) !== 1) continue;
         if (b.kind[cellAt(b, flock.lat[index], flock.lon[index])] === KIND_LAGOON) handed += 1;
       }
     }

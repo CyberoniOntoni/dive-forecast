@@ -4,7 +4,7 @@
  * inputs. The app's FlowFieldTest builds the same in Kotlin and compares; flow-golden.test.ts checks the file still
  * says what the web code does.
  */
-import { gatesOf } from "@/lib/flow-layer";
+import { gatesOf, wallsOf } from "@/lib/flow-layer";
 import { buildFlowRaster, buildSeaRaster, FlowParticles, type FlowRaster, type FlowShapes } from "@/lib/flow-raster";
 import type { FlowAtoll } from "@/lib/flow-wire";
 
@@ -57,7 +57,8 @@ export function flowGolden(input: FlowGoldenInput) {
   const arrows = new Map(input.arrows.map(({ id, ...arrow }) => [id, arrow]));
   const gates = gatesOf(input.atoll, arrows);
   const shapes: FlowShapes = input.shapes;
-  const raster = buildFlowRaster(input.atoll, shapes, gates);
+  const walls = wallsOf({ atolls: [input.atoll] }, arrows);
+  const raster = buildFlowRaster(input.atoll, shapes, gates, input.atoll.ocean, walls);
   const box = input.atoll.box!;
   const sea = buildSeaRaster(input.atoll.ocean, [...input.land, box])!;
   const flock = new FlowParticles(GOLDEN_PARTICLES, 16, goldenRandom(20261128));
@@ -66,6 +67,7 @@ export function flowGolden(input: FlowGoldenInput) {
   for (let step = 0; step < GOLDEN_STEPS; step += 1) flock.step(STEP_S, [raster, sea], view, DEG_PER_KNOT_SECOND, step % 2 === 1);
   return {
     gates,
+    walls,
     raster: rasterOut(raster),
     sea: rasterOut(sea),
     particles: {
