@@ -48,6 +48,11 @@ const WALL_GAIN = 1.4;
 const WALL_PIN_KM = 1;
 /** Wall pins this far beyond a raster add nothing to it, km. */
 const WALL_PIN_NEAR_KM = 10;
+/**
+ * With no along-reef samples, the ocean's along-reef part counts everywhere as if from a ring point this far off, km,
+ * so a wall pin steers the water near it and not the whole outline.
+ */
+const WALL_PIN_BACKGROUND_KM = 2;
 /** The open-sea raster's cells, km, and its most cells. The ring points are a few km apart round each atoll and tens of
  * km apart between them, so finer cells would show nothing more. */
 const SEA_CELL_KM = 2;
@@ -334,8 +339,9 @@ function nearPin(walls: readonly FlowWall[], lat: number, lon: number, frame: Fr
 /**
  * The current along the reef at a point near it, knots along the tangent (te, tn) there: the ring points' along-reef
  * model (FlowReef, signed, so times the outline's `turn`) and the wall sites' own forecasts (each its arrow's part
- * along the tangent) blended by inverse distance squared, so near a wall's pin its own forecast shows. Null with
- * neither.
+ * along the tangent) blended by inverse distance squared, so near a wall's pin its own forecast shows. With no ring
+ * point values the `fallback` (the ocean's own along-reef part) is blended in too, as if WALL_PIN_BACKGROUND_KM off
+ * everywhere, so the pin's reach stays local. Null with neither.
  */
 function reefAlong(
   reef: readonly NonNullable<FlowAtoll["reef"]>[number][],
@@ -346,9 +352,12 @@ function reefAlong(
   tn: number,
   turn: number,
   frame: Frame,
+  fallback: number,
 ): number | null {
-  let sum = 0;
-  let total = 0;
+  if (reef.length === 0 && walls.length === 0) return null;
+  const background = reef.length === 0 ? 1 / (WALL_PIN_BACKGROUND_KM * WALL_PIN_BACKGROUND_KM + 1) : 0;
+  let sum = fallback * background;
+  let total = background;
   const add = (point: { lat: number; lon: number }, value: number) => {
     const dx = (lon - point.lon) * frame.kmLon;
     const dy = (lat - point.lat) * KM_PER_DEG_LAT;
@@ -360,7 +369,6 @@ function reefAlong(
   for (const wall of walls) add(wall, wall.knots * (wall.east * te + wall.north * tn));
   return total > 0 ? sum / total : null;
 }
-
 
 /**
  * +1 when the ring runs anticlockwise on the map (interior on the left of each segment), -1 clockwise. A segment's
@@ -528,8 +536,9 @@ export function buildFlowRaster(
         // The reef stops the part running at it: close to it the water slides along it (outside, faster: the wall).
         const te = band.tangentEast[cell];
         const tn = band.tangentNorth[cell];
-        const modelled = kind === KIND_LAGOON ? null : reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame);
-        const along = modelled != null ? modelled : (ve * te + vn * tn) * (kind === KIND_LAGOON ? 1 : WALL_GAIN);
+        const plain = (ve * te + vn * tn) * (kind === KIND_LAGOON ? 1 : WALL_GAIN);
+        const modelled = kind === KIND_LAGOON ? null : reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame, plain);
+        const along = modelled != null ? modelled : plain;
         // Where an open stretch of the outline is nearer than the reef, the water there goes straight on: the turn
         // hands over across about one piece where reef gives way to open water.
         const share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM));

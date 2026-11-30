@@ -139,6 +139,8 @@ object FlowField {
   private const val WALL_PIN_KM = 1.0
   /** Wall pins this far beyond a raster add nothing to it, km. */
   private const val WALL_PIN_NEAR_KM = 10.0
+  /** With no along-reef samples, the ocean's along-reef part counts everywhere as if from a ring point this far off, km. */
+  private const val WALL_PIN_BACKGROUND_KM = 2.0
   /** A particle on one atoll's sea moves to a neighbour's only once the neighbour's outline is this much nearer, km. */
   const val HAND_OVER_KM = 0.5
   private const val SEA_CELL_KM = 2.0
@@ -339,9 +341,12 @@ object FlowField {
    * reefAlong): the ring points' along-reef model, signed so times the outline's [turn], and the wall sites' forecasts,
    * each its arrow's part along the tangent, blended by inverse distance squared. Null with neither.
    */
-  private fun reefAlong(reef: List<ApiFlowReef>, walls: List<FlowWall>, lat: Double, lon: Double, te: Double, tn: Double, turn: Double, frame: Frame): Double? {
-    var value = 0.0
-    var total = 0.0
+  private fun reefAlong(reef: List<ApiFlowReef>, walls: List<FlowWall>, lat: Double, lon: Double, te: Double, tn: Double, turn: Double, frame: Frame, fallback: Double): Double? {
+    if (reef.isEmpty() && walls.isEmpty()) return null
+    // With no ring point values the ocean's own along-reef part counts too, so a pin's reach stays local.
+    val background = if (reef.isEmpty()) 1 / (WALL_PIN_BACKGROUND_KM * WALL_PIN_BACKGROUND_KM + 1) else 0.0
+    var value = fallback * background
+    var total = background
     for (point in reef) {
       val dx = (lon - point.lon) * frame.kmLon
       val dy = (lat - point.lat) * KM_PER_DEG_LAT
@@ -530,8 +535,9 @@ object FlowField {
         if (d <= reach) {
           val te = band.tangentEast[cell].toDouble()
           val tn = band.tangentNorth[cell].toDouble()
-          val modelled = if (kind == KIND_LAGOON) null else reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame)
-          val along = modelled ?: ((ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN))
+          val plain = (ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN)
+          val modelled = if (kind == KIND_LAGOON) null else reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame, plain)
+          val along = modelled ?: plain
           val share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM))
           ve = ve * (1 - share) + along * te * share
           vn = vn * (1 - share) + along * tn * share

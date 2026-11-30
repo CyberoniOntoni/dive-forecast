@@ -377,6 +377,15 @@ describe("reef tops as the walls", () => {
     // 3 km along the open stretch, beyond the pin's reach, the ocean runs straight in again.
     expect(speedAt(raster, 4.012, 73.603).east).toBeLessThan(-0.6);
   });
+
+  it("keeps a wall pin's turn near it when the atoll has no along-reef samples", () => {
+    // No ring point along-reef values; the ocean runs north, a pin on the east rim says 1.6 knots south.
+    const wall = { lat: 4.0, lon: 73.602, headingDeg: 180, knots: 1.6 };
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, 0, 1)), { outline: RIM, islands: [] }, [], undefined, [wall]);
+    expect(speedAt(raster, 4.0, 73.603).north).toBeLessThan(-0.8);
+    // Across the atoll, 22 km off, the ocean's own along-reef part.
+    expect(speedAt(raster, 4.0, 73.397).north).toBeGreaterThan(0.5);
+  });
 });
 
 describe("buildSeaRaster", () => {
