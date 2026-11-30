@@ -25,8 +25,8 @@ export function gapsAlong(ring: readonly LatLon[], reef: ReefIndex): Gap[] {
   }
   const count = points.length;
   const clear = points.map(([lat, lon]) => !reef.within(lat, lon, GAP_CLEAR_KM));
-  const first = clear.indexOf(false);
-  if (first < 0) return [];
+  const start = clear.indexOf(false);
+  if (start < 0) return [];
   const gaps: Gap[] = [];
   let run: number[] = [];
   const flush = () => {
@@ -45,7 +45,7 @@ export function gapsAlong(ring: readonly LatLon[], reef: ReefIndex): Gap[] {
     gaps.push({ lat: (a[0] + b[0]) / 2, lon: (a[1] + b[1]) / 2, widthM: reef.km(a[0], a[1], b[0], b[1]) * 1000, alongM });
   };
   for (let step = 1; step <= count; step += 1) {
-    const index = (first + step) % count;
+    const index = (start + step) % count;
     if (clear[index]) run.push(index);
     else flush();
   }

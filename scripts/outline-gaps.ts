@@ -61,7 +61,10 @@ function main(): void {
     }
   }
   const matched = new Set([...walked, ...added].flatMap((row) => row.sites));
-  const unseen = (file.unseen ?? []).filter((id) => !matched.has(id));
+  // From the catalog, as the crest walk lists it, so a gap a rerun no longer finds puts its sites back.
+  const unseen = catalog.sites
+    .filter((site) => site.siteType != null && CHANNEL_TYPES.has(site.siteType) && !matched.has(site.id))
+    .map((site) => site.id);
   console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);
   if (dry) {
     for (const row of added) console.log(row.wayId, row.lat, row.lon, `${row.widthM} m`, row.sites.join(" "));
