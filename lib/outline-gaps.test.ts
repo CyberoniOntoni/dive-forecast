@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { gapsAlong, ReefIndex, type LatLon } from "./outline-gaps";
+
+const OUTLINE: LatLon[] = [
+  [3.9, 73.4],
+  [3.9, 73.6],
+  [4.1, 73.6],
+  [4.1, 73.4],
+  [3.9, 73.4],
+];
+
+function box(south: number, west: number, north: number, east: number): LatLon[] {
+  return [
+    [south, west],
+    [south, east],
+    [north, east],
+    [north, west],
+    [south, west],
+  ];
+}
+
+/** Reef all round the outline but for the east rim between `gapSouth` and `gapNorth`. */
+function rimReef(gapSouth: number, gapNorth: number): ReefIndex {
+  const reef = new ReefIndex(4.0);
+  reef.add(box(3.898, 73.4, 3.902, 73.6));
+  reef.add(box(4.098, 73.4, 4.102, 73.6));
+  reef.add(box(3.9, 73.398, 4.1, 73.402));
+  reef.add(box(3.9, 73.598, gapSouth, 73.602));
+  reef.add(box(gapNorth, 73.598, 4.1, 73.602));
+  return reef;
+}
+
+describe("gapsAlong", () => {
+  it("finds a pass with a second reef 1 km behind it, measured between the reef on either side", () => {
+    // About 1 km of open rim; a back reef 1 km inside spans the whole mouth, as at Rassag Place.
+    const reef = rimReef(3.995, 4.004);
+    reef.add(box(3.99, 73.588, 4.01, 73.591));
+    const gaps = gapsAlong(OUTLINE, reef);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0].lat).toBeCloseTo(3.9995, 3);
+    expect(gaps[0].lon).toBeCloseTo(73.6, 2);
+    expect(gaps[0].widthM).toBeGreaterThan(900);
+    expect(gaps[0].widthM).toBeLessThan(1100);
+  });
+
+  it("finds none where reef crosses the mouth, or where it is narrower than open water either side", () => {
+    const bridged = rimReef(3.995, 4.004);
+    bridged.add(box(3.994, 73.599, 4.005, 73.6005));
+    expect(gapsAlong(OUTLINE, bridged)).toHaveLength(0);
+    // 300 m: no stretch of it is 200 m clear of both sides.
+    expect(gapsAlong(OUTLINE, rimReef(3.9985, 4.0012))).toHaveLength(0);
+  });
+});

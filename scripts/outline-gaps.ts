@@ -1,0 +1,77 @@
+import fs from "fs";
+import path from "path";
+import { decodeRing } from "../lib/atlas-overlays";
+import { OPENING_MAX_M, OPENING_MIN_M } from "../lib/openings";
+import { readCatalog } from "../lib/store";
+import { gapsAlong, ReefIndex, type LatLon } from "../lib/outline-gaps";
+import type { SiteType } from "../lib/types";
+
+/**
+ * Adds to data/openings.json the reef gaps the crest walk (npm run atoll-openings) misses: walked along each outline
+ * instead of out from the atoll's centre, so a second reef behind a pass does not hide it (Rassag Place in North Malé
+ * sits between two); lib/outline-gaps.ts finds them. Reef tops are data/rim-reefs.json (Atlas reef crest and reef flats within 1 km of the outline), so a mouth reef flat still
+ * bridges is reef here, not a gap. Rows carry `fromOutline: true`; a rerun replaces them and keeps the crest walk's.
+ *
+ *   npm run outline-gaps                     writes data/openings.json
+ *   npm run outline-gaps -- --dry            prints what it would add
+ *
+ * Rerun after `npm run atoll-openings` or `npm run rim-reefs`, then `npm run shelter-grid`.
+ */
+const ROOT = process.cwd();
+const OUT = path.join(ROOT, "data", "openings.json");
+/** A crest-walk mouth this near (plus half the width) is the same gap, km. */
+const SAME_KM = 0.3;
+/** Channel sites this near a mouth are in it, km (as scripts/atoll-openings.ts MATCH_KM). */
+const MATCH_KM = 0.8;
+const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
+
+type Row = Record<string, unknown> & { wayId: string; lat: number; lon: number; widthM: number; sites: string[]; fromOutline?: boolean };
+
+function main(): void {
+  const dry = process.argv.includes("--dry");
+  const rims = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "rims.json"), "utf8")) as { rims: Record<string, LatLon[]>; flowRims?: Record<string, LatLon[]> };
+  const outlines = { ...rims.rims, ...(rims.flowRims ?? {}) };
+  const reefs = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "rim-reefs.json"), "utf8")) as { reefs: Record<string, number[][][]> }).reefs;
+  const islands = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "islands.json"), "utf8")) as { islands: { ring: LatLon[] }[] }).islands.map((island) => island.ring);
+  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; [key: string]: unknown };
+  const walked = file.openings.filter((row) => !row.fromOutline);
+  const catalog = readCatalog();
+  const atollsOf = new Map<string, string[]>();
+  for (const atoll of catalog.atolls) {
+    const wayId = atoll.rimSourceUrl?.replace(/\/+$/, "").split("/").pop();
+    if (wayId) atollsOf.set(wayId, [...(atollsOf.get(wayId) ?? []), atoll.id]);
+  }
+  const added: Row[] = [];
+  for (const [wayId, ring] of Object.entries(outlines).sort(([a], [b]) => a.localeCompare(b))) {
+    const atollIds = atollsOf.get(wayId);
+    if (!atollIds) continue;
+    const reef = new ReefIndex(ring[0][0]);
+    for (const shape of reefs[wayId] ?? []) reef.add(decodeRing(shape[0]));
+    const south = Math.min(...ring.map(([lat]) => lat)) - 0.05;
+    const north = Math.max(...ring.map(([lat]) => lat)) + 0.05;
+    for (const island of islands) if (island[0][0] > south && island[0][0] < north) reef.add(island);
+    for (const gap of gapsAlong(ring, reef)) {
+      if (gap.widthM < OPENING_MIN_M || gap.widthM > OPENING_MAX_M) continue;
+      const known = walked.some((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
+      if (known) continue;
+      const sites = catalog.sites
+        .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && reef.km(site.lat, site.lon, gap.lat, gap.lon) <= MATCH_KM)
+        .map((site) => site.id);
+      added.push({ atollIds, wayId, lat: round5(gap.lat), lon: round5(gap.lon), widthM: Math.round(gap.widthM), alongM: Math.round(gap.alongM), reefFlatBridges: false, sites, fromOutline: true });
+    }
+  }
+  const matched = new Set([...walked, ...added].flatMap((row) => row.sites));
+  const unseen = (file.unseen ?? []).filter((id) => !matched.has(id));
+  console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);
+  if (dry) {
+    for (const row of added) console.log(row.wayId, row.lat, row.lon, `${row.widthM} m`, row.sites.join(" "));
+    return;
+  }
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, openings: [...walked, ...added], unseen }, null, 2)}\n`);
+}
+
+function round5(value: number): number {
+  return Math.round(value * 1e5) / 1e5;
+}
+
+main();

@@ -1,0 +1,156 @@
+/**
+ * Reef gaps walked along an atoll outline (scripts/outline-gaps.ts): a stretch of outline with no reef top or island
+ * within GAP_CLEAR_KM, and open water straight through it for THROUGH_KM either side, measured between the reef on
+ * either side. Walking along the outline, not out from the atoll's centre, so a second reef behind a pass does not hide
+ * it.
+ */
+export type LatLon = [number, number];
+
+/** Reef nearer than this to the outline closes it, km. */
+export const GAP_CLEAR_KM = 0.2;
+/** Open water must run this far either side of the outline at a gap's middle, km. */
+export const THROUGH_KM = 0.5;
+const STEP_KM = 0.025;
+const BIN_KM = 0.5;
+
+export type Gap = { lat: number; lon: number; widthM: number; alongM: number };
+
+/** The open stretches of a closed outline, each measured between the reef on either side. */
+export function gapsAlong(ring: readonly LatLon[], reef: ReefIndex): Gap[] {
+  const points: LatLon[] = [];
+  for (let index = 0; index + 1 < ring.length; index += 1) {
+    const [a, b] = [ring[index], ring[index + 1]];
+    const steps = Math.max(1, Math.ceil(reef.km(a[0], a[1], b[0], b[1]) / STEP_KM));
+    for (let step = 0; step < steps; step += 1) points.push([a[0] + ((b[0] - a[0]) * step) / steps, a[1] + ((b[1] - a[1]) * step) / steps]);
+  }
+  const count = points.length;
+  const clear = points.map(([lat, lon]) => !reef.within(lat, lon, GAP_CLEAR_KM));
+  const first = clear.indexOf(false);
+  if (first < 0) return [];
+  const gaps: Gap[] = [];
+  let run: number[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    const middle = run[Math.floor(run.length / 2)];
+    const [first, last] = [run[0], run[run.length - 1]];
+    const alongM = run.length * STEP_KM * 1000;
+    run = [];
+    const before = points[(middle - 1 + count) % count];
+    const after = points[(middle + 1) % count];
+    if (!reef.through(points[middle], before, after)) return;
+    // The shoulders: the reef nearest the outline where it closes in on either side.
+    const a = reef.nearest(points[(first - 1 + count) % count]);
+    const b = reef.nearest(points[(last + 1) % count]);
+    if (!a || !b) return;
+    gaps.push({ lat: (a[0] + b[0]) / 2, lon: (a[1] + b[1]) / 2, widthM: reef.km(a[0], a[1], b[0], b[1]) * 1000, alongM });
+  };
+  for (let step = 1; step <= count; step += 1) {
+    const index = (first + step) % count;
+    if (clear[index]) run.push(index);
+    else flush();
+  }
+  flush();
+  return gaps;
+}
+
+/** Reef tops and islands round one outline: whether a point is on or near one, binned by BIN_KM. */
+export class ReefIndex {
+  private readonly kmLon: number;
+  private readonly rings: number[][] = [];
+  private readonly bins = new Map<string, Set<number>>();
+
+  constructor(lat: number) {
+    this.kmLon = 111.32 * Math.cos((lat * Math.PI) / 180);
+  }
+
+  km(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    return Math.hypot((lat1 - lat2) * 110.57, (lon1 - lon2) * this.kmLon);
+  }
+
+  add(ring: readonly LatLon[]): void {
+    const xy = ring.map(([lat, lon]) => [lon * this.kmLon, lat * 110.57]);
+    const id = this.rings.push(xy.flat()) - 1;
+    const xs = xy.map(([x]) => x);
+    const ys = xy.map(([, y]) => y);
+    for (let gx = Math.floor(Math.min(...xs) / BIN_KM); gx <= Math.floor(Math.max(...xs) / BIN_KM); gx += 1) {
+      for (let gy = Math.floor(Math.min(...ys) / BIN_KM); gy <= Math.floor(Math.max(...ys) / BIN_KM); gy += 1) {
+        const key = `${gx},${gy}`;
+        if (!this.bins.has(key)) this.bins.set(key, new Set());
+        this.bins.get(key)!.add(id);
+      }
+    }
+  }
+
+  /** On a reef top or island, or within `reachKm` of one. */
+  within(lat: number, lon: number, reachKm: number): boolean {
+    const x = lon * this.kmLon;
+    const y = lat * 110.57;
+    const seen = new Set<number>();
+    const reach = Math.ceil(reachKm / BIN_KM);
+    for (let gx = Math.floor(x / BIN_KM) - reach; gx <= Math.floor(x / BIN_KM) + reach; gx += 1) {
+      for (let gy = Math.floor(y / BIN_KM) - reach; gy <= Math.floor(y / BIN_KM) + reach; gy += 1) {
+        for (const id of this.bins.get(`${gx},${gy}`) ?? []) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const flat = this.rings[id];
+          let inside = false;
+          for (let index = 0, last = flat.length - 2; index < flat.length; last = index, index += 2) {
+            const [ax, ay, bx, by] = [flat[last], flat[last + 1], flat[index], flat[index + 1]];
+            if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+            const dx = bx - ax;
+            const dy = by - ay;
+            const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+            if (Math.hypot(x - ax - share * dx, y - ay - share * dy) < reachKm) return true;
+          }
+          if (inside) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** The nearest point of any reef top or island edge within GAP_CLEAR_KM * 2, or null. */
+  nearest(at: LatLon): LatLon | null {
+    const x = at[1] * this.kmLon;
+    const y = at[0] * 110.57;
+    let best: [number, number] | null = null;
+    let bestKm = GAP_CLEAR_KM * 2;
+    const seen = new Set<number>();
+    for (let gx = Math.floor(x / BIN_KM) - 1; gx <= Math.floor(x / BIN_KM) + 1; gx += 1) {
+      for (let gy = Math.floor(y / BIN_KM) - 1; gy <= Math.floor(y / BIN_KM) + 1; gy += 1) {
+        for (const id of this.bins.get(`${gx},${gy}`) ?? []) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const flat = this.rings[id];
+          for (let index = 0, last = flat.length - 2; index < flat.length; last = index, index += 2) {
+            const [ax, ay, bx, by] = [flat[last], flat[last + 1], flat[index], flat[index + 1]];
+            const dx = bx - ax;
+            const dy = by - ay;
+            const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+            const px = ax + share * dx;
+            const py = ay + share * dy;
+            const km = Math.hypot(x - px, y - py);
+            if (km < bestKm) {
+              bestKm = km;
+              best = [py / 110.57, px / this.kmLon];
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Open water straight across the outline at a point for THROUGH_KM either side (the outline's direction from its neighbours). */
+  through(at: LatLon, before: LatLon, after: LatLon): boolean {
+    const ex = (after[1] - before[1]) * this.kmLon;
+    const ny = (after[0] - before[0]) * 110.57;
+    const length = Math.hypot(ex, ny) || 1;
+    // Unit normal in km, back to degrees.
+    const [nLat, nLon] = [ex / length / 110.57, -ny / length / this.kmLon];
+    for (let t = -THROUGH_KM; t <= THROUGH_KM + 1e-9; t += STEP_KM * 2) {
+      if (this.within(at[0] + nLat * t, at[1] + nLon * t, GAP_CLEAR_KM)) return false;
+    }
+    return true;
+  }
+}
