@@ -125,7 +125,15 @@ export type FlowRaster = {
   openRim?: boolean;
   /** The channels running at FEED_MIN_KNOTS or faster this hour (a mild reef-flat gap included, slack left out): where particles are fed in, so each channel shows its stream. */
   jets: { lat: number; lon: number; east: number; north: number; widthKm: number }[];
+  /**
+   * Each cell's distance to the atoll's own outline in tenths of a km, out to WALL_BAND_KM; EDGE_FAR beyond. Where two
+   * atolls' sea margins overlap, the one whose reef is nearer draws the water. Absent on the open-sea raster.
+   */
+  edge?: Uint8Array;
 };
+
+/** FlowRaster.edge beyond WALL_BAND_KM of the outline. */
+export const EDGE_FAR = 255;
 
 type Frame = { refLat: number; kmLon: number };
 
@@ -482,6 +490,11 @@ export function buildFlowRaster(
     ? (lat: number, lon: number) => wallNear(raster, reefTops, lat, lon, WALLED_KM, frame) || nearPin(wallPins, lat, lon, frame)
     : null;
   const band = reefBand(raster, outline, WALL_BAND_KM, frame, walled);
+  raster.edge = new Uint8Array(rows * columns);
+  for (let cell = 0; cell < rows * columns; cell += 1) {
+    const km = Math.min(band.distance[cell], band.open[cell]);
+    raster.edge[cell] = km <= WALL_BAND_KM ? Math.round(km * 10) : EDGE_FAR;
+  }
   const reef = atoll.reef ?? [];
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
@@ -889,22 +902,42 @@ function depthIn(raster: FlowRaster, lat: number, lon: number): number {
 /** A particle on one atoll's sea moves to a neighbour's only once the neighbour's outline is this much nearer, km. */
 export const HAND_OVER_KM = 0.5;
 
+/** A raster's distance to its own outline at a point, km, or null beyond WALL_BAND_KM (or with no edge). */
+function edgeKmAt(raster: FlowRaster, lat: number, lon: number): number | null {
+  const cell = cellAt(raster, lat, lon);
+  if (cell < 0 || !raster.edge || raster.edge[cell] === EDGE_FAR) return null;
+  return raster.edge[cell] / 10;
+}
+
 /**
- * Another atoll's raster than `at` with open sea at the point and its own outline nearer by more than `byKm` (deeper
- * in its box), or -1. Where two atolls' sea margins overlap, the nearer atoll draws the water: its walls and channels
- * are there, the other knows only its own. The deepest such raster wins.
+ * Another atoll's raster than `at` with open sea at the point and its own outline nearer by more than `byKm`, or -1.
+ * Where two atolls' sea margins overlap, the nearer atoll draws the water: its walls and channels are there, the other
+ * knows only its own. Within WALL_BAND_KM of a reef the distance to each outline decides (one with its reef that near
+ * beats one without); farther out, where neither is, the raster the point is deepest inside (its outline's box grown by
+ * the same margin).
  */
 function nearerAtollSea(rasters: readonly FlowRaster[], at: number, lat: number, lon: number, byKm: number): number {
+  const ownEdge = edgeKmAt(rasters[at], lat, lon);
   let best = -1;
-  let bestDepth = depthIn(rasters[at], lat, lon) + byKm;
+  let bestEdge = ownEdge == null ? Infinity : ownEdge - byKm;
+  let bestDepth = ownEdge == null ? depthIn(rasters[at], lat, lon) + byKm : Infinity;
   for (let other = 0; other < rasters.length; other += 1) {
     if (other === at || rasters[other].regional) continue;
     const cell = cellAt(rasters[other], lat, lon);
     if (cell < 0 || rasters[other].kind[cell] !== KIND_SEA) continue;
-    const depth = depthIn(rasters[other], lat, lon);
-    if (depth > bestDepth) {
-      best = other;
-      bestDepth = depth;
+    const edge = edgeKmAt(rasters[other], lat, lon);
+    if (edge != null) {
+      if (edge < bestEdge) {
+        best = other;
+        bestEdge = edge;
+        bestDepth = Infinity;
+      }
+    } else if (bestEdge === Infinity) {
+      const depth = depthIn(rasters[other], lat, lon);
+      if (depth > bestDepth) {
+        best = other;
+        bestDepth = depth;
+      }
     }
   }
   return best;

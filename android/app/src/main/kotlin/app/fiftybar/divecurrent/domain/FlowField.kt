@@ -113,11 +113,18 @@ class FlowRaster(
   /** Where wall pins count for this raster (its box and WALL_PIN_NEAR_KM round it), and the wall arrows that shaped it. */
   var wallReach: ApiFlowBox? = null
   var walls: List<FlowVector> = emptyList()
+  /**
+   * Each cell's distance to the atoll's own outline in tenths of a km, out to WALL_BAND_KM; [FlowField.EDGE_FAR]
+   * beyond. Where two atolls' sea margins overlap, the one whose reef is nearer draws the water. Null on the open sea.
+   */
+  var edge: ByteArray? = null
 }
 
 object FlowField {
   const val KIND_SEA: Byte = 0
   const val KIND_LAGOON: Byte = 1
+  /** [FlowRaster.edge] beyond WALL_BAND_KM of the outline (255 as an unsigned byte). */
+  const val EDGE_FAR = 255
   const val KIND_LAND: Byte = 2
 
   private const val KM_PER_DEG_LAT = 110.57
@@ -483,6 +490,10 @@ object FlowField {
     val walled: ((Double, Double) -> Boolean)? =
       reefTops?.let { tops -> { lat, lon -> wallNear(raster, tops, lat, lon, WALLED_KM, frame) || nearPin(wallPins, lat, lon, frame) } }
     val band = reefBand(raster, outline, WALL_BAND_KM, frame, walled)
+    raster.edge = ByteArray(rows * columns) { cell ->
+      val km = min(band.distance[cell], band.open[cell]).toDouble()
+      (if (km <= WALL_BAND_KM) Math.round(km * 10).toInt() else EDGE_FAR).toByte()
+    }
     val reef = atoll.reef
     val turn = ringTurn(outline, frame)
     val lagoon = atoll.lagoon?.let { grid -> decodeVectors(grid.vectors)?.let { (e, n) -> Lagoon(grid, e, n) } }
@@ -893,21 +904,42 @@ object FlowField {
   /**
    * Another atoll's raster than [at] with open sea at the point and its own outline nearer by more than [byKm], or -1
    * (lib/flow-raster.ts nearerAtollSea): where two atolls' sea margins overlap, the nearer atoll draws the water.
+   * Within WALL_BAND_KM of a reef the distance to each outline decides; farther out, the box the point is deepest in.
    */
   internal fun nearerAtollSea(rasters: List<FlowRaster>, at: Int, lat: Double, lon: Double, byKm: Double): Int {
+    val ownEdge = edgeKmAt(rasters[at], lat, lon)
     var best = -1
-    var bestDepth = depthIn(rasters[at], lat, lon) + byKm
+    var bestEdge = if (ownEdge == null) Double.POSITIVE_INFINITY else ownEdge - byKm
+    var bestDepth = if (ownEdge == null) depthIn(rasters[at], lat, lon) + byKm else Double.POSITIVE_INFINITY
     for (other in rasters.indices) {
       if (other == at || rasters[other].regional) continue
       val cell = cellAt(rasters[other], lat, lon)
       if (cell < 0 || rasters[other].kind[cell] != KIND_SEA) continue
-      val depth = depthIn(rasters[other], lat, lon)
-      if (depth > bestDepth) {
-        best = other
-        bestDepth = depth
+      val edge = edgeKmAt(rasters[other], lat, lon)
+      if (edge != null) {
+        if (edge < bestEdge) {
+          best = other
+          bestEdge = edge
+          bestDepth = Double.POSITIVE_INFINITY
+        }
+      } else if (bestEdge == Double.POSITIVE_INFINITY) {
+        val depth = depthIn(rasters[other], lat, lon)
+        if (depth > bestDepth) {
+          best = other
+          bestDepth = depth
+        }
       }
     }
     return best
+  }
+
+  /** A raster's distance to its own outline at a point, km, or null beyond WALL_BAND_KM (lib/flow-raster.ts edgeKmAt). */
+  private fun edgeKmAt(raster: FlowRaster, lat: Double, lon: Double): Double? {
+    val cell = cellAt(raster, lat, lon)
+    val edge = raster.edge ?: return null
+    if (cell < 0) return null
+    val tenths = edge[cell].toInt() and 0xff
+    return if (tenths == EDGE_FAR) null else tenths / 10.0
   }
 
   /** Another atoll's raster than [at] with its lagoon at the point behind an open rim; -1 when none. */

@@ -575,6 +575,44 @@ describe("FlowParticles", () => {
     }
   });
 
+  it("keeps the water by a small atoll on its raster though a big atoll's box reaches deeper there", () => {
+    // A big triangular atoll whose box runs far past its long diagonal side, and a small square one in that corner of
+    // the box, 40 km from the big one's reef: near the small one's reef its own raster draws the water.
+    const big: RimRing = [
+      [3.5, 73.0],
+      [4.5, 73.0],
+      [3.5, 74.0],
+      [3.5, 73.0],
+    ];
+    const small: RimRing = [
+      [4.3, 73.85],
+      [4.3, 73.89],
+      [4.34, 73.89],
+      [4.34, 73.85],
+      [4.3, 73.85],
+    ];
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 60, 0, 1)), { outline: big, islands: [] }, []);
+    const b = buildFlowRaster({ ...atoll(uniformLagoon(0, 0), ringOf(4.32, 73.87, 5, 0, -1)), wayId: "2" }, { outline: small, islands: [] }, []);
+    const strip = { south: 4.27, west: 73.82, north: 4.37, east: 73.92 };
+    for (const order of [
+      [a, b],
+      [b, a],
+    ]) {
+      const flock = new FlowParticles(300, 4, seeded(31));
+      for (let step = 0; step < 40; step += 1) flock.step(0.05, order, strip, 0.0005, true);
+      let checked = 0;
+      for (let index = 0; index < flock.count; index += 1) {
+        const at = flock.rasterOf_(index);
+        if (at < 0) continue;
+        const cell = cellAt(b, flock.lat[index], flock.lon[index]);
+        if (cell < 0 || b.kind[cell] !== KIND_SEA || b.edge![cell] > 20) continue;
+        expect(order[at]).toBe(b);
+        checked += 1;
+      }
+      expect(checked).toBeGreaterThan(50);
+    }
+  });
+
   it("hands a particle from one atoll's margin into its neighbour's lagoon across an open rim", () => {
     // The neighbour 3 km east has reef tops only at its far east side, so its west rim is open water.
     const shift = 0.23;
