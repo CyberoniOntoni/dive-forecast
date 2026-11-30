@@ -24,6 +24,8 @@ const SAME_KM = 0.3;
 /** Channel sites this near a mouth are in it, km (as scripts/atoll-openings.ts MATCH_KM). */
 const MATCH_KM = 0.8;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
+const OUTLINE_NOTE =
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side.";
 
 type Row = Record<string, unknown> & { wayId: string; lat: number; lon: number; widthM: number; sites: string[]; fromOutline?: boolean };
 
@@ -70,7 +72,8 @@ function main(): void {
     for (const row of added) console.log(row.wayId, row.lat, row.lon, `${row.widthM} m`, row.sites.join(" "));
     return;
   }
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, openings: [...walked, ...added], unseen }, null, 2)}\n`);
+  const note = typeof file.note === "string" && !file.note.includes(OUTLINE_NOTE) ? `${file.note} ${OUTLINE_NOTE}` : file.note;
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen }, null, 2)}\n`);
 }
 
 function round5(value: number): number {

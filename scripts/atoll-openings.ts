@@ -153,6 +153,7 @@ function main(): void {
     `${openings.length} openings (${northMale} on North Malé), ${bridged} bridged by reef flat and kept, ${unseen.length} channel sites not in an opening.`,
   );
   console.log(`Wrote ${path.relative(process.cwd(), OUT)}.`);
+  console.log("Now run npm run outline-gaps: this walk drops the gaps it found along the outlines.");
 }
 
 type MeasuredMouth = {
