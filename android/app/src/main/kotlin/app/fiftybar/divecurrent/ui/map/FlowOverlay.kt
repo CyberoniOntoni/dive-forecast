@@ -1,7 +1,6 @@
 package app.fiftybar.divecurrent.ui.map
 
 import android.graphics.Paint
-import android.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,18 +27,42 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import org.maplibre.android.maps.MapLibreMap
 
+/**
+ * One stroke's segments for a frame, x0 y0 x1 y1 each, drawn with one Canvas.drawLines: the GPU draws a batch of
+ * lines directly, where a Path that changes every frame is filled again on the CPU each time.
+ */
+internal class FlowLines {
+  var points = FloatArray(256)
+  /** Floats used, four per segment. */
+  var size = 0
+
+  fun clear() {
+    size = 0
+  }
+
+  fun add(x0: Float, y0: Float, x1: Float, y1: Float) {
+    if (size + 4 > points.size) points = points.copyOf(points.size * 2)
+    points[size] = x0
+    points[size + 1] = y0
+    points[size + 2] = x1
+    points[size + 3] = y1
+    size += 4
+  }
+}
+
 /** What the overlay keeps between frames: the particles and the strokes it fills each frame. */
 private class FlowFrame {
   var particles: FlowParticles? = null
   var last = 0L
   var sinceTrail = 0.0
-  val paths = FlowDraw.CLASSES.map { Array(FlowDraw.FADE_STEPS) { Path() } }
+  val lines = FlowDraw.CLASSES.map { Array(FlowDraw.FADE_STEPS) { FlowLines() } }
   val paints =
     FlowDraw.CLASSES.map {
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        // Butt ends: drawLines draws each segment on its own, and round ends would overlap at every trail point and
+        // show as brighter beads along the line. At 1 to 2 dp the joins need nothing more.
+        strokeCap = Paint.Cap.BUTT
       }
     }
   val velocity = DoubleArray(2)
@@ -154,13 +177,13 @@ private fun DrawScope.drawMoving(
   val record = frame.sinceTrail >= FlowDraw.TRAIL_EVERY_S
   if (record) frame.sinceTrail = 0.0
   flock.step(seconds, rasters, view, degPerKnotSecond, record)
-  frame.paths.forEach { group -> group.forEach { it.rewind() } }
+  frame.lines.forEach { group -> group.forEach { it.clear() } }
   val trail = flock.trail
   for (index in 0 until flock.count) {
     val filled = flock.filled[index]
     val shown = flock.opacity(index)
     if (filled < 1 || shown <= 0) continue
-    val group = frame.paths[FlowDraw.classOf(flock.speed[index].toDouble())]
+    val group = frame.lines[FlowDraw.classOf(flock.speed[index].toDouble())]
     val head = flock.head[index]
     // Oldest first, ending at the particle itself.
     var x = 0f
@@ -178,25 +201,12 @@ private fun DrawScope.drawMoving(
       }
       val nx = screen.x(lon)
       val ny = screen.y(lat)
-      if (step < filled - 1) {
-        val path = group[FlowDraw.fadeStep(step, filled, shown)]
-        path.moveTo(x, y)
-        path.lineTo(nx, ny)
-      }
+      if (step < filled - 1) group[FlowDraw.fadeStep(step, filled, shown)].add(x, y, nx, ny)
       x = nx
       y = ny
     }
   }
-  drawIntoCanvas { canvas ->
-    FlowDraw.CLASSES.forEachIndexed { classIndex, style ->
-      val paint = frame.paints[classIndex]
-      paint.strokeWidth = style.widthDp * density
-      frame.paths[classIndex].forEachIndexed { fade, path ->
-        paint.color = argb(style.rgb, style.alpha * FlowDraw.fadeShare(fade))
-        canvas.nativeCanvas.drawPath(path, paint)
-      }
-    }
-  }
+  drawLines(frame, density, FlowDraw::fadeShare)
 }
 
 /**
@@ -208,7 +218,7 @@ private fun DrawScope.drawStill(frame: FlowFrame, rasters: List<FlowRaster>, scr
   val spacing = 26.0 * density
   val lonScale = 1 / cos((view.south + view.north) / 2 * PI / 180)
   val line = frame.line
-  frame.paths.forEach { group -> group.forEach { it.rewind() } }
+  frame.lines.forEach { group -> group.forEach { it.clear() } }
   var gridY = spacing / 2
   while (gridY < size.height) {
     var gridX = spacing / 2
@@ -244,23 +254,27 @@ private fun DrawScope.drawStill(frame: FlowFrame, rasters: List<FlowRaster>, scr
         points += 1
       }
       if (points < 2) continue
-      val group = frame.paths[FlowDraw.classOf(speed)]
+      val group = frame.lines[FlowDraw.classOf(speed)]
       val segments = points - 1
       for (segment in 0 until segments) {
-        val path = group[FlowDraw.stillFadeStep(segment, segments)]
-        path.moveTo(line[2 * segment], line[2 * segment + 1])
-        path.lineTo(line[2 * segment + 2], line[2 * segment + 3])
+        group[FlowDraw.stillFadeStep(segment, segments)].add(line[2 * segment], line[2 * segment + 1], line[2 * segment + 2], line[2 * segment + 3])
       }
     }
     gridY += spacing
   }
+  drawLines(frame, density, FlowDraw::stillFadeShare)
+}
+
+/** Strokes the frame's segments, one drawLines per speed class and fade step, [share] giving each step's brightness. */
+private fun DrawScope.drawLines(frame: FlowFrame, density: Float, share: (Int) -> Float) {
   drawIntoCanvas { canvas ->
     FlowDraw.CLASSES.forEachIndexed { classIndex, style ->
       val paint = frame.paints[classIndex]
       paint.strokeWidth = style.widthDp * density
-      frame.paths[classIndex].forEachIndexed { fade, path ->
-        paint.color = argb(style.rgb, style.alpha * FlowDraw.stillFadeShare(fade))
-        canvas.nativeCanvas.drawPath(path, paint)
+      frame.lines[classIndex].forEachIndexed { fade, lines ->
+        if (lines.size == 0) return@forEachIndexed
+        paint.color = argb(style.rgb, style.alpha * share(fade))
+        canvas.nativeCanvas.drawLines(lines.points, 0, lines.size, paint)
       }
     }
   }
