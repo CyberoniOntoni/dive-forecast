@@ -31,7 +31,7 @@ const MATCH_KM = 0.8;
 const OUTLINE_GAP_MAX_M = 5000;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km).";
 
 type Row = Record<string, unknown> & { wayId: string; lat: number; lon: number; widthM: number; sites: string[]; fromOutline?: boolean };
 
@@ -78,7 +78,8 @@ function main(): void {
     for (const row of added) console.log(row.wayId, row.lat, row.lon, `${row.widthM} m`, row.sites.join(" "));
     return;
   }
-  const note = typeof file.note === "string" && !file.note.includes(OUTLINE_NOTE) ? `${file.note} ${OUTLINE_NOTE}` : file.note;
+  // The crest walk's note, then this script's (an older wording of it replaced).
+  const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
   fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen }, null, 2)}\n`);
 }
 
