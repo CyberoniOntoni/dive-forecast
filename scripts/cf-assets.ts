@@ -24,5 +24,11 @@ for (const name of DATA_FILES) {
 
 // Static assets skip Next's headers() in next.config.ts; give them the same ones.
 const headerLines = SECURITY_HEADERS.map(({ key, value }) => `  ${key}: ${value}`);
-fs.writeFileSync(path.join(ASSETS_DIR, "_headers"), ["/*", ...headerLines, ""].join("\n"));
+// Workers serve assets with max-age=0, so a client re-asks for each file on every use: the Android map re-checked its
+// glyphs about every 31 s. The map fonts never change; the Atlas overlays change only when rebuilt, so a day is fine.
+const cacheRules = [
+  ["/map-fonts/*", "public, max-age=604800, stale-while-revalidate=2592000"],
+  ["/overlays/*", "public, max-age=86400, stale-while-revalidate=604800"],
+].flatMap(([pattern, value]) => [pattern, `  Cache-Control: ${value}`]);
+fs.writeFileSync(path.join(ASSETS_DIR, "_headers"), ["/*", ...headerLines, ...cacheRules, ""].join("\n"));
 console.log(`Copied ${DATA_FILES.length} data files to .open-next/assets/_data`);
