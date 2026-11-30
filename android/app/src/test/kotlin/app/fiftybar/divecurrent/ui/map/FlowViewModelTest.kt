@@ -110,6 +110,50 @@ class FlowViewModelTest {
     }
 
   @Test
+  fun `a field that stays partial is asked for only the timer's few times`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += field(atoll("a"), missing = 1) }
+      model(source)
+      advanceTimeBy(2 * 60 * 60_000L)
+      assertEquals(1 + FlowViewModel.AUTO_RETRIES, source.fieldCalls)
+    }
+
+  @Test
+  fun `a retry cut short by a quick look at the list is taken up again`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += null }
+      val flow = model(source)
+      runCurrent()
+      assertEquals(1, source.fieldCalls)
+      // Hidden and shown again 5 s after the failed load: the try comes 10 s later, not only on a move.
+      advanceTimeBy(5_000)
+      flow.setVisible(false)
+      flow.setVisible(true)
+      advanceTimeBy(9_000)
+      assertEquals(1, source.fieldCalls)
+      advanceTimeBy(2_000)
+      assertEquals(2, source.fieldCalls)
+    }
+
+  @Test
+  fun `a failed reload keeps the field drawn and sets no timer`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += field(atoll("a")) }
+      val flow = model(source)
+      advanceUntilIdle()
+      val drawn = flow.state.value.rasters
+      source.fields.clear()
+      source.fields += null
+      advanceTimeBy(FlowViewModel.RELOAD_MS)
+      flow.onView(view.copy(south = 3.6))
+      runCurrent()
+      assertEquals(2, source.fieldCalls)
+      advanceTimeBy(60 * 60_000L)
+      assertEquals(2, source.fieldCalls)
+      assertEquals(drawn.map { it.wayId }.toSet(), flow.state.value.rasters.map { it.wayId }.toSet())
+    }
+
+  @Test
   fun `a complete field is asked for again on a move only after the reload time`() =
     runTest(dispatcher) {
       val source = FakeSource().apply { fields += field(atoll("a")) }

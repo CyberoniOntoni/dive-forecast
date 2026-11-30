@@ -85,7 +85,7 @@ What it does:
   steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes, particle count and
   on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen, or
   with the app in the background, it draws, fetches and builds nothing. A new field or new arrows build again only
-  the atolls they change, nearest the middle of the view first, and outline shapes are kept on the phone a week. Its
+  the atolls they change, nearest the middle of the view first, and outline shapes are kept on the phone a day, as the server says. Its
   legend is folded until tapped.
 - **Offline**: the last body of each read endpoint except boat routes and the sea state layer (about one position or
   view) is kept in Room as raw JSON and shown with its age when the server

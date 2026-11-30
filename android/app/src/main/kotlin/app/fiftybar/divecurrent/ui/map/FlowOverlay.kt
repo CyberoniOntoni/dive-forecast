@@ -94,13 +94,19 @@ internal fun FlowOverlay(map: MapLibreMap, rasters: List<FlowRaster>, still: Boo
     val now = tick
     val screen = screenOf(map) ?: return@Canvas
     val zoom = map.cameraPosition.zoom
-    if (zoom < FlowDraw.MIN_ZOOM || rasters.isEmpty()) return@Canvas
+    if (zoom < FlowDraw.MIN_ZOOM || rasters.isEmpty()) {
+      // Nothing drawn: the first moving frame after this is not taken for a zoom under way.
+      frame.zoom = Double.NaN
+      return@Canvas
+    }
     val view = viewOf(map)
     val widthDp = size.width / density
     val heightDp = size.height / density
     val degPerKnotSecond = FlowDraw.degPerKnotSecond(view, heightDp.toDouble())
-    if (still) drawStill(frame, rasters, screen, view, degPerKnotSecond, density)
-    else drawMoving(frame, rasters, screen, view, degPerKnotSecond, density, now, zoom, widthDp.toDouble(), heightDp.toDouble())
+    if (still) {
+      frame.zoom = Double.NaN
+      drawStill(frame, rasters, screen, view, degPerKnotSecond, density)
+    } else drawMoving(frame, rasters, screen, view, degPerKnotSecond, density, now, zoom, widthDp.toDouble(), heightDp.toDouble())
   }
 }
 

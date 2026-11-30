@@ -23,7 +23,7 @@ fun rememberReducedMotion(): Boolean {
   val resolver = context.contentResolver
   fun read() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
   var reduced by remember(context) { mutableStateOf(read()) }
-  DisposableEffect(resolver) {
+  DisposableEffect(context) {
     val observer =
       object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {

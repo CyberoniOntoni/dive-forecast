@@ -125,14 +125,16 @@ class FlowViewModel(
   fun setVisible(value: Boolean) {
     if (visible == value) return
     visible = value
-    if (!value) stopWork() else refresh()
+    // A raster under way is left to finish and is kept (its work cannot be stopped half way); the build stops before
+    // the next atoll, so a quick look at the list builds nothing twice.
+    if (!value) stopWork(stopBuild = false) else refresh()
   }
 
-  private fun stopWork() {
+  private fun stopWork(stopBuild: Boolean = true) {
     load?.cancel()
     retry?.cancel()
-    // A raster being built finishes (its work cannot be stopped); the next build waits for it.
-    build?.cancel()
+    // A raster being built finishes even so; the next build waits for it.
+    if (stopBuild) build?.cancel()
   }
 
   /** The pins' hour and their arrows; null while the map has no current hour (offline with an old copy). */
@@ -167,7 +169,12 @@ class FlowViewModel(
     refresh()
   }
 
-  private fun refresh() {
+  /**
+   * After a move, a new hour or arrows, or the map coming back into sight; [afterLoad] after a load came back, which
+   * asks for nothing more itself (the retry timer, if any, already does), so a field that stays partial past
+   * [AUTO_RETRIES] is not asked for again on its own.
+   */
+  private fun refresh(afterLoad: Boolean = false) {
     if (!on || !visible) return
     val box = view ?: return
     val hour = time
@@ -180,18 +187,35 @@ class FlowViewModel(
       return
     }
     val current = field
-    val idle = load?.isActive != true && retry?.isActive != true
+    val idle = !afterLoad && load?.isActive != true && retry?.isActive != true
     val since = clock() - askedAt
     if (current == null || current.time != hour) {
-      // After a failed load the next try waits its turn, however often the map moves meanwhile.
-      if (idle && (askedAt == 0L || since >= RETRY_MS)) loadField(hour)
+      // After a failed load the next try waits its turn, however often the map moves meanwhile; a turn cut short by
+      // the map going out of sight is taken up again for the time it had left.
+      if (idle) askSoon(hour, since)
       return
     }
     if (idle) {
-      val partial = current.atolls.isEmpty() || current.missing > 0
-      if ((partial && since >= RETRY_MS) || since >= RELOAD_MS) loadField(hour)
+      if (partial(current)) askSoon(hour, since) else if (since >= RELOAD_MS) loadField(hour)
     }
     buildVisible()
+  }
+
+  private fun partial(current: ApiFlowField) = current.atolls.isEmpty() || current.missing > 0
+
+  /** Loads now if the last try for [hour] was [since] ms ago or more than [RETRY_MS], else once the rest has passed. */
+  private fun askSoon(hour: String, since: Long) {
+    if (askedAt == 0L || since >= RETRY_MS) {
+      loadField(hour)
+      return
+    }
+    retry?.cancel()
+    retry =
+      viewModelScope.launch {
+        delay(RETRY_MS - since)
+        if (!on || !visible || time != hour || load?.isActive == true) return@launch
+        loadField(hour)
+      }
   }
 
   private fun loadField(hour: String) {
@@ -209,9 +233,11 @@ class FlowViewModel(
         if (time != hour) return@launch
         askedAt = clock()
         if (next == null) {
-          // A field already drawn stays; without one the legend says why nothing moves.
-          if (field == null) _state.update { it.copy(note = "The flow is unavailable right now.") }
-          retryLater(hour)
+          // A field already drawn stays, and a complete one is not asked for on a timer (the next move after
+          // RELOAD_MS tries again); without one the legend says why nothing moves.
+          val drawn = field
+          if (drawn == null) _state.update { it.copy(note = "The flow is unavailable right now.") }
+          if (drawn == null || partial(drawn)) retryLater(hour)
           return@launch
         }
         // A reload that brings the same field keeps what was built for it; a changed one keeps each atoll whose own
@@ -221,8 +247,8 @@ class FlowViewModel(
           ocean = next.atolls.flatMap { it.ocean }
           keepUnchanged(next)
         }
-        if (next.atolls.isEmpty() || next.missing > 0) retryLater(hour) else retries = 0
-        refresh()
+        if (partial(next)) retryLater(hour) else retries = 0
+        refresh(afterLoad = true)
       }
   }
 
@@ -288,6 +314,8 @@ class FlowViewModel(
       }
       val atoll = nextAtoll(current, flowViewOf(box)) ?: return
       val shape = shapesFor(atoll.wayId)
+      // Out of sight while the shapes came: kept for later, nothing built now.
+      if (!on || !visible) return
       if (shape == null) {
         failedThisPass += atoll.wayId
         view?.let { publish(flowViewOf(it)) }
