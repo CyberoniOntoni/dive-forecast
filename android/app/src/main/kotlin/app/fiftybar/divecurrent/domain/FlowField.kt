@@ -374,7 +374,6 @@ object FlowField {
     return false
   }
 
-
   /**
    * Every wall site's arrow this hour (lib/flow-layer.ts wallsOf): the outer and strait walls of every atoll in the
    * field, so a strait follows its pins on both sides.
@@ -813,11 +812,11 @@ object FlowField {
   private fun within(reach: ApiFlowBox, ocean: List<ApiFlowOcean>): List<ApiFlowOcean> =
     ocean.filter { it.lat >= reach.south && it.lat <= reach.north && it.lon >= reach.west && it.lon <= reach.east }
 
-  /** The ocean points of [ocean] that [raster] would be built from, to tell whether a new field changes it. */
   /** The wall arrows of [walls] that a raster built now would read: those within its reach. */
   fun wallsFor(raster: FlowRaster, walls: List<FlowVector>): List<FlowVector> =
     raster.wallReach?.let { reach -> walls.filter { it.lat >= reach.south && it.lat <= reach.north && it.lon >= reach.west && it.lon <= reach.east } } ?: emptyList()
 
+  /** The ocean points of [ocean] that [raster] would be built from, to tell whether a new field changes it. */
   fun oceanFor(raster: FlowRaster, ocean: List<ApiFlowOcean>): List<ApiFlowOcean> = raster.oceanReach?.let { within(it, ocean) } ?: emptyList()
 
   /** The cell index at a point, or -1 off the raster. */
