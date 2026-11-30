@@ -69,6 +69,22 @@ class DataRepositoryTest {
   }
 
   @Test
+  fun `keeps an outline's flow shapes a week, then asks again and falls back to the copy`() = runTest {
+    val shapes = """{"apiVersion":1,"wayId":"w1","outline":[[4.0,73.0],[4.1,73.0],[4.1,73.1]]}"""
+    server.enqueue(reply(200, shapes))
+    assertEquals(3, repository.flowShapes("w1").outline.size)
+    assertEquals(1, server.requestCount)
+    // A fresh copy is used without asking.
+    assertEquals(3, repository.flowShapes("w1").outline.size)
+    assertEquals(1, server.requestCount)
+    // A week old: asked again, and the old copy stands in when that fails.
+    dao.rows["flow-shapes/w1"] = CachedBody("flow-shapes/w1", shapes, savedAt = 1_000L - DataRepository.FLOW_SHAPES_FRESH_MS)
+    server.enqueue(reply(503, "down"))
+    assertEquals(3, repository.flowShapes("w1").outline.size)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun `keeps each Atlas tile and draws it again without signal`() = runTest {
     server.enqueue(reply(200, "[]"))
     assertEquals("[]", repository.atlasTile("reef-outline", "4.00_73.25.json"))

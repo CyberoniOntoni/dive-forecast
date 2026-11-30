@@ -43,7 +43,14 @@ private class FlowFrame {
       }
     }
   val velocity = DoubleArray(2)
+  /** The zoom of the last frame drawn; NaN before the first. */
+  var zoom = Double.NaN
+  /** A still line's points on screen, x then y. */
+  val line = FloatArray(2 * (STILL_STEPS + 1))
 }
+
+/** Steps a still streamline is traced for, each 0.05 s of animation (the web's 20). */
+private const val STILL_STEPS = 20
 
 /**
  * The current-flow particles over the map (lib/flow-layer.ts): each drifts through [rasters] with a fading trail, fast
@@ -57,6 +64,13 @@ internal fun FlowOverlay(map: MapLibreMap, rasters: List<FlowRaster>, still: Boo
   val frame = remember { FlowFrame() }
   var tick by remember { mutableLongStateOf(0L) }
   LaunchedEffect(rasters) { frame.particles?.reset() }
+  // As the web's at each move's end: the particles are placed afresh over the new view, so after a pan or a zoom out
+  // they do not stay bunched where the old view was.
+  DisposableEffect(map) {
+    val settled = MapLibreMap.OnCameraIdleListener { frame.particles?.reset() }
+    map.addOnCameraIdleListener(settled)
+    onDispose { map.removeOnCameraIdleListener(settled) }
+  }
   if (still) {
     // Nothing moves: a redraw whenever the camera does, so the lines stay on the water.
     DisposableEffect(map) {
@@ -79,13 +93,14 @@ internal fun FlowOverlay(map: MapLibreMap, rasters: List<FlowRaster>, still: Boo
     // Read so a new frame or camera move redraws.
     val now = tick
     val screen = screenOf(map) ?: return@Canvas
-    if (map.cameraPosition.zoom < FlowDraw.MIN_ZOOM || rasters.isEmpty()) return@Canvas
+    val zoom = map.cameraPosition.zoom
+    if (zoom < FlowDraw.MIN_ZOOM || rasters.isEmpty()) return@Canvas
     val view = viewOf(map)
     val widthDp = size.width / density
     val heightDp = size.height / density
     val degPerKnotSecond = FlowDraw.degPerKnotSecond(view, heightDp.toDouble())
     if (still) drawStill(frame, rasters, screen, view, degPerKnotSecond, density)
-    else drawMoving(frame, rasters, screen, view, degPerKnotSecond, density, now, widthDp.toDouble(), heightDp.toDouble())
+    else drawMoving(frame, rasters, screen, view, degPerKnotSecond, density, now, zoom, widthDp.toDouble(), heightDp.toDouble())
   }
 }
 
@@ -112,9 +127,19 @@ private fun DrawScope.drawMoving(
   degPerKnotSecond: Double,
   density: Float,
   now: Long,
+  zoom: Double,
   widthDp: Double,
   heightDp: Double,
 ) {
+  // While the zoom changes, nothing moves or draws (the web hides its canvas): trails laid down at the old scale would
+  // streak across the map. The camera's idle places the particles again.
+  val zooming = !frame.zoom.isNaN() && zoom != frame.zoom
+  frame.zoom = zoom
+  if (zooming) {
+    frame.particles?.clearTrails()
+    frame.last = 0L
+    return
+  }
   val seconds = if (frame.last == 0L || now <= frame.last) 0.0 else minOf(FlowDraw.MAX_STEP_S, (now - frame.last) / 1e9)
   frame.last = now
   val count = FlowDraw.particleCount(widthDp, heightDp)
@@ -168,53 +193,69 @@ private fun DrawScope.drawMoving(
   }
 }
 
-/** Still streamlines from a grid of seeds, each traced a second of animation forward (the web's reduced motion). */
+/**
+ * Still streamlines from a grid of seeds, each traced a second of animation forward (the web's reduced motion), fading
+ * in from the tail to the head as the web's gradient does: each line's segments go into the same fade steps as the
+ * moving trails', so a frame is a few strokes, not one per line.
+ */
 private fun DrawScope.drawStill(frame: FlowFrame, rasters: List<FlowRaster>, screen: FlowScreen, view: FlowView, degPerKnotSecond: Double, density: Float) {
   val spacing = 26.0 * density
   val lonScale = 1 / cos((view.south + view.north) / 2 * PI / 180)
-  val paint = frame.paints[0]
-  val path = Path()
+  val line = frame.line
+  frame.paths.forEach { group -> group.forEach { it.rewind() } }
+  var gridY = spacing / 2
+  while (gridY < size.height) {
+    var gridX = spacing / 2
+    while (gridX < size.width) {
+      // Seeds jittered by a fixed hash of their place, so the lines do not stand in rows and do not jump on a redraw.
+      val hash = kotlin.math.sin(gridX / density * 12.9898 + gridY / density * 78.233) * 43758.5453
+      val jitter = hash - floor(hash)
+      val sx = gridX + (jitter - 0.5) * spacing * 0.9
+      val sy = gridY + ((jitter * 7.13) % 1 - 0.5) * spacing * 0.9
+      gridX += spacing
+      var lat = screen.lat(sy)
+      var lon = screen.lon(sx)
+      val raster =
+        rasters.firstOrNull { item ->
+          val cell = FlowField.cellAt(item, lat, lon)
+          cell >= 0 && item.kind[cell] != FlowField.KIND_LAND
+        } ?: continue
+      line[0] = screen.x(lon)
+      line[1] = screen.y(lat)
+      var points = 1
+      var speed = 0.0
+      for (step in 0 until STILL_STEPS) {
+        if (!FlowField.velocityAt(raster, lat, lon, frame.velocity)) break
+        speed = hypot(frame.velocity[0], frame.velocity[1])
+        val onScreen = FlowField.screenFactor(speed)
+        val nextLat = lat + frame.velocity[1] * onScreen * degPerKnotSecond * 0.05
+        val nextLon = lon + frame.velocity[0] * onScreen * degPerKnotSecond * lonScale * 0.05
+        if (FlowField.stopsBetween(raster, FlowField.cellAt(raster, lat, lon), FlowField.cellAt(raster, nextLat, nextLon))) break
+        lat = nextLat
+        lon = nextLon
+        line[2 * points] = screen.x(lon)
+        line[2 * points + 1] = screen.y(lat)
+        points += 1
+      }
+      if (points < 2) continue
+      val group = frame.paths[FlowDraw.classOf(speed)]
+      val segments = points - 1
+      for (segment in 0 until segments) {
+        val path = group[FlowDraw.stillFadeStep(segment, segments)]
+        path.moveTo(line[2 * segment], line[2 * segment + 1])
+        path.lineTo(line[2 * segment + 2], line[2 * segment + 3])
+      }
+    }
+    gridY += spacing
+  }
   drawIntoCanvas { canvas ->
-    var gridY = spacing / 2
-    while (gridY < size.height) {
-      var gridX = spacing / 2
-      while (gridX < size.width) {
-        // Seeds jittered by a fixed hash of their place, so the lines do not stand in rows and do not jump on a redraw.
-        val hash = kotlin.math.sin(gridX / density * 12.9898 + gridY / density * 78.233) * 43758.5453
-        val jitter = hash - floor(hash)
-        val sx = gridX + (jitter - 0.5) * spacing * 0.9
-        val sy = gridY + ((jitter * 7.13) % 1 - 0.5) * spacing * 0.9
-        gridX += spacing
-        var lat = screen.lat(sy)
-        var lon = screen.lon(sx)
-        val raster =
-          rasters.firstOrNull { item ->
-            val cell = FlowField.cellAt(item, lat, lon)
-            cell >= 0 && item.kind[cell] != FlowField.KIND_LAND
-          } ?: continue
-        path.rewind()
-        path.moveTo(screen.x(lon), screen.y(lat))
-        var points = 1
-        var speed = 0.0
-        for (step in 0 until 20) {
-          if (!FlowField.velocityAt(raster, lat, lon, frame.velocity)) break
-          speed = hypot(frame.velocity[0], frame.velocity[1])
-          val onScreen = FlowField.screenFactor(speed)
-          val nextLat = lat + frame.velocity[1] * onScreen * degPerKnotSecond * 0.05
-          val nextLon = lon + frame.velocity[0] * onScreen * degPerKnotSecond * lonScale * 0.05
-          if (FlowField.stopsBetween(raster, FlowField.cellAt(raster, lat, lon), FlowField.cellAt(raster, nextLat, nextLon))) break
-          lat = nextLat
-          lon = nextLon
-          path.lineTo(screen.x(lon), screen.y(lat))
-          points += 1
-        }
-        if (points < 2) continue
-        val style = FlowDraw.CLASSES[FlowDraw.classOf(speed)]
-        paint.strokeWidth = style.widthDp * density
-        paint.color = argb(style.rgb, style.alpha)
+    FlowDraw.CLASSES.forEachIndexed { classIndex, style ->
+      val paint = frame.paints[classIndex]
+      paint.strokeWidth = style.widthDp * density
+      frame.paths[classIndex].forEachIndexed { fade, path ->
+        paint.color = argb(style.rgb, style.alpha * FlowDraw.stillFadeShare(fade))
         canvas.nativeCanvas.drawPath(path, paint)
       }
-      gridY += spacing
     }
   }
 }

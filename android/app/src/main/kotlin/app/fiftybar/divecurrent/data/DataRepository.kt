@@ -111,8 +111,16 @@ class DataRepository(
   /** The current-flow animation's field for one hour: always from the server, it changes every hour. */
   suspend fun flowField(time: String): ApiFlowField = api.flowField(time)
 
-  /** An outline's flow walls (outline, islands, reef tops); the map keeps them in memory once fetched. */
-  suspend fun flowShapes(wayId: String): ApiFlowShapes = api.flowShapes(wayId)
+  /**
+   * An outline's flow walls (outline, islands, reef tops). They change only when the outlines or the Atlas reef tops
+   * are redrawn, so a copy under [FLOW_SHAPES_FRESH_MS] old is used without asking (all 22 are about 0.8 MB on the
+   * wire); an older one is fetched again, and stands in when that fails.
+   */
+  suspend fun flowShapes(wayId: String): ApiFlowShapes {
+    val key = Keys.flowShapes(wayId)
+    cached(key, ApiFlowShapes.serializer(), null)?.takeIf { now() - it.savedAt in 0 until FLOW_SHAPES_FRESH_MS }?.let { return it.value }
+    return load(key, ApiFlowShapes.serializer()) { api.flowShapesText(wayId) }.value
+  }
 
   /** An atoll's outline and islands; the map keeps them in memory once fetched (ShelterViewModel). */
   suspend fun shelterShapes(wayId: String): ApiShelterShapes = api.shelterShapes(wayId)
@@ -215,5 +223,12 @@ class DataRepository(
     fun reports(id: String) = "reports-public/$id"
 
     fun atlas(folder: String, file: String) = "atlas/$folder/$file"
+
+    fun flowShapes(wayId: String) = "flow-shapes/$wayId"
+  }
+
+  companion object {
+    /** The server keeps its copy of the shapes a day (Cache-Control max-age); the phone a week, as they rarely change. */
+    const val FLOW_SHAPES_FRESH_MS = 7 * 24 * 3_600_000L
   }
 }

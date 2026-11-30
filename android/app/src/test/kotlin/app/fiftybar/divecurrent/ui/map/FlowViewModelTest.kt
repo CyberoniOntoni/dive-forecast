@@ -1,0 +1,161 @@
+package app.fiftybar.divecurrent.ui.map
+
+import app.fiftybar.divecurrent.data.api.ApiException
+import app.fiftybar.divecurrent.data.api.ApiFlowAtoll
+import app.fiftybar.divecurrent.data.api.ApiFlowBox
+import app.fiftybar.divecurrent.data.api.ApiFlowField
+import app.fiftybar.divecurrent.data.api.ApiFlowGap
+import app.fiftybar.divecurrent.data.api.ApiFlowOcean
+import app.fiftybar.divecurrent.data.api.ApiFlowShapes
+import app.fiftybar.divecurrent.domain.FlowVector
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FlowViewModelTest {
+  private val dispatcher = StandardTestDispatcher()
+  private val hour = "2026-11-30T09:00"
+  private val view = MapViewBox(3.5, 72.5, 4.5, 74.5, 8.0)
+
+  /** Answers the queued fields in turn (null = a failed load), the last one again once the queue is empty. */
+  private class FakeSource : FlowSource {
+    val fields = ArrayDeque<ApiFlowField?>()
+    var fieldCalls = 0
+    var shapeCalls = 0
+
+    override suspend fun flowField(time: String): ApiFlowField {
+      fieldCalls += 1
+      val next = if (fields.size > 1) fields.removeFirst() else fields.firstOrNull()
+      return next ?: throw ApiException.Network(IOException("offline"))
+    }
+
+    override suspend fun flowShapes(wayId: String): ApiFlowShapes {
+      shapeCalls += 1
+      val lon = if (wayId == "a") 73.0 else 74.0
+      return ApiFlowShapes(wayId = wayId, outline = listOf(listOf(3.95, lon - 0.05), listOf(4.05, lon - 0.05), listOf(4.05, lon + 0.05), listOf(3.95, lon + 0.05)))
+    }
+  }
+
+  private fun atoll(wayId: String, gapKnots: Double = 0.8): ApiFlowAtoll {
+    val lon = if (wayId == "a") 73.0 else 74.0
+    return ApiFlowAtoll(
+      wayId = wayId,
+      box = ApiFlowBox(3.95, 4.05, lon - 0.05, lon + 0.05),
+      ocean = listOf(ApiFlowOcean(4.1, lon, 0.3, 0.1), ApiFlowOcean(3.9, lon, 0.2, -0.1)),
+      gaps = listOf(ApiFlowGap(4.05, lon, 300.0, 180.0, gapKnots, siteIds = listOf("$wayId-kandu"))),
+    )
+  }
+
+  private fun field(vararg atolls: ApiFlowAtoll, missing: Int = 0) = ApiFlowField(time = hour, missing = missing, atolls = atolls.toList())
+
+  private fun TestScope.model(source: FakeSource) =
+    FlowViewModel(source, dispatcher, clock = { testScheduler.currentTime + 1_000_000 }).apply {
+      setOn(true)
+      setHour(hour, emptyMap())
+      onView(view)
+    }
+
+  private fun FlowViewModel.raster(wayId: String) = state.value.rasters.firstOrNull { it.wayId == wayId }
+
+  @Before fun setUp() = Dispatchers.setMain(dispatcher)
+
+  @After fun tearDown() = Dispatchers.resetMain()
+
+  @Test
+  fun `a partial field is not asked for again while the map is out of sight`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += field(atoll("a"), missing = 1) }
+      val flow = model(source)
+      runCurrent()
+      assertEquals(1, source.fieldCalls)
+      flow.setVisible(false)
+      advanceTimeBy(60 * 60_000L)
+      assertEquals(1, source.fieldCalls)
+      // In sight again, long after: asked at once.
+      flow.setVisible(true)
+      runCurrent()
+      assertEquals(2, source.fieldCalls)
+    }
+
+  @Test
+  fun `after a few tries on a timer only a move asks again`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += null }
+      val flow = model(source)
+      advanceTimeBy(2 * 60 * 60_000L)
+      assertEquals(1 + FlowViewModel.AUTO_RETRIES, source.fieldCalls)
+      flow.onView(view.copy(south = 3.6))
+      runCurrent()
+      assertEquals(2 + FlowViewModel.AUTO_RETRIES, source.fieldCalls)
+      // A second move straight after waits its turn.
+      flow.onView(view.copy(south = 3.7))
+      runCurrent()
+      assertEquals(2 + FlowViewModel.AUTO_RETRIES, source.fieldCalls)
+    }
+
+  @Test
+  fun `a complete field is asked for again on a move only after the reload time`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += field(atoll("a")) }
+      val flow = model(source)
+      advanceUntilIdle()
+      flow.onView(view.copy(south = 3.6))
+      runCurrent()
+      assertEquals(1, source.fieldCalls)
+      advanceTimeBy(FlowViewModel.RELOAD_MS)
+      flow.onView(view.copy(south = 3.7))
+      advanceUntilIdle()
+      assertEquals(2, source.fieldCalls)
+    }
+
+  @Test
+  fun `a new field keeps the raster of an atoll whose own part is the same`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += field(atoll("a"), atoll("b"), missing = 1) }
+      val flow = model(source)
+      // Not advanceUntilIdle: that would run the retries' timers too.
+      runCurrent()
+      val a = flow.raster("a")!!
+      val b = flow.raster("b")!!
+      // The retry brings b's gap running faster, a unchanged.
+      source.fields.clear()
+      source.fields += field(atoll("a"), atoll("b", gapKnots = 1.6))
+      advanceTimeBy(FlowViewModel.RETRY_MS + 1)
+      runCurrent()
+      assertEquals(2, source.fieldCalls)
+      assertSame(a, flow.raster("a"))
+      assertNotSame(b, flow.raster("b"))
+      assertEquals(2, source.shapeCalls)
+    }
+
+  @Test
+  fun `new arrows build again only the atoll they change`() =
+    runTest(dispatcher) {
+      val source = FakeSource().apply { fields += field(atoll("a"), atoll("b")) }
+      val flow = model(source)
+      advanceUntilIdle()
+      val a = flow.raster("a")!!
+      val b = flow.raster("b")!!
+      flow.setHour(hour, mapOf("b-kandu" to FlowVector(4.05, 74.0, 0.0, 2.5)))
+      advanceUntilIdle()
+      assertSame(a, flow.raster("a"))
+      assertNotSame(b, flow.raster("b"))
+      assertTrue(flow.state.value.rasters.any { it.regional })
+    }
+}

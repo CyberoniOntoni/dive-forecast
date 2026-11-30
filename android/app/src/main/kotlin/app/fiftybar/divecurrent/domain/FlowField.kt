@@ -104,6 +104,12 @@ class FlowRaster(
   /** The reef tops were drawn as land (but for the gates), so the outline itself is no wall. */
   var openRim = false
   var jets: List<FlowJet> = emptyList()
+  /**
+   * Where the ocean points that shaped this raster were taken from (its box and [FlowField] OCEAN_NEAR_KM round it),
+   * and those points: a raster whose atoll, gates and [seaPoints] are unchanged in a new field is the same raster.
+   */
+  var oceanReach: ApiFlowBox? = null
+  var seaPoints: List<ApiFlowOcean> = emptyList()
 }
 
 object FlowField {
@@ -428,7 +434,10 @@ object FlowField {
     val scale = if (lagoon != null) lagoonScale(raster, lagoon, channels, frame) else DEFAULT_LAGOON_SCALE
     val nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT
     val nearLon = OCEAN_NEAR_KM / frame.kmLon
-    val seaPoints = ocean.filter { it.lat >= south - nearLat && it.lat <= north + nearLat && it.lon >= west - nearLon && it.lon <= east + nearLon }
+    val reach = ApiFlowBox(south - nearLat, north + nearLat, west - nearLon, east + nearLon)
+    val seaPoints = within(reach, ocean)
+    raster.oceanReach = reach
+    raster.seaPoints = seaPoints
     val sea = DoubleArray(2)
 
     for (row in 0 until rows) {
@@ -728,6 +737,12 @@ object FlowField {
     }
     return raster
   }
+
+  private fun within(reach: ApiFlowBox, ocean: List<ApiFlowOcean>): List<ApiFlowOcean> =
+    ocean.filter { it.lat >= reach.south && it.lat <= reach.north && it.lon >= reach.west && it.lon <= reach.east }
+
+  /** The ocean points of [ocean] that [raster] would be built from, to tell whether a new field changes it. */
+  fun oceanFor(raster: FlowRaster, ocean: List<ApiFlowOcean>): List<ApiFlowOcean> = raster.oceanReach?.let { within(it, ocean) } ?: emptyList()
 
   /** The cell index at a point, or -1 off the raster. */
   fun cellAt(raster: FlowRaster, lat: Double, lon: Double): Int {

@@ -94,6 +94,16 @@ object FlowDraw {
   }
 
   /**
+   * The fade step of segment [segment] of a still streamline of [segments], tail first: the web draws each still line
+   * with a gradient from clear at its start to the class's alpha at its end, here in [FADE_STEPS] steps by where the
+   * segment's middle falls.
+   */
+  fun stillFadeStep(segment: Int, segments: Int): Int = min(FADE_STEPS - 1, kotlin.math.floor((segment + 0.5) / segments * FADE_STEPS).toInt())
+
+  /** How bright a still line's fade step is, 0 to 1: the gradient's value at the step's middle, linear as the web's. */
+  fun stillFadeShare(step: Int): Float = (step + 0.5f) / FADE_STEPS
+
+  /**
    * The fade step of a trail segment: [fromHead] segments back from the particle on a trail of [filled] points, at the
    * particle's own [shown] opacity (fading in and out).
    */

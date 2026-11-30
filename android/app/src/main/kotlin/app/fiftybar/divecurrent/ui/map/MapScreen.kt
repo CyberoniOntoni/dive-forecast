@@ -105,6 +105,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fiftybar.divecurrent.domain.LatLon
@@ -164,7 +165,16 @@ fun MapScreen(
   val atlas: AtlasViewModel = viewModel { AtlasViewModel(repository) }
   val atlasState by atlas.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.atlas) { atlas.setOn(layers.atlas) }
-  val flow: FlowViewModel = viewModel { FlowViewModel(repository) }
+  val flow: FlowViewModel =
+    viewModel {
+      FlowViewModel(
+        object : FlowSource {
+          override suspend fun flowField(time: String) = repository.flowField(time)
+
+          override suspend fun flowShapes(wayId: String) = repository.flowShapes(wayId)
+        }
+      )
+    }
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
   var layersOpen by remember { mutableStateOf(false) }
@@ -260,6 +270,12 @@ fun MapScreen(
   }
   // While previewing, the list steps aside and the site is on the map even if a search or strength hides it.
   val listShown = listOpen && peekSite == null
+  // Under the list or another screen, or with the app in the background, the flow fetches and builds nothing.
+  val mapSeen = !listShown && !covered
+  LifecycleStartEffect(mapSeen) {
+    flow.setVisible(mapSeen)
+    onStopOrDispose { flow.setVisible(false) }
+  }
   val pinsShown =
     remember(pins, peekSite, state.rows) {
       val id = peekSite?.siteId

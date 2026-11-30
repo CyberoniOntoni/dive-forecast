@@ -223,6 +223,9 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
 
   suspend fun flowShapes(wayId: String): ApiFlowShapes = get<ApiFlowShapes>(listOf("api", "v1", "flow", "shapes", wayId)).first
 
+  /** The same as its text, to keep a copy of. Checked to read as shapes, so a broken body is never kept. */
+  suspend fun flowShapesText(wayId: String): String = get<ApiFlowShapes>(listOf("api", "v1", "flow", "shapes", wayId)).second
+
   /** An Atlas overlay's tile list, a static file on the server (public/overlays/<folder>/index.json). */
   suspend fun atlasIndex(folder: String): AtlasIndex = decode(atlasIndexText(folder))
 
