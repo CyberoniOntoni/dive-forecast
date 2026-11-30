@@ -28,9 +28,9 @@ describe("withCurrentPlace: an app-added pin's forecast type", () => {
   });
 
   it("takes the diver's pick on the rim band, where position cannot tell", () => {
-    // Miyaru Thila: on the rim band, and no open reef gap in the outline within 0.3 km of it.
-    expect(withCurrentPlace(pinAt("miyaru-thila"), catalog).siteType).toBe("outer-reef");
-    expect(withCurrentPlace(pinAt("miyaru-thila", { diverSiteType: "pass" }), catalog)).toMatchObject({
+    // Bodu Hithi Thila: on the rim band, and no open reef gap in the outline within 0.3 km of it.
+    expect(withCurrentPlace(pinAt("bodu-hithi-thila"), catalog).siteType).toBe("outer-reef");
+    expect(withCurrentPlace(pinAt("bodu-hithi-thila", { diverSiteType: "pass" }), catalog)).toMatchObject({
       siteType: "pass",
       siteTypeSource: "diver",
     });

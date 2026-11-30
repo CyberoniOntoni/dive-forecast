@@ -12,12 +12,16 @@ import { flowLayerRims, padBox, rimEdgeKm, ringBox } from "../lib/rim";
  * Reef Crest and Outer and Inner Reef Flat are awash or a metre or two down at low tide: the flow layer stops water
  * there, and lets it through the rim everywhere else (lib/flow-raster.ts). A shape is kept when some point of it lies
  * within RIM_KM of an outline, inside or out, and goes with every such outline. Rerun after the overlays or rims
- * change. Where the Atlas has not mapped a rim (parts of the north), only the islands stop the water there.
+ * change. Where the Atlas has not mapped a rim (parts of the north), only the islands stop the water there. Reefs traced by
+ * hand where the Atlas has a hole (data/sources/hand-traced-reefs.json, most likely cloud in its imagery) are added to
+ * every outline within RIM_KM, the same way.
  *
  * Each outline's reef tops are shapes, each its outer ring then any pools in it (holes), as rings in the map tiles'
  * encoding (encodeRing in lib/atlas-overlays.ts: integer steps of 1e-5 degrees), which keeps the file about half the
  * size of plain coordinates.
  */
+
+const HAND_TRACED = path.join(process.cwd(), "data", "sources", "hand-traced-reefs.json");
 
 const KINDS = new Set(["Reef Crest", "Outer Reef Flat", "Inner Reef Flat"]);
 /** A reef top this close to an outline is part of the rim. */
@@ -65,9 +69,20 @@ function main(): void {
       for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
     }
   }
+  // Hand-traced reef tops, each a plain [lat, lon] ring, where the Atlas maps none.
+  const traced = fs.existsSync(HAND_TRACED)
+    ? (JSON.parse(fs.readFileSync(HAND_TRACED, "utf8")) as { reefs: { name: string; ring: [number, number][] }[] }).reefs
+    : [];
+  for (const { name, ring } of traced) {
+    const near = rims.filter((rim) => ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, rim.ring) <= RIM_KM));
+    if (near.length === 0) console.warn(`Hand-traced reef ${name} is near no outline; left out.`);
+    const shape = [encodeRing(ring.map(([lat, lon]) => [lon, lat]))];
+    points += ring.length;
+    for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
+  }
   const reefs = Object.fromEntries([...byWay].sort(([a], [b]) => a.localeCompare(b)));
   const out = path.join(process.cwd(), "data", "rim-reefs.json");
-  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0", reefs })}\n`);
+  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs })}\n`);
   console.log(
     `${[...byWay.values()].reduce((sum, list) => sum + list.length, 0)} rim reef tops, ${points} points, on ` +
       `${byWay.size} outlines written to ${path.relative(process.cwd(), out)}`,

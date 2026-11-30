@@ -8,6 +8,11 @@ export type LatLon = [number, number];
 
 /** Reef nearer than this to the outline closes it, km. */
 export const GAP_CLEAR_KM = 0.2;
+/**
+ * Off the outline, reef nearer than this to the line through a gap's middle closes it, km: less than GAP_CLEAR_KM, as a
+ * pass that bends between reefs inside (Dhiggiri Kandu in Vaavu) passes reef closer than that to the straight line.
+ */
+export const THROUGH_CLEAR_KM = 0.1;
 /** Open water must run this far either side of the outline at a gap's middle, km. */
 export const THROUGH_KM = 0.5;
 const STEP_KM = 0.025;
@@ -149,7 +154,7 @@ export class ReefIndex {
     // Unit normal in km, back to degrees.
     const [nLat, nLon] = [ex / length / 110.57, -ny / length / this.kmLon];
     for (let t = -THROUGH_KM; t <= THROUGH_KM + 1e-9; t += STEP_KM * 2) {
-      if (this.within(at[0] + nLat * t, at[1] + nLon * t, GAP_CLEAR_KM)) return false;
+      if (this.within(at[0] + nLat * t, at[1] + nLon * t, THROUGH_CLEAR_KM)) return false;
     }
     return true;
   }
