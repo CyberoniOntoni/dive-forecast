@@ -83,8 +83,10 @@ What it does:
   `GET /api/v1/flow` and `/flow/shapes/{wayId}` and builds each atoll's raster off the main thread with
   `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), and `ui/map/FlowOverlay.kt`
   steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes, particle count and
-  on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen it
-  draws nothing. Its legend is folded until tapped.
+  on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen, or
+  with the app in the background, it draws, fetches and builds nothing. A new field or new arrows build again only
+  the atolls they change, nearest the middle of the view first, and outline shapes are kept on the phone a day, as
+  the server says. Its legend is folded until tapped.
 - **Offline**: the last body of each read endpoint except boat routes and the sea state layer (about one position or
   view) is kept in Room as raw JSON and shown with its age when the server
   cannot be reached (API.md § Caching). A 404 is never hidden behind an old copy. Allen Coral Atlas tiles are kept the

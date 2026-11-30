@@ -64,4 +64,16 @@ class FlowDrawTest {
     assertTrue(FlowDraw.fadeShare(0) < FlowDraw.fadeShare(FlowDraw.FADE_STEPS - 1))
     assertEquals(1f, FlowDraw.fadeShare(FlowDraw.FADE_STEPS - 1), 0f)
   }
+
+  @Test
+  fun `a still line fades in from its tail to its head, as the web's gradient`() {
+    // 20 segments: the first quarter or so in the faintest step, the last in the brightest.
+    assertEquals(0, FlowDraw.stillFadeStep(0, 20))
+    assertEquals(FlowDraw.FADE_STEPS - 1, FlowDraw.stillFadeStep(19, 20))
+    assertEquals(2, FlowDraw.stillFadeStep(10, 20))
+    // A one-segment line sits in the middle step.
+    assertEquals(2, FlowDraw.stillFadeStep(0, 1))
+    assertEquals(0.1f, FlowDraw.stillFadeShare(0), 1e-6f)
+    assertEquals(0.9f, FlowDraw.stillFadeShare(FlowDraw.FADE_STEPS - 1), 1e-6f)
+  }
 }
