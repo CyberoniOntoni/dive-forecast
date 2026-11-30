@@ -23,12 +23,14 @@ describe("withCurrentPlace: an app-added pin's forecast type", () => {
   it("takes a rim pin in an open reef gap for a pass, and one on unbroken rim for a wall", () => {
     expect(withCurrentPlace(pinAt("kuda-kandu-2"), catalog).siteType).toBe("pass");
     expect(withCurrentPlace(pinAt("guruwa-faru"), catalog).siteType).toBe("outer-reef");
+    // Kagi Kandu's gap is one the crest walk missed (a reef behind it hid it), found walking along the outline.
+    expect(withCurrentPlace(pinAt("kagi-kandu"), catalog).siteType).toBe("pass");
   });
 
   it("takes the diver's pick on the rim band, where position cannot tell", () => {
-    // Kagi Kandu: 0.19 km from the outline, and no reef gap in the outline there.
-    expect(withCurrentPlace(pinAt("kagi-kandu"), catalog).siteType).toBe("outer-reef");
-    expect(withCurrentPlace(pinAt("kagi-kandu", { diverSiteType: "pass" }), catalog)).toMatchObject({
+    // Miyaru Thila: on the rim band, and no open reef gap in the outline within 0.3 km of it.
+    expect(withCurrentPlace(pinAt("miyaru-thila"), catalog).siteType).toBe("outer-reef");
+    expect(withCurrentPlace(pinAt("miyaru-thila", { diverSiteType: "pass" }), catalog)).toMatchObject({
       siteType: "pass",
       siteTypeSource: "diver",
     });
