@@ -41,8 +41,19 @@ function main(): void {
   const outlines = { ...rims.rims, ...(rims.flowRims ?? {}) };
   const reefs = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "rim-reefs.json"), "utf8")) as { reefs: Record<string, number[][][]> }).reefs;
   const islands = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "islands.json"), "utf8")) as { islands: { ring: LatLon[] }[] }).islands.map((island) => island.ring);
-  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; [key: string]: unknown };
-  const walked = file.openings.filter((row) => !row.fromOutline);
+  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; [key: string]: unknown };
+  // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
+  // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
+  const tracedFile = path.join(ROOT, "data", "sources", "hand-traced-reefs.json");
+  const tracedRings = fs.existsSync(tracedFile)
+    ? (JSON.parse(fs.readFileSync(tracedFile, "utf8")) as { reefs: { ring: LatLon[] }[] }).reefs.map(({ ring }) => ring)
+    : [];
+  const traced = new ReefIndex(tracedRings[0]?.[0][0] ?? 4);
+  for (const ring of tracedRings) traced.add(ring);
+  // The mouths dropped last time are judged again, so one whose traced reef has gone comes back.
+  const crest = [...file.openings.filter((row) => !row.fromOutline), ...(file.tracedOver ?? [])];
+  const tracedOver = crest.filter((row) => traced.within(row.lat, row.lon, row.widthM / 2000));
+  const walked = crest.filter((row) => !tracedOver.includes(row));
   const catalog = readCatalog();
   const atollsOf = new Map<string, string[]>();
   for (const atoll of catalog.atolls) {
@@ -73,6 +84,7 @@ function main(): void {
   const unseen = catalog.sites
     .filter((site) => site.siteType != null && CHANNEL_TYPES.has(site.siteType) && !matched.has(site.id))
     .map((site) => site.id);
+  if (tracedOver.length > 0) console.log(`${tracedOver.length} crest-walk mouths across a hand-traced reef dropped`);
   console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);
   if (dry) {
     for (const row of added) console.log(row.wayId, row.lat, row.lon, `${row.widthM} m`, row.sites.join(" "));
@@ -80,7 +92,7 @@ function main(): void {
   }
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen }, null, 2)}\n`);
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen, tracedOver }, null, 2)}\n`);
 }
 
 function round5(value: number): number {

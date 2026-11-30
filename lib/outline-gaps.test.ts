@@ -43,6 +43,13 @@ describe("gapsAlong", () => {
     expect(gaps[0].widthM).toBeLessThan(1100);
   });
 
+  it("finds a pass that bends between reefs inside, with reef 0.15 km off the line through its middle", () => {
+    // As at Dhiggiri Kandu: a reef 0.4 km inside comes within 0.2 km of the straight line, not across it.
+    const reef = rimReef(3.995, 4.004);
+    reef.add(box(4.0009, 73.5955, 4.003, 73.5973));
+    expect(gapsAlong(OUTLINE, reef)).toHaveLength(1);
+  });
+
   it("finds none where reef crosses the mouth, or where it is narrower than open water either side", () => {
     const bridged = rimReef(3.995, 4.004);
     bridged.add(box(3.994, 73.599, 4.005, 73.6005));
