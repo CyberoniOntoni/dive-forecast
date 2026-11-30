@@ -43,13 +43,15 @@ function main(): void {
   const islands = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "islands.json"), "utf8")) as { islands: { ring: LatLon[] }[] }).islands.map((island) => island.ring);
   const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; [key: string]: unknown };
   // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
-  // aside under tracedOver so a rerun (or a rerun of atoll-openings, which brings it back) drops it the same way.
-  const traced = new ReefIndex(0);
+  // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
   const tracedFile = path.join(ROOT, "data", "sources", "hand-traced-reefs.json");
-  if (fs.existsSync(tracedFile)) {
-    for (const { ring } of (JSON.parse(fs.readFileSync(tracedFile, "utf8")) as { reefs: { ring: LatLon[] }[] }).reefs) traced.add(ring);
-  }
-  const crest = file.openings.filter((row) => !row.fromOutline);
+  const tracedRings = fs.existsSync(tracedFile)
+    ? (JSON.parse(fs.readFileSync(tracedFile, "utf8")) as { reefs: { ring: LatLon[] }[] }).reefs.map(({ ring }) => ring)
+    : [];
+  const traced = new ReefIndex(tracedRings[0]?.[0][0] ?? 4);
+  for (const ring of tracedRings) traced.add(ring);
+  // The mouths dropped last time are judged again, so one whose traced reef has gone comes back.
+  const crest = [...file.openings.filter((row) => !row.fromOutline), ...(file.tracedOver ?? [])];
   const tracedOver = crest.filter((row) => traced.within(row.lat, row.lon, row.widthM / 2000));
   const walked = crest.filter((row) => !tracedOver.includes(row));
   const catalog = readCatalog();
@@ -90,7 +92,7 @@ function main(): void {
   }
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen, tracedOver: [...(file.tracedOver ?? []), ...tracedOver] }, null, 2)}\n`);
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen, tracedOver }, null, 2)}\n`);
 }
 
 function round5(value: number): number {
