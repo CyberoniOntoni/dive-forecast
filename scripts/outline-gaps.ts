@@ -45,7 +45,7 @@ const OUTLINE_NOTE =
   "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
-type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
+type Row = Record<string, unknown> & Mouth & { wayId: string; atollIds: string[]; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
 
 function main(): void {
   const dry = process.argv.includes("--dry");
@@ -97,6 +97,7 @@ function main(): void {
   // islands).
   const islandsOf = new Map<string, ReefIndex>();
   const reefTopsOf = new Map<string, ReefIndex>();
+  const reefOnlyOf = new Map<string, ReefIndex>();
   const onIslands: Row[] = [];
   const offRim: Row[] = [];
   const onReefTop: Row[] = [];
@@ -118,15 +119,26 @@ function main(): void {
           tops.add(island);
         }
         for (const shape of reefs[row.wayId] ?? []) tops.add(decodeRing(shape[0]));
+        const reefOnly = new ReefIndex(ring[0][0]);
+        for (const shape of reefs[row.wayId] ?? []) reefOnly.add(decodeRing(shape[0]));
         islandsOf.set(row.wayId, index);
         reefTopsOf.set(row.wayId, tops);
+        reefOnlyOf.set(row.wayId, reefOnly);
       }
       const open = trimToOpenWater(row, ring, islandsOf.get(row.wayId)!, OPENING_MIN_M, reefTopsOf.get(row.wayId));
       if (open === row) {
-        // A mouth with no island on it but mostly on a reef top is reef with no crest mapped, not a gap. A sill (it
-        // opens no gate and stays a shallow gap for sea state and the boat route) and a mouth holding a catalog
-        // channel site are left as found.
-        if (!row.reefFlatBridges && row.sites.length === 0 && mostlyOnReefTop(row, ring, reefTopsOf.get(row.wayId)!)) {
+        // A mouth with no island on it but mostly on a reef top (islands not counted) is reef with no crest mapped,
+        // not a gap. A sill (it opens no gate and stays a shallow gap for sea state and the boat route) and a mouth
+        // holding a catalog channel site (matched from the catalog now, so a site typed since the crest walk counts)
+        // are left as found.
+        const holdsSite = catalog.sites.some(
+          (site) =>
+            site.siteType != null &&
+            CHANNEL_TYPES.has(site.siteType) &&
+            row.atollIds.includes(site.atollId) &&
+            islandsOf.get(row.wayId)!.km(site.lat, site.lon, row.lat, row.lon) <= Math.max(MATCH_KM, row.widthM / 2000),
+        );
+        if (!row.reefFlatBridges && !holdsSite && mostlyOnReefTop(row, ring, reefOnlyOf.get(row.wayId)!)) {
           onReefTop.push(row);
           return [];
         }

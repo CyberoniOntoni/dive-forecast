@@ -230,7 +230,7 @@ export function trimToOpenWater(
 
 /**
  * True when most of a crest-walk mouth's line (through its middle, parallel to the outline nearest it) lies on a reef
- * top: reef the Atlas mapped without a crest (Rasdhoo's north rim), not a gap.
+ * top: reef the Atlas mapped without a crest (Dhaalu's west rim near 2.83 N), not a gap.
  */
 export function mostlyOnReefTop(mouth: { lat: number; lon: number; widthM: number }, ring: readonly LatLon[], reef: ReefIndex): boolean {
   const half = mouth.widthM / 2000;
