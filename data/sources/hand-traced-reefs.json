@@ -1,5 +1,5 @@
 {
-  "source": "Traced by hand from the map's satellite imagery (Esri World Imagery at zoom 15) where the Allen Coral Atlas reef zones have a hole, most likely cloud in its source imagery. Read by npm run rim-reefs as reef tops (walls for the map's current-flow layer and the outline gap walk). Approximate to about 50 m; only what the imagery shows clearly.",
+  "source": "Traced by hand from the map's satellite imagery (Esri World Imagery at zoom 14 or 15) where the Allen Coral Atlas reef zones have a hole, most likely cloud in its source imagery. Read by npm run rim-reefs as reef tops (walls for the map's current-flow layer and the outline gap walk). Approximate to about 50 m; only what the imagery shows clearly.",
   "reefs": [
     {
       "name": "Vaavu: reef between Fufalhi Kandu and Dhiggiri Kandu",
@@ -105,6 +105,145 @@
         [
           3.67177,
           73.48857
+        ]
+      ]
+    },
+    {
+      "name": "Baa: ring reef on the east rim north-east of Aidhoo (5.21-5.26 N)",
+      "traced": "2026-12-01",
+      "note": "The Atlas maps only fragments of this reef (cloud), so the crest walk found a 3 km and a 1.1 km gap across solid reef crest.",
+      "ring": [
+        [
+          5.26052,
+          73.16582
+        ],
+        [
+          5.26343,
+          73.16985
+        ],
+        [
+          5.26462,
+          73.17672
+        ],
+        [
+          5.26309,
+          73.18315
+        ],
+        [
+          5.25984,
+          73.1883
+        ],
+        [
+          5.25488,
+          73.19217
+        ],
+        [
+          5.24804,
+          73.19474
+        ],
+        [
+          5.24018,
+          73.19629
+        ],
+        [
+          5.23078,
+          73.19663
+        ],
+        [
+          5.22223,
+          73.19629
+        ],
+        [
+          5.21582,
+          73.19534
+        ],
+        [
+          5.21155,
+          73.19371
+        ],
+        [
+          5.20984,
+          73.19131
+        ],
+        [
+          5.20984,
+          73.18702
+        ],
+        [
+          5.21155,
+          73.18272
+        ],
+        [
+          5.21454,
+          73.17886
+        ],
+        [
+          5.21838,
+          73.17629
+        ],
+        [
+          5.22155,
+          73.17603
+        ],
+        [
+          5.22291,
+          73.178
+        ],
+        [
+          5.22308,
+          73.18187
+        ],
+        [
+          5.22394,
+          73.18573
+        ],
+        [
+          5.22736,
+          73.18745
+        ],
+        [
+          5.23334,
+          73.18745
+        ],
+        [
+          5.23847,
+          73.18659
+        ],
+        [
+          5.24189,
+          73.18487
+        ],
+        [
+          5.24403,
+          73.18187
+        ],
+        [
+          5.24548,
+          73.17757
+        ],
+        [
+          5.24531,
+          73.17243
+        ],
+        [
+          5.24377,
+          73.16899
+        ],
+        [
+          5.24488,
+          73.16685
+        ],
+        [
+          5.24787,
+          73.16625
+        ],
+        [
+          5.25215,
+          73.16642
+        ],
+        [
+          5.26052,
+          73.16582
         ]
       ]
     }

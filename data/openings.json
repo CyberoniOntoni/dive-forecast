@@ -776,35 +776,11 @@
         "baa"
       ],
       "wayId": "671807030",
-      "lat": 5.22047,
-      "lon": 73.19327,
-      "widthM": 1126,
-      "alongM": 775,
-      "reefFlatBridges": true,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "baa"
-      ],
-      "wayId": "671807030",
       "lat": 5.21647,
       "lon": 73.12702,
       "widthM": 236,
       "alongM": 226,
       "reefFlatBridges": true,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "baa"
-      ],
-      "wayId": "671807030",
-      "lat": 5.25088,
-      "lon": 73.17726,
-      "widthM": 2995,
-      "alongM": 1653,
-      "reefFlatBridges": false,
       "sites": []
     },
     {
@@ -9118,10 +9094,10 @@
         "baa"
       ],
       "wayId": "671807030",
-      "lat": 5.20375,
-      "lon": 73.18335,
-      "widthM": 2077,
-      "alongM": 1775,
+      "lat": 5.20321,
+      "lon": 73.18306,
+      "widthM": 1945,
+      "alongM": 1625,
       "reefFlatBridges": false,
       "sites": [],
       "fromOutline": true
@@ -13028,6 +13004,30 @@
     "kondey-coral-garden"
   ],
   "tracedOver": [
+    {
+      "atollIds": [
+        "baa"
+      ],
+      "wayId": "671807030",
+      "lat": 5.22047,
+      "lon": 73.19327,
+      "widthM": 1126,
+      "alongM": 775,
+      "reefFlatBridges": true,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "baa"
+      ],
+      "wayId": "671807030",
+      "lat": 5.25088,
+      "lon": 73.17726,
+      "widthM": 2995,
+      "alongM": 1653,
+      "reefFlatBridges": false,
+      "sites": []
+    },
     {
       "atollIds": [
         "vaavu"
