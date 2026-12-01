@@ -356,7 +356,7 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://wannadive.net/spot/Asia/Maldives/Ari/North_Ari_Atoll/Himendhoo_Thila/index.html",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "fesdu-wreck",
@@ -514,8 +514,8 @@
       "diveTopM": 8,
       "diveMaxM": 30,
       "depthSourceUrl": "https://dianedivesphotos.weebly.com/rangali.html",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "pass",
+      "siteTypeSource": "manual"
     },
     {
       "id": "devana-kandu",
@@ -2383,7 +2383,7 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "gangehi-kandu",
@@ -2403,7 +2403,7 @@
         }
       ],
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "kuda-giri-2",
@@ -2425,8 +2425,8 @@
       "diveTopM": 15,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "maa-thila",
@@ -2435,8 +2435,8 @@
       "lat": 4.17265,
       "lon": 72.769556,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "kuda-thila-2",
@@ -2579,8 +2579,8 @@
       "lat": 4.109084,
       "lon": 72.741648,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "dhonagali-thila",
@@ -2609,8 +2609,8 @@
       "lat": 4.001171,
       "lon": 72.725587,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "dhonkalo-thila",
@@ -2619,8 +2619,8 @@
       "lat": 3.971123,
       "lon": 72.723351,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "enmas-thila",
@@ -2632,8 +2632,8 @@
       "diveTopM": 10,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "bodu-thila-2",
@@ -2642,8 +2642,8 @@
       "lat": 4.148671,
       "lon": 72.754819,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "himendhoo-dhekunu-kandu",
@@ -3051,8 +3051,8 @@
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteType": "outer-reef",
+      "siteTypeSource": "manual"
     },
     {
       "id": "huruelhi-kandu",
@@ -3080,8 +3080,8 @@
       "diveTopM": 5,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "pass",
+      "siteTypeSource": "manual"
     },
     {
       "id": "rangali-south",
@@ -3093,7 +3093,7 @@
       "diveTopM": 3,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
+      "siteType": "pass",
       "siteTypeSource": "manual"
     },
     {
@@ -3132,8 +3132,8 @@
       "diveTopM": 12,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual"
     },
     {
       "id": "pineapple-thila",
@@ -3194,7 +3194,7 @@
       "diveTopM": 5,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
+      "siteType": "channel-thila",
       "siteTypeSource": "manual"
     },
     {
@@ -3207,7 +3207,7 @@
       "diveTopM": 10,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
+      "siteType": "channel-thila",
       "siteTypeSource": "manual"
     },
     {
@@ -3305,8 +3305,8 @@
       "lat": 3.47609,
       "lon": 72.85231,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "pass",
+      "siteTypeSource": "manual"
     },
     {
       "id": "maamunagau",

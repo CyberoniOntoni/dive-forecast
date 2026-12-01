@@ -4564,7 +4564,9 @@
       "widthM": 2910,
       "alongM": 582,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "madivaru-manta-reef"
+      ],
       "fromTiles": true
     },
     {
@@ -7851,7 +7853,9 @@
       "widthM": 1044,
       "alongM": 725,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "ariyadhoo"
+      ],
       "fromOutline": true
     },
     {
@@ -8238,7 +8242,9 @@
       "widthM": 4295,
       "alongM": 3925,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "dhonkalo-thila"
+      ],
       "fromOutline": true
     },
     {
@@ -8254,6 +8260,7 @@
       "reefFlatBridges": false,
       "sites": [
         "himandhoo-thila",
+        "enmas-thila",
         "himendhoo-dhekunu-kandu"
       ],
       "fromOutline": true
@@ -8283,7 +8290,10 @@
       "widthM": 1206,
       "alongM": 825,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "panettone",
+        "thundufushi-thila"
+      ],
       "fromOutline": true
     },
     {
@@ -8311,7 +8321,9 @@
       "widthM": 4652,
       "alongM": 4300,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "dhigu-thila-3"
+      ],
       "fromOutline": true
     },
     {
@@ -8325,7 +8337,10 @@
       "widthM": 705,
       "alongM": 300,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "rangali-madivaru",
+        "rangali-south"
+      ],
       "fromOutline": true
     },
     {
@@ -10476,15 +10491,19 @@
     "ramm-faru",
     "ukulhas-thila",
     "gangehi-kandu",
+    "miyaruga-thila",
+    "maa-thila",
     "beyru-thila",
     "dhigu-thila-2",
     "kari-beyru-thila",
+    "maa-thila-2",
+    "maalhos-thila",
+    "bodu-thila-2",
     "gaaerifaru-kandu",
     "felivaru-kandu",
     "fushifaru-kandu",
     "fushifaru-giri",
     "maamigili-kandu",
-    "bodufinolhu-thila",
     "moofushi-kandu",
     "maaddoo-corner",
     "maaddoo-giri",
@@ -10862,7 +10881,9 @@
         "lat": 3.47565,
         "lon": 72.85695,
         "widthM": 2849,
-        "sites": [],
+        "sites": [
+          "ariyadhoo"
+        ],
         "alongM": 2076
       }
     },
