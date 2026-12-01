@@ -14,8 +14,6 @@ import type { MarineHour, Site } from "./types";
 
 /** A catalog channel site this close to a gap is that gap: its forecast and reports speak for the whole gap, km. */
 export const GAP_SITE_KM = 0.6;
-/** A gap a reef flat bridges is a sill: it carries this share of what an open gap would. */
-const BRIDGED_SHARE = 0.4;
 /** How far from the outline a gap's inward normal is looked for, km. */
 const NORMAL_REACH_KM = 1.5;
 
@@ -91,6 +89,8 @@ export function gapFlows(
 ): FlowGap[] {
   const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
   for (const opening of openings) {
+    // A gap a reef flat bridges is a shallow sill, not a channel: the reef tops there wall it like the rest of the rim.
+    if (opening.reefFlatBridges) continue;
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
     if (inward == null) continue;
     const hours = seriesNear(opening, ring);
@@ -99,7 +99,7 @@ export function gapFlows(
       (item) => item.time === time,
     );
     if (!hour) continue;
-    const knots = FLOW_KNOTS[hour.strength] * (opening.reefFlatBridges ? BRIDGED_SHARE : 1);
+    const knots = FLOW_KNOTS[hour.strength];
     const gap = {
       lat: round(opening.lat, 5),
       lon: round(opening.lon, 5),

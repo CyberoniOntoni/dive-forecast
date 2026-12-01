@@ -87,13 +87,11 @@ describe("gapFlows", () => {
     expect(gaps[0].siteIds).toEqual(["pin"]);
   });
 
-  it("gives a gap a reef flat bridges less than an open one", () => {
+  it("opens no gate at a gap a reef flat bridges, a shallow sill rather than a channel", () => {
     const series = week(270, 0.6);
     const time = series[40].time;
-    const [open] = gapFlows([EAST_GAP], RIM, ring(series), [], time);
-    const [bridged] = gapFlows([{ ...EAST_GAP, reefFlatBridges: true }], RIM, ring(series), [], time);
-    expect(open.knots).toBeGreaterThan(0);
-    expect(bridged.knots).toBeLessThan(open.knots);
+    expect(gapFlows([EAST_GAP], RIM, ring(series), [], time)).toHaveLength(1);
+    expect(gapFlows([{ ...EAST_GAP, reefFlatBridges: true }], RIM, ring(series), [], time)).toEqual([]);
   });
 
   it("runs with no head across the atoll when told to, as on a flow-only outline", () => {
