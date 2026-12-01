@@ -37,10 +37,10 @@ const MATCH_KM = 0.8;
 const OUTLINE_GAP_MAX_M = 5000;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found; onIslands holds the mouths with under minM open beside the islands, dropped.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
-type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth };
+type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[] } };
 
 function main(): void {
   const dry = process.argv.includes("--dry");
@@ -48,6 +48,21 @@ function main(): void {
   const outlines = { ...rims.rims, ...(rims.flowRims ?? {}) };
   const reefs = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "rim-reefs.json"), "utf8")) as { reefs: Record<string, number[][][]> }).reefs;
   const islands = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "islands.json"), "utf8")) as { islands: { ring: LatLon[] }[] }).islands.map((island) => island.ring);
+  const boxOf = (ring: readonly LatLon[]) => ({
+    south: Math.min(...ring.map(([lat]) => lat)),
+    north: Math.max(...ring.map(([lat]) => lat)),
+    west: Math.min(...ring.map(([, lon]) => lon)),
+    east: Math.max(...ring.map(([, lon]) => lon)),
+  });
+  const islandBoxes = islands.map(boxOf);
+  /** The islands whose box comes within 0.05° of an outline's box. */
+  const islandsNear = (ring: readonly LatLon[]) => {
+    const outline = boxOf(ring);
+    return islands.filter((_, index) => {
+      const island = islandBoxes[index];
+      return island.north > outline.south - 0.05 && island.south < outline.north + 0.05 && island.east > outline.west - 0.05 && island.west < outline.east + 0.05;
+    });
+  };
   const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; onIslands?: Row[]; [key: string]: unknown };
   // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
   // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
@@ -58,6 +73,8 @@ function main(): void {
   const traced = new ReefIndex(tracedRings[0]?.[0][0] ?? 4);
   for (const ring of tracedRings) traced.add(ring);
   // The mouths dropped last time are judged again, so one whose traced reef has gone comes back.
+  const catalog = readCatalog();
+  const siteAt = new Map(catalog.sites.map((site) => [site.id, site]));
   // A mouth cut to the open water beside an island is judged again from what the crest walk found.
   const crest = [...file.openings.filter((row) => !row.fromOutline), ...(file.tracedOver ?? []), ...(file.sillsReplaced ?? []), ...(file.onIslands ?? [])].map(
     ({ trimmedFrom, ...row }) => (trimmedFrom ? { ...row, ...trimmedFrom } : row),
@@ -75,9 +92,7 @@ function main(): void {
       if (!ring) return [row];
       if (!islandsOf.has(row.wayId)) {
         const index = new ReefIndex(ring[0][0]);
-        const south = Math.min(...ring.map(([lat]) => lat)) - 0.05;
-        const north = Math.max(...ring.map(([lat]) => lat)) + 0.05;
-        for (const island of islands) if (island[0][0] > south && island[0][0] < north) index.add(island);
+        for (const island of islandsNear(ring)) index.add(island);
         islandsOf.set(row.wayId, index);
       }
       const open = trimToOpenWater(row, ring, islandsOf.get(row.wayId)!, OPENING_MIN_M);
@@ -87,9 +102,14 @@ function main(): void {
         return [];
       }
       trimmed += 1;
-      return [{ ...row, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM } }];
+      // Its sites are only those still in it where it moved (as the crest walk matches them); the rest go to unseen.
+      const km = islandsOf.get(row.wayId)!;
+      const sites = row.sites.filter((id) => {
+        const site = siteAt.get(id);
+        return site != null && km.km(site.lat, site.lon, open.lat, open.lon) <= Math.max(MATCH_KM, open.widthM / 2000);
+      });
+      return [{ ...row, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), sites, trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM, sites: row.sites } }];
     });
-  const catalog = readCatalog();
   const atollsOf = new Map<string, string[]>();
   for (const atoll of catalog.atolls) {
     const wayId = atoll.rimSourceUrl?.replace(/\/+$/, "").split("/").pop();
@@ -102,14 +122,13 @@ function main(): void {
     if (!atollIds) continue;
     const reef = new ReefIndex(ring[0][0]);
     for (const shape of reefs[wayId] ?? []) reef.add(decodeRing(shape[0]));
-    const south = Math.min(...ring.map(([lat]) => lat)) - 0.05;
-    const north = Math.max(...ring.map(([lat]) => lat)) + 0.05;
-    for (const island of islands) if (island[0][0] > south && island[0][0] < north) reef.add(island);
+    for (const island of islandsNear(ring)) reef.add(island);
     for (const gap of gapsAlong(ring, reef)) {
       if (gap.widthM < OPENING_MIN_M || gap.widthM > OUTLINE_GAP_MAX_M) continue;
       const near = walked.filter((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
-      // A mouth cut beside an island is replaced too: the walk sees the islands, the crest walk did not.
-      const sills = near.filter((row) => row.trimmedFrom != null || (row.reefFlatBridges === true && row.widthM < SILL_SHARE * gap.widthM));
+      // A mouth cut beside an island is replaced too by a walked gap at least as wide: the walk sees the islands, the
+      // crest walk did not.
+      const sills = near.filter((row) => (row.trimmedFrom != null && row.widthM <= gap.widthM) || (row.reefFlatBridges === true && row.widthM < SILL_SHARE * gap.widthM));
       if (near.length > sills.length) continue;
       for (const row of sills) sillsReplaced.add(row);
       const sites = catalog.sites

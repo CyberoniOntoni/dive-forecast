@@ -164,14 +164,16 @@ export class ReefIndex {
   }
 }
 
-/** Across a crest mouth, an island this far either side of its line blocks it, km. */
+/** An island this near a point on a crest mouth's line blocks it there, km. */
 export const ISLAND_ACROSS_KM = 0.1;
+/** A mouth whose open stretch is at least this share of its width is kept as it is. */
+const KEEP_SHARE = 0.95;
 
 /**
  * A crest-walk mouth (npm run atoll-openings) cut to the open water beside the islands on it. The crest walk sees only
  * the Atlas reef crest, so an island on the rim with no crest mapped along it reads as an opening (Hoarafushi,
  * Felivaru, Maafilaafushi). Along the mouth's line (through its middle, parallel to the outline nearest it) a point is
- * blocked when an island lies within ISLAND_ACROSS_KM across the line; the mouth becomes the longest open stretch.
+ * blocked when an island lies within ISLAND_ACROSS_KM of it; the mouth becomes the longest open stretch.
  * Returns the mouth as it is when no island is on it, null when the open stretch is under `minM`.
  */
 export function trimToOpenWater(
@@ -206,9 +208,7 @@ export function trimToOpenWater(
   const open: boolean[] = [];
   for (let step = 0; step <= steps; step += 1) {
     const s = -half + (2 * half * step) / steps;
-    let clear = true;
-    for (let t = -ISLAND_ACROSS_KM; t <= ISLAND_ACROSS_KM + 1e-9 && clear; t += STEP_KM * 2) clear = !islands.within(...point(s, t), 0);
-    open.push(clear);
+    open.push(!islands.within(...point(s, 0), ISLAND_ACROSS_KM));
   }
   if (open.every(Boolean)) return mouth;
   let [runFrom, runLength, from] = [0, 0, -1];
@@ -220,8 +220,11 @@ export function trimToOpenWater(
     if (from >= 0 && step - from > runLength) [runFrom, runLength] = [from, step - from];
     from = -1;
   }
-  const widthM = (runLength * 2 * half * 1000) / steps;
+  // A run of k points spans k - 1 steps.
+  const widthM = (Math.max(0, runLength - 1) * 2 * half * 1000) / steps;
   if (runLength === 0 || widthM < minM) return null;
+  // An island that only reaches a shoulder leaves the mouth as it is.
+  if (widthM >= KEEP_SHARE * mouth.widthM) return mouth;
   const middle = -half + (2 * half * (runFrom + (runLength - 1) / 2)) / steps;
   const [lat, lon] = point(middle, 0);
   return { lat, lon, widthM };
