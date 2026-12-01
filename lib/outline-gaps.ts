@@ -68,6 +68,10 @@ export class ReefIndex {
     this.kmLon = 111.32 * Math.cos((lat * Math.PI) / 180);
   }
 
+  get kmLonPerDeg(): number {
+    return this.kmLon;
+  }
+
   km(lat1: number, lon1: number, lat2: number, lon2: number): number {
     return Math.hypot((lat1 - lat2) * 110.57, (lon1 - lon2) * this.kmLon);
   }
@@ -158,4 +162,67 @@ export class ReefIndex {
     }
     return true;
   }
+}
+
+/** Across a crest mouth, an island this far either side of its line blocks it, km. */
+export const ISLAND_ACROSS_KM = 0.1;
+
+/**
+ * A crest-walk mouth (npm run atoll-openings) cut to the open water beside the islands on it. The crest walk sees only
+ * the Atlas reef crest, so an island on the rim with no crest mapped along it reads as an opening (Hoarafushi,
+ * Felivaru, Maafilaafushi). Along the mouth's line (through its middle, parallel to the outline nearest it) a point is
+ * blocked when an island lies within ISLAND_ACROSS_KM across the line; the mouth becomes the longest open stretch.
+ * Returns the mouth as it is when no island is on it, null when the open stretch is under `minM`.
+ */
+export function trimToOpenWater(
+  mouth: { lat: number; lon: number; widthM: number },
+  ring: readonly LatLon[],
+  islands: ReefIndex,
+  minM: number,
+): { lat: number; lon: number; widthM: number } | null {
+  // The outline's direction at its point nearest the mouth.
+  let best = Infinity;
+  let along: [number, number] = [0, 1];
+  for (let index = 0; index + 1 < ring.length; index += 1) {
+    const [a, b] = [ring[index], ring[index + 1]];
+    const ax = a[1] * islands.kmLonPerDeg;
+    const ay = a[0] * 110.57;
+    const dx = b[1] * islands.kmLonPerDeg - ax;
+    const dy = b[0] * 110.57 - ay;
+    const x = mouth.lon * islands.kmLonPerDeg;
+    const y = mouth.lat * 110.57;
+    const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+    const km = Math.hypot(x - ax - share * dx, y - ay - share * dy);
+    const length = Math.hypot(dx, dy);
+    if (km < best && length > 0) {
+      best = km;
+      along = [dx / length, dy / length];
+    }
+  }
+  const [ux, uy] = along;
+  const point = (s: number, t: number): LatLon => [mouth.lat + (uy * s + ux * t) / 110.57, mouth.lon + (ux * s - uy * t) / islands.kmLonPerDeg];
+  const half = mouth.widthM / 2000;
+  const steps = Math.max(1, Math.round((2 * half) / STEP_KM));
+  const open: boolean[] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const s = -half + (2 * half * step) / steps;
+    let clear = true;
+    for (let t = -ISLAND_ACROSS_KM; t <= ISLAND_ACROSS_KM + 1e-9 && clear; t += STEP_KM * 2) clear = !islands.within(...point(s, t), 0);
+    open.push(clear);
+  }
+  if (open.every(Boolean)) return mouth;
+  let [runFrom, runLength, from] = [0, 0, -1];
+  for (let step = 0; step <= open.length; step += 1) {
+    if (step < open.length && open[step]) {
+      if (from < 0) from = step;
+      continue;
+    }
+    if (from >= 0 && step - from > runLength) [runFrom, runLength] = [from, step - from];
+    from = -1;
+  }
+  const widthM = (runLength * 2 * half * 1000) / steps;
+  if (runLength === 0 || widthM < minM) return null;
+  const middle = -half + (2 * half * (runFrom + (runLength - 1) / 2)) / steps;
+  const [lat, lon] = point(middle, 0);
+  return { lat, lon, widthM };
 }

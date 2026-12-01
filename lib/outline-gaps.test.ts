@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsAlong, ReefIndex, type LatLon } from "./outline-gaps";
+import { gapsAlong, ISLAND_ACROSS_KM, ReefIndex, trimToOpenWater, type LatLon } from "./outline-gaps";
 
 const OUTLINE: LatLon[] = [
   [3.9, 73.4],
@@ -56,5 +56,35 @@ describe("gapsAlong", () => {
     expect(gapsAlong(OUTLINE, bridged)).toHaveLength(0);
     // 300 m: no stretch of it is 200 m clear of both sides.
     expect(gapsAlong(OUTLINE, rimReef(3.9985, 4.0012))).toHaveLength(0);
+  });
+});
+
+describe("trimToOpenWater", () => {
+  // A 2 km crest-walk mouth on the east rim, centred at 4.0 N (lat ± 0.009).
+  const mouth = { lat: 4.0, lon: 73.6, widthM: 2000 };
+
+  it("keeps a mouth with no island on it as it is", () => {
+    const islands = new ReefIndex(4.0);
+    islands.add(box(4.05, 73.55, 4.06, 73.56));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).toBe(mouth);
+  });
+
+  it("cuts a mouth to the open water beside an island on its north half", () => {
+    const islands = new ReefIndex(4.0);
+    islands.add(box(3.995, 73.599, 4.02, 73.602));
+    const open = trimToOpenWater(mouth, OUTLINE, islands, 100)!;
+    // Open from the mouth's south end (3.991) to the island's south edge (3.995).
+    const expectedM = (3.995 - 3.991) * 110.57 * 1000;
+    expect(open.widthM).toBeGreaterThan(expectedM - 60);
+    expect(open.widthM).toBeLessThan(expectedM + 60);
+    expect(open.lat).toBeCloseTo((3.991 + 3.995) / 2, 3);
+    expect(open.lon).toBeCloseTo(73.6, 4);
+  });
+
+  it("counts an island just behind the line, within reach across it, as on the mouth", () => {
+    const islands = new ReefIndex(4.0);
+    const behind = (ISLAND_ACROSS_KM / 2) / (111.32 * Math.cos((4 * Math.PI) / 180));
+    islands.add(box(3.985, 73.6 - behind - 0.002, 4.015, 73.6 - behind));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).toBeNull();
   });
 });
