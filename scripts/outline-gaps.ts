@@ -3,7 +3,7 @@ import path from "path";
 import { decodeRing } from "../lib/atlas-overlays";
 import { OPENING_MIN_M } from "../lib/openings";
 import { readCatalog } from "../lib/store";
-import { gapsAlong, ReefIndex, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
+import { gapsAlong, mostlyOnReefTop, ReefIndex, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
 import type { SiteType } from "../lib/types";
 
 /**
@@ -42,7 +42,7 @@ const OUTLINE_GAP_MAX_M = 5000;
 const OFF_RIM_KM = 1.5;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
 type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
@@ -68,7 +68,7 @@ function main(): void {
       return island.north > outline.south - 0.05 && island.south < outline.north + 0.05 && island.east > outline.west - 0.05 && island.west < outline.east + 0.05;
     });
   };
-  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; onIslands?: Row[]; offRim?: Row[]; [key: string]: unknown };
+  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; onIslands?: Row[]; offRim?: Row[]; onReefTop?: Row[]; [key: string]: unknown };
   // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
   // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
   const tracedFile = path.join(ROOT, "data", "sources", "hand-traced-reefs.json");
@@ -87,6 +87,7 @@ function main(): void {
     ...(file.sillsReplaced ?? []),
     ...(file.onIslands ?? []),
     ...(file.offRim ?? []),
+    ...(file.onReefTop ?? []),
   ].map(
     ({ trimmedFrom, ...row }) => (trimmedFrom ? { ...row, ...trimmedFrom } : row),
   );
@@ -98,6 +99,7 @@ function main(): void {
   const reefTopsOf = new Map<string, ReefIndex>();
   const onIslands: Row[] = [];
   const offRim: Row[] = [];
+  const onReefTop: Row[] = [];
   let trimmed = 0;
   const walked = crest
     .filter((row) => !tracedOver.includes(row))
@@ -120,7 +122,16 @@ function main(): void {
         reefTopsOf.set(row.wayId, tops);
       }
       const open = trimToOpenWater(row, ring, islandsOf.get(row.wayId)!, OPENING_MIN_M, reefTopsOf.get(row.wayId));
-      if (open === row) return [row];
+      if (open === row) {
+        // A mouth with no island on it but mostly on a reef top is reef with no crest mapped, not a gap. A sill (it
+        // opens no gate and stays a shallow gap for sea state and the boat route) and a mouth holding a catalog
+        // channel site are left as found.
+        if (!row.reefFlatBridges && row.sites.length === 0 && mostlyOnReefTop(row, ring, reefTopsOf.get(row.wayId)!)) {
+          onReefTop.push(row);
+          return [];
+        }
+        return [row];
+      }
       if (!open) {
         onIslands.push(row);
         return [];
@@ -182,6 +193,7 @@ function main(): void {
   if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size - cutReplaced} reef-flat sills and ${cutReplaced} mouths cut beside islands replaced by the walked gap they lie in`);
   if (offRim.length > 0) console.log(`${offRim.length} crest-walk mouths inside the lagoon, their nearer end over ${OFF_RIM_KM} km inside the outline, dropped`);
   if (trimmed + onIslands.length > 0) console.log(`${trimmed} crest-walk mouths cut to the open water beside an island, ${onIslands.length} on islands dropped`);
+  if (onReefTop.length > 0) console.log(`${onReefTop.length} crest-walk mouths mostly on a reef top dropped`);
   if (tracedOver.length > 0) console.log(`${tracedOver.length} crest-walk mouths across a hand-traced reef dropped`);
   console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);
   if (dry) {
@@ -190,7 +202,7 @@ function main(): void {
   }
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], onIslands, offRim }, null, 2)}\n`);
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], onIslands, offRim, onReefTop }, null, 2)}\n`);
 }
 
 /** Whether a point lies inside a closed outline. */

@@ -228,6 +228,22 @@ export function trimToOpenWater(
   return { lat, lon, widthM };
 }
 
+/**
+ * True when most of a crest-walk mouth's line (through its middle, parallel to the outline nearest it) lies on a reef
+ * top: reef the Atlas mapped without a crest (Rasdhoo's north rim), not a gap.
+ */
+export function mostlyOnReefTop(mouth: { lat: number; lon: number; widthM: number }, ring: readonly LatLon[], reef: ReefIndex): boolean {
+  const half = mouth.widthM / 2000;
+  const [ux, uy] = outlineDirection(mouth, ring, reef.kmLonPerDeg, Math.max(half, DIRECTION_MIN_KM));
+  const steps = Math.max(1, Math.round((2 * half) / STEP_KM));
+  let onReef = 0;
+  for (let step = 0; step <= steps; step += 1) {
+    const s = -half + (2 * half * step) / steps;
+    if (reef.within(mouth.lat + (uy * s) / 110.57, mouth.lon + (ux * s) / reef.kmLonPerDeg, 0)) onReef += 1;
+  }
+  return onReef > REEF_SHARE * (steps + 1);
+}
+
 /** The outline's direction at a mouth is taken over at least this far either side of its nearest point, km. */
 const DIRECTION_MIN_KM = 0.25;
 
