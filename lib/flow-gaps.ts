@@ -121,9 +121,9 @@ export function gapFlows(
   for (const site of channelSites) {
     let best: (typeof flows)[number] | null = null;
     for (const flow of flows) if (!best || edgeKm(site, flow.opening) < edgeKm(site, best.opening)) best = flow;
-    // A pin nearer a sill than any running gap is that sill's channel: it keeps its own gate rather than steering a
-    // neighbouring gap.
-    if (sills.some((sill) => best != null && edgeKm(site, sill) < edgeKm(site, best.opening))) continue;
+    // A pin in a sill, and outside every running gap, is that sill's channel: it keeps its own gate rather than steering
+    // a neighbouring gap. A pin merely nearer a sill's edge still joins the running gap within reach.
+    if (best && edgeKm(site, best.opening) > 0 && sills.some((sill) => edgeKm(site, sill) <= 0)) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
   }
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);

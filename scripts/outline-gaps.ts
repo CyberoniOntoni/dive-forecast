@@ -45,7 +45,7 @@ const OUTLINE_NOTE =
   "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths over 1.5 km inside the outline, between lagoon reefs, dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
-type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[] } };
+type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
 
 function main(): void {
   const dry = process.argv.includes("--dry");
@@ -104,7 +104,7 @@ function main(): void {
     .flatMap((row): Row[] => {
       const ring = outlines[row.wayId];
       if (!ring) return [row];
-      if (kmToRing(row.lat, row.lon, ring) > OFF_RIM_KM) {
+      if (insideRing(row.lat, row.lon, ring) && kmToRing(row.lat, row.lon, ring) > OFF_RIM_KM) {
         offRim.push(row);
         return [];
       }
@@ -136,7 +136,7 @@ function main(): void {
       // a sill cut beside an island is still no channel for the map or a boat.
       const kept: Row = { ...row };
       delete kept.alongM;
-      return [{ ...kept, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), sites, trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM, sites: row.sites } }];
+      return [{ ...kept, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), sites, trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM, sites: row.sites, alongM: row.alongM } }];
     });
   const atollsOf = new Map<string, string[]>();
   for (const atoll of catalog.atolls) {
@@ -155,8 +155,8 @@ function main(): void {
       if (gap.widthM < OPENING_MIN_M || gap.widthM > OUTLINE_GAP_MAX_M) continue;
       const near = walked.filter((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
       // A mouth cut beside an island is replaced too by a walked gap at least as wide: the walk sees the islands, the
-      // crest walk did not.
-      // and only where its middle lies within the walked gap, so a separate channel nearby keeps its own row.
+      // crest walk did not; and only where its middle lies within the walked gap, so a separate channel nearby keeps its
+      // own row.
       const sills = near.filter(
         (row) =>
           (row.trimmedFrom != null && row.widthM <= gap.widthM && reef.km(row.lat, row.lon, gap.lat, gap.lon) <= gap.widthM / 2000) ||
@@ -191,6 +191,16 @@ function main(): void {
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
   fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], onIslands, offRim }, null, 2)}\n`);
+}
+
+/** Whether a point lies inside a closed outline. */
+function insideRing(lat: number, lon: number, ring: readonly LatLon[]): boolean {
+  let inside = false;
+  for (let index = 0, last = ring.length - 1; index < ring.length; last = index, index += 1) {
+    const [[aLat, aLon], [bLat, bLon]] = [ring[last], ring[index]];
+    if (aLat > lat !== bLat > lat && lon < ((bLon - aLon) * (lat - aLat)) / (bLat - aLat) + aLon) inside = !inside;
+  }
+  return inside;
 }
 
 /** Distance from a point to a closed outline, km. */
