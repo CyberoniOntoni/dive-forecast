@@ -164,8 +164,10 @@ export class ReefIndex {
   }
 }
 
-/** An island this near the path across a crest mouth (THROUGH_KM either side of its line) blocks it there, km. */
+/** An island this near the path across a crest mouth (ISLAND_PATH_KM either side of its line) blocks it there, km. */
 export const ISLAND_ACROSS_KM = 0.05;
+/** How far either side of a crest mouth's line its path across is checked for islands, km. */
+export const ISLAND_PATH_KM = 0.5;
 /** A cut mouth with more than this share of its line on a reef top is reef flat between islands, not a gap. */
 export const REEF_SHARE = 0.5;
 /** A mouth whose open stretch is at least this share of its width is kept as it is. */
@@ -175,7 +177,7 @@ const KEEP_SHARE = 0.95;
  * A crest-walk mouth (npm run atoll-openings) cut to the open water beside the islands on it. The crest walk sees only
  * the Atlas reef crest, so an island on the rim with no crest mapped along it reads as an opening (Hoarafushi,
  * Felivaru, Maafilaafushi). Along the mouth's line (through its middle, parallel to the outline nearest it) a point is
- * blocked when an island lies within ISLAND_ACROSS_KM of the path straight across the line there, THROUGH_KM either side; the mouth becomes the longest open stretch.
+ * blocked when an island lies within ISLAND_ACROSS_KM of the path straight across the line there, ISLAND_PATH_KM either side; the mouth becomes the longest open stretch.
  * Returns the mouth as it is when no island is on it, null when the open stretch is under `minM` or, with `reef`
  * (reef tops), mostly on a reef top.
  */
@@ -196,7 +198,7 @@ export function trimToOpenWater(
     // Water through the mouth here runs across its line: an island on that path, in front of the mouth or behind
     // it, blocks it.
     let clear = true;
-    for (let t = -THROUGH_KM; t <= THROUGH_KM + 1e-9 && clear; t += STEP_KM * 2) clear = !islands.within(...point(s, t), ISLAND_ACROSS_KM);
+    for (let t = -ISLAND_PATH_KM; t <= ISLAND_PATH_KM + 1e-9 && clear; t += STEP_KM * 2) clear = !islands.within(...point(s, t), ISLAND_ACROSS_KM);
     open.push(clear);
   }
   if (open.every(Boolean)) return mouth;

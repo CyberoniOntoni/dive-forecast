@@ -36,13 +36,13 @@ const MATCH_KM = 0.8;
  */
 const OUTLINE_GAP_MAX_M = 5000;
 /**
- * A crest-walk mouth further than this from its outline is between reefs inside the lagoon (the walk out from the
+ * A crest-walk mouth whose nearer end is further than this inside its outline is between reefs inside the lagoon (the walk out from the
  * centre crosses lagoon reefs too), not a gap in the rim, km: dropped, kept aside under offRim.
  */
 const OFF_RIM_KM = 1.5;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths over 1.5 km inside the outline, between lagoon reefs, dropped.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
 type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
@@ -104,7 +104,7 @@ function main(): void {
     .flatMap((row): Row[] => {
       const ring = outlines[row.wayId];
       if (!ring) return [row];
-      if (insideRing(row.lat, row.lon, ring) && kmToRing(row.lat, row.lon, ring) > OFF_RIM_KM) {
+      if (insideRing(row.lat, row.lon, ring) && kmToRing(row.lat, row.lon, ring) > OFF_RIM_KM + row.widthM / 2000) {
         offRim.push(row);
         return [];
       }
@@ -180,7 +180,7 @@ function main(): void {
     .map((site) => site.id);
   const cutReplaced = [...sillsReplaced].filter((row) => row.trimmedFrom != null).length;
   if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size - cutReplaced} reef-flat sills and ${cutReplaced} mouths cut beside islands replaced by the walked gap they lie in`);
-  if (offRim.length > 0) console.log(`${offRim.length} crest-walk mouths inside the lagoon, over ${OFF_RIM_KM} km from the outline, dropped`);
+  if (offRim.length > 0) console.log(`${offRim.length} crest-walk mouths inside the lagoon, their nearer end over ${OFF_RIM_KM} km inside the outline, dropped`);
   if (trimmed + onIslands.length > 0) console.log(`${trimmed} crest-walk mouths cut to the open water beside an island, ${onIslands.length} on islands dropped`);
   if (tracedOver.length > 0) console.log(`${tracedOver.length} crest-walk mouths across a hand-traced reef dropped`);
   console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);

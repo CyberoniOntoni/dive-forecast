@@ -2,7 +2,7 @@
   "source": "Allen Coral Atlas reef crest, walked around each atoll by bearing from the rim centre",
   "minM": 100,
   "maxM": 3000,
-  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths over 1.5 km inside the outline, between lagoon reefs, dropped.",
+  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped.",
   "openings": [
     {
       "atollIds": [
@@ -434,6 +434,18 @@
         "baa"
       ],
       "wayId": "671807030",
+      "lat": 5.28007,
+      "lon": 72.88847,
+      "widthM": 2382,
+      "alongM": 1399,
+      "reefFlatBridges": true,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "baa"
+      ],
+      "wayId": "671807030",
       "lat": 5.25328,
       "lon": 72.85627,
       "widthM": 2423,
@@ -706,6 +718,18 @@
         "north-male"
       ],
       "wayId": "671807044",
+      "lat": 4.61496,
+      "lon": 73.40226,
+      "widthM": 1478,
+      "alongM": 170,
+      "reefFlatBridges": false,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "north-male"
+      ],
+      "wayId": "671807044",
       "lat": 4.52547,
       "lon": 73.37308,
       "widthM": 798,
@@ -948,6 +972,18 @@
         "raa"
       ],
       "wayId": "671807031",
+      "lat": 5.61555,
+      "lon": 72.84091,
+      "widthM": 2799,
+      "alongM": 2061,
+      "reefFlatBridges": false,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "raa"
+      ],
+      "wayId": "671807031",
       "lat": 5.60538,
       "lon": 72.82599,
       "widthM": 1088,
@@ -990,6 +1026,24 @@
       "alongM": 352,
       "reefFlatBridges": false,
       "sites": []
+    },
+    {
+      "atollIds": [
+        "raa"
+      ],
+      "wayId": "671807031",
+      "lat": 5.43458,
+      "lon": 73.02455,
+      "widthM": 2356,
+      "reefFlatBridges": false,
+      "sites": [],
+      "trimmedFrom": {
+        "lat": 5.43685,
+        "lon": 73.02558,
+        "widthM": 2907,
+        "sites": [],
+        "alongM": 688
+      }
     },
     {
       "atollIds": [
@@ -1120,6 +1174,25 @@
         "south-ari"
       ],
       "wayId": "671807122",
+      "lat": 4.01658,
+      "lon": 72.94416,
+      "widthM": 1955,
+      "reefFlatBridges": false,
+      "sites": [],
+      "trimmedFrom": {
+        "lat": 4.01477,
+        "lon": 72.94412,
+        "widthM": 2356,
+        "sites": [],
+        "alongM": 1725
+      }
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
       "lat": 4.10276,
       "lon": 72.94345,
       "widthM": 565,
@@ -1145,6 +1218,19 @@
         "sites": [],
         "alongM": 957
       }
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.09782,
+      "lon": 72.73023,
+      "widthM": 2844,
+      "alongM": 451,
+      "reefFlatBridges": false,
+      "sites": []
     },
     {
       "atollIds": [
@@ -1215,6 +1301,19 @@
       "widthM": 1068,
       "alongM": 538,
       "reefFlatBridges": true,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.78505,
+      "lon": 72.71427,
+      "widthM": 2703,
+      "alongM": 1198,
+      "reefFlatBridges": false,
       "sites": []
     },
     {
@@ -1879,6 +1978,18 @@
       "sites": [
         "filitheyo-thila"
       ]
+    },
+    {
+      "atollIds": [
+        "faafu"
+      ],
+      "wayId": "671807126",
+      "lat": 3.27351,
+      "lon": 72.98284,
+      "widthM": 2531,
+      "alongM": 1290,
+      "reefFlatBridges": false,
+      "sites": []
     },
     {
       "atollIds": [
@@ -2668,6 +2779,18 @@
         "south-male"
       ],
       "wayId": "671807056",
+      "lat": 4.08289,
+      "lon": 73.39775,
+      "widthM": 2120,
+      "alongM": 558,
+      "reefFlatBridges": false,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "south-male"
+      ],
+      "wayId": "671807056",
       "lat": 4.07015,
       "lon": 73.38709,
       "widthM": 1481,
@@ -3281,6 +3404,46 @@
         "gaafu-dhaalu"
       ],
       "wayId": "671807065",
+      "lat": 0.26836,
+      "lon": 73.35148,
+      "widthM": 1469,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true,
+      "trimmedFrom": {
+        "lat": 0.27019,
+        "lon": 73.35519,
+        "widthM": 2539,
+        "sites": [],
+        "alongM": 761
+      }
+    },
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
+      "lat": 0.2732,
+      "lon": 73.3668,
+      "widthM": 1570,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true,
+      "trimmedFrom": {
+        "lat": 0.27187,
+        "lon": 73.36171,
+        "widthM": 2742,
+        "sites": [],
+        "alongM": 779
+      }
+    },
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
       "lat": 0.26043,
       "lon": 73.38559,
       "widthM": 201,
@@ -3595,6 +3758,19 @@
       "sites": [
         "hithadhoo-corner"
       ],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "laamu"
+      ],
+      "wayId": "671807128",
+      "lat": 1.81871,
+      "lon": 73.41453,
+      "widthM": 610,
+      "alongM": 293,
+      "reefFlatBridges": false,
+      "sites": [],
       "fromTiles": true
     },
     {
@@ -4508,6 +4684,19 @@
       "widthM": 2110,
       "alongM": 1077,
       "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "ihavandhippolhu"
+      ],
+      "wayId": "671807036",
+      "lat": 6.92642,
+      "lon": 72.9536,
+      "widthM": 397,
+      "alongM": 228,
+      "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
     },
@@ -5590,19 +5779,6 @@
       "lon": 72.85043,
       "widthM": 2382,
       "alongM": 2125,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "baa"
-      ],
-      "wayId": "671807030",
-      "lat": 5.29099,
-      "lon": 72.88086,
-      "widthM": 3159,
-      "alongM": 3000,
       "reefFlatBridges": false,
       "sites": [],
       "fromOutline": true
@@ -12096,6 +12272,20 @@
         "gaafu-dhaalu"
       ],
       "wayId": "671807065",
+      "lat": 0.25126,
+      "lon": 73.29714,
+      "widthM": 241,
+      "alongM": 258,
+      "reefFlatBridges": true,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
       "lat": 0.24778,
       "lon": 73.34215,
       "widthM": 542,
@@ -13124,6 +13314,19 @@
         "thiladhunmathi"
       ],
       "wayId": "671807028",
+      "lat": 6.33328,
+      "lon": 72.97112,
+      "widthM": 478,
+      "alongM": 868,
+      "reefFlatBridges": true,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "thiladhunmathi"
+      ],
+      "wayId": "671807028",
       "lat": 6.20247,
       "lon": 72.99701,
       "widthM": 998,
@@ -13432,18 +13635,6 @@
     },
     {
       "atollIds": [
-        "baa"
-      ],
-      "wayId": "671807030",
-      "lat": 5.28007,
-      "lon": 72.88847,
-      "widthM": 2382,
-      "alongM": 1399,
-      "reefFlatBridges": true,
-      "sites": []
-    },
-    {
-      "atollIds": [
         "north-male"
       ],
       "wayId": "671807044",
@@ -13463,18 +13654,6 @@
       "lon": 73.41333,
       "widthM": 871,
       "alongM": 606,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "north-male"
-      ],
-      "wayId": "671807044",
-      "lat": 4.61496,
-      "lon": 73.40226,
-      "widthM": 1478,
-      "alongM": 170,
       "reefFlatBridges": false,
       "sites": []
     },
@@ -13519,18 +13698,6 @@
         "raa"
       ],
       "wayId": "671807031",
-      "lat": 5.61555,
-      "lon": 72.84091,
-      "widthM": 2799,
-      "alongM": 2061,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "raa"
-      ],
-      "wayId": "671807031",
       "lat": 5.44705,
       "lon": 72.93997,
       "widthM": 584,
@@ -13547,31 +13714,6 @@
       "lon": 72.96739,
       "widthM": 2848,
       "alongM": 1932,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "raa"
-      ],
-      "wayId": "671807031",
-      "lat": 5.43685,
-      "lon": 73.02558,
-      "widthM": 2907,
-      "alongM": 688,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 4.01477,
-      "lon": 72.94412,
-      "widthM": 2356,
-      "alongM": 1725,
       "reefFlatBridges": false,
       "sites": []
     },
@@ -13607,19 +13749,6 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.09782,
-      "lon": 72.73023,
-      "widthM": 2844,
-      "alongM": 451,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
       "lat": 3.87547,
       "lon": 72.73463,
       "widthM": 2968,
@@ -13637,19 +13766,6 @@
       "lon": 72.75727,
       "widthM": 2760,
       "alongM": 2025,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 3.78505,
-      "lon": 72.71427,
-      "widthM": 2703,
-      "alongM": 1198,
       "reefFlatBridges": false,
       "sites": []
     },
@@ -13780,18 +13896,6 @@
         "faafu"
       ],
       "wayId": "671807126",
-      "lat": 3.27351,
-      "lon": 72.98284,
-      "widthM": 2531,
-      "alongM": 1290,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "faafu"
-      ],
-      "wayId": "671807126",
       "lat": 3.26955,
       "lon": 72.96685,
       "widthM": 537,
@@ -13837,32 +13941,6 @@
     },
     {
       "atollIds": [
-        "south-male"
-      ],
-      "wayId": "671807056",
-      "lat": 4.08289,
-      "lon": 73.39775,
-      "widthM": 2120,
-      "alongM": 558,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
-      "lat": 0.25126,
-      "lon": 73.29714,
-      "widthM": 241,
-      "alongM": 258,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
         "gaafu-alif",
         "gaafu-dhaalu"
       ],
@@ -13871,47 +13949,6 @@
       "lon": 73.30133,
       "widthM": 856,
       "alongM": 411,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
-      "lat": 0.27019,
-      "lon": 73.35519,
-      "widthM": 2539,
-      "alongM": 761,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
-      "lat": 0.27187,
-      "lon": 73.36171,
-      "widthM": 2742,
-      "alongM": 779,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "laamu"
-      ],
-      "wayId": "671807128",
-      "lat": 1.81871,
-      "lon": 73.41453,
-      "widthM": 610,
-      "alongM": 293,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -13947,19 +13984,6 @@
         "thiladhunmathi"
       ],
       "wayId": "671807028",
-      "lat": 6.33328,
-      "lon": 72.97112,
-      "widthM": 478,
-      "alongM": 868,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "thiladhunmathi"
-      ],
-      "wayId": "671807028",
       "lat": 6.28749,
       "lon": 73.0133,
       "widthM": 505,
@@ -13977,19 +14001,6 @@
       "lon": 73.22108,
       "widthM": 189,
       "alongM": 920,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "ihavandhippolhu"
-      ],
-      "wayId": "671807036",
-      "lat": 6.92642,
-      "lon": 72.9536,
-      "widthM": 397,
-      "alongM": 228,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
