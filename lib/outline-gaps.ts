@@ -164,8 +164,10 @@ export class ReefIndex {
   }
 }
 
-/** An island this near a point on a crest mouth's line blocks it there, km. */
-export const ISLAND_ACROSS_KM = 0.1;
+/** An island this near the path across a crest mouth (THROUGH_KM either side of its line) blocks it there, km. */
+export const ISLAND_ACROSS_KM = 0.05;
+/** A cut mouth with more than this share of its line on a reef top is reef flat between islands, not a gap. */
+export const REEF_SHARE = 0.5;
 /** A mouth whose open stretch is at least this share of its width is kept as it is. */
 const KEEP_SHARE = 0.95;
 
@@ -173,14 +175,16 @@ const KEEP_SHARE = 0.95;
  * A crest-walk mouth (npm run atoll-openings) cut to the open water beside the islands on it. The crest walk sees only
  * the Atlas reef crest, so an island on the rim with no crest mapped along it reads as an opening (Hoarafushi,
  * Felivaru, Maafilaafushi). Along the mouth's line (through its middle, parallel to the outline nearest it) a point is
- * blocked when an island lies within ISLAND_ACROSS_KM of it; the mouth becomes the longest open stretch.
- * Returns the mouth as it is when no island is on it, null when the open stretch is under `minM`.
+ * blocked when an island lies within ISLAND_ACROSS_KM of the path straight across the line there, THROUGH_KM either side; the mouth becomes the longest open stretch.
+ * Returns the mouth as it is when no island is on it, null when the open stretch is under `minM` or, with `reef`
+ * (reef tops), mostly on a reef top.
  */
 export function trimToOpenWater(
   mouth: { lat: number; lon: number; widthM: number },
   ring: readonly LatLon[],
   islands: ReefIndex,
   minM: number,
+  reef?: ReefIndex,
 ): { lat: number; lon: number; widthM: number } | null {
   // The outline's direction at its point nearest the mouth.
   let best = Infinity;
@@ -208,7 +212,11 @@ export function trimToOpenWater(
   const open: boolean[] = [];
   for (let step = 0; step <= steps; step += 1) {
     const s = -half + (2 * half * step) / steps;
-    open.push(!islands.within(...point(s, 0), ISLAND_ACROSS_KM));
+    // Water through the mouth here runs across its line: an island on that path, in front of the mouth or behind
+    // it, blocks it.
+    let clear = true;
+    for (let t = -THROUGH_KM; t <= THROUGH_KM + 1e-9 && clear; t += STEP_KM * 2) clear = !islands.within(...point(s, t), ISLAND_ACROSS_KM);
+    open.push(clear);
   }
   if (open.every(Boolean)) return mouth;
   let [runFrom, runLength, from] = [0, 0, -1];
@@ -226,6 +234,13 @@ export function trimToOpenWater(
   // An island that only reaches a shoulder leaves the mouth as it is.
   if (widthM >= KEEP_SHARE * mouth.widthM) return mouth;
   const middle = -half + (2 * half * (runFrom + (runLength - 1) / 2)) / steps;
+  // What is left between islands is often reef flat joining them, not a channel: dropped when most of its line is on
+  // a reef top.
+  if (reef) {
+    let onReef = 0;
+    for (let step = runFrom; step < runFrom + runLength; step += 1) if (reef.within(...point(-half + (2 * half * step) / steps, 0), 0)) onReef += 1;
+    if (onReef > REEF_SHARE * runLength) return null;
+  }
   const [lat, lon] = point(middle, 0);
   return { lat, lon, widthM };
 }

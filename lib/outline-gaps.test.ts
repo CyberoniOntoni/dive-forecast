@@ -87,10 +87,23 @@ describe("trimToOpenWater", () => {
     expect(open.lon).toBeCloseTo(73.6, 4);
   });
 
-  it("counts an island just behind the line, within reach of it, as on the mouth", () => {
+  it("counts an island behind the mouth, on the path water takes through it, as on the mouth", () => {
     const islands = new ReefIndex(4.0);
-    const behind = (ISLAND_ACROSS_KM / 2) / (111.32 * Math.cos((4 * Math.PI) / 180));
+    const behind = 0.3 / (111.32 * Math.cos((4 * Math.PI) / 180));
     islands.add(box(3.985, 73.6 - behind - 0.002, 4.015, 73.6 - behind));
     expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).toBeNull();
+  });
+});
+
+describe("trimToOpenWater with reef tops", () => {
+  it("drops what is left between islands when it is mostly reef flat", () => {
+    const mouth = { lat: 4.0, lon: 73.6, widthM: 2000 };
+    const islands = new ReefIndex(4.0);
+    islands.add(box(3.995, 73.599, 4.02, 73.602));
+    const flat = new ReefIndex(4.0);
+    flat.add(box(3.985, 73.598, 3.996, 73.602));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).not.toBeNull();
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100, flat)).toBeNull();
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100, new ReefIndex(4.0))).not.toBeNull();
   });
 });

@@ -35,9 +35,14 @@ const MATCH_KM = 0.8;
  * channel in North Malé, 3.3 km); left out, the outline there was reef to the sea state and carried no channel flow.
  */
 const OUTLINE_GAP_MAX_M = 5000;
+/**
+ * A crest-walk mouth further than this from its outline is between reefs inside the lagoon (the walk out from the
+ * centre crosses lagoon reefs too), not a gap in the rim, km: dropped, kept aside under offRim.
+ */
+const OFF_RIM_KM = 1.5;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, dropped.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths over 1.5 km inside the outline, between lagoon reefs, dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
 type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[] } };
@@ -63,7 +68,7 @@ function main(): void {
       return island.north > outline.south - 0.05 && island.south < outline.north + 0.05 && island.east > outline.west - 0.05 && island.west < outline.east + 0.05;
     });
   };
-  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; onIslands?: Row[]; [key: string]: unknown };
+  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; onIslands?: Row[]; offRim?: Row[]; [key: string]: unknown };
   // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
   // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
   const tracedFile = path.join(ROOT, "data", "sources", "hand-traced-reefs.json");
@@ -76,26 +81,45 @@ function main(): void {
   const catalog = readCatalog();
   const siteAt = new Map(catalog.sites.map((site) => [site.id, site]));
   // A mouth cut to the open water beside an island is judged again from what the crest walk found.
-  const crest = [...file.openings.filter((row) => !row.fromOutline), ...(file.tracedOver ?? []), ...(file.sillsReplaced ?? []), ...(file.onIslands ?? [])].map(
+  const crest = [
+    ...file.openings.filter((row) => !row.fromOutline),
+    ...(file.tracedOver ?? []),
+    ...(file.sillsReplaced ?? []),
+    ...(file.onIslands ?? []),
+    ...(file.offRim ?? []),
+  ].map(
     ({ trimmedFrom, ...row }) => (trimmedFrom ? { ...row, ...trimmedFrom } : row),
   );
   const tracedOver = crest.filter((row) => traced.within(row.lat, row.lon, row.widthM / 2000));
   // The crest walk sees no islands: a mouth across one is cut to the open water beside it, or dropped (kept aside
-  // under onIslands) when under OPENING_MIN_M is open.
+  // under onIslands) when under OPENING_MIN_M is open or what is left is not open straight through (reef flat between
+  // islands).
   const islandsOf = new Map<string, ReefIndex>();
+  const reefTopsOf = new Map<string, ReefIndex>();
   const onIslands: Row[] = [];
+  const offRim: Row[] = [];
   let trimmed = 0;
   const walked = crest
     .filter((row) => !tracedOver.includes(row))
     .flatMap((row): Row[] => {
       const ring = outlines[row.wayId];
       if (!ring) return [row];
+      if (kmToRing(row.lat, row.lon, ring) > OFF_RIM_KM) {
+        offRim.push(row);
+        return [];
+      }
       if (!islandsOf.has(row.wayId)) {
         const index = new ReefIndex(ring[0][0]);
-        for (const island of islandsNear(ring)) index.add(island);
+        const tops = new ReefIndex(ring[0][0]);
+        for (const island of islandsNear(ring)) {
+          index.add(island);
+          tops.add(island);
+        }
+        for (const shape of reefs[row.wayId] ?? []) tops.add(decodeRing(shape[0]));
         islandsOf.set(row.wayId, index);
+        reefTopsOf.set(row.wayId, tops);
       }
-      const open = trimToOpenWater(row, ring, islandsOf.get(row.wayId)!, OPENING_MIN_M);
+      const open = trimToOpenWater(row, ring, islandsOf.get(row.wayId)!, OPENING_MIN_M, reefTopsOf.get(row.wayId));
       if (open === row) return [row];
       if (!open) {
         onIslands.push(row);
@@ -146,6 +170,7 @@ function main(): void {
     .filter((site) => site.siteType != null && CHANNEL_TYPES.has(site.siteType) && !matched.has(site.id))
     .map((site) => site.id);
   if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size} reef-flat sills replaced by the wide open gap beside them`);
+  if (offRim.length > 0) console.log(`${offRim.length} crest-walk mouths inside the lagoon, over ${OFF_RIM_KM} km from the outline, dropped`);
   if (trimmed + onIslands.length > 0) console.log(`${trimmed} crest-walk mouths cut to the open water beside an island, ${onIslands.length} on islands dropped`);
   if (tracedOver.length > 0) console.log(`${tracedOver.length} crest-walk mouths across a hand-traced reef dropped`);
   console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);
@@ -155,7 +180,22 @@ function main(): void {
   }
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], onIslands }, null, 2)}\n`);
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], onIslands, offRim }, null, 2)}\n`);
+}
+
+/** Distance from a point to a closed outline, km. */
+function kmToRing(lat: number, lon: number, ring: readonly LatLon[]): number {
+  const kmLon = 111.32 * Math.cos((lat * Math.PI) / 180);
+  let best = Infinity;
+  for (let index = 0; index + 1 < ring.length; index += 1) {
+    const [a, b] = [ring[index], ring[index + 1]];
+    const [ax, ay, bx, by] = [a[1] * kmLon, a[0] * 110.57, b[1] * kmLon, b[0] * 110.57];
+    const [x, y] = [lon * kmLon, lat * 110.57];
+    const [dx, dy] = [bx - ax, by - ay];
+    const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+    best = Math.min(best, Math.hypot(x - ax - share * dx, y - ay - share * dy));
+  }
+  return best;
 }
 
 function round5(value: number): number {

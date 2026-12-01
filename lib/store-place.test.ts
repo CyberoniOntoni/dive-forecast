@@ -21,7 +21,7 @@ describe("withCurrentPlace: an app-added pin's forecast type", () => {
   });
 
   it("takes a rim pin in an open reef gap for a pass, and one on unbroken rim for a wall", () => {
-    expect(withCurrentPlace(pinAt("kuda-kandu-2"), catalog).siteType).toBe("pass");
+    expect(withCurrentPlace(pinAt("embudhoo-express"), catalog).siteType).toBe("pass");
     expect(withCurrentPlace(pinAt("guruwa-faru"), catalog).siteType).toBe("outer-reef");
     // Kagi Kandu's gap is one the crest walk missed (a reef behind it hid it), found walking along the outline.
     expect(withCurrentPlace(pinAt("kagi-kandu"), catalog).siteType).toBe("pass");
