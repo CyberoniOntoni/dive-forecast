@@ -32,7 +32,9 @@ export const MAP_KEY_STYLE = `
 .dive-map-key-legends>.dive-atlas-legend{float:none;clear:none;margin:0 0 10px!important;padding:0 0 10px;background:none;backdrop-filter:none;border:0;border-bottom:1px solid color-mix(in srgb, var(--foam) 14%, transparent);border-radius:0;box-shadow:none;max-width:none}
 .dive-map-key-legends .dive-flow-head{pointer-events:none}
 .dive-map-key-legends .dive-flow-chevron{display:none}
-.dive-map-key-credits-title{font-weight:600;margin:0 0 2px}
+.dive-map-key-credits-title{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;margin:0;padding:0;background:none;border:0;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.dive-map-key-credits-title:focus-visible{outline:2px solid var(--incoming);outline-offset:2px;border-radius:6px}
+.dive-map-key-credits-title[aria-expanded="true"] .dive-flow-chevron{transform:rotate(-135deg);margin-top:3px}
 .dive-map-key-panel .leaflet-control-attribution{float:none!important;clear:none!important;margin:0!important;padding:0!important;max-width:none!important;background:none!important;backdrop-filter:none!important;border-radius:0!important;cursor:auto!important;font-size:11px!important;line-height:16px!important}
 `;
 
@@ -77,10 +79,21 @@ export function attachMapKey(map: LeafletMapType): () => void {
   panel.hidden = true;
   const legends = document.createElement("div");
   legends.className = "dive-map-key-legends";
-  const creditsTitle = document.createElement("p");
+  // The credits are long: folded under their own title until a second tap opens them.
+  const creditsTitle = document.createElement("button");
+  creditsTitle.type = "button";
   creditsTitle.className = "dive-map-key-credits-title";
   creditsTitle.textContent = "Map and data credits";
+  creditsTitle.append(Object.assign(document.createElement("span"), { className: "dive-flow-chevron" }));
+  creditsTitle.setAttribute("aria-expanded", "false");
+  creditsTitle.setAttribute("aria-controls", "dive-map-key-credits");
   const credits = document.createElement("div");
+  credits.id = "dive-map-key-credits";
+  credits.hidden = true;
+  creditsTitle.addEventListener("click", () => {
+    credits.hidden = !credits.hidden;
+    creditsTitle.setAttribute("aria-expanded", String(!credits.hidden));
+  });
   panel.append(legends, creditsTitle, credits);
   key.append(button, panel);
   // Taps, drags and wheel turns in the key stay off the map, as in any Leaflet control.
