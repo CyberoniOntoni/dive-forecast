@@ -87,6 +87,17 @@ describe("gapFlows", () => {
     expect(gaps[0].siteIds).toEqual(["pin"]);
   });
 
+  it("leaves a pin in a sill out of the open gap beside it, so it keeps its own gate", () => {
+    const series = week(270, 0.6);
+    const time = series[40].time;
+    // A 400 m sill 0.7 km north of the east gap, with a pin in it: 0.5 km past the gap's edge, inside the sill.
+    const sill = { ...EAST_GAP, lat: 4.0 + 0.7 / 110.57, reefFlatBridges: true };
+    const pin = { id: "pin", lat: 4.0 + 0.7 / 110.57, lon: 73.6 } as Site;
+    const gaps = gapFlows([EAST_GAP, sill], RIM, ring(series), [pin], time);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0].siteIds).toEqual([]);
+  });
+
   it("opens no gate at a gap a reef flat bridges, a shallow sill rather than a channel", () => {
     const series = week(270, 0.6);
     const time = series[40].time;

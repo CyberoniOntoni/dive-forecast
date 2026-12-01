@@ -88,9 +88,13 @@ export function gapFlows(
   head = true,
 ): FlowGap[] {
   const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
+  const sills: ReefOpening[] = [];
   for (const opening of openings) {
     // A gap a reef flat bridges is a shallow sill, not a channel: the reef tops there wall it like the rest of the rim.
-    if (opening.reefFlatBridges) continue;
+    if (opening.reefFlatBridges) {
+      sills.push(opening);
+      continue;
+    }
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
     if (inward == null) continue;
     const hours = seriesNear(opening, ring);
@@ -117,6 +121,9 @@ export function gapFlows(
   for (const site of channelSites) {
     let best: (typeof flows)[number] | null = null;
     for (const flow of flows) if (!best || edgeKm(site, flow.opening) < edgeKm(site, best.opening)) best = flow;
+    // A pin nearer a sill than any running gap is that sill's channel: it keeps its own gate rather than steering a
+    // neighbouring gap.
+    if (sills.some((sill) => best != null && edgeKm(site, sill) < edgeKm(site, best.opening))) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
   }
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);

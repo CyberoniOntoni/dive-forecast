@@ -42,7 +42,7 @@ const OUTLINE_GAP_MAX_M = 5000;
 const OFF_RIM_KM = 1.5;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths over 1.5 km inside the outline, between lagoon reefs, dropped.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths over 1.5 km inside the outline, between lagoon reefs, dropped.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
 type Row = Record<string, unknown> & Mouth & { wayId: string; sites: string[]; fromOutline?: boolean; trimmedFrom?: Mouth & { sites: string[] } };
@@ -132,7 +132,11 @@ function main(): void {
         const site = siteAt.get(id);
         return site != null && km.km(site.lat, site.lon, open.lat, open.lon) <= Math.max(MATCH_KM, open.widthM / 2000);
       });
-      return [{ ...row, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), sites, trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM, sites: row.sites } }];
+      // alongM was the crest walk's measure of the whole mouth; the cut one has none. reefFlatBridges stays as found:
+      // a sill cut beside an island is still no channel for the map or a boat.
+      const kept: Row = { ...row };
+      delete kept.alongM;
+      return [{ ...kept, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), sites, trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM, sites: row.sites } }];
     });
   const atollsOf = new Map<string, string[]>();
   for (const atoll of catalog.atolls) {
@@ -152,7 +156,12 @@ function main(): void {
       const near = walked.filter((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
       // A mouth cut beside an island is replaced too by a walked gap at least as wide: the walk sees the islands, the
       // crest walk did not.
-      const sills = near.filter((row) => (row.trimmedFrom != null && row.widthM <= gap.widthM) || (row.reefFlatBridges === true && row.widthM < SILL_SHARE * gap.widthM));
+      // and only where its middle lies within the walked gap, so a separate channel nearby keeps its own row.
+      const sills = near.filter(
+        (row) =>
+          (row.trimmedFrom != null && row.widthM <= gap.widthM && reef.km(row.lat, row.lon, gap.lat, gap.lon) <= gap.widthM / 2000) ||
+          (row.reefFlatBridges === true && row.widthM < SILL_SHARE * gap.widthM),
+      );
       if (near.length > sills.length) continue;
       for (const row of sills) sillsReplaced.add(row);
       const sites = catalog.sites
@@ -169,7 +178,8 @@ function main(): void {
   const unseen = catalog.sites
     .filter((site) => site.siteType != null && CHANNEL_TYPES.has(site.siteType) && !matched.has(site.id))
     .map((site) => site.id);
-  if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size} reef-flat sills replaced by the wide open gap beside them`);
+  const cutReplaced = [...sillsReplaced].filter((row) => row.trimmedFrom != null).length;
+  if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size - cutReplaced} reef-flat sills and ${cutReplaced} mouths cut beside islands replaced by the walked gap they lie in`);
   if (offRim.length > 0) console.log(`${offRim.length} crest-walk mouths inside the lagoon, over ${OFF_RIM_KM} km from the outline, dropped`);
   if (trimmed + onIslands.length > 0) console.log(`${trimmed} crest-walk mouths cut to the open water beside an island, ${onIslands.length} on islands dropped`);
   if (tracedOver.length > 0) console.log(`${tracedOver.length} crest-walk mouths across a hand-traced reef dropped`);

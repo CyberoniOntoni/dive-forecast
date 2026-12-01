@@ -186,28 +186,9 @@ export function trimToOpenWater(
   minM: number,
   reef?: ReefIndex,
 ): { lat: number; lon: number; widthM: number } | null {
-  // The outline's direction at its point nearest the mouth.
-  let best = Infinity;
-  let along: [number, number] = [0, 1];
-  for (let index = 0; index + 1 < ring.length; index += 1) {
-    const [a, b] = [ring[index], ring[index + 1]];
-    const ax = a[1] * islands.kmLonPerDeg;
-    const ay = a[0] * 110.57;
-    const dx = b[1] * islands.kmLonPerDeg - ax;
-    const dy = b[0] * 110.57 - ay;
-    const x = mouth.lon * islands.kmLonPerDeg;
-    const y = mouth.lat * 110.57;
-    const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
-    const km = Math.hypot(x - ax - share * dx, y - ay - share * dy);
-    const length = Math.hypot(dx, dy);
-    if (km < best && length > 0) {
-      best = km;
-      along = [dx / length, dy / length];
-    }
-  }
-  const [ux, uy] = along;
-  const point = (s: number, t: number): LatLon => [mouth.lat + (uy * s + ux * t) / 110.57, mouth.lon + (ux * s - uy * t) / islands.kmLonPerDeg];
   const half = mouth.widthM / 2000;
+  const [ux, uy] = outlineDirection(mouth, ring, islands.kmLonPerDeg, Math.max(half, DIRECTION_MIN_KM));
+  const point = (s: number, t: number): LatLon => [mouth.lat + (uy * s + ux * t) / 110.57, mouth.lon + (ux * s - uy * t) / islands.kmLonPerDeg];
   const steps = Math.max(1, Math.round((2 * half) / STEP_KM));
   const open: boolean[] = [];
   for (let step = 0; step <= steps; step += 1) {
@@ -243,4 +224,45 @@ export function trimToOpenWater(
   }
   const [lat, lon] = point(middle, 0);
   return { lat, lon, widthM };
+}
+
+/** The outline's direction at a mouth is taken over at least this far either side of its nearest point, km. */
+const DIRECTION_MIN_KM = 0.25;
+
+/**
+ * The outline's direction (unit, x east and y north in km) at its point nearest `at`: from the point `reachKm` back
+ * along it to the one `reachKm` on, so a short segment at a bend does not turn the mouth.
+ */
+function outlineDirection(at: { lat: number; lon: number }, ring: readonly LatLon[], kmLon: number, reachKm: number): [number, number] {
+  const xy = ring.map(([lat, lon]) => [lon * kmLon, lat * 110.57] as const);
+  const [x, y] = [at.lon * kmLon, at.lat * 110.57];
+  let [bestKm, bestIndex, bestShare] = [Infinity, 0, 0];
+  for (let index = 0; index + 1 < xy.length; index += 1) {
+    const [[ax, ay], [bx, by]] = [xy[index], xy[index + 1]];
+    const [dx, dy] = [bx - ax, by - ay];
+    const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+    const km = Math.hypot(x - ax - share * dx, y - ay - share * dy);
+    if (km < bestKm) [bestKm, bestIndex, bestShare] = [km, index, share];
+  }
+  const segments = xy.length - 1;
+  // Walks `distance` km from the nearest point, forward (+1) or back (-1), round the closed outline.
+  const walk = (direction: 1 | -1): readonly [number, number] => {
+    let index = bestIndex;
+    let [px, py] = [xy[index][0] + bestShare * (xy[index + 1][0] - xy[index][0]), xy[index][1] + bestShare * (xy[index + 1][1] - xy[index][1])];
+    let left = reachKm;
+    for (let guard = 0; guard <= segments; guard += 1) {
+      const end = direction > 0 ? xy[index + 1] : xy[index];
+      const km = Math.hypot(end[0] - px, end[1] - py);
+      if (km >= left) return [px + ((end[0] - px) * left) / km, py + ((end[1] - py) * left) / km];
+      left -= km;
+      [px, py] = end;
+      index = direction > 0 ? (index + 1) % segments : (index - 1 + segments) % segments;
+      if (direction < 0) [px, py] = xy[index + 1];
+    }
+    return [px, py];
+  };
+  const [back, on] = [walk(-1), walk(1)];
+  const [dx, dy] = [on[0] - back[0], on[1] - back[1]];
+  const length = Math.hypot(dx, dy);
+  return length > 0 ? [dx / length, dy / length] : [0, 1];
 }
