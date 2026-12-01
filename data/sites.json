@@ -3094,7 +3094,7 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "rangali-outside",
@@ -3120,7 +3120,7 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "dhigu-thila-3",
@@ -3195,7 +3195,7 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "thundufushi-thila",
@@ -3208,7 +3208,7 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "dega-thila-gondoli-thila",

@@ -4398,7 +4398,7 @@
         "lon": 72.95021,
         "widthM": 851,
         "sites": [],
-        "alongM": 313
+        "alongM": 314
       }
     },
     {
@@ -4410,7 +4410,7 @@
       "lat": 3.94284,
       "lon": 72.94947,
       "widthM": 2154,
-      "alongM": 2615,
+      "alongM": 2599,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4421,38 +4421,18 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 3.99799,
-      "lon": 72.95376,
-      "widthM": 1460,
+      "lat": 3.99801,
+      "lon": 72.9542,
+      "widthM": 1459,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true,
       "trimmedFrom": {
-        "lat": 3.99856,
-        "lon": 72.95378,
-        "widthM": 1737,
+        "lat": 3.99869,
+        "lon": 72.95423,
+        "widthM": 1711,
         "sites": [],
-        "alongM": 1985
-      }
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 4.01656,
-      "lon": 72.94421,
-      "widthM": 1953,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true,
-      "trimmedFrom": {
-        "lat": 4.01475,
-        "lon": 72.94417,
-        "widthM": 2354,
-        "sites": [],
-        "alongM": 1042
+        "alongM": 1911
       }
     },
     {
@@ -4464,7 +4444,7 @@
       "lat": 4.09228,
       "lon": 72.9452,
       "widthM": 1178,
-      "alongM": 516,
+      "alongM": 501,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -4486,8 +4466,36 @@
         "lon": 72.94161,
         "widthM": 2196,
         "sites": [],
-        "alongM": 1475
+        "alongM": 1464
       }
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.22392,
+      "lon": 72.86582,
+      "widthM": 1820,
+      "alongM": 512,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.12093,
+      "lon": 72.72741,
+      "widthM": 2707,
+      "alongM": 1275,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
     },
     {
       "atollIds": [
@@ -4498,7 +4506,7 @@
       "lat": 4.0665,
       "lon": 72.71469,
       "widthM": 2720,
-      "alongM": 219,
+      "alongM": 223,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -4512,7 +4520,7 @@
       "lat": 3.8156,
       "lon": 72.70606,
       "widthM": 248,
-      "alongM": 768,
+      "alongM": 761,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4526,7 +4534,7 @@
       "lat": 3.78561,
       "lon": 72.70432,
       "widthM": 1072,
-      "alongM": 845,
+      "alongM": 849,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4540,7 +4548,7 @@
       "lat": 3.70335,
       "lon": 72.70259,
       "widthM": 156,
-      "alongM": 206,
+      "alongM": 205,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4554,7 +4562,7 @@
       "lat": 3.58545,
       "lon": 72.71943,
       "widthM": 2910,
-      "alongM": 578,
+      "alongM": 582,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -4568,7 +4576,7 @@
       "lat": 3.50076,
       "lon": 72.73241,
       "widthM": 497,
-      "alongM": 310,
+      "alongM": 309,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4582,7 +4590,7 @@
       "lat": 3.49615,
       "lon": 72.73976,
       "widthM": 320,
-      "alongM": 231,
+      "alongM": 230,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4604,7 +4612,7 @@
         "lon": 72.88688,
         "widthM": 379,
         "sites": [],
-        "alongM": 253
+        "alongM": 252
       }
     },
     {
@@ -4628,7 +4636,7 @@
         "sites": [
           "viligilivaru-thila"
         ],
-        "alongM": 617
+        "alongM": 614
       }
     },
     {
@@ -4640,7 +4648,7 @@
       "lat": 3.66508,
       "lon": 72.97141,
       "widthM": 720,
-      "alongM": 526,
+      "alongM": 524,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -4654,7 +4662,7 @@
       "lat": 3.72345,
       "lon": 72.97457,
       "widthM": 847,
-      "alongM": 493,
+      "alongM": 490,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -4668,7 +4676,7 @@
       "lat": 3.74101,
       "lon": 72.96276,
       "widthM": 489,
-      "alongM": 489,
+      "alongM": 487,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -4690,7 +4698,7 @@
         "lon": 72.95598,
         "widthM": 1022,
         "sites": [],
-        "alongM": 1560
+        "alongM": 1554
       }
     },
     {
@@ -8169,38 +8177,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.22761,
-      "lon": 72.87259,
-      "widthM": 1933,
-      "alongM": 1675,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
       "lat": 4.16714,
       "lon": 72.74319,
       "widthM": 3601,
       "alongM": 3250,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 4.11831,
-      "lon": 72.72951,
-      "widthM": 2513,
-      "alongM": 2125,
       "reefFlatBridges": false,
       "sites": [],
       "fromOutline": true
@@ -8273,8 +8253,23 @@
       "alongM": 1975,
       "reefFlatBridges": false,
       "sites": [
+        "himandhoo-thila",
         "himendhoo-dhekunu-kandu"
       ],
+      "fromOutline": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.88188,
+      "lon": 72.71047,
+      "widthM": 739,
+      "alongM": 375,
+      "reefFlatBridges": false,
+      "sites": [],
       "fromOutline": true
     },
     {
@@ -9925,7 +9920,7 @@
       "lat": 3.85559,
       "lon": 72.93036,
       "widthM": 3218,
-      "alongM": 1104,
+      "alongM": 1109,
       "fromTiles": true
     },
     {
@@ -9937,7 +9932,7 @@
       "lat": 3.86817,
       "lon": 72.90588,
       "widthM": 2902,
-      "alongM": 5465,
+      "alongM": 5453,
       "fromTiles": true
     },
     {
@@ -9949,19 +9944,7 @@
       "lat": 3.88483,
       "lon": 72.89507,
       "widthM": 3334,
-      "alongM": 544,
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 3.88196,
-      "lon": 72.86667,
-      "widthM": 4869,
-      "alongM": 1115,
+      "alongM": 563,
       "fromTiles": true
     },
     {
@@ -9973,7 +9956,7 @@
       "lat": 3.91048,
       "lon": 72.90909,
       "widthM": 9734,
-      "alongM": 233,
+      "alongM": 323,
       "fromTiles": true
     },
     {
@@ -9982,10 +9965,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 3.9715,
-      "lon": 72.95306,
-      "widthM": 4219,
-      "alongM": 3274,
+      "lat": 3.93673,
+      "lon": 72.92021,
+      "widthM": 6762,
+      "alongM": 335,
       "fromTiles": true
     },
     {
@@ -9994,10 +9977,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 3.9821,
-      "lon": 72.89863,
-      "widthM": 9183,
-      "alongM": 1263,
+      "lat": 3.9554,
+      "lon": 72.92602,
+      "widthM": 10410,
+      "alongM": 2694,
       "fromTiles": true
     },
     {
@@ -10006,10 +9989,46 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.01145,
-      "lon": 72.90748,
-      "widthM": 15463,
-      "alongM": 1153,
+      "lat": 3.9518,
+      "lon": 72.88758,
+      "widthM": 20912,
+      "alongM": 205,
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.94783,
+      "lon": 72.8748,
+      "widthM": 18341,
+      "alongM": 576,
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.94929,
+      "lon": 72.87293,
+      "widthM": 18372,
+      "alongM": 1090,
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.98383,
+      "lon": 72.88463,
+      "widthM": 25946,
+      "alongM": 503,
       "fromTiles": true
     },
     {
@@ -10021,7 +10040,7 @@
       "lat": 4.10209,
       "lon": 72.92393,
       "widthM": 4923,
-      "alongM": 600,
+      "alongM": 603,
       "fromTiles": true
     },
     {
@@ -10033,7 +10052,7 @@
       "lat": 3.99499,
       "lon": 72.86087,
       "widthM": 21987,
-      "alongM": 471,
+      "alongM": 606,
       "fromTiles": true
     },
     {
@@ -10042,10 +10061,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.05354,
-      "lon": 72.86839,
-      "widthM": 5419,
-      "alongM": 2077,
+      "lat": 3.97112,
+      "lon": 72.83197,
+      "widthM": 14671,
+      "alongM": 3000,
       "fromTiles": true
     },
     {
@@ -10057,7 +10076,7 @@
       "lat": 4.11981,
       "lon": 72.84834,
       "widthM": 20873,
-      "alongM": 422,
+      "alongM": 388,
       "fromTiles": true
     },
     {
@@ -10066,10 +10085,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.18725,
-      "lon": 72.85002,
-      "widthM": 6785,
-      "alongM": 1928,
+      "lat": 4.10176,
+      "lon": 72.82693,
+      "widthM": 13057,
+      "alongM": 889,
       "fromTiles": true
     },
     {
@@ -10081,7 +10100,7 @@
       "lat": 4.12802,
       "lon": 72.81818,
       "widthM": 26641,
-      "alongM": 487,
+      "alongM": 441,
       "fromTiles": true
     },
     {
@@ -10093,7 +10112,7 @@
       "lat": 4.10667,
       "lon": 72.80814,
       "widthM": 19554,
-      "alongM": 1236,
+      "alongM": 1266,
       "fromTiles": true
     },
     {
@@ -10105,7 +10124,7 @@
       "lat": 4.05403,
       "lon": 72.79484,
       "widthM": 7703,
-      "alongM": 395,
+      "alongM": 374,
       "fromTiles": true
     },
     {
@@ -10117,7 +10136,7 @@
       "lat": 4.12524,
       "lon": 72.79484,
       "widthM": 7700,
-      "alongM": 448,
+      "alongM": 435,
       "fromTiles": true
     },
     {
@@ -10129,7 +10148,7 @@
       "lat": 4.21852,
       "lon": 72.78063,
       "widthM": 12352,
-      "alongM": 909,
+      "alongM": 894,
       "fromTiles": true
     },
     {
@@ -10138,10 +10157,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.18732,
-      "lon": 72.73715,
-      "widthM": 7778,
-      "alongM": 683,
+      "lat": 4.16149,
+      "lon": 72.7432,
+      "widthM": 13549,
+      "alongM": 193,
       "fromTiles": true
     },
     {
@@ -10153,7 +10172,7 @@
       "lat": 3.96288,
       "lon": 72.74452,
       "widthM": 20263,
-      "alongM": 151,
+      "alongM": 391,
       "fromTiles": true
     },
     {
@@ -10165,7 +10184,7 @@
       "lat": 3.95434,
       "lon": 72.7283,
       "widthM": 7446,
-      "alongM": 976,
+      "alongM": 1003,
       "fromTiles": true
     },
     {
@@ -10177,7 +10196,7 @@
       "lat": 3.93429,
       "lon": 72.72848,
       "widthM": 3832,
-      "alongM": 3116,
+      "alongM": 3068,
       "fromTiles": true
     },
     {
@@ -10186,10 +10205,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 3.8779,
-      "lon": 72.74714,
-      "widthM": 8834,
-      "alongM": 971,
+      "lat": 3.91261,
+      "lon": 72.71373,
+      "widthM": 2404,
+      "alongM": 4532,
       "fromTiles": true
     },
     {
@@ -10201,7 +10220,7 @@
       "lat": 3.87641,
       "lon": 72.72734,
       "widthM": 4410,
-      "alongM": 1237,
+      "alongM": 1219,
       "fromTiles": true
     },
     {
@@ -10213,7 +10232,7 @@
       "lat": 3.86615,
       "lon": 72.72426,
       "widthM": 4435,
-      "alongM": 5619,
+      "alongM": 5564,
       "fromTiles": true
     },
     {
@@ -10225,7 +10244,7 @@
       "lat": 3.85887,
       "lon": 72.72262,
       "widthM": 4398,
-      "alongM": 3262,
+      "alongM": 3180,
       "fromTiles": true
     },
     {
@@ -10237,7 +10256,7 @@
       "lat": 3.84809,
       "lon": 72.74656,
       "widthM": 1186,
-      "alongM": 3610,
+      "alongM": 3515,
       "fromTiles": true
     },
     {
@@ -10249,7 +10268,7 @@
       "lat": 3.84291,
       "lon": 72.72893,
       "widthM": 4957,
-      "alongM": 456,
+      "alongM": 559,
       "fromTiles": true
     },
     {
@@ -10261,7 +10280,7 @@
       "lat": 3.82887,
       "lon": 72.70542,
       "widthM": 2066,
-      "alongM": 6329,
+      "alongM": 6273,
       "fromTiles": true
     },
     {
@@ -10273,7 +10292,7 @@
       "lat": 3.80134,
       "lon": 72.70787,
       "widthM": 2421,
-      "alongM": 5625,
+      "alongM": 5594,
       "fromTiles": true
     },
     {
@@ -10285,7 +10304,7 @@
       "lat": 3.78925,
       "lon": 72.71746,
       "widthM": 3717,
-      "alongM": 1940,
+      "alongM": 2014,
       "fromTiles": true
     },
     {
@@ -10294,10 +10313,10 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 3.803,
-      "lon": 72.7484,
-      "widthM": 5114,
-      "alongM": 1164,
+      "lat": 3.80246,
+      "lon": 72.74813,
+      "widthM": 5241,
+      "alongM": 967,
       "fromTiles": true
     },
     {
@@ -10309,7 +10328,7 @@
       "lat": 3.65893,
       "lon": 72.70459,
       "widthM": 5755,
-      "alongM": 2116,
+      "alongM": 2119,
       "fromTiles": true
     },
     {
@@ -10321,7 +10340,19 @@
       "lat": 3.52396,
       "lon": 72.72276,
       "widthM": 4327,
-      "alongM": 1655,
+      "alongM": 1649,
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.63531,
+      "lon": 72.79851,
+      "widthM": 33792,
+      "alongM": 1149,
       "fromTiles": true
     },
     {
@@ -10333,7 +10364,7 @@
       "lat": 3.55897,
       "lon": 72.94133,
       "widthM": 4565,
-      "alongM": 2872,
+      "alongM": 2856,
       "fromTiles": true
     },
     {
@@ -10345,7 +10376,7 @@
       "lat": 3.59537,
       "lon": 72.95441,
       "widthM": 3149,
-      "alongM": 1906,
+      "alongM": 1895,
       "fromTiles": true
     },
     {
@@ -10357,7 +10388,7 @@
       "lat": 3.66138,
       "lon": 72.93961,
       "widthM": 9366,
-      "alongM": 2802,
+      "alongM": 2783,
       "fromTiles": true
     },
     {
@@ -10381,7 +10412,7 @@
       "lat": 3.70378,
       "lon": 72.95046,
       "widthM": 9456,
-      "alongM": 2078,
+      "alongM": 2065,
       "fromTiles": true
     },
     {
@@ -10393,7 +10424,7 @@
       "lat": 3.72711,
       "lon": 72.95064,
       "widthM": 6249,
-      "alongM": 256,
+      "alongM": 258,
       "fromTiles": true
     },
     {
@@ -10405,7 +10436,7 @@
       "lat": 3.76693,
       "lon": 72.94069,
       "widthM": 6093,
-      "alongM": 1481,
+      "alongM": 1476,
       "fromTiles": true
     },
     {
@@ -10417,7 +10448,7 @@
       "lat": 3.77544,
       "lon": 72.96683,
       "widthM": 3596,
-      "alongM": 4363,
+      "alongM": 4347,
       "fromTiles": true
     },
     {
@@ -10429,7 +10460,7 @@
       "lat": 3.81652,
       "lon": 72.96164,
       "widthM": 5276,
-      "alongM": 7197,
+      "alongM": 7173,
       "fromTiles": true
     }
   ],
@@ -10832,7 +10863,7 @@
         "lon": 72.85695,
         "widthM": 2849,
         "sites": [],
-        "alongM": 2088
+        "alongM": 2076
       }
     },
     {
@@ -10965,7 +10996,7 @@
       "lat": 3.98617,
       "lon": 72.7186,
       "widthM": 612,
-      "alongM": 248,
+      "alongM": 252,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -10976,11 +11007,11 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 3.69415,
-      "lon": 72.70675,
-      "widthM": 419,
-      "alongM": 571,
-      "reefFlatBridges": true,
+      "lat": 3.69098,
+      "lon": 72.70639,
+      "widthM": 1099,
+      "alongM": 790,
+      "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
     },
@@ -10993,35 +11024,7 @@
       "lat": 3.61597,
       "lon": 72.71085,
       "widthM": 195,
-      "alongM": 183,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 3.61022,
-      "lon": 72.71701,
-      "widthM": 1284,
-      "alongM": 282,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 3.4757,
-      "lon": 72.80646,
-      "widthM": 1727,
-      "alongM": 1002,
+      "alongM": 182,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -11035,7 +11038,7 @@
       "lat": 3.48259,
       "lon": 72.87497,
       "widthM": 717,
-      "alongM": 578,
+      "alongM": 575,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -11049,7 +11052,7 @@
       "lat": 3.49382,
       "lon": 72.8969,
       "widthM": 746,
-      "alongM": 647,
+      "alongM": 643,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -11063,7 +11066,7 @@
       "lat": 3.51653,
       "lon": 72.91809,
       "widthM": 778,
-      "alongM": 794,
+      "alongM": 790,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -11077,7 +11080,7 @@
       "lat": 3.53721,
       "lon": 72.93166,
       "widthM": 281,
-      "alongM": 246,
+      "alongM": 244,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -14258,7 +14261,7 @@
       "lat": 3.88351,
       "lon": 72.90325,
       "widthM": 1756,
-      "alongM": 902,
+      "alongM": 889,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -14272,8 +14275,36 @@
       "lat": 3.88519,
       "lon": 72.88396,
       "widthM": 1116,
-      "alongM": 854,
+      "alongM": 842,
       "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.88755,
+      "lon": 72.88073,
+      "widthM": 1531,
+      "alongM": 835,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.88791,
+      "lon": 72.87206,
+      "widthM": 389,
+      "alongM": 973,
+      "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
     },
@@ -14286,7 +14317,7 @@
       "lat": 4.03041,
       "lon": 72.83949,
       "widthM": 2366,
-      "alongM": 2288,
+      "alongM": 2279,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -14300,7 +14331,7 @@
       "lat": 3.79368,
       "lon": 72.72987,
       "widthM": 1192,
-      "alongM": 251,
+      "alongM": 272,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
@@ -14314,7 +14345,7 @@
       "lat": 3.7884,
       "lon": 72.72855,
       "widthM": 471,
-      "alongM": 1397,
+      "alongM": 1383,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
