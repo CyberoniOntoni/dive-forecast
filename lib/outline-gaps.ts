@@ -168,7 +168,10 @@ export class ReefIndex {
 export const ISLAND_ACROSS_KM = 0.05;
 /** How far either side of a crest mouth's line its path across is checked for islands, km. */
 export const ISLAND_PATH_KM = 0.5;
-/** A cut mouth with more than this share of its line on a reef top is reef flat between islands, not a gap. */
+/**
+ * A mouth with more than this share of its line on a reef top is not a gap: what is left of a cut mouth is reef flat
+ * between islands (`trimToOpenWater`), an uncut one is reef with no crest mapped (`mostlyOnReefTop`).
+ */
 export const REEF_SHARE = 0.5;
 /** A mouth whose open stretch is at least this share of its width is kept as it is. */
 const KEEP_SHARE = 0.95;
@@ -242,6 +245,29 @@ export function mostlyOnReefTop(mouth: { lat: number; lon: number; widthM: numbe
     if (reef.within(mouth.lat + (uy * s) / 110.57, mouth.lon + (ux * s) / reef.kmLonPerDeg, 0)) onReef += 1;
   }
   return onReef > REEF_SHARE * (steps + 1);
+}
+
+/** A channel site this far beyond a mouth's half width is in it, km (as CHANNEL_GAP_MARGIN_KM in lib/site-type.ts). */
+export const SITE_MARGIN_KM = 0.3;
+
+/** Whether a catalog channel site lies in a mouth: within half its width plus SITE_MARGIN_KM of its middle. */
+export function holdsChannelSite(mouth: { lat: number; lon: number; widthM: number }, sites: readonly { lat: number; lon: number }[], index: ReefIndex): boolean {
+  return sites.some((site) => index.km(site.lat, site.lon, mouth.lat, mouth.lon) <= mouth.widthM / 2000 + SITE_MARGIN_KM);
+}
+
+/**
+ * Whether a crest-walk mouth no island cuts is reef top, not a gap: mostly on a reef top (`reef` holds reef only, no
+ * islands). A sill (`reefFlatBridges`: it opens no gate and stays a shallow gap for sea state and the boat route) and a
+ * mouth holding a catalog channel site are left as found.
+ */
+export function reefTopNotGap(
+  mouth: { lat: number; lon: number; widthM: number; reefFlatBridges?: boolean },
+  channelSites: readonly { lat: number; lon: number }[],
+  ring: readonly LatLon[],
+  reef: ReefIndex,
+): boolean {
+  if (mouth.reefFlatBridges === true || holdsChannelSite(mouth, channelSites, reef)) return false;
+  return mostlyOnReefTop(mouth, ring, reef);
 }
 
 /** The outline's direction at a mouth is taken over at least this far either side of its nearest point, km. */

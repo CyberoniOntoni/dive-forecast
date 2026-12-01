@@ -3,7 +3,7 @@ import path from "path";
 import { decodeRing } from "../lib/atlas-overlays";
 import { OPENING_MIN_M } from "../lib/openings";
 import { readCatalog } from "../lib/store";
-import { gapsAlong, mostlyOnReefTop, ReefIndex, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
+import { gapsAlong, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
 import type { SiteType } from "../lib/types";
 
 /**
@@ -125,20 +125,13 @@ function main(): void {
         reefTopsOf.set(row.wayId, tops);
         reefOnlyOf.set(row.wayId, reefOnly);
       }
+      // Catalog channel sites of this atoll (matched now, so a site typed since the crest walk counts).
+      const channelSites = catalog.sites.filter((site) => site.siteType != null && CHANNEL_TYPES.has(site.siteType) && row.atollIds.includes(site.atollId));
+      // What is left of a mouth cut beside islands is judged on reef top whatever sites it holds (model 35: reef flat
+      // between islands, Vah Kandu's among them, is no channel; its pin keeps its own gate).
       const open = trimToOpenWater(row, ring, islandsOf.get(row.wayId)!, OPENING_MIN_M, reefTopsOf.get(row.wayId));
       if (open === row) {
-        // A mouth with no island on it but mostly on a reef top (islands not counted) is reef with no crest mapped,
-        // not a gap. A sill (it opens no gate and stays a shallow gap for sea state and the boat route) and a mouth
-        // holding a catalog channel site (matched from the catalog now, so a site typed since the crest walk counts)
-        // are left as found.
-        const holdsSite = catalog.sites.some(
-          (site) =>
-            site.siteType != null &&
-            CHANNEL_TYPES.has(site.siteType) &&
-            row.atollIds.includes(site.atollId) &&
-            islandsOf.get(row.wayId)!.km(site.lat, site.lon, row.lat, row.lon) <= Math.max(MATCH_KM, row.widthM / 2000),
-        );
-        if (!row.reefFlatBridges && !holdsSite && mostlyOnReefTop(row, ring, reefOnlyOf.get(row.wayId)!)) {
+        if (reefTopNotGap(row, channelSites, ring, reefOnlyOf.get(row.wayId)!)) {
           onReefTop.push(row);
           return [];
         }
