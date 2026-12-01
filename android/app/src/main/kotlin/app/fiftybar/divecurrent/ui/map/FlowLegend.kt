@@ -33,23 +33,26 @@ import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 /**
  * The current-flow legend, as the web map's: "Current flow" and the hour drawn, a key to the four speed classes, and
  * the note (zoom in, loading, how far to trust it). Folded from the start, as on the web's phone layout: a tap on the
- * title opens it.
+ * title opens it. [inKey]: inside the map key's panel (MapKey.kt), always open and without its own card.
  */
 @Composable
-fun FlowLegend(state: FlowUiState, modifier: Modifier = Modifier) {
+fun FlowLegend(state: FlowUiState, modifier: Modifier = Modifier, inKey: Boolean = false) {
   val colors = CurrentTheme.colors
-  var open by rememberSaveable { mutableStateOf(false) }
-  Surface(modifier, shape = RoundedCornerShape(12.dp), color = colors.glass, contentColor = colors.foam) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+  var folded by rememberSaveable { mutableStateOf(true) }
+  val open = inKey || !folded
+  LegendCard(inKey, modifier) {
+    Column(if (inKey) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       Row(
         Modifier.heightIn(min = 32.dp)
-          .clickable(role = Role.Button) { open = !open }
-          .semantics { stateDescription = if (open) "Key shown" else "Key folded" },
+          .then(
+            if (inKey) Modifier
+            else Modifier.clickable(role = Role.Button) { folded = !folded }.semantics { stateDescription = if (open) "Key shown" else "Key folded" }
+          ),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text("Current flow", style = MaterialTheme.typography.titleSmall)
         state.time?.let { Text("  ${MaldivesTime.dayLabel(it).substringBefore(' ')} ${MaldivesTime.clock(it)}", style = MaterialTheme.typography.bodySmall) }
-        Text(if (open) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
+        if (!inKey) Text(if (open) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
       }
       if (open) {
         for (item in FlowDraw.CLASSES) {
@@ -70,4 +73,12 @@ fun FlowLegend(state: FlowUiState, modifier: Modifier = Modifier) {
       }
     }
   }
+}
+
+/** A legend's own glass card on the map, or nothing round it inside the map key's panel. */
+@Composable
+internal fun LegendCard(inKey: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val colors = CurrentTheme.colors
+  if (inKey) Box(modifier) { content() }
+  else Surface(modifier, shape = RoundedCornerShape(12.dp), color = colors.glass, contentColor = colors.foam) { content() }
 }

@@ -219,6 +219,9 @@ fun SiteMapView(
       m.cameraPosition = START
       m.uiSettings.isRotateGesturesEnabled = false
       m.uiSettings.isTiltGesturesEnabled = false
+      // The credits are in the map key's panel (MapKey.kt), as on the web's phone layout: no logo or (i) on the map.
+      m.uiSettings.isLogoEnabled = false
+      m.uiSettings.isAttributionEnabled = false
       m.addOnMapClickListener { point ->
         val screen = m.projection.toScreenLocation(point)
         val density = context.resources.displayMetrics.density
@@ -248,11 +251,11 @@ fun SiteMapView(
 
   // Only the raster overlays are in the style itself; the rest are drawn on it, so switching them keeps the style.
   val rasters = layers.overlays.intersect(RASTER_ORDER.toSet())
-  LaunchedEffect(map, layers.shownBase, rasters, colors, imagery) {
+  LaunchedEffect(map, layers.base, rasters, colors, imagery) {
     val m = map ?: return@LaunchedEffect
     style = null
     val background = String.format(Locale.ROOT, "#%06x", colors.ink.toArgb() and 0xFFFFFF)
-    m.setStyle(Style.Builder().fromJson(styleJson(layers.shownBase, rasters, background, imagery))) { loaded ->
+    m.setStyle(Style.Builder().fromJson(styleJson(layers.base, rasters, background, imagery))) { loaded ->
       addSiteLayers(context, loaded, colors)
       shelterIds.clear()
       style = loaded
@@ -380,11 +383,8 @@ private fun showShelter(style: Style, shown: MutableList<String>, images: List<S
   }
 }
 
-/**
- * The raster overlays, bottom to top, as the web's tile pane stacks them (added in its menu order: seamarks, depth
- * shading, sonar depths, depth contours). They are in the style itself; everything else is drawn over them.
- */
-private val RASTER_ORDER = listOf(MapOverlay.Seamarks, MapOverlay.DepthShading, MapOverlay.SonarDepths, MapOverlay.DepthContours)
+/** The raster overlays, bottom to top: only the seamarks. They are in the style itself; everything else is drawn over them. */
+private val RASTER_ORDER = listOf(MapOverlay.Seamarks)
 
 /**
  * Where a drawn overlay goes, as the web's overlay pane stacks them over every tile layer: the Atlas shapes, then the
@@ -741,20 +741,13 @@ internal val SENTINEL2_TILES = "${BuildConfig.API_BASE_URL}/imagery/$SENTINEL2_V
 internal val SENTINEL2_STYLE = "${BuildConfig.API_BASE_URL}/map-styles/sentinel2/$SENTINEL2_VERSION.json"
 internal const val SENTINEL2_MIN_ZOOM = 8
 internal const val SENTINEL2_MAX_ZOOM = 14
-private const val SENTINEL2_CREDIT = "Contains modified Copernicus Sentinel data 2023–2026"
 
 private const val OPENSEAMAP = "© <a href=\\\"https://www.openseamap.org/\\\">OpenSeaMap</a> contributors"
-private const val DEPTH_WMS = "https://depth.openseamap.org/geoserver/openseamap/wms"
-
-/** A WMS asked for the map's own 256 px tiles, as Leaflet's tileLayer.wms does on the web. */
-private fun wms(base: String, layers: String, version: String): String =
-  "$base?SERVICE=WMS&REQUEST=GetMap&VERSION=$version&LAYERS=$layers&STYLES=&FORMAT=image/png&TRANSPARENT=true" +
-    "&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}"
 
 /**
  * A raster style: the map's dark [background] (all that shows under base "None"), the base, then the web's raster
- * overlays that are on in [overlays], in the web's order (seamarks, depth shading, sonar depths, depth contours), from the same servers as
- * the web map. Each source's attribution shows behind the map's (i) button. The Atlas overlays, the sheltered-water
+ * overlays that are on in [overlays] (the seamarks), from the same servers as the web map. The credits show in the
+ * map key (MapKey.kt), from MapLayers.credits. The Atlas overlays, the sheltered-water
  * shading and the grid are drawn on top by SiteMapView.
  */
 internal fun styleJson(
@@ -770,7 +763,7 @@ internal fun styleJson(
         Raster(
           BASE,
           "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+          SATELLITE_CREDIT,
           18,
         )
       BaseMap.Street ->
@@ -796,18 +789,6 @@ internal fun styleJson(
       RASTER_ORDER.filter { it in overlays }.map { overlay ->
         when (overlay) {
           MapOverlay.Seamarks -> Raster(SEAMARKS, "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png", OPENSEAMAP, 18)
-          // GEBCO 2021 on a 15 arc-second grid (about 450 m): the shape of the atolls and the deep water, not a pass's sill.
-          MapOverlay.DepthShading ->
-            Raster(
-              overlay.key,
-              wms("https://geoserver.openseamap.org/geoserver/gwc/service/wms", "gebco2021:gebco_2021", "1.1.1"),
-              "<a href=\\\"https://www.gebco.net/\\\">GEBCO 2021 Grid</a> via OpenSeaMap",
-              18,
-              opacity = 0.8,
-            )
-          // Depths logged by boats that share their sonar tracks. Sparse in the Maldives.
-          MapOverlay.SonarDepths -> Raster(overlay.key, wms(DEPTH_WMS, "openseamap:tracks_10m", "1.1.0"), OPENSEAMAP, 18)
-          MapOverlay.DepthContours -> Raster(overlay.key, wms(DEPTH_WMS, "openseamap:contour2,openseamap:contour", "1.1.0"), OPENSEAMAP, 18)
           else -> error("${overlay.key} is not a raster overlay")
         }
       }

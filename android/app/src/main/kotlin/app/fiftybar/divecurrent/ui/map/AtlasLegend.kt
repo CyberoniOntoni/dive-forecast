@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,19 +31,21 @@ import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 /**
  * A small key to an Atlas overlay's colours, as the web map's: its title, "Zoom in to see them" below its drawing zoom,
  * and a swatch per class. Tapping the title folds the list away, so it does not hold the map down on a small phone.
+ * [inKey]: inside the map key's panel (MapKey.kt), always open and without its own card.
  */
 @Composable
-fun AtlasLegend(overlay: AtlasOverlay, zoomedOut: Boolean, modifier: Modifier = Modifier) {
+fun AtlasLegend(overlay: AtlasOverlay, zoomedOut: Boolean, modifier: Modifier = Modifier, inKey: Boolean = false) {
   val colors = CurrentTheme.colors
-  var open by rememberSaveable(overlay) { mutableStateOf(true) }
+  var folded by rememberSaveable(overlay) { mutableStateOf(false) }
+  val open = inKey || !folded
   val many = overlay.classes.size > 1
-  Surface(modifier, shape = RoundedCornerShape(12.dp), color = colors.glass, contentColor = colors.foam) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+  LegendCard(inKey, modifier) {
+    Column(if (inKey) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       Row(
         Modifier.heightIn(min = 32.dp)
           .then(
-            if (many)
-              Modifier.clickable(role = Role.Button) { open = !open }.semantics { stateDescription = if (open) "Key shown" else "Key folded" }
+            if (many && !inKey)
+              Modifier.clickable(role = Role.Button) { folded = !folded }.semantics { stateDescription = if (open) "Key shown" else "Key folded" }
             else Modifier
           ),
         verticalAlignment = Alignment.CenterVertically,
@@ -55,7 +56,7 @@ fun AtlasLegend(overlay: AtlasOverlay, zoomedOut: Boolean, modifier: Modifier = 
           style = MaterialTheme.typography.titleSmall,
           modifier = Modifier.padding(start = if (many) 0.dp else 8.dp),
         )
-        if (many) Text(if (open) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
+        if (many && !inKey) Text(if (open) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
       }
       if (zoomedOut) Text("Zoom in to see them", style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f))
       if (many && open) {

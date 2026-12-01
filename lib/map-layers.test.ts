@@ -7,7 +7,6 @@ import {
   gridValues,
   parseLayerChoice,
   readLayerChoice,
-  readableBase,
   saveLayerChoice,
   type LayerChoice,
 } from "./map-layers";
@@ -31,20 +30,6 @@ describe("layer choice", () => {
     ]);
   });
 
-  it("moves depth shading and contours off satellite onto the street map", () => {
-    const withOverlay = (base: LayerChoice["base"], on: Partial<LayerChoice["overlays"]>): LayerChoice => ({
-      base,
-      overlays: { ...DEFAULT_LAYER_CHOICE.overlays, ...on },
-    });
-    expect(readableBase(withOverlay("satellite", {}))).toBe("satellite");
-    expect(readableBase(withOverlay("satellite", { sonarDepths: true }))).toBe("satellite");
-    expect(readableBase(withOverlay("satellite", { depthShading: true }))).toBe("street");
-    expect(readableBase(withOverlay("satellite", { depthContours: true }))).toBe("street");
-    // A viewer who picked no base, or the street map already, keeps it.
-    expect(readableBase(withOverlay("none", { depthShading: true }))).toBe("none");
-    expect(readableBase(withOverlay("street", { depthContours: true }))).toBe("street");
-  });
-
   it("round-trips through storage", () => {
     const storage = memoryStorage();
     const choice: LayerChoice = {
@@ -54,9 +39,6 @@ describe("layer choice", () => {
         reefOutline: true,
         reefZones: true,
         bottomTypes: false,
-        depthShading: true,
-        sonarDepths: false,
-        depthContours: true,
         shelter: true,
         flow: false,
         grid: true,
@@ -94,8 +76,8 @@ describe("layer choice", () => {
 
   it("does not share the default object with a parsed choice", () => {
     const choice = parseLayerChoice(null);
-    choice.overlays.depthShading = true;
-    expect(DEFAULT_LAYER_CHOICE.overlays.depthShading).toBe(false);
+    choice.overlays.shelter = true;
+    expect(DEFAULT_LAYER_CHOICE.overlays.shelter).toBe(false);
   });
 });
 

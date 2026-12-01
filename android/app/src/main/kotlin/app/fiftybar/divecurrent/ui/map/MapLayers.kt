@@ -20,16 +20,10 @@ enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean
   ReefOutline("reefOutline", "Reef outline", false, AtlasOverlay.ReefOutline),
   ReefZones("reefZones", "Reef zones", false, AtlasOverlay.ReefZones),
   BottomTypes("bottomTypes", "Bottom types", false, AtlasOverlay.BottomTypes),
-  DepthShading("depthShading", "Depth shading", false),
-  SonarDepths("sonarDepths", "Sonar depths", false),
-  DepthContours("depthContours", "Depth contours", false),
   Shelter("shelter", "Sheltered water", false),
   Flow("flow", "Current flow", true),
   Grid("grid", "Coordinate grid", true),
 }
-
-/** Overlays drawn as colour fills or labels that clash with satellite imagery (lib/map-layers.ts NEEDS_STREET_BASE). */
-private val NEEDS_STREET_BASE = setOf(MapOverlay.DepthShading, MapOverlay.DepthContours)
 
 /** The map layers a diver can switch, as the web map's layer menu: one base, and overlays on or off each. */
 data class MapLayers(
@@ -50,14 +44,32 @@ data class MapLayers(
     get() = overlays.mapNotNull { it.atlas }.toSet()
 
   /**
-   * The base to show, as the web's readableBase: depth shading or contours over satellite move to the street map,
-   * since they read badly over imagery. The choice itself stays satellite; None stays none.
+   * The map and data credits for what is on, as the web's attribution control lists them: the base, our Sentinel-2
+   * imagery where saved atolls put it under the satellite base, seamarks, the Atlas, then the forecast's own data.
    */
-  val shownBase: BaseMap
-    get() = if (base == BaseMap.Satellite && overlays.any { it in NEEDS_STREET_BASE }) BaseMap.Street else base
+  fun credits(imagery: Boolean = false): List<String> =
+    listOfNotNull(
+      when (base) {
+        BaseMap.Satellite -> SATELLITE_CREDIT
+        BaseMap.Street -> STREET_CREDIT
+        BaseMap.None -> null
+      },
+      SENTINEL2_CREDIT.takeIf { imagery && base == BaseMap.Satellite },
+      SEAMARKS_CREDIT.takeIf { MapOverlay.Seamarks in overlays },
+      AtlasOverlay.CREDIT.takeIf { atlas.isNotEmpty() },
+      DATA_CREDIT,
+    )
 
   fun toggled(overlay: MapOverlay): MapLayers = copy(overlays = if (overlay in overlays) overlays - overlay else overlays + overlay)
 }
+
+internal const val SATELLITE_CREDIT = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+internal const val STREET_CREDIT = "© OpenStreetMap contributors"
+internal const val SEAMARKS_CREDIT = "© OpenSeaMap contributors"
+internal const val SENTINEL2_CREDIT = "Contains modified Copernicus Sentinel data 2023–2026"
+
+/** The web's DATA_CREDIT_HTML (components/Attribution.tsx) as plain text. */
+internal const val DATA_CREDIT = "Open-Meteo and Meteo-France SMOC and MFWAM. Atoll and island outlines © OpenStreetMap contributors"
 
 /** The diver's last choice, kept between launches in shared prefs "map-layers", one boolean per overlay key. */
 object MapLayersPrefs {
@@ -65,9 +77,9 @@ object MapLayersPrefs {
 
   /**
    * Bumped when the defaults change: a choice saved under older defaults is dropped once, so every diver starts from
-   * the new ones (2: seamarks start off).
+   * the new ones (2: seamarks start off; 3: the depth layers went, and satellite, current flow and the grid start on).
    */
-  private const val DEFAULTS_VERSION = 2
+  private const val DEFAULTS_VERSION = 3
 
   fun read(context: Context): MapLayers {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

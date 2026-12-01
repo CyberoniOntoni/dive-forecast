@@ -4,18 +4,17 @@ import app.fiftybar.divecurrent.domain.AtlasOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The web's lib/map-layers.ts readableBase, and the Atlas drawing zooms in MapLibre's terms. */
+/** The map key's credits, and the Atlas drawing zooms in MapLibre's terms. */
 class MapLayersTest {
   @Test
-  fun `depth shading or contours over satellite show the street map`() {
+  fun `credits follow what the map shows, data credit last`() {
     val satellite = MapLayers(base = BaseMap.Satellite, overlays = emptySet())
-    assertEquals(BaseMap.Satellite, satellite.shownBase)
-    assertEquals(BaseMap.Street, satellite.toggled(MapOverlay.DepthShading).shownBase)
-    assertEquals(BaseMap.Street, satellite.toggled(MapOverlay.DepthContours).shownBase)
-    assertEquals(BaseMap.Satellite, satellite.toggled(MapOverlay.SonarDepths).shownBase)
-    // The choice itself stays satellite, and None stays none.
-    assertEquals(BaseMap.Satellite, satellite.toggled(MapOverlay.DepthShading).base)
-    assertEquals(BaseMap.None, MapLayers(base = BaseMap.None, overlays = setOf(MapOverlay.DepthShading)).shownBase)
+    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), satellite.credits())
+    // Our Sentinel-2 imagery is only under the satellite base.
+    assertEquals(listOf(SATELLITE_CREDIT, SENTINEL2_CREDIT, DATA_CREDIT), satellite.credits(imagery = true))
+    val street = MapLayers(base = BaseMap.Street, overlays = setOf(MapOverlay.Seamarks, MapOverlay.ReefZones, MapOverlay.BottomTypes))
+    assertEquals(listOf(STREET_CREDIT, SEAMARKS_CREDIT, AtlasOverlay.CREDIT, DATA_CREDIT), street.credits(imagery = true))
+    assertEquals(listOf(DATA_CREDIT), MapLayers(base = BaseMap.None, overlays = emptySet()).credits())
   }
 
   @Test

@@ -423,8 +423,7 @@ from `getBoatRoute` (`lib/boat-route.ts`, `lib/route-current-data.ts`). Satellit
 
 The app's map has every web map layer. The Allen Coral Atlas overlays (reef outline, reef zones, bottom types) read the
 same static tiles the web map does, `/overlays/<folder>/index.json` and its tiles (lib/atlas-overlays.ts), which are
-files on the server rather than API endpoints; the depth layers come straight from OpenSeaMap's and GEBCO's WMS, as on
-the web. The "Sheltered water" and "Current flow" layers need the endpoints below.
+files on the server rather than API endpoints; seamarks come straight from OpenSeaMap's tiles, as on the web. The "Sheltered water" and "Current flow" layers need the endpoints below.
 
 ### `GET /api/v1/shelter?south=<deg>&west=<deg>&north=<deg>&east=<deg>[&time=YYYY-MM-DDTHH:00]`
 
