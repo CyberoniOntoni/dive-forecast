@@ -14,8 +14,6 @@ import type { MarineHour, Site } from "./types";
 
 /** A catalog channel site this close to a gap is that gap: its forecast and reports speak for the whole gap, km. */
 export const GAP_SITE_KM = 0.6;
-/** A gap a reef flat bridges is a sill: it carries this share of what an open gap would. */
-const BRIDGED_SHARE = 0.4;
 /** How far from the outline a gap's inward normal is looked for, km. */
 const NORMAL_REACH_KM = 1.5;
 
@@ -90,7 +88,13 @@ export function gapFlows(
   head = true,
 ): FlowGap[] {
   const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
+  const sills: ReefOpening[] = [];
   for (const opening of openings) {
+    // A gap a reef flat bridges is a shallow sill, not a channel: the reef tops there wall it like the rest of the rim.
+    if (opening.reefFlatBridges) {
+      sills.push(opening);
+      continue;
+    }
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
     if (inward == null) continue;
     const hours = seriesNear(opening, ring);
@@ -99,7 +103,7 @@ export function gapFlows(
       (item) => item.time === time,
     );
     if (!hour) continue;
-    const knots = FLOW_KNOTS[hour.strength] * (opening.reefFlatBridges ? BRIDGED_SHARE : 1);
+    const knots = FLOW_KNOTS[hour.strength];
     const gap = {
       lat: round(opening.lat, 5),
       lon: round(opening.lon, 5),
@@ -117,6 +121,9 @@ export function gapFlows(
   for (const site of channelSites) {
     let best: (typeof flows)[number] | null = null;
     for (const flow of flows) if (!best || edgeKm(site, flow.opening) < edgeKm(site, best.opening)) best = flow;
+    // A pin in a sill, and outside every running gap, is that sill's channel: it keeps its own gate rather than steering
+    // a neighbouring gap. A pin merely nearer a sill's edge still joins the running gap within reach.
+    if (best && edgeKm(site, best.opening) > 0 && sills.some((sill) => edgeKm(site, sill) <= 0)) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
   }
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);

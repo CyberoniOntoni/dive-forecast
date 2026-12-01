@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsAlong, ReefIndex, type LatLon } from "./outline-gaps";
+import { gapsAlong, ISLAND_ACROSS_KM, ReefIndex, trimToOpenWater, type LatLon } from "./outline-gaps";
 
 const OUTLINE: LatLon[] = [
   [3.9, 73.4],
@@ -56,5 +56,54 @@ describe("gapsAlong", () => {
     expect(gapsAlong(OUTLINE, bridged)).toHaveLength(0);
     // 300 m: no stretch of it is 200 m clear of both sides.
     expect(gapsAlong(OUTLINE, rimReef(3.9985, 4.0012))).toHaveLength(0);
+  });
+});
+
+describe("trimToOpenWater", () => {
+  // A 2 km crest-walk mouth on the east rim, centred at 4.0 N (lat ± 0.009).
+  const mouth = { lat: 4.0, lon: 73.6, widthM: 2000 };
+
+  it("keeps a mouth as it is when an island only reaches its shoulder", () => {
+    const islands = new ReefIndex(4.0);
+    islands.add(box(4.0095, 73.599, 4.02, 73.602));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).toBe(mouth);
+  });
+
+  it("keeps a mouth with no island on it as it is", () => {
+    const islands = new ReefIndex(4.0);
+    islands.add(box(4.05, 73.55, 4.06, 73.56));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).toBe(mouth);
+  });
+
+  it("cuts a mouth to the open water beside an island on its north half", () => {
+    const islands = new ReefIndex(4.0);
+    islands.add(box(3.995, 73.599, 4.02, 73.602));
+    const open = trimToOpenWater(mouth, OUTLINE, islands, 100)!;
+    // Open from the mouth's south end (3.991) to ISLAND_ACROSS_KM short of the island's south edge (3.995).
+    const northKm = (3.995 - 3.991) * 110.57 - ISLAND_ACROSS_KM;
+    expect(open.widthM).toBeGreaterThan(northKm * 1000 - 60);
+    expect(open.widthM).toBeLessThan(northKm * 1000 + 30);
+    expect(open.lat).toBeCloseTo(3.991 + northKm / 2 / 110.57, 3);
+    expect(open.lon).toBeCloseTo(73.6, 4);
+  });
+
+  it("counts an island behind the mouth, on the path water takes through it, as on the mouth", () => {
+    const islands = new ReefIndex(4.0);
+    const behind = 0.3 / (111.32 * Math.cos((4 * Math.PI) / 180));
+    islands.add(box(3.985, 73.6 - behind - 0.002, 4.015, 73.6 - behind));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).toBeNull();
+  });
+});
+
+describe("trimToOpenWater with reef tops", () => {
+  it("drops what is left between islands when it is mostly reef flat", () => {
+    const mouth = { lat: 4.0, lon: 73.6, widthM: 2000 };
+    const islands = new ReefIndex(4.0);
+    islands.add(box(3.995, 73.599, 4.02, 73.602));
+    const flat = new ReefIndex(4.0);
+    flat.add(box(3.985, 73.598, 3.996, 73.602));
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).not.toBeNull();
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100, flat)).toBeNull();
+    expect(trimToOpenWater(mouth, OUTLINE, islands, 100, new ReefIndex(4.0))).not.toBeNull();
   });
 });

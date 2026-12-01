@@ -70,16 +70,13 @@ const SCALE_AT_KM = 2;
 /** The lagoon scale when no channel is running to set it, and the range it is held to. */
 const DEFAULT_LAGOON_SCALE = 0.3;
 const LAGOON_SCALE_RANGE: readonly [number, number] = [0.05, 1];
-/**
- * Channels slower than this feed no particles of their own: slack water has no stream to show. Below a mild gap's
- * reef-flat share (0.8 × 0.4 = 0.32 knots), so a bridged gap that is running feeds its stream as an open one does.
- */
+/** Channels slower than this feed no particles of their own: slack water has no stream to show. */
 const FEED_MIN_KNOTS = 0.3;
 /** The share of new particles fed into a channel's stream when one is in view, shared by width (wider, more water). */
 export const FEED_SHARE = 0.25;
 /**
- * Channels slower than this leave the lagoon's scale alone. Kept above a reef-flat gap's 0.32 knots: that speed is the
- * share drawn for a sill, and hundreds of them would pull the median down and slow the whole lagoon.
+ * Channels slower than this leave the lagoon's scale alone: slack and barely running gaps would pull the median down
+ * and slow the whole lagoon.
  */
 const SCALE_MIN_KNOTS = 0.4;
 /** A fed particle starts at most this far out in the channel's upstream fan, km. */

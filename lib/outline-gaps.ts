@@ -68,6 +68,10 @@ export class ReefIndex {
     this.kmLon = 111.32 * Math.cos((lat * Math.PI) / 180);
   }
 
+  get kmLonPerDeg(): number {
+    return this.kmLon;
+  }
+
   km(lat1: number, lon1: number, lat2: number, lon2: number): number {
     return Math.hypot((lat1 - lat2) * 110.57, (lon1 - lon2) * this.kmLon);
   }
@@ -158,4 +162,109 @@ export class ReefIndex {
     }
     return true;
   }
+}
+
+/** An island this near the path across a crest mouth (ISLAND_PATH_KM either side of its line) blocks it there, km. */
+export const ISLAND_ACROSS_KM = 0.05;
+/** How far either side of a crest mouth's line its path across is checked for islands, km. */
+export const ISLAND_PATH_KM = 0.5;
+/** A cut mouth with more than this share of its line on a reef top is reef flat between islands, not a gap. */
+export const REEF_SHARE = 0.5;
+/** A mouth whose open stretch is at least this share of its width is kept as it is. */
+const KEEP_SHARE = 0.95;
+
+/**
+ * A crest-walk mouth (npm run atoll-openings) cut to the open water beside the islands on it. The crest walk sees only
+ * the Atlas reef crest, so an island on the rim with no crest mapped along it reads as an opening (Hoarafushi,
+ * Felivaru, Maafilaafushi). Along the mouth's line (through its middle, parallel to the outline nearest it) a point is
+ * blocked when an island lies within ISLAND_ACROSS_KM of the path straight across the line there, ISLAND_PATH_KM either side; the mouth becomes the longest open stretch.
+ * Returns the mouth as it is when no island is on it, null when the open stretch is under `minM` or, with `reef`
+ * (reef tops), mostly on a reef top.
+ */
+export function trimToOpenWater(
+  mouth: { lat: number; lon: number; widthM: number },
+  ring: readonly LatLon[],
+  islands: ReefIndex,
+  minM: number,
+  reef?: ReefIndex,
+): { lat: number; lon: number; widthM: number } | null {
+  const half = mouth.widthM / 2000;
+  const [ux, uy] = outlineDirection(mouth, ring, islands.kmLonPerDeg, Math.max(half, DIRECTION_MIN_KM));
+  const point = (s: number, t: number): LatLon => [mouth.lat + (uy * s + ux * t) / 110.57, mouth.lon + (ux * s - uy * t) / islands.kmLonPerDeg];
+  const steps = Math.max(1, Math.round((2 * half) / STEP_KM));
+  const open: boolean[] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const s = -half + (2 * half * step) / steps;
+    // Water through the mouth here runs across its line: an island on that path, in front of the mouth or behind
+    // it, blocks it.
+    let clear = true;
+    for (let t = -ISLAND_PATH_KM; t <= ISLAND_PATH_KM + 1e-9 && clear; t += STEP_KM * 2) clear = !islands.within(...point(s, t), ISLAND_ACROSS_KM);
+    open.push(clear);
+  }
+  if (open.every(Boolean)) return mouth;
+  let [runFrom, runLength, from] = [0, 0, -1];
+  for (let step = 0; step <= open.length; step += 1) {
+    if (step < open.length && open[step]) {
+      if (from < 0) from = step;
+      continue;
+    }
+    if (from >= 0 && step - from > runLength) [runFrom, runLength] = [from, step - from];
+    from = -1;
+  }
+  // A run of k points spans k - 1 steps.
+  const widthM = (Math.max(0, runLength - 1) * 2 * half * 1000) / steps;
+  if (runLength === 0 || widthM < minM) return null;
+  // An island that only reaches a shoulder leaves the mouth as it is.
+  if (widthM >= KEEP_SHARE * mouth.widthM) return mouth;
+  const middle = -half + (2 * half * (runFrom + (runLength - 1) / 2)) / steps;
+  // What is left between islands is often reef flat joining them, not a channel: dropped when most of its line is on
+  // a reef top.
+  if (reef) {
+    let onReef = 0;
+    for (let step = runFrom; step < runFrom + runLength; step += 1) if (reef.within(...point(-half + (2 * half * step) / steps, 0), 0)) onReef += 1;
+    if (onReef > REEF_SHARE * runLength) return null;
+  }
+  const [lat, lon] = point(middle, 0);
+  return { lat, lon, widthM };
+}
+
+/** The outline's direction at a mouth is taken over at least this far either side of its nearest point, km. */
+const DIRECTION_MIN_KM = 0.25;
+
+/**
+ * The outline's direction (unit, x east and y north in km) at its point nearest `at`: from the point `reachKm` back
+ * along it to the one `reachKm` on, so a short segment at a bend does not turn the mouth.
+ */
+function outlineDirection(at: { lat: number; lon: number }, ring: readonly LatLon[], kmLon: number, reachKm: number): [number, number] {
+  const xy = ring.map(([lat, lon]) => [lon * kmLon, lat * 110.57] as const);
+  const [x, y] = [at.lon * kmLon, at.lat * 110.57];
+  let [bestKm, bestIndex, bestShare] = [Infinity, 0, 0];
+  for (let index = 0; index + 1 < xy.length; index += 1) {
+    const [[ax, ay], [bx, by]] = [xy[index], xy[index + 1]];
+    const [dx, dy] = [bx - ax, by - ay];
+    const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+    const km = Math.hypot(x - ax - share * dx, y - ay - share * dy);
+    if (km < bestKm) [bestKm, bestIndex, bestShare] = [km, index, share];
+  }
+  const segments = xy.length - 1;
+  // Walks `distance` km from the nearest point, forward (+1) or back (-1), round the closed outline.
+  const walk = (direction: 1 | -1): readonly [number, number] => {
+    let index = bestIndex;
+    let [px, py] = [xy[index][0] + bestShare * (xy[index + 1][0] - xy[index][0]), xy[index][1] + bestShare * (xy[index + 1][1] - xy[index][1])];
+    let left = reachKm;
+    for (let guard = 0; guard <= segments; guard += 1) {
+      const end = direction > 0 ? xy[index + 1] : xy[index];
+      const km = Math.hypot(end[0] - px, end[1] - py);
+      if (km >= left) return [px + ((end[0] - px) * left) / km, py + ((end[1] - py) * left) / km];
+      left -= km;
+      [px, py] = end;
+      index = direction > 0 ? (index + 1) % segments : (index - 1 + segments) % segments;
+      if (direction < 0) [px, py] = xy[index + 1];
+    }
+    return [px, py];
+  };
+  const [back, on] = [walk(-1), walk(1)];
+  const [dx, dy] = [on[0] - back[0], on[1] - back[1]];
+  const length = Math.hypot(dx, dy);
+  return length > 0 ? [dx / length, dy / length] : [0, 1];
 }

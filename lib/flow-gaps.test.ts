@@ -87,13 +87,32 @@ describe("gapFlows", () => {
     expect(gaps[0].siteIds).toEqual(["pin"]);
   });
 
-  it("gives a gap a reef flat bridges less than an open one", () => {
+  it("leaves a pin in a sill out of the open gap beside it, so it keeps its own gate", () => {
     const series = week(270, 0.6);
     const time = series[40].time;
-    const [open] = gapFlows([EAST_GAP], RIM, ring(series), [], time);
-    const [bridged] = gapFlows([{ ...EAST_GAP, reefFlatBridges: true }], RIM, ring(series), [], time);
-    expect(open.knots).toBeGreaterThan(0);
-    expect(bridged.knots).toBeLessThan(open.knots);
+    // A 400 m sill 0.7 km north of the east gap, with a pin in it: 0.5 km past the gap's edge, inside the sill.
+    const sill = { ...EAST_GAP, lat: 4.0 + 0.7 / 110.57, reefFlatBridges: true };
+    const pin = { id: "pin", lat: 4.0 + 0.7 / 110.57, lon: 73.6 } as Site;
+    const gaps = gapFlows([EAST_GAP, sill], RIM, ring(series), [pin], time);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0].siteIds).toEqual([]);
+  });
+
+  it("still names a pin with the running gap when it is only nearer a sill's edge, not in it", () => {
+    const series = week(270, 0.6);
+    const time = series[40].time;
+    // A sill 0.9 km north (edges 0.7 to 1.1 km); the pin 0.5 km north: 0.3 km past the gap's edge, 0.2 km short of the sill.
+    const sill = { ...EAST_GAP, lat: 4.0 + 0.9 / 110.57, reefFlatBridges: true };
+    const pin = { id: "pin", lat: 4.0 + 0.5 / 110.57, lon: 73.6 } as Site;
+    const [gap] = gapFlows([EAST_GAP, sill], RIM, ring(series), [pin], time);
+    expect(gap.siteIds).toEqual(["pin"]);
+  });
+
+  it("opens no gate at a gap a reef flat bridges, a shallow sill rather than a channel", () => {
+    const series = week(270, 0.6);
+    const time = series[40].time;
+    expect(gapFlows([EAST_GAP], RIM, ring(series), [], time)).toHaveLength(1);
+    expect(gapFlows([{ ...EAST_GAP, reefFlatBridges: true }], RIM, ring(series), [], time)).toEqual([]);
   });
 
   it("runs with no head across the atoll when told to, as on a flow-only outline", () => {

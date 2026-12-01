@@ -28,6 +28,8 @@ import type { SiteType } from "../lib/types";
  */
 const SAMPLE_PY = path.join(process.cwd(), "scripts", "atoll-openings.py");
 const BRIDGE_PY = path.join(process.cwd(), "scripts", "reef-flat-bridge.py");
+/** Lists in the file that npm run outline-gaps fills with crest mouths it set aside. */
+const SIDE_LISTS = ["tracedOver", "sillsReplaced", "onIslands", "offRim"] as const;
 const OUT = path.join(process.cwd(), "data", "openings.json");
 const MATCH_KM = 0.8;
 const NORTH_MALE_MIN = 35;
@@ -120,8 +122,15 @@ function main(): void {
       ...(fromTiles ? { fromTiles: true } : {}),
     });
   }
+  const side: Record<string, unknown[]> = {};
   if (onlyWays.length > 0) {
-    const kept = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: typeof openings; openCoast: OpenCoast[] };
+    const kept = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: typeof openings; openCoast: OpenCoast[] } & Record<string, unknown>;
+    // npm run outline-gaps keeps crest mouths it set aside in these lists; the other outlines' stay, so it can judge
+    // them again.
+    for (const key of SIDE_LISTS) {
+      const rows = kept[key];
+      if (Array.isArray(rows)) side[key] = (rows as { wayId: string }[]).filter((row) => !onlyWays.includes(row.wayId));
+    }
     const others = kept.openings.filter((row) => !onlyWays.includes(row.wayId));
     openings.unshift(...others);
     openCoast.unshift(...kept.openCoast.filter((row) => !onlyWays.includes(row.wayId)));
@@ -146,6 +155,7 @@ function main(): void {
     openings,
     openCoast,
     unseen,
+    ...side,
   };
   fs.writeFileSync(OUT, JSON.stringify(body, null, 2) + "\n");
   const bridged = bridgeFlags.filter(Boolean).length;

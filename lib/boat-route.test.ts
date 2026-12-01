@@ -71,6 +71,12 @@ describe("planRoute", () => {
     expect(route.gaps).toEqual([EAST_GAP]);
   });
 
+  it("never crosses a reef-flat sill, even with no other way through", () => {
+    const sill = { lat: 4.02, lon: 73.5, widthM: 400, shallow: true };
+    const route = planRoute({ lat: 4.02, lon: 73.52 }, { lat: 4.02, lon: 73.47 }, { blockers: [], rims: [ATOLL], gaps: [sill] });
+    expect(route.routed).toBe(false);
+  });
+
   it("reaches a site that sits on its own reef", () => {
     const thila = box(4.049, 73.449, 4.051, 73.451);
     const route = planRoute({ lat: 4.05, lon: 73.43 }, { lat: 4.05, lon: 73.45 }, { ...NONE, blockers: [thila] });
