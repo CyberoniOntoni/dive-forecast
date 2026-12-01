@@ -18,7 +18,7 @@ export type RouteShapes = {
   blockers: readonly RimRing[];
   /** Atoll outlines: their line is crossed only at a gap. */
   rims: readonly RimRing[];
-  /** Openings in the outlines. A shallow one (a reef-flat sill) is passable at a cost. */
+  /** Openings in the outlines. A shallow one (a reef-flat sill) is never a way through: unsafe for a boat. */
   gaps: readonly RouteGap[];
 };
 
@@ -37,22 +37,14 @@ export type BoatRoute = {
 /** Grid cell edge, metres. Grown for long routes so the grid stays under MAX_CELLS. */
 const CELL_M = 50;
 const MAX_CELLS = 2_000_000;
-/**
- * The searches tried in turn until one finds a path: the water round the two ends it may use (km), and whether a
- * reef-flat sill counts as a way through an outline. A sill is a last resort, after a deep gap farther off.
- */
-const ATTEMPTS = [
-  { padKm: 3, sills: false },
-  { padKm: 12, sills: false },
-  { padKm: 12, sills: true },
-] as const;
+/** The searches tried in turn until one finds a path: the water round the two ends it may use, km. */
+const ATTEMPTS = [{ padKm: 3 }, { padKm: 12 }] as const;
 /** Within this of either end the route may cross shapes: a thila pin sits on its reef, a boat may lie alongside an island. */
 const ENDPOINT_FREE_M = 300;
 /** Cells this close (in cells) to a shape cost more, up to 1 + MARGIN_CELLS × MARGIN_COST next to it. */
 const MARGIN_CELLS = 4;
 const MARGIN_COST = 0.6;
-/** Extra cost per cell over a reef-flat sill gap (when one is allowed) and inside the free zone round the ends. */
-const SHALLOW_GAP_COST = 40;
+/** Extra cost per cell inside the free zone round the ends. */
 const ENDPOINT_COST = 4;
 
 /** Cells past the last straight leg that pullStraight still tries before it keeps that corner. */
@@ -77,8 +69,8 @@ type Grid = {
 
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   const directKm = distanceKm(from, to);
-  for (const { padKm, sills } of ATTEMPTS) {
-    const grid = buildGrid(from, to, shapes, padKm, sills);
+  for (const { padKm } of ATTEMPTS) {
+    const grid = buildGrid(from, to, shapes, padKm);
     const cells = findPath(grid, from, to);
     if (!cells) continue;
     const pulled = pullStraight(grid, cells);
@@ -101,7 +93,7 @@ function boxOf(ring: RimRing): RingBox {
   return box;
 }
 
-function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number, sills: boolean): Grid {
+function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): Grid {
   const midLat = (from.lat + to.lat) / 2;
   const kmPerDegLon = KM_PER_DEG_LON * Math.cos((midLat * Math.PI) / 180);
   const south = Math.min(from.lat, to.lat) - padKm / KM_PER_DEG_LAT;
@@ -134,7 +126,8 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number,
     if (boxesOverlap(boxOf(ring), box)) traceRing(grid, ring, RIM);
   }
   shapes.gaps.forEach((gap, index) => {
-    if (sills || !gap.shallow) openGap(grid, gap, index);
+    // A reef-flat sill is shallow reef, not a channel: a boat is never sent over it.
+    if (!gap.shallow) openGap(grid, gap, index);
   });
   addMargins(grid);
   for (const end of [from, to]) freeEnd(grid, end);
@@ -240,14 +233,13 @@ export function forCellsOnLine(
   }
 }
 
-/** Clears the outline across a gap's mouth; a shallow gap stays passable at extra cost. Reef in the gap still blocks. */
+/** Clears the outline across a gap's mouth. Reef in the gap still blocks. */
 function openGap(grid: Grid, gap: RouteGap, index: number) {
   const radius = gap.widthM / 1000 / 2 / grid.cellKm;
   forCellsWithin(grid, gap, radius + 0.5, (cell) => {
     if (!(grid.flags[cell] & RIM)) return;
     grid.flags[cell] &= ~RIM;
     grid.gapOf[cell] = index + 1;
-    if (gap.shallow) grid.extra[cell] = Math.max(grid.extra[cell], SHALLOW_GAP_COST);
   });
 }
 
