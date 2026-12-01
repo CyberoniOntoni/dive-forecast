@@ -29,7 +29,7 @@ import type { SiteType } from "../lib/types";
 const SAMPLE_PY = path.join(process.cwd(), "scripts", "atoll-openings.py");
 const BRIDGE_PY = path.join(process.cwd(), "scripts", "reef-flat-bridge.py");
 /** Lists in the file that npm run outline-gaps fills with crest mouths it set aside. */
-const SIDE_LISTS = ["tracedOver", "sillsReplaced", "onIslands", "offRim"] as const;
+const SIDE_LISTS = ["tracedOver", "sillsReplaced", "onIslands", "offRim", "onReefTop"] as const;
 const OUT = path.join(process.cwd(), "data", "openings.json");
 const MATCH_KM = 0.8;
 const NORTH_MALE_MIN = 35;

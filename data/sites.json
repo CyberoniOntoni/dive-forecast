@@ -256,7 +256,7 @@
           "basis": "depth-only"
         }
       ],
-      "siteType": "outer-reef",
+      "siteType": "pass",
       "siteTypeSource": "manual"
     },
     {
@@ -2369,8 +2369,8 @@
       "lat": 4.265253,
       "lon": 72.983946,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteType": "pass",
+      "siteTypeSource": "manual"
     },
     {
       "id": "ukulhas-thila",

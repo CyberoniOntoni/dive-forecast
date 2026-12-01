@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsAlong, ISLAND_ACROSS_KM, ReefIndex, trimToOpenWater, type LatLon } from "./outline-gaps";
+import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "./outline-gaps";
 
 const OUTLINE: LatLon[] = [
   [3.9, 73.4],
@@ -105,5 +105,42 @@ describe("trimToOpenWater with reef tops", () => {
     expect(trimToOpenWater(mouth, OUTLINE, islands, 100)).not.toBeNull();
     expect(trimToOpenWater(mouth, OUTLINE, islands, 100, flat)).toBeNull();
     expect(trimToOpenWater(mouth, OUTLINE, islands, 100, new ReefIndex(4.0))).not.toBeNull();
+  });
+});
+
+describe("mostlyOnReefTop", () => {
+  // A 1 km crest-walk mouth on the east rim, centred at 4.0 N (lat ± 0.0045).
+  const mouth = { lat: 4.0, lon: 73.6, widthM: 1000 };
+
+  it("is true when reef top covers most of the mouth's line, and false when under half of it", () => {
+    const most = new ReefIndex(4.0);
+    most.add(box(3.995, 73.599, 4.002, 73.601));
+    expect(mostlyOnReefTop(mouth, OUTLINE, most)).toBe(true);
+    const less = new ReefIndex(4.0);
+    less.add(box(3.995, 73.599, 3.999, 73.601));
+    expect(mostlyOnReefTop(mouth, OUTLINE, less)).toBe(false);
+  });
+
+  it("reads reef along the mouth's line, not reef across the lagoon behind it", () => {
+    const behind = new ReefIndex(4.0);
+    behind.add(box(3.99, 73.59, 4.01, 73.595));
+    expect(mostlyOnReefTop(mouth, OUTLINE, behind)).toBe(false);
+  });
+});
+
+describe("reefTopNotGap", () => {
+  const mouth = { lat: 4.0, lon: 73.6, widthM: 1000 };
+  const reef = new ReefIndex(4.0);
+  reef.add(box(3.995, 73.599, 4.002, 73.601));
+
+  it("drops a mouth mostly on reef top, but not a sill or one holding a channel site", () => {
+    expect(reefTopNotGap(mouth, [], OUTLINE, reef)).toBe(true);
+    expect(reefTopNotGap({ ...mouth, reefFlatBridges: true }, [], OUTLINE, reef)).toBe(false);
+    expect(reefTopNotGap(mouth, [{ lat: 4.006, lon: 73.6 }], OUTLINE, reef)).toBe(false);
+  });
+
+  it("does not count a channel site beyond half the mouth's width plus 0.3 km as in it", () => {
+    // 0.9 km north of the middle: past 0.5 + 0.3 km.
+    expect(reefTopNotGap(mouth, [{ lat: 4.0 + 0.9 / 110.57, lon: 73.6 }], OUTLINE, reef)).toBe(true);
   });
 });

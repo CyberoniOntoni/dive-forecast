@@ -246,6 +246,120 @@
           73.16582
         ]
       ]
+    },
+    {
+      "name": "Rasdhoo: south-west reef flat",
+      "traced": "2026-12-01",
+      "note": "The Atlas maps only a thin reef-top strip along the outer edge here; the wide reef flat behind it, out to the lagoon's deep pocket, is clear on the imagery at zoom 15. Without it the crest walk read a 2.9 km mouth across solid reef.",
+      "ring": [
+        [
+          4.28833,
+          72.93643
+        ],
+        [
+          4.28235,
+          72.9375
+        ],
+        [
+          4.27722,
+          72.93985
+        ],
+        [
+          4.27338,
+          72.94371
+        ],
+        [
+          4.26996,
+          72.94799
+        ],
+        [
+          4.26697,
+          72.95399
+        ],
+        [
+          4.26462,
+          72.95999
+        ],
+        [
+          4.26269,
+          72.96428
+        ],
+        [
+          4.26568,
+          72.96428
+        ],
+        [
+          4.26675,
+          72.96085
+        ],
+        [
+          4.26846,
+          72.95785
+        ],
+        [
+          4.27145,
+          72.95399
+        ],
+        [
+          4.27423,
+          72.95014
+        ],
+        [
+          4.27722,
+          72.94842
+        ],
+        [
+          4.28107,
+          72.94671
+        ],
+        [
+          4.28449,
+          72.94478
+        ],
+        [
+          4.28833,
+          72.94371
+        ],
+        [
+          4.28833,
+          72.93643
+        ]
+      ]
+    },
+    {
+      "name": "Rasdhoo: north reef flat (72.953-72.965 E)",
+      "traced": "2026-12-01",
+      "note": "Solid reef flat on the imagery; the Atlas reef tops start about 50 m inside the outer edge here, so the crest walk read a 590 m mouth along the edge.",
+      "ring": [
+        [
+          4.32577,
+          72.9534
+        ],
+        [
+          4.32756,
+          72.9594
+        ],
+        [
+          4.32927,
+          72.96454
+        ],
+        [
+          4.32449,
+          72.96454
+        ],
+        [
+          4.32321,
+          72.9594
+        ],
+        [
+          4.32235,
+          72.9534
+        ],
+        [
+          4.32577,
+          72.9534
+        ]
+      ]
     }
   ]
 }
