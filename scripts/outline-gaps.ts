@@ -21,6 +21,12 @@ const ROOT = process.cwd();
 const OUT = path.join(ROOT, "data", "openings.json");
 /** A crest-walk mouth this near (plus half the width) is the same gap, km. */
 const SAME_KM = 0.3;
+/**
+ * A crest-walk mouth that reef flat bridges, and less than this share of a walked gap's width, does not stand for it: a
+ * sill on the reef beside a wide open channel (Landaa Giraavaru's 293 m beside the 3.4 km channel to Voavah, Baa). The
+ * walked gap replaces it.
+ */
+const SILL_SHARE = 0.5;
 /** Channel sites this near a mouth, or within half its width, are in it, km (as scripts/atoll-openings.ts MATCH_KM). */
 const MATCH_KM = 0.8;
 /**
@@ -31,7 +37,7 @@ const MATCH_KM = 0.8;
 const OUTLINE_GAP_MAX_M = 5000;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km).";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, which that gap replaces.";
 
 type Row = Record<string, unknown> & { wayId: string; lat: number; lon: number; widthM: number; sites: string[]; fromOutline?: boolean };
 
@@ -41,7 +47,7 @@ function main(): void {
   const outlines = { ...rims.rims, ...(rims.flowRims ?? {}) };
   const reefs = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "rim-reefs.json"), "utf8")) as { reefs: Record<string, number[][][]> }).reefs;
   const islands = (JSON.parse(fs.readFileSync(path.join(ROOT, "data", "islands.json"), "utf8")) as { islands: { ring: LatLon[] }[] }).islands.map((island) => island.ring);
-  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; [key: string]: unknown };
+  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; [key: string]: unknown };
   // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
   // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
   const tracedFile = path.join(ROOT, "data", "sources", "hand-traced-reefs.json");
@@ -51,7 +57,7 @@ function main(): void {
   const traced = new ReefIndex(tracedRings[0]?.[0][0] ?? 4);
   for (const ring of tracedRings) traced.add(ring);
   // The mouths dropped last time are judged again, so one whose traced reef has gone comes back.
-  const crest = [...file.openings.filter((row) => !row.fromOutline), ...(file.tracedOver ?? [])];
+  const crest = [...file.openings.filter((row) => !row.fromOutline), ...(file.tracedOver ?? []), ...(file.sillsReplaced ?? [])];
   const tracedOver = crest.filter((row) => traced.within(row.lat, row.lon, row.widthM / 2000));
   const walked = crest.filter((row) => !tracedOver.includes(row));
   const catalog = readCatalog();
@@ -61,6 +67,7 @@ function main(): void {
     if (wayId) atollsOf.set(wayId, [...(atollsOf.get(wayId) ?? []), atoll.id]);
   }
   const added: Row[] = [];
+  const sillsReplaced = new Set<Row>();
   for (const [wayId, ring] of Object.entries(outlines).sort(([a], [b]) => a.localeCompare(b))) {
     const atollIds = atollsOf.get(wayId);
     if (!atollIds) continue;
@@ -71,19 +78,25 @@ function main(): void {
     for (const island of islands) if (island[0][0] > south && island[0][0] < north) reef.add(island);
     for (const gap of gapsAlong(ring, reef)) {
       if (gap.widthM < OPENING_MIN_M || gap.widthM > OUTLINE_GAP_MAX_M) continue;
-      const known = walked.some((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
-      if (known) continue;
+      const near = walked.filter((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
+      const sills = near.filter((row) => row.reefFlatBridges === true && row.widthM < SILL_SHARE * gap.widthM);
+      if (near.length > sills.length) continue;
+      for (const row of sills) sillsReplaced.add(row);
       const sites = catalog.sites
         .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && reef.km(site.lat, site.lon, gap.lat, gap.lon) <= Math.max(MATCH_KM, gap.widthM / 2000))
         .map((site) => site.id);
+      // A replaced sill's sites go with the gap that replaces it.
+      for (const id of sills.flatMap((row) => row.sites)) if (!sites.includes(id)) sites.push(id);
       added.push({ atollIds, wayId, lat: round5(gap.lat), lon: round5(gap.lon), widthM: Math.round(gap.widthM), alongM: Math.round(gap.alongM), reefFlatBridges: false, sites, fromOutline: true });
     }
   }
-  const matched = new Set([...walked, ...added].flatMap((row) => row.sites));
+  const kept = walked.filter((row) => !sillsReplaced.has(row));
+  const matched = new Set([...kept, ...added].flatMap((row) => row.sites));
   // From the catalog, as the crest walk lists it, so a gap a rerun no longer finds puts its sites back.
   const unseen = catalog.sites
     .filter((site) => site.siteType != null && CHANNEL_TYPES.has(site.siteType) && !matched.has(site.id))
     .map((site) => site.id);
+  if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size} reef-flat sills replaced by the wide open gap beside them`);
   if (tracedOver.length > 0) console.log(`${tracedOver.length} crest-walk mouths across a hand-traced reef dropped`);
   console.log(`${added.length} gaps along the outlines that the crest walk missed (${added.filter((row) => row.sites.length > 0).length} with a channel site in them); unseen channel sites ${file.unseen?.length ?? 0} -> ${unseen.length}`);
   if (dry) {
@@ -92,7 +105,7 @@ function main(): void {
   }
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...walked, ...added], unseen, tracedOver }, null, 2)}\n`);
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced] }, null, 2)}\n`);
 }
 
 function round5(value: number): number {
