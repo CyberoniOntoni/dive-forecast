@@ -246,6 +246,8 @@ fun SiteMapView(
         viewChanged(box)
       }
       m.addOnMapLongClickListener { point ->
+        // As a tap: with the map key open, a long press only closes it.
+        if (anyTap()) return@addOnMapLongClickListener true
         longPress(point.latitude, point.longitude)
         true
       }

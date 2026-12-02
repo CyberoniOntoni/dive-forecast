@@ -65,7 +65,6 @@ fun AtlasLegend(overlay: AtlasOverlay, zoomedOut: Boolean, modifier: Modifier = 
         }
       }
     }
-    if (open || !many) Text(AtlasOverlay.CREDIT, style = MaterialTheme.typography.labelSmall, color = colors.foam.copy(alpha = 0.7f))
   }
 }
 

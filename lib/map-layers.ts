@@ -50,8 +50,9 @@ export const DEFAULT_LAYER_CHOICE: LayerChoice = {
 };
 
 /**
- * Bumped when the defaults change, so every viewer starts from the current ones. v2: the first release saved its
- * defaults on every page load. v3: the depth layers went and satellite, current flow and the grid start on for all.
+ * Bumped to start every viewer from the current defaults once. v2: the first release saved its defaults on every page
+ * load. v3 (Dec 2026, on the owner's ask): a one-off reset with the depth layers' removal, so viewers who had switched
+ * satellite, current flow or the grid off see them on again.
  */
 export const LAYER_STORAGE_KEY = "dive-current:map-layers:v3";
 

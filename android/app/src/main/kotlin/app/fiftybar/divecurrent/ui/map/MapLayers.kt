@@ -77,7 +77,8 @@ object MapLayersPrefs {
 
   /**
    * Bumped when the defaults change: a choice saved under older defaults is dropped once, so every diver starts from
-   * the new ones (2: seamarks start off; 3: the depth layers went, and satellite, current flow and the grid start on).
+   * the new ones (2: seamarks start off; 3: a one-off reset with the depth layers' removal, on the owner's ask, so divers who had
+   * switched satellite, current flow or the grid off see them on again).
    */
   private const val DEFAULTS_VERSION = 3
 

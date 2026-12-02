@@ -120,7 +120,8 @@ export function attachMapKey(map: LeafletMapType): () => void {
   // destination and reads no sea state.
   const mapElement = map.getContainer();
   const onMapTap = (event: MouseEvent) => {
-    if (panel.hidden || !(event.target instanceof Node) || key.contains(event.target) || layersMenu?.contains(event.target)) return;
+    // Only taps on the map itself: a control (zoom, layer menu, the key, the sheltered-water hour picker) works at once.
+    if (panel.hidden || !(event.target instanceof Element) || event.target.closest(".leaflet-control")) return;
     event.stopPropagation();
     event.preventDefault();
     closePanel();
@@ -142,14 +143,17 @@ export function attachMapKey(map: LeafletMapType): () => void {
   let observer: MutationObserver | null = null;
 
   // Legends a layer adds land in the corner; on a phone each one moves into the key as it arrives.
+  let flowOpenedOnce = false;
   const gatherLegends = () => {
     for (const child of Array.from(corner.children)) {
       if (!belongsInKey(child)) continue;
       legends.appendChild(child);
       // The flow legend starts folded; in the key it opens once, by its own title button, which still folds it after.
-      if (!child.dataset.keyOpened) {
-        child.dataset.keyOpened = "1";
-        child.querySelector<HTMLButtonElement>('.dive-flow-head[aria-expanded="false"]')?.click();
+      // Only the first time: the flow layer remembers a later fold across its legend being rebuilt.
+      const head = child.querySelector<HTMLButtonElement>(".dive-flow-head");
+      if (head && child.classList.contains("dive-flow-legend") && !flowOpenedOnce) {
+        flowOpenedOnce = true;
+        if (head.getAttribute("aria-expanded") === "false") head.click();
       }
     }
   };
