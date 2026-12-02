@@ -323,10 +323,7 @@ fun MapScreen(
           atlas.onView(box)
           flow.onView(box)
         },
-        onTap = { lat, lon ->
-          keyOpen = false
-          shelter.tap(lat, lon)
-        },
+        onTap = shelter::tap,
         atlas = atlasState.shapes,
         focus = focus,
         // Under the list the map is hidden: its arrows hold still rather than animate unseen.
@@ -337,6 +334,9 @@ fun MapScreen(
         // Under the list or another screen the map is hidden: no particles drift unseen.
         flowRasters = if (layers.flow && !listShown && !covered) flowState.rasters else emptyList(),
         flowStill = reducedMotion,
+        // While the key is open, a tap on the map only closes it, and a pan or zoom closes it, as on the web.
+        onAnyTap = { keyOpen.also { keyOpen = false } },
+        onGestureStart = { keyOpen = false },
       )
       Column(
         // The key button, its panel when open, and the sheltered-water legend (also its hour picker) under the top bar.

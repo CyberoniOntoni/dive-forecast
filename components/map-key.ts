@@ -27,11 +27,9 @@ export const MAP_KEY_STYLE = `
 .dive-map-key-button{box-sizing:content-box;width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:14px;border:1px solid color-mix(in srgb, var(--foam) 18%, transparent);background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);cursor:pointer}
 .dive-map-key-button[aria-expanded="true"]{background:var(--foam);color:var(--ink)}
 .dive-map-key-button:focus-visible{outline:2px solid var(--incoming);outline-offset:2px}
-.dive-map-key-panel{width:min(260px, calc(100vw - 88px));max-height:calc(100dvh - 300px);overflow:auto;overscroll-behavior:contain;background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);border-radius:14px;border:1px solid color-mix(in srgb, var(--foam) 14%, transparent);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);padding:10px 12px;font:500 12px/1.3 var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif}
+.dive-map-key-panel{width:min(260px, calc(100vw - 88px));max-height:max(160px, calc(100dvh - 300px));overflow:auto;overscroll-behavior:contain;background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);border-radius:14px;border:1px solid color-mix(in srgb, var(--foam) 14%, transparent);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);padding:10px 12px;font:500 12px/1.3 var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif}
 .dive-map-key-panel[hidden]{display:none}
 .dive-map-key-legends>.dive-atlas-legend{float:none;clear:none;margin:0 0 10px!important;padding:0 0 10px;background:none;backdrop-filter:none;border:0;border-bottom:1px solid color-mix(in srgb, var(--foam) 14%, transparent);border-radius:0;box-shadow:none;max-width:none}
-.dive-map-key-legends .dive-flow-head{pointer-events:none}
-.dive-map-key-legends .dive-flow-chevron{display:none}
 .dive-map-key-credits-title{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;margin:0;padding:0;background:none;border:0;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}
 .dive-map-key-credits-title:focus-visible{outline:2px solid var(--incoming);outline-offset:2px;border-radius:6px}
 .dive-map-key-credits-title[aria-expanded="true"] .dive-flow-chevron{transform:rotate(-135deg);margin-top:3px}
@@ -110,19 +108,32 @@ export function attachMapKey(map: LeafletMapType): () => void {
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
-  button.addEventListener("click", () => setPanelOpen(panel.hidden));
+  const layersMenu = corner.querySelector<HTMLElement>(".leaflet-control-layers");
+  button.addEventListener("click", () => {
+    const open = panel.hidden;
+    // One menu at a time: opening the key folds the layer menu (and opening that menu folds the key, below).
+    if (open) layersMenu?.classList.remove("leaflet-control-layers-expanded");
+    setPanelOpen(open);
+  });
   const closePanel = () => setPanelOpen(false);
+  // While the key is open, a tap on the map only closes it: caught before Leaflet, so it places no pin, picks no
+  // destination and reads no sea state.
+  const mapElement = map.getContainer();
+  const onMapTap = (event: MouseEvent) => {
+    if (panel.hidden || !(event.target instanceof Node) || key.contains(event.target) || layersMenu?.contains(event.target)) return;
+    event.stopPropagation();
+    event.preventDefault();
+    closePanel();
+  };
+  mapElement.addEventListener("click", onMapTap, true);
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" && !panel.hidden) {
       closePanel();
       button.focus();
     }
   };
-  map.on("click", closePanel);
   map.on("movestart", closePanel);
   key.addEventListener("keydown", onKey);
-  // One menu at a time: opening the layer menu folds the key.
-  const layersMenu = corner.querySelector<HTMLElement>(".leaflet-control-layers");
   layersMenu?.addEventListener("pointerdown", closePanel);
   layersMenu?.addEventListener("mouseenter", closePanel);
 
@@ -135,8 +146,11 @@ export function attachMapKey(map: LeafletMapType): () => void {
     for (const child of Array.from(corner.children)) {
       if (!belongsInKey(child)) continue;
       legends.appendChild(child);
-      // The flow legend starts folded on a phone; in the key it shows its speeds, unfolded by its own title button.
-      child.querySelector<HTMLButtonElement>('.dive-flow-head[aria-expanded="false"]')?.click();
+      // The flow legend starts folded; in the key it opens once, by its own title button, which still folds it after.
+      if (!child.dataset.keyOpened) {
+        child.dataset.keyOpened = "1";
+        child.querySelector<HTMLButtonElement>('.dive-flow-head[aria-expanded="false"]')?.click();
+      }
     }
   };
   // Leaflet removes a legend by detaching its element, wherever it is, so moving them is safe both ways.
@@ -144,7 +158,9 @@ export function attachMapKey(map: LeafletMapType): () => void {
     observer?.disconnect();
     observer = null;
     if (phone.matches) {
-      moveToCorner(map, key, "topright");
+      // Right under the layer button, above any sheltered-water legend.
+      if (layersMenu?.parentElement === corner) layersMenu.after(key);
+      else corner.appendChild(key);
       gatherLegends();
       credits.appendChild(credit);
       fold.setInKey(true);
@@ -153,7 +169,8 @@ export function attachMapKey(map: LeafletMapType): () => void {
     } else {
       closePanel();
       key.remove();
-      for (const legend of Array.from(legends.children)) corner.appendChild(legend);
+      const shelter = corner.querySelector(".dive-shelter-legend");
+      for (const legend of Array.from(legends.children)) corner.insertBefore(legend, shelter);
       fold.setInKey(false);
       moveToCorner(map, credit, "bottomright");
     }
@@ -165,7 +182,7 @@ export function attachMapKey(map: LeafletMapType): () => void {
   return () => {
     if (follows) phone.removeEventListener("change", place);
     observer?.disconnect();
-    map.off("click", closePanel);
+    mapElement.removeEventListener("click", onMapTap, true);
     map.off("movestart", closePanel);
     key.removeEventListener("keydown", onKey);
     layersMenu?.removeEventListener("pointerdown", closePanel);

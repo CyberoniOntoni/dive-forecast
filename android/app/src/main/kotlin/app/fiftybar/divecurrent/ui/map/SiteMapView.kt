@@ -186,6 +186,10 @@ fun SiteMapView(
   flowRasters: List<FlowRaster> = emptyList(),
   /** The phone's animations are off: the flow is drawn as still streamlines. */
   flowStill: Boolean = false,
+  /** Asked first on every tap, pins included: true takes the tap, as when it only closes the map key. */
+  onAnyTap: () -> Boolean = { false },
+  /** The diver started to pan or zoom the map. */
+  onGestureStart: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -193,6 +197,8 @@ fun SiteMapView(
   val longPress by rememberUpdatedState(onLongPress)
   val viewChanged by rememberUpdatedState(onView)
   val tapped by rememberUpdatedState(onTap)
+  val anyTap by rememberUpdatedState(onAnyTap)
+  val gestureStart by rememberUpdatedState(onGestureStart)
   // The shading's sources and layers on the current style; a new style starts with none.
   val shelterIds = remember { mutableListOf<String>() }
   // A TextureView, not the default SurfaceView: the map now stays alive under other screens (some with maps of their
@@ -223,12 +229,16 @@ fun SiteMapView(
       m.uiSettings.isLogoEnabled = false
       m.uiSettings.isAttributionEnabled = false
       m.addOnMapClickListener { point ->
+        if (anyTap()) return@addOnMapClickListener true
         val screen = m.projection.toScreenLocation(point)
         val density = context.resources.displayMetrics.density
         if (zoomIntoCluster(m, screen, density)) return@addOnMapClickListener true
         val hit = siteAt(m, screen, density)
         if (hit != null) openSite(hit)
         hit != null || tapped(point.latitude, point.longitude)
+      }
+      m.addOnCameraMoveStartedListener { reason ->
+        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gestureStart()
       }
       m.addOnCameraIdleListener {
         val box = viewBox(m)

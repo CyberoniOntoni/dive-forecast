@@ -93,11 +93,11 @@ fun MapKeyPanel(layers: MapLayers, imagery: Boolean, atlasZoomedOut: Set<AtlasOv
     ) {
       // In the web menu's order.
       for (overlay in MapOverlay.entries.mapNotNull { it.atlas }.filter { it in layers.atlas }) {
-        AtlasLegend(overlay, zoomedOut = overlay in atlasZoomedOut, inKey = true)
+        AtlasLegend(overlay, zoomedOut = overlay in atlasZoomedOut)
         HorizontalDivider(color = colors.line)
       }
       if (layers.flow) {
-        FlowLegend(flow, inKey = true)
+        FlowLegend(flow)
         HorizontalDivider(color = colors.line)
       }
       // The credits are long: folded under their own title until a second tap opens them, again at each opening.
