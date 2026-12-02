@@ -1,6 +1,6 @@
-/** The map's look: controls, pins, clusters, legends and the folded credits. SiteMap puts it in a style tag. */
+/** The map's look: controls, pins, clusters, legends, and the key and credits. SiteMap puts it in a style tag. */
 
-import { CREDIT_STYLE } from "@/components/map-credit";
+import { MAP_KEY_STYLE } from "@/components/map-key";
 
 /** Map controls, pins and legends. */
 export const MAP_STYLE = `
@@ -14,7 +14,7 @@ export const MAP_STYLE = `
 .dive-map .leaflet-bar a{width:44px!important;height:44px!important;line-height:44px!important;background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);border-bottom-color:color-mix(in srgb, var(--foam) 18%, transparent)}
 .dive-map .leaflet-bar a:hover,.dive-map .leaflet-bar a:focus{background:color-mix(in srgb, var(--ink) 78%, var(--foam));color:var(--foam)}
 .dive-map .leaflet-bar a:focus-visible{outline:2px solid var(--incoming);outline-offset:2px}
-${CREDIT_STYLE}
+${MAP_KEY_STYLE}
 .dive-map.leaflet-container{background:var(--ink)}
 .dive-map .leaflet-control-layers{background:var(--glass);backdrop-filter:blur(10px);color:var(--foam)}
 .dive-map .leaflet-control-layers-toggle{width:44px;height:44px;background-size:24px 24px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5fbfc' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 8l10 5 10-5z'/%3E%3Cpath d='m2 12 10 5 10-5'/%3E%3Cpath d='m2 16 10 5 10-5'/%3E%3C/svg%3E")}

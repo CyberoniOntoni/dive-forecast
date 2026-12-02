@@ -69,11 +69,11 @@ What it does:
   system photo picker (no storage permission) and are shrunk on the phone as the web's picker does them
   (`ui/site/PhotoShrink.kt`: turned upright, 1600 px, JPEG), then sent one by one.
 - **Map layers**: the layers button beside the search pill has the web map's menu: the base (satellite, street map or none) and every
-  overlay, kept between launches. The map starts on satellite with the current flow and the coordinate grid (the web also starts seamarks on; on a phone they crowd the badges), and depth shading or
-  contours over satellite show the street map instead. The Allen Coral Atlas reef
+  overlay, kept between launches. The map starts on satellite with the current flow and the coordinate grid (the web also starts seamarks on; on a phone they crowd the badges). The round "i" button under the top bar opens the
+  map key (`ui/map/MapKey.kt`): the legends of the Atlas overlays and the current flow, and the map and data credits
+  (MapLibre's own logo and (i) are off). The Allen Coral Atlas reef
   outline, reef zones and bottom types read the web map's static tiles under `/overlays/` (`domain/AtlasOverlay.kt`,
-  `ui/map/AtlasViewModel.kt`: only tiles in view, from each overlay's zoom) with the web's colour key; depth shading
-  (GEBCO), sonar depths and depth contours come from the same WMS servers as the web; the grid ports the web's spacing
+  `ui/map/AtlasViewModel.kt`: only tiles in view, from each overlay's zoom) with the web's colour key; the grid ports the web's spacing
   and chart labels (`domain/CoordinateGrid.kt`). "Sheltered water" shades each lagoon and the sea
   round it shaded by felt wave height, with the web legend's hour picker and a tap readout (`GET /api/v1/shelter`,
   `/shelter/shapes/{wayId}`, `/shelter/point`). The shading is drawn as the web draws it: `domain/ShelterField.kt` ports

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,42 +31,41 @@ import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 
 /**
  * The current-flow legend, as the web map's: "Current flow" and the hour drawn, a key to the four speed classes, and
- * the note (zoom in, loading, how far to trust it). Folded from the start, as on the web's phone layout: a tap on the
- * title opens it.
+ * the note (zoom in, loading, how far to trust it). Shown in the map key's panel (MapKey.kt), open, as in the web's
+ * key; a tap on the title folds it.
  */
 @Composable
 fun FlowLegend(state: FlowUiState, modifier: Modifier = Modifier) {
   val colors = CurrentTheme.colors
-  var open by rememberSaveable { mutableStateOf(false) }
-  Surface(modifier, shape = RoundedCornerShape(12.dp), color = colors.glass, contentColor = colors.foam) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      Row(
-        Modifier.heightIn(min = 32.dp)
-          .clickable(role = Role.Button) { open = !open }
-          .semantics { stateDescription = if (open) "Key shown" else "Key folded" },
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text("Current flow", style = MaterialTheme.typography.titleSmall)
-        state.time?.let { Text("  ${MaldivesTime.dayLabel(it).substringBefore(' ')} ${MaldivesTime.clock(it)}", style = MaterialTheme.typography.bodySmall) }
-        Text(if (open) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
-      }
-      if (open) {
-        for (item in FlowDraw.CLASSES) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-              Modifier.width(18.dp)
-                .height((item.widthDp + 1f).dp)
-                // At the trail head's own strength, as the map draws it: slack fainter than mild, so the two pale classes part.
-                .background(Color(0xFF000000.toInt() or item.rgb).copy(alpha = (item.alpha + 0.2f).coerceAtMost(1f)), RoundedCornerShape(1.dp))
-            )
-            Text(item.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
-          }
+  var folded by rememberSaveable { mutableStateOf(false) }
+  val open = !folded
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Row(
+      Modifier.heightIn(min = 32.dp)
+        .clickable(role = Role.Button) { folded = !folded }
+        .semantics { stateDescription = if (open) "Key shown" else "Key folded" },
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text("Current flow", style = MaterialTheme.typography.titleSmall)
+      state.time?.let { Text("  ${MaldivesTime.dayLabel(it).substringBefore(' ')} ${MaldivesTime.clock(it)}", style = MaterialTheme.typography.bodySmall) }
+      Text(if (open) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
+    }
+    if (open) {
+      for (item in FlowDraw.CLASSES) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            Modifier.width(18.dp)
+              .height((item.widthDp + 1f).dp)
+              // At the trail head's own strength, as the map draws it: slack fainter than mild, so the two pale classes part.
+              .background(Color(0xFF000000.toInt() or item.rgb).copy(alpha = (item.alpha + 0.2f).coerceAtMost(1f)), RoundedCornerShape(1.dp))
+          )
+          Text(item.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
         }
-        state.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f)) }
-      } else if (state.note != null && state.note != FlowDraw.NOTE) {
-        // Folded, it still says why nothing moves.
-        Text(state.note, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f))
       }
+      state.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f)) }
+    } else if (state.note != null && state.note != FlowDraw.NOTE) {
+      // Folded, it still says why nothing moves.
+      Text(state.note, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.8f))
     }
   }
 }

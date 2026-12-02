@@ -22,9 +22,6 @@ export type OverlayId =
   | "reefZones"
   | "bottomTypes"
   | "reefOutline"
-  | "depthShading"
-  | "sonarDepths"
-  | "depthContours"
   | "shelter"
   | "flow"
   | "grid";
@@ -42,22 +39,10 @@ export const OVERLAYS: readonly { id: OverlayId; label: string; defaultOn: boole
   { id: "reefOutline", label: "Reef outline", defaultOn: false },
   { id: "reefZones", label: "Reef zones", defaultOn: false },
   { id: "bottomTypes", label: "Bottom types", defaultOn: false },
-  { id: "depthShading", label: "Depth shading", defaultOn: false },
-  { id: "sonarDepths", label: "Sonar depths", defaultOn: false },
-  { id: "depthContours", label: "Depth contours", defaultOn: false },
   { id: "shelter", label: "Sheltered water", defaultOn: false },
   { id: "flow", label: "Current flow", defaultOn: true },
   { id: "grid", label: "Coordinate grid", defaultOn: true },
 ];
-
-/** Overlays drawn as colour fills or labels that clash with satellite imagery; they read best over the street map. */
-const NEEDS_STREET_BASE: readonly OverlayId[] = ["depthShading", "depthContours"];
-
-/** The base to show for a choice: depth shading or contours over satellite moves to the street map. None stays none. */
-export function readableBase(choice: LayerChoice): BaseId {
-  if (choice.base !== "satellite") return choice.base;
-  return NEEDS_STREET_BASE.some((id) => choice.overlays[id]) ? "street" : "satellite";
-}
 
 export const DEFAULT_LAYER_CHOICE: LayerChoice = {
   base: "satellite",
@@ -65,13 +50,13 @@ export const DEFAULT_LAYER_CHOICE: LayerChoice = {
 };
 
 /**
- * v2: the first release saved its defaults on every page load, not only when a viewer chose, so stored v1 values
- * mostly record the old defaults. A new key lets every viewer start from the current ones.
+ * Bumped to start every viewer from the current defaults once. v2: the first release saved its defaults on every page
+ * load. v3 (Dec 2026, on the owner's ask): a one-off reset with the depth layers' removal, so viewers who had switched
+ * satellite, current flow or the grid off see them on again.
  */
-export const LAYER_STORAGE_KEY = "dive-current:map-layers:v2";
+export const LAYER_STORAGE_KEY = "dive-current:map-layers:v3";
 
 const OPENSEAMAP = '&copy; <a href="https://www.openseamap.org/">OpenSeaMap</a> contributors';
-const DEPTH_WMS = "https://depth.openseamap.org/geoserver/openseamap/wms";
 
 /** A stored choice, checked field by field. Anything unknown or malformed falls back to the default. */
 export function parseLayerChoice(raw: string | null | undefined): LayerChoice {
@@ -326,33 +311,6 @@ function overlayLayer(L: LeafletLib, id: OverlayId, map: LeafletMap, shelter: Sh
   switch (id) {
     case "seamarks":
       return L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png", { maxZoom: 18, attribution: OPENSEAMAP });
-    case "depthShading":
-      // GEBCO 2021 on a 15 arc-second grid (about 450 m): the shape of the atolls and the deep water, not a pass's sill.
-      return L.tileLayer.wms("https://geoserver.openseamap.org/geoserver/gwc/service/wms", {
-        layers: "gebco2021:gebco_2021",
-        format: "image/png",
-        transparent: true,
-        version: "1.1.1",
-        opacity: 0.8,
-        attribution: '<a href="https://www.gebco.net/">GEBCO 2021 Grid</a> via OpenSeaMap',
-      });
-    case "sonarDepths":
-      // Depths logged by boats that share their sonar tracks. Sparse in the Maldives.
-      return L.tileLayer.wms(DEPTH_WMS, {
-        layers: "openseamap:tracks_10m",
-        format: "image/png",
-        transparent: true,
-        version: "1.1.0",
-        attribution: OPENSEAMAP,
-      });
-    case "depthContours":
-      return L.tileLayer.wms(DEPTH_WMS, {
-        layers: "openseamap:contour2,openseamap:contour",
-        format: "image/png",
-        transparent: true,
-        version: "1.1.0",
-        attribution: OPENSEAMAP,
-      });
     case "reefZones":
     case "bottomTypes":
     case "reefOutline":
@@ -375,17 +333,14 @@ export function addMapLayers(
   const shelter = shelterLayer(L, map, options.shelter);
   const flow = flowLayer(L, map, options.flow);
   const choice = readLayerChoice();
-  choice.base = readableBase(choice);
   const bases: Record<string, Layer> = {};
   const overlays: Record<string, Layer> = {};
-  const baseById = new Map<BaseId, Layer>();
   const baseByLabel = new Map<string, BaseId>();
   const overlayByLabel = new Map<string, OverlayId>();
 
   for (const item of BASE_LAYERS) {
     const layer = baseLayer(L, item.id);
     bases[item.label] = layer;
-    baseById.set(item.id, layer);
     baseByLabel.set(item.label, item.id);
     if (item.id === choice.base) layer.addTo(map);
   }
@@ -400,14 +355,13 @@ export function addMapLayers(
 
   // Leaflet adds layers only once the map has its first view, and removes them all when it is torn down. Both fire
   // the switcher's events, so listen only in between: from the first view (after the initial adds) until unload.
-  map.whenReady(() => listenForChoices(map, choice, baseById, baseByLabel, overlayByLabel));
+  map.whenReady(() => listenForChoices(map, choice, baseByLabel, overlayByLabel));
   return { readSea: shelter.read, setFlowArrows: flow.setArrows };
 }
 
 function listenForChoices(
   map: LeafletMap,
   choice: LayerChoice,
-  baseById: ReadonlyMap<BaseId, Layer>,
   baseByLabel: ReadonlyMap<string, BaseId>,
   overlayByLabel: ReadonlyMap<string, OverlayId>,
 ): void {
@@ -429,16 +383,6 @@ function listenForChoices(
     if (!id) return;
     choice.overlays[id] = on;
     saveLayerChoice(choice);
-    const next = readableBase(choice);
-    if (next === choice.base) return;
-    // After the switcher finishes this click, so it redraws its radio buttons for the new base.
-    const from = baseById.get(choice.base);
-    const to = baseById.get(next);
-    setTimeout(() => {
-      if (unloading) return;
-      if (from) map.removeLayer(from);
-      if (to) map.addLayer(to); // fires baselayerchange, which saves the new base
-    }, 0);
   };
   map.on("overlayadd", setOverlay(true));
   map.on("overlayremove", setOverlay(false));

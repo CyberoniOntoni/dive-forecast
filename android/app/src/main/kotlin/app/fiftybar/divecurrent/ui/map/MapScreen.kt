@@ -178,6 +178,8 @@ fun MapScreen(
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
   var layersOpen by remember { mutableStateOf(false) }
+  // The map key's panel (legends and credits), folded until the "i" button opens it; closed again each time the map opens.
+  var keyOpen by remember { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
   // The web list's atoll picker: "" for all atolls. Picking one also moves the map there.
   // Kept between launches too, so a saved atoll's menu is where the diver left it.
@@ -332,13 +334,20 @@ fun MapScreen(
         // Under the list or another screen the map is hidden: no particles drift unseen.
         flowRasters = if (layers.flow && !listShown && !covered) flowState.rasters else emptyList(),
         flowStill = reducedMotion,
+        // While the key is open, a tap on the map only closes it, and a pan or zoom closes it, as on the web.
+        onAnyTap = { keyOpen.also { keyOpen = false } },
+        onGestureStart = { keyOpen = false },
       )
       Column(
-        // Several legends can be on at once: they scroll rather than run off a small screen.
+        // The key button, its panel when open, and the sheltered-water legend (also its hour picker) under the top bar.
         Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = TOP_BAR_ROOM - 8.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 300.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        MapKeyButton(open = keyOpen, onClick = { keyOpen = !keyOpen })
+        if (keyOpen) {
+          MapKeyPanel(layers = layers, imagery = savedImageryBoxes().isNotEmpty(), atlasZoomedOut = atlasState.zoomedOut, flow = flowState)
+        }
         if (layers.shelter) {
           ShelterLegend(
             state = shelterState,
@@ -348,11 +357,6 @@ fun MapScreen(
             modifier = Modifier.fillMaxWidth(),
           )
         }
-        // In the web menu's order.
-        for (overlay in MapOverlay.entries.mapNotNull { it.atlas }.filter { it in layers.atlas }) {
-          AtlasLegend(overlay, zoomedOut = overlay in atlasState.zoomedOut)
-        }
-        if (layers.flow) FlowLegend(flowState)
       }
     }
     AnimatedVisibility(
@@ -397,7 +401,10 @@ fun MapScreen(
       counts = counts.takeIf { hasHour },
       strength = picked,
       onStrength = { strength = if (strength == it) null else it },
-      onLayers = { layersOpen = true },
+      onLayers = {
+        layersOpen = true
+        keyOpen = false
+      },
       layersMenu = { LayersMenu(expanded = layersOpen, layers = layers, onChoose = ::choose, onDismiss = { layersOpen = false }) },
       modifier = Modifier.align(Alignment.TopCenter),
     )

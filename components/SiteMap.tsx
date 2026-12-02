@@ -8,7 +8,7 @@ import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import type { NavDraw } from "@/components/BoatNav";
 import { drawNav, navBounds } from "@/components/boat-nav-layer";
-import { attachCredits } from "@/components/map-credit";
+import { attachMapKey } from "@/components/map-key";
 import { escapeHtml, leafletApi } from "@/components/leaflet-api";
 import { MAP_STYLE } from "@/components/map-style";
 import { CurrentOverlay, hasForecast, type SiteGlance } from "@/components/CurrentOverlay";
@@ -188,7 +188,7 @@ function mountDiveMap(
   else frameSites(L, map, siteGlances);
   // Layers credit themselves once the map has a view, so this goes after them: the open credits start with the
   // imagery credit.
-  const detachCredits = attachCredits(map);
+  const detachCredits = attachMapKey(map);
 
   // The one owner of a map click: placing a new site's pin, else picking a boat destination, else dismissing the
   // spotlight ring, else reading the sea state where the sheltered-water layer is on.
