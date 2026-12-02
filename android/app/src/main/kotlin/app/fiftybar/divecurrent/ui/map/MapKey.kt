@@ -24,7 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,8 +100,8 @@ fun MapKeyPanel(layers: MapLayers, imagery: Boolean, atlasZoomedOut: Set<AtlasOv
         FlowLegend(flow, inKey = true)
         HorizontalDivider(color = colors.line)
       }
-      // The credits are long: folded under their own title until a second tap opens them.
-      var creditsOpen by rememberSaveable { mutableStateOf(false) }
+      // The credits are long: folded under their own title until a second tap opens them, again at each opening.
+      var creditsOpen by remember { mutableStateOf(false) }
       Row(
         Modifier.fillMaxWidth()
           .heightIn(min = 36.dp)

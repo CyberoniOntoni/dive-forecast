@@ -178,8 +178,8 @@ fun MapScreen(
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
   var layersOpen by remember { mutableStateOf(false) }
-  // The map key's panel (legends and credits), folded until the "i" button opens it.
-  var keyOpen by rememberSaveable { mutableStateOf(false) }
+  // The map key's panel (legends and credits), folded until the "i" button opens it; closed again each time the map opens.
+  var keyOpen by remember { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
   // The web list's atoll picker: "" for all atolls. Picking one also moves the map there.
   // Kept between launches too, so a saved atoll's menu is where the diver left it.

@@ -102,6 +102,11 @@ export function attachMapKey(map: LeafletMapType): () => void {
   }
 
   const setPanelOpen = (open: boolean) => {
+    // Each opening starts with the credits folded again.
+    if (open) {
+      credits.hidden = true;
+      creditsTitle.setAttribute("aria-expanded", "false");
+    }
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
