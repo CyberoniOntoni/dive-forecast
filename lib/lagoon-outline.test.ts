@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, lagoonSources, outlineAtolls } from "./load-site";
+import { clearLagoonMemo, driftLenders, lagoonSources, outlineAtolls } from "./load-site";
 import * as Marine from "./marine";
 import { crossesRim } from "./site-type";
 import { readCatalog } from "./store";
@@ -46,5 +46,17 @@ describe("a lagoon two atolls share", () => {
     const atollOf = new Map(catalog.sites.map((site) => [site.id, site.atollId]));
     expect(opened.length).toBeGreaterThan(0);
     expect(opened.every((id) => atollOf.get(id) === "baa")).toBe(true);
+  });
+});
+
+describe("drift shared across an outline two atolls share", () => {
+  it("lends between channel sites either side of the line between North and South Ari", () => {
+    const catalog = readCatalog();
+    const south = catalog.atolls.find((atoll) => atoll.id === "south-ari")!;
+    const moofushi = catalog.sites.find((site) => site.id === "moofushi-kandu")!;
+    expect(moofushi.atollId).toBe("south-ari");
+    const own = Marine.seawardPoint(moofushi.lat, moofushi.lon, 270);
+    const lenders = driftLenders(moofushi, catalog.sites, south, own).map((lender) => lender.pin.atollId);
+    expect(lenders).toContain("north-ari");
   });
 });

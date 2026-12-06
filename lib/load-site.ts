@@ -191,11 +191,17 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
  */
 export function outlineAtolls(atoll: Atoll): Atoll[] {
   if (!atoll.rimSourceUrl) return [atoll];
-  const partners = readCatalog().atolls.filter(
-    (other) => other.id !== atoll.id && other.rimSourceUrl === atoll.rimSourceUrl,
-  );
+  const key = `${atoll.id}|${atoll.rimSourceUrl}`;
+  let partners = partnerMemo.get(key);
+  if (!partners) {
+    partners = readCatalog().atolls.filter((other) => other.id !== atoll.id && other.rimSourceUrl === atoll.rimSourceUrl);
+    partnerMemo.set(key, partners);
+  }
   return [atoll, ...partners];
 }
+
+/** The catalog's atolls are static data: each atoll's outline partners are looked up once. */
+const partnerMemo = new Map<string, Atoll[]>();
 
 /**
  * A lagoon site's hours from the flow between the rim's openings, or null when the atoll has no outline or ring
@@ -440,7 +446,7 @@ const lineUpKeys = new WeakMap<readonly Site[], Map<string, string>>();
  * rim depends on the passes near it and on its alongReef and flowFromSiteId, and a fallback bearing on the seeded
  * mates, so any change among them must miss the memo.
  */
-function atollMatesKey(atoll: Atoll, mates: readonly Site[]): string {
+function atollMatesKey(atoll: Atoll, mates: readonly Site[], owners: ReadonlySet<string> = new Set([atoll.id])): string {
   let byAtoll = lineUpKeys.get(mates);
   if (!byAtoll) lineUpKeys.set(mates, (byAtoll = new Map()));
   const kept = byAtoll.get(atoll.id);
@@ -451,7 +457,7 @@ function atollMatesKey(atoll: Atoll, mates: readonly Site[]): string {
   let second = 0x01000193;
   let count = 0;
   for (const mate of mates) {
-    if (mate.atollId !== atoll.id) continue;
+    if (!owners.has(mate.atollId)) continue;
     count += 1;
     const text = `${mate.id}:${mate.lat}:${mate.lon}:${mate.siteType ?? ""}:${mate.siteTypeSource ?? ""}:${mate.sourceUrl}:${mate.inwardBearingDeg ?? ""}:${mate.alongReef ?? ""}:${mate.flowFromSiteId ?? ""}|`;
     for (let at = 0; at < text.length; at += 1) {
@@ -470,8 +476,8 @@ export type DriftLender = { pin: Site; point: { lat: number; lon: number } };
 
 /**
  * The sample points that lend a site their drift (lib/drift-smoothing.ts): those of the other catalog channel sites
- * of its atoll (crossing the rim, so passes, channel thilas, corners and funnel walls) within DRIFT_SMOOTHING_MAX_KM
- * of its own sample point. Pins added in the app never lend, so a new pin never shifts the catalog's forecasts; they
+ * round its outline, an atoll sharing it included (outlineAtolls; crossing the rim, so passes, channel thilas, corners
+ * and funnel walls) within DRIFT_SMOOTHING_MAX_KM of its own sample point. Pins added in the app never lend, so a new pin never shifts the catalog's forecasts; they
  * still borrow. How much each lends is decided once their series are in (driftShares). Kept per site and atoll
  * line-up: resolving a bearing walks the outline.
  */
@@ -481,21 +487,26 @@ export function driftLenders(
   atoll: Atoll,
   own: { lat: number; lon: number },
 ): DriftLender[] {
-  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${own.lat}|${own.lon}|${atollMatesKey(atoll, mates)}`;
+  // An atoll sharing the outline (North and South Ari) is the same sea: its channels lend across the line between them.
+  const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
+  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${own.lat}|${own.lon}|${atollMatesKey(atoll, mates, new Set(owners.keys()))}`;
   const kept = lenderMemo.get(key);
   if (kept) return kept;
-  const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
-  const rim = rimForAtoll(atoll);
   const found = mates
     .filter(
       (mate) =>
         mate.id !== site.id &&
-        mate.atollId === atoll.id &&
+        owners.has(mate.atollId) &&
         mate.sourceUrl !== "user" &&
         distanceKm(mate, site) <= LENDER_PIN_REACH_KM &&
         crossesRim(mate, mates),
     )
-    .map((mate) => ({ pin: mate, point: samplePoint(mate, resolveBearing(mate, mates, outside, rim).deg) }))
+    .map((mate) => {
+      // Each lender's sample point as its own forecast places it: its own atoll's ocean point and outline.
+      const owner = owners.get(mate.atollId) ?? atoll;
+      const deg = resolveBearing(mate, mates, { lat: owner.oceanLat, lon: owner.oceanLon }, rimForAtoll(owner)).deg;
+      return { pin: mate, point: samplePoint(mate, deg) };
+    })
     .filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
   if (lenderMemo.size >= LENDER_MEMO_MAX) lenderMemo.clear();
   lenderMemo.set(key, found);
