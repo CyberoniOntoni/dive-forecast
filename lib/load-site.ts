@@ -44,6 +44,7 @@ import type {
   SiteType,
 } from "./types";
 import { readDataFile } from "./data-files";
+import { readCatalog } from "./store";
 
 
 export type SiteLoad = {
@@ -121,7 +122,8 @@ export function clearLagoonMemo(): void {
 
 /**
  * The openings of an atoll's lagoon: its porous rim from the ring points, and each channel dive site (pass, channel
- * thila, corner) with its own net flow. Empty when the atoll has no ring level yet. Kept ten minutes per atoll and
+ * thila, corner) round its outline with its own net flow, those of an atoll sharing the outline included
+ * (outlineAtolls), so North Ari's lagoon sites feel South Ari's channels as the map's flow layer does. Empty when the atoll has no ring level yet. Kept ten minutes per atoll and
  * shared by every lagoon site asking at once, unless a ring point or channel was still waiting on its first fetch:
  * then the next load builds them again with whatever has arrived.
  */
@@ -138,13 +140,15 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     if (ring.level.length === 0) return [];
     let pending = (ring.pending ?? 0) > 0;
     const rim = rimForAtoll(atoll);
-    const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
-    const channels = mates.filter(
-      (mate) => mate.atollId === atoll.id && crossesRim(mate, mates),
-    );
+    // Atolls drawn on one outline share one lagoon: every channel round it is an opening, whichever atoll it is filed
+    // under, each read as its own forecast reads it (its own atoll's ocean point and drift lenders).
+    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
+    const channels = mates.filter((mate) => owners.has(mate.atollId) && crossesRim(mate, mates));
     const fetched = await Promise.all(
       channels.map(async (channel) => {
-        const { deg } = resolveBearing(channel, mates, outside, rim);
+        const owner = owners.get(channel.atollId) ?? atoll;
+        const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
+        const { deg } = resolveBearing(channel, mates, outside, rimForAtoll(owner));
         const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
           ...options,
           seawardKm: seawardKmFor(channel.id),
@@ -155,7 +159,7 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
         }
         // The same shared drift the channel's own forecast uses (checkedMarine).
         if (marine.fromFallback) return { channel, hours: marine.hours, deg };
-        const shared = await sharedDriftHours(channel, mates, atoll, deg, marine.hours, options);
+        const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, options);
         if (shared.pending) pending = true;
         return { channel, hours: shared.hours, deg };
       }),
@@ -179,6 +183,18 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   })().finally(() => lagoonLoading.delete(memoKey));
   lagoonLoading.set(memoKey, load);
   return load;
+}
+
+/**
+ * The atoll and the others drawn on the same outline (North and South Ari round Ari, Gaafu Alif and Gaafu Dhaalu round
+ * Huvadhu), which share one lagoon and one ring. The atoll itself first; just it when it has no outline of its own.
+ */
+export function outlineAtolls(atoll: Atoll): Atoll[] {
+  if (!atoll.rimSourceUrl) return [atoll];
+  const partners = readCatalog().atolls.filter(
+    (other) => other.id !== atoll.id && other.rimSourceUrl === atoll.rimSourceUrl,
+  );
+  return [atoll, ...partners];
 }
 
 /**
