@@ -2,7 +2,7 @@
 
 Maldives dive-site current forecast for guides and liveaboard crews, live at [50bar.app](https://50bar.app) and on Google Play as **50Bar: Maldives Dive Currents** (Android). The brand is spelled 50Bar; the domain stays lowercase. The repository and npm package keep the older name `dive-current`. Open a site, move the time slider (about a week ahead), and read which way the current runs, how strong it is (slack, mild, strong, very strong), and how much to trust the call before the site goes on the board. The catalog holds 346 sites across the atolls (75 passes, 41 channel thilas, 24 corners, 86 outer walls, 7 strait walls and 113 lagoon sites), and divers can add more.
 
-The forecast uses Open-Meteo sea level and ocean current, sampled about 3 km seaward of each pin and round each atoll's outline. What it shows depends on where the site is:
+The forecast uses [Open-Meteo](https://open-meteo.com/) sea level and ocean current (the Mercator SMOC ocean model, tide included), sampled about 3 km seaward of each pin and round each atoll's outline. What it shows depends on where the site is:
 
 - **Channels** (passes, channel thilas, corners): incoming or outgoing. The tide fills and empties the lagoon, the monsoon current pushes through the atoll (channels facing it run in, the far side out), and the level difference across the atoll lets opposite sides run opposite ways.
 - **Outer walls** with land or solid reef behind them: a compass direction along the reef, turning with the tide, with the monsoon drift making one way stronger or longer.
@@ -20,6 +20,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Widen the window past about 1024 px for the side list. Narrower widths use the phone drawer.
+
+Signing in needs `AUTH_SECRET` and an email route (Mailgun keys); without them the site still reads, but nobody can sign in. The full list of variables and secrets, and how to set them, is in [CLOUDFLARE.md](CLOUDFLARE.md) § Sign-in. On Node, `SITE_PHOTO_DIR` and `IMAGERY_DIR` move the diver-photo and Sentinel-2 folders from their defaults under `data/`.
 
 CI (`.github/workflows/ci.yml`) runs these four on every push and pull request; run them before pushing:
 
@@ -92,6 +94,8 @@ The app's saved-atoll satellite imagery is made from Copernicus Sentinel-2 data 
 Channel depths in `data/sites.json` (`gridDepthMeanM`, `gridDepthMaxM`) are measured on the Maldives bathymetry grid by Shuaib Rasheed, Simon C. Warder, Yves Plancherel and Matthew D. Piggott: *An Improved Gridded Bathymetric Data Set and Tidal Model for the Maldives Archipelago*, Earth and Space Science 8 (2021), [doi:10.1029/2020EA001207](https://doi.org/10.1029/2020EA001207). The paper is CC BY-NC 4.0. The forecast uses the crossings marked `ok` to size channels that have no published section.
 
 Dive site positions in `data/sites.json` come mostly from the Maldives dive guide on SeaSketch; others from OpenStreetMap (© OpenStreetMap contributors, ODbL), [Wannadive](https://www.wannadive.net/), [Dive Planner Pro](https://diveplannerpro.com/) and PADI, each named in the site's `sourceUrl`. 25 Gaafu Alif and Raa sites come from the owner's own guiding (an empty `sourceUrl`; see `data/sources/gaafu-alif-divesites.json`). Sites marked `pinPlacement: "imagery"` are named by their source but placed on the channel by hand from satellite imagery; the site page says "position approximate".
+
+The seaward sample point is checked against the GEBCO 2026 grid (GEBCO Compilation Group, doi:[10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa); `data/seaward-floor.json`, rebuilt by `npm run sample-floors`) so it falls in open water outside the reef. The model's tide timing is checked against the University of Hawaii Sea Level Center (UHSLC) tide gauges (`npm run tide-check`).
 
 `data/marine-cache` holds fetched Open-Meteo hours and is not part of the repo. `data/store.json` holds reports, ratings, and sites added in the app.
 
