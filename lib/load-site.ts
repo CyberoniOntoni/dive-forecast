@@ -16,6 +16,7 @@ import {
 } from "./forecast";
 import { applyAxisReports } from "./axis-reports";
 import {
+  balancedSources,
   channelSource,
   channelWeights,
   lagoonHours,
@@ -171,13 +172,14 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     // The rim leaks over reef flats and through gaps, not through islands (openRimSources).
     // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level, so no head across it.
     const porous = rimSources(ring, atoll.flowOnly ? Infinity : undefined);
-    const sources = [
+    // The water that comes in must go out over a tide or two: the lagoon sets up until it does (balancedSources).
+    const sources = balancedSources([
       ...(rim ? openRim(atoll.id, porous, rim) : porous),
       ...loadedChannels.map((item, index) => ({
         ...channelSource(item.channel, item.hours, item.deg, ring.level, weights[index]),
         siteId: item.channel.id,
       })),
-    ];
+    ]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources });
     return sources;
   })().finally(() => lagoonLoading.delete(memoKey));

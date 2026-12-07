@@ -140,6 +140,42 @@ export function channelWeights(points: readonly Point[], weightKm: number = CHAN
   return points.map((_, index) => weightKm / groups[groupOf[index]].length);
 }
 
+/** Hours each side of an hour over which the lagoon's net exchange must come to nothing (balancedSources): 25 in all. */
+const BALANCE_HALF_HOURS = 12;
+
+/**
+ * The openings with the lagoon's water budget closed. Water in must equal water out over a tide or two, or the lagoon
+ * would rise for good. Real atolls do this by setting up: windward reef flats and passes take water in, the lagoon
+ * stands a few centimetres above the sea, and the lee passes carry it out (Rocas Atoll; Cocos Keeling; Callaghan et
+ * al. 2006). The openings as modelled do not: catalog channel pins cluster on the east rims, each a 2 km opening
+ * with the monsoon pushing in, and nothing on the lee carries their water out. In the first NE-monsoon week (6 Dec
+ * 2026) the mean net exchange into North Malé was 0.42 of its tidal swing and into Baa 0.69. So each hour, the mean
+ * net exchange over the 25 hours round it (Σ flow × weight, fewer hours at the ends of the series) is taken back out
+ * of every opening evenly per km of weight: a uniform setup of the lagoon to first order (deep passes would take
+ * more of it in reality). The tide's own exchange, which averages out over 25 hours, is untouched. Returned in the
+ * order given; unchanged with no weight.
+ */
+export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
+  const totalKm = sources.reduce((sum, source) => sum + source.weightKm, 0);
+  if (!(totalKm > 0)) return [...sources];
+  const times = [...new Set(sources.flatMap((source) => [...source.flow.keys()]))].sort();
+  const exchange = times.map((time) =>
+    sources.reduce((sum, source) => sum + (source.flow.get(time) ?? 0) * source.weightKm, 0),
+  );
+  const offset = new Map<string, number>();
+  times.forEach((time, index) => {
+    const from = Math.max(0, index - BALANCE_HALF_HOURS);
+    const to = Math.min(times.length, index + BALANCE_HALF_HOURS + 1);
+    let sum = 0;
+    for (let at = from; at < to; at += 1) sum += exchange[at];
+    offset.set(time, sum / (to - from) / totalKm);
+  });
+  return sources.map((source) => ({
+    ...source,
+    flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])),
+  }));
+}
+
 /** A known channel as an opening: its own net flow from the channel model, weighted CHANNEL_WEIGHT_KM. */
 export function channelSource(
   point: Point,

@@ -172,9 +172,38 @@ type ClassifiedBase = {
   head: readonly number[];
 };
 
-/** Through-flow plus head drive at a report, `lag` hours from its hour. */
-function addedAt(item: ClassifiedBase, lag: number): number {
-  return item.through + (item.head[WINDOW_HALF_HOURS + lag] ?? 0);
+/** A report's tide slope `lag` hours from its hour with its head drive and through-flow on, combined as combineDrives does. */
+function netAt(item: ClassifiedBase, tideSlope: number, lag: number): number {
+  return combineDrives(tideSlope + (item.head[WINDOW_HALF_HOURS + lag] ?? 0), item.through);
+}
+
+/**
+ * The tide's drive (its slope, with the head across the atoll) and the monsoon push (through-flow) as one net flow,
+ * slope units. Each drives the channel with a difference in water level, and the water through a channel runs at
+ * the square root of the level difference across it (Bernoulli, and quadratic bed friction alike), so the two add as
+ * heads (speed × |speed|), not as speeds. The sign is the same as adding them, so every turn stays where it was;
+ * where both run one way the sum is smaller, and where they oppose it is larger. Up to model 38 they were added as
+ * speeds, which overstated the peaks by a fifth or so when a monsoon push ran with the tide.
+ */
+export function combineDrives(tide: number, push: number): number {
+  const head = tide * Math.abs(tide) + push * Math.abs(push);
+  return Math.sign(head) * Math.sqrt(Math.abs(head));
+}
+
+/**
+ * The extra slope to add at each hour (flowSeries) so the net flow's slope there is combineDrives of the tide's
+ * own slope plus the head drive, and the through-flow. Where the hour has no tide slope from the hour before (the
+ * first hour, or one after a gap) the two are added as before: no slope there reads that hour's extra.
+ */
+function netExtras(residual: readonly (number | null)[], through: readonly number[], head: readonly number[]): number[] {
+  return residual.map((level, index) => {
+    const before = index > 0 ? residual[index - 1] : null;
+    const push = through[index] ?? 0;
+    const drive = head[index] ?? 0;
+    if (level == null || before == null) return push + drive;
+    const tide = level - before;
+    return combineDrives(tide + drive, push) - tide;
+  });
 }
 
 type ClassifiedReport =
@@ -195,7 +224,7 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   // Tide plus through-flow: everything that decides direction and strength reads its slope.
   const throughOnly = throughflowSeries(hours, input.inwardBearingDeg);
   const head = headSeries(hours, residual, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
-  const flow = flowSeries(residual, addSeries(throughOnly, head));
+  const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
   const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
@@ -251,10 +280,6 @@ function headSeries(
     return level - lagoon;
   });
   return onRealTime(difference).map((value) => (value == null ? 0 : value / tauHours));
-}
-
-function addSeries(left: readonly number[], right: readonly number[]): number[] {
-  return left.map((value, index) => value + (right[index] ?? 0));
 }
 
 /**
@@ -468,7 +493,7 @@ export function netFlowSeries(input: ForecastInput): (number | null)[] {
   const residual = residualSeries(hours);
   const through = throughflowSeries(hours, input.inwardBearingDeg);
   const head = headSeries(hours, residual, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
-  const flow = flowSeries(residual, addSeries(through, head));
+  const flow = flowSeries(residual, netExtras(residual, through, head));
   return flow.map((level, index) => (level == null ? null : slopeFromResidual(flow, index)));
 }
 
@@ -527,7 +552,7 @@ function applyPullSlopes(
 ): void {
   for (const item of classified) {
     if (item.seriesIndex < 0) {
-      item.pullSlope = item.storedHourSlope == null ? null : item.storedHourSlope + addedAt(item, 0);
+      item.pullSlope = item.storedHourSlope == null ? null : netAt(item, item.storedHourSlope, 0);
       continue;
     }
     const shifted = shiftIndex(hours, item.seriesIndex, offset);
@@ -988,7 +1013,7 @@ function tideDirectionAtLag(
   if (item.kind === "single-slope") {
     // One stored slope can support lag 0 or a 6-hour flip, not a measured intermediate lag. Six hours on the tide has
     // turned; with no through-flow so has the flow, but with through-flow one slope cannot say.
-    const sign = directionFromSlope(item.slope + addedAt(item, 0));
+    const sign = directionFromSlope(netAt(item, item.slope, 0));
     if (!sign) return null;
     if (lag === 0) return sign;
     const tideOnly = item.through === 0 && item.head.every((value) => value === 0);
@@ -998,7 +1023,7 @@ function tideDirectionAtLag(
   if (item.kind === "slope-window") {
     const slope = item.slopes[WINDOW_HALF_HOURS + lag];
     if (typeof slope !== "number" || !Number.isFinite(slope)) return null;
-    return directionFromSlope(slope + addedAt(item, lag));
+    return directionFromSlope(netAt(item, slope, lag));
   }
   const index = shiftIndex(hours, item.index, lag);
   if (index < 0) return null;
@@ -1057,7 +1082,7 @@ function ownHourBands(
  */
 function storedPrior(item: ClassifiedReport, offset: number, constriction: number): Strength | null {
   if (item.storedHourSlope == null) return null;
-  if (!isGradedStored(item)) return Math.abs(item.storedHourSlope + addedAt(item, 0)) < SLACK_SLOPE_M ? "slack" : "mild";
+  if (!isGradedStored(item)) return Math.abs(netAt(item, item.storedHourSlope, 0)) < SLACK_SLOPE_M ? "slack" : "mild";
   return gradedStoredBand(item, offset, constriction);
 }
 
@@ -1075,11 +1100,11 @@ function gradedStoredBand(item: ClassifiedReport, offset: number, constriction: 
   // Thirteen hours span more than a half cycle, so the window holds this run's steepest hour.
   const tides = item.slopes.map((value) => (typeof value === "number" ? Math.abs(value) : 0));
   const nets = item.slopes.map((value, index) =>
-    typeof value === "number" ? Math.abs(value + addedAt(item, index - WINDOW_HALF_HOURS)) : 0,
+    typeof value === "number" ? Math.abs(netAt(item, value, index - WINDOW_HALF_HOURS)) : 0,
   );
   const stats: TideStats = { range, maxAbs: Math.max(...nets), maxAbsTide: Math.max(...tides) };
   const envelope = envelopeFor(stats, constriction);
-  return envelope == null ? null : hourlyStrength(Math.abs(slope + addedAt(item, offset)), stats.maxAbs as number, envelope);
+  return envelope == null ? null : hourlyStrength(Math.abs(netAt(item, slope, offset)), stats.maxAbs as number, envelope);
 }
 
 function laggedSlopeBand(
