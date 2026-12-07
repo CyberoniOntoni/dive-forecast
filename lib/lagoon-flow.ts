@@ -158,21 +158,22 @@ const HOUR_MS = 60 * 60 * 1000;
  * the window's hours where each has a value), so a channel whose series ends early (series are refreshed at
  * different times) neither counts its inflow after it ends nor has it taken out of the others. An hour whose
  * window runs off the series (the first and last 12) takes the nearest full window's correction: a short window
- * would not cancel the tide's own exchange, which a full 25 hours does. Returned in the order given; unchanged with
- * no weight, or with no full window anywhere.
+ * would not cancel the tide's own exchange, which a full 25 hours does; that window is still read over the openings
+ * present at the hour corrected. Returned in the order given; an hour with no full window for its openings, and
+ * every hour with no weight, unchanged.
  */
 export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
   const weighted = sources.filter((source) => source.weightKm > 0);
   const times = [...new Set(weighted.flatMap((source) => [...source.flow.keys()]))].sort();
   if (times.length === 0) return [...sources];
   const ms = times.map((time) => parseWall(time));
-  const offsets: (number | null)[] = times.map((time, index) => {
-    const present = weighted.filter((source) => source.flow.has(time));
+  // Net exchange per km of `present` over the 25 clock hours centred on times[center]; null unless all 25 have one.
+  const windowOffset = (center: number, present: readonly LagoonSource[]): number | null => {
     let exchange = 0;
     let weightKm = 0;
     let hours = 0;
     for (let other = 0; other < times.length; other += 1) {
-      if (Math.abs(ms[other] - ms[index]) > BALANCE_HALF_HOURS * HOUR_MS) continue;
+      if (Math.abs(ms[other] - ms[center]) > BALANCE_HALF_HOURS * HOUR_MS) continue;
       let counted = false;
       for (const source of present) {
         const value = source.flow.get(times[other]);
@@ -184,15 +185,20 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
       if (counted) hours += 1;
     }
     return hours === 2 * BALANCE_HALF_HOURS + 1 && weightKm > 0 ? exchange / weightKm : null;
+  };
+  const byDistance = (index: number) =>
+    times.map((_, other) => other).sort((a, b) => Math.abs(ms[a] - ms[index]) - Math.abs(ms[b] - ms[index]));
+  const offset = new Map<string, number>();
+  times.forEach((time, index) => {
+    // Always the openings present at this hour, also when the window is borrowed from the nearest full one.
+    const present = weighted.filter((source) => source.flow.has(time));
+    for (const center of byDistance(index)) {
+      const value = windowOffset(center, present);
+      if (value == null) continue;
+      offset.set(time, value);
+      return;
+    }
   });
-  const full = offsets.flatMap((value, index) => (value == null ? [] : [index]));
-  if (full.length === 0) return [...sources];
-  const offset = new Map(
-    times.map((time, index) => {
-      const nearest = full.reduce((best, item) => (Math.abs(ms[item] - ms[index]) < Math.abs(ms[best] - ms[index]) ? item : best));
-      return [time, offsets[index] ?? (offsets[nearest] as number)];
-    }),
-  );
   return sources.map((source) => ({
     ...source,
     flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])),

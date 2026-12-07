@@ -4,7 +4,7 @@ import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGO
 import { readIslands } from "../lib/islands";
 import { seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
-import { rimForAtoll, type RimRing } from "../lib/rim";
+import { rimForAtoll, rimWayId, type RimRing } from "../lib/rim";
 import { crossesRim } from "../lib/site-type";
 import { outlineAtolls } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
@@ -52,11 +52,17 @@ const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
 async function loadAtolls(): Promise<Atoll[]> {
   const catalog = readCatalog();
   const atolls: Atoll[] = [];
+  // One entry per outline: atolls sharing one (Ari, Huvadhoo) are one lagoon, counted once.
+  const seen = new Set<string>();
   // Flow-only outlines have no sites to calibrate against.
   for (const atoll of catalog.atolls.filter((item) => !item.flowOnly)) {
     const rim = rimForAtoll(atoll);
     if (!rim) continue;
-    const lagoon = catalog.sites.filter((site) => site.atollId === atoll.id && site.siteType === "lagoon");
+    const outline = rimWayId(atoll) || atoll.id;
+    if (seen.has(outline)) continue;
+    seen.add(outline);
+    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
+    const lagoon = catalog.sites.filter((site) => owners.has(site.atollId) && site.siteType === "lagoon");
     if (lagoon.length === 0) continue;
     const samples = ringSamples(rim);
     const series = await limited(samples.map((sample) => () => longSeries(sample.seaward.lat, sample.seaward.lon)));
@@ -64,7 +70,6 @@ async function loadAtolls(): Promise<Atoll[]> {
     if (usable.length < 9) continue;
     const ring: AtollRing = { samples, series, level: ringLevelFromSeries(usable) };
     // Every channel round the outline, those of an atoll sharing it included, each from its own atoll (as lagoonSources).
-    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
     const across = catalog.sites.filter((site) => owners.has(site.atollId) && crossesRim(site, catalog.sites));
     const channels = (
       await limited(

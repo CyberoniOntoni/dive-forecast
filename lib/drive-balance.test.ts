@@ -78,6 +78,10 @@ describe("the lagoon's water budget", () => {
     const balanced = balancedSources([channel, source(6, tide)]);
     // Hour 45: the channel has ended, the rim alone nets about nothing over its window, so it keeps its own flow.
     expect(Math.abs(balanced[1].flow.get(times[45])! - tide(45))).toBeLessThan(0.02);
+    // Ending within the last 12 hours: the borrowed window is read over the rim alone too.
+    const late: LagoonSource = { ...channel, flow: new Map(times.slice(0, 55).map((time, i) => [time, tide(i) + 0.3])) };
+    const lateBalanced = balancedSources([late, source(6, tide)]);
+    for (const at of [56, 59]) expect(Math.abs(lateBalanced[1].flow.get(times[at])! - tide(at))).toBeLessThan(0.02);
   });
 
   it("changes nothing with no weight", () => {
