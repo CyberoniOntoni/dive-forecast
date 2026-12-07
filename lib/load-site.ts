@@ -125,7 +125,7 @@ export function clearLagoonMemo(): void {
 /**
  * The openings of an atoll's lagoon: its porous rim from the ring points, and each channel dive site (pass, channel
  * thila, corner) round its outline with its own net flow, those of an atoll sharing the outline included
- * (outlineAtolls), so North Ari's lagoon sites feel South Ari's channels as the map's flow layer does. Empty when the atoll has no ring level yet. Kept ten minutes per atoll and
+ * (outlineAtolls), so North Ari's lagoon sites feel South Ari's channels as the map's flow layer does. Empty when the atoll has no ring level yet. Kept ten minutes per outline and
  * shared by every lagoon site asking at once, unless a ring point or channel was still waiting on its first fetch:
  * then the next load builds them again with whatever has arrived.
  */
@@ -138,18 +138,20 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   const lagoonLoading = lagoonLoadsInFlight();
   const running = lagoonLoading.get(memoKey);
   if (running) return running;
+  // Built from the outline's first atoll by id, whichever atoll asks, so the memo does not depend on who came first.
+  const [canonical] = [...outlineAtolls(atoll)].sort((a, b) => a.id.localeCompare(b.id));
   const load = (async () => {
-    const ring = await atollRing(atoll, options);
+    const ring = await atollRing(canonical, options);
     if (ring.level.length === 0) return [];
     let pending = (ring.pending ?? 0) > 0;
-    const rim = rimForAtoll(atoll);
+    const rim = rimForAtoll(canonical);
     // Atolls drawn on one outline share one lagoon: every channel round it is an opening, whichever atoll it is filed
     // under, each read as its own forecast reads it (its own atoll's ocean point and drift lenders).
-    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
+    const owners = new Map(outlineAtolls(canonical).map((owner) => [owner.id, owner]));
     const channels = mates.filter((mate) => owners.has(mate.atollId) && crossesRim(mate, mates));
     const fetched = await Promise.all(
       channels.map(async (channel) => {
-        const owner = owners.get(channel.atollId) ?? atoll;
+        const owner = owners.get(channel.atollId) ?? canonical;
         const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
         const { deg } = resolveBearing(channel, mates, outside, rimForAtoll(owner));
         const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
@@ -173,10 +175,11 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     const weights = channelWeights(loadedChannels.map((item) => item.channel));
     // The rim leaks over reef flats and through gaps, not through islands (openRimSources).
     // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level, so no head across it.
-    const porous = rimSources(ring, atoll.flowOnly ? Infinity : undefined);
+    const porous = rimSources(ring, canonical.flowOnly ? Infinity : undefined);
     // The water that comes in must go out over a tide or two: the lagoon sets up until it does (balancedSources).
+    // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
     const sources = balancedSources([
-      ...(rim ? openRim(atoll.id, porous, rim) : porous),
+      ...(rim ? openRim(canonical.id, porous, rim) : porous),
       ...loadedChannels.map((item, index) => ({
         ...channelSource(item.channel, item.hours, item.deg, ring.level, weights[index]),
         siteId: item.channel.id,
@@ -192,6 +195,8 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
 /**
  * The atoll and the others drawn on the same outline (North and South Ari round Ari, Gaafu Alif and Gaafu Dhaalu round
  * Huvadhu), which share one lagoon and one ring. The atoll itself first; just it when it has no outline of its own.
+ * Partners come from the catalog (sites.json), not from any atoll list a caller holds: a test atoll reusing a
+ * catalog outline's way id gets the catalog's partners.
  */
 export function outlineAtolls(atoll: Atoll): Atoll[] {
   const wayId = atoll.rimSourceUrl ? rimWayId(atoll) : "";

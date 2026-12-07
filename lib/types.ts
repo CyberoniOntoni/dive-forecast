@@ -214,7 +214,8 @@ export type Report = {
   rangeM?: number | null;
   /**
    * Through-flow at the report hour, residual metres per hour: the monsoon drift along the channel's inward axis
-   * times THROUGHFLOW_SLOPE_PER_MS. Added to the stored tide slopes. Absent on older reports.
+   * times THROUGHFLOW_SLOPE_PER_MS. Combined with the stored tide slopes as heads (combineDrives) since model 39, added
+   * to them before. Absent on older reports.
    */
   throughflowM?: number | null;
   /**

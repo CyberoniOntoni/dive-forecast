@@ -153,7 +153,7 @@ export function constrictionFactor(channelWidthM?: number, channelDepthM?: numbe
   return Math.min(CONSTRICTION_MAX, Math.max(CONSTRICTION_MIN, raw));
 }
 
-/** The tide's range, and the steepest net flow (tide plus through-flow) and steepest tide alone, over 25 hours. */
+/** The tide's range, and the steepest net flow (tide and head, combined with through-flow) and steepest tide alone, over 25 hours. */
 type TideStats = { range: number | null; maxAbs: number | null; maxAbsTide?: number | null };
 
 type ClassifiedBase = {

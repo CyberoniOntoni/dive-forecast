@@ -63,6 +63,23 @@ describe("the lagoon's water budget", () => {
     expect(Math.abs(window / 25)).toBeLessThan(0.05);
   });
 
+  it("holds the nearest full window's correction at the series ends, so a short window takes none of the tide out", () => {
+    // A diurnal tide does not cancel over the last 13 hours; a full 25-hour window nearly does.
+    const tide = (i: number) => 0.2 * Math.sin((2 * Math.PI * i) / 24.8);
+    const balanced = balancedSources([source(2, (i) => tide(i) + 0.3), source(6, tide)]);
+    const offset = (at: number) => tide(at) - balanced[1].flow.get(times[at])!;
+    expect(offset(59)).toBeCloseTo(offset(47), 12);
+    expect(offset(0)).toBeCloseTo(offset(12), 12);
+  });
+
+  it("does not take a channel's inflow out of the others once that channel's series has ended", () => {
+    const tide = (i: number) => 0.2 * Math.sin((2 * Math.PI * i) / 12.42);
+    const channel: LagoonSource = { lat: 4, lon: 73, weightKm: 2, flow: new Map(times.slice(0, 40).map((time, i) => [time, tide(i) + 0.3])) };
+    const balanced = balancedSources([channel, source(6, tide)]);
+    // Hour 45: the channel has ended, the rim alone nets about nothing over its window, so it keeps its own flow.
+    expect(Math.abs(balanced[1].flow.get(times[45])! - tide(45))).toBeLessThan(0.02);
+  });
+
   it("changes nothing with no weight", () => {
     const sources = [source(0, () => 1)];
     expect(balancedSources(sources)[0].flow.get(times[0])).toBe(1);

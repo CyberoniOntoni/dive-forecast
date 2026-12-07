@@ -152,43 +152,47 @@ const HOUR_MS = 60 * 60 * 1000;
  * with the monsoon pushing in, and nothing on the lee carries their water out. In the first NE-monsoon week (6 Dec
  * 2026) the mean net exchange into North Malé was 0.42 of its tidal swing and into Baa 0.69.
  *
- * So each hour's correction is the mean, over the clock hours within 12 of it, of the net exchange per km of the
- * openings that have that hour (Σ flow × weight ÷ their weight), and it is taken out of every opening present at
- * the hour being corrected: a uniform setup of the lagoon, to first order (deep passes would take more of it in
- * reality). Per km of the openings present, so an hour that a channel's series does not reach (series are refreshed
- * at different times, and the 25-hour mean drops 12 hours at each end) neither counts its inflow nor takes it out
- * of the others. The tide's own exchange, which averages out over 25 hours, is untouched. Returned in the order
- * given; unchanged with no weight.
+ * So each hour's correction is the net exchange per km over the 25 clock hours centred on it, taken out of every
+ * opening present at that hour: a uniform setup of the lagoon, to first order (deep passes would take more of it in
+ * reality). The window reads only the openings present at the hour being corrected (Σ flow × weight ÷ Σ weight over
+ * the window's hours where each has a value), so a channel whose series ends early (series are refreshed at
+ * different times) neither counts its inflow after it ends nor has it taken out of the others. An hour whose
+ * window runs off the series (the first and last 12) takes the nearest full window's correction: a short window
+ * would not cancel the tide's own exchange, which a full 25 hours does. Returned in the order given; unchanged with
+ * no weight, or with no full window anywhere.
  */
 export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
-  const times = [...new Set(sources.flatMap((source) => [...source.flow.keys()]))].sort();
-  const perKm = new Map<string, number>();
-  for (const time of times) {
+  const weighted = sources.filter((source) => source.weightKm > 0);
+  const times = [...new Set(weighted.flatMap((source) => [...source.flow.keys()]))].sort();
+  if (times.length === 0) return [...sources];
+  const ms = times.map((time) => parseWall(time));
+  const offsets: (number | null)[] = times.map((time, index) => {
+    const present = weighted.filter((source) => source.flow.has(time));
     let exchange = 0;
     let weightKm = 0;
-    for (const source of sources) {
-      const value = source.flow.get(time);
-      if (value == null || !(source.weightKm > 0)) continue;
-      exchange += value * source.weightKm;
-      weightKm += source.weightKm;
+    let hours = 0;
+    for (let other = 0; other < times.length; other += 1) {
+      if (Math.abs(ms[other] - ms[index]) > BALANCE_HALF_HOURS * HOUR_MS) continue;
+      let counted = false;
+      for (const source of present) {
+        const value = source.flow.get(times[other]);
+        if (value == null) continue;
+        exchange += value * source.weightKm;
+        weightKm += source.weightKm;
+        counted = true;
+      }
+      if (counted) hours += 1;
     }
-    if (weightKm > 0) perKm.set(time, exchange / weightKm);
-  }
-  if (perKm.size === 0) return [...sources];
-  const at = (time: string) => parseWall(time);
-  const known = [...perKm.entries()].map(([time, value]) => ({ ms: at(time), value }));
-  const offset = new Map<string, number>();
-  for (const time of times) {
-    const ms = at(time);
-    let sum = 0;
-    let count = 0;
-    for (const item of known) {
-      if (Math.abs(item.ms - ms) > BALANCE_HALF_HOURS * HOUR_MS) continue;
-      sum += item.value;
-      count += 1;
-    }
-    if (count > 0) offset.set(time, sum / count);
-  }
+    return hours === 2 * BALANCE_HALF_HOURS + 1 && weightKm > 0 ? exchange / weightKm : null;
+  });
+  const full = offsets.flatMap((value, index) => (value == null ? [] : [index]));
+  if (full.length === 0) return [...sources];
+  const offset = new Map(
+    times.map((time, index) => {
+      const nearest = full.reduce((best, item) => (Math.abs(ms[item] - ms[index]) < Math.abs(ms[best] - ms[index]) ? item : best));
+      return [time, offsets[index] ?? (offsets[nearest] as number)];
+    }),
+  );
   return sources.map((source) => ({
     ...source,
     flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])),
