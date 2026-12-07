@@ -1,5 +1,5 @@
 import { resolveBearing } from "./bearing";
-import { rimForAtoll, type RimRing } from "./rim";
+import { rimForAtoll, rimWayId, type RimRing } from "./rim";
 import { inFlightPerRequest } from "./cloudflare";
 import { atollRing, atollRingLevel } from "./atoll-ring";
 import {
@@ -119,6 +119,7 @@ const sinkMemo = new Map<string, LagoonSink>();
 export function clearLagoonMemo(): void {
   lagoonMemo.clear();
   lenderMemo.clear();
+  partnerMemo.clear();
 }
 
 /**
@@ -130,7 +131,8 @@ export function clearLagoonMemo(): void {
  */
 export async function lagoonSources(atoll: Atoll, mates: readonly Site[], options: FetchOptions): Promise<LagoonSource[]> {
   // The long past window (options.past) has openings of its own.
-  const memoKey = seriesWindowKey(options, atoll.id);
+  // One lagoon per outline: atolls that share one (outlineAtolls) share its openings, built once.
+  const memoKey = seriesWindowKey(options, `outline:${rimWayId(atoll) || atoll.id}`);
   const kept = lagoonMemo.get(memoKey);
   if (kept && Date.now() - kept.at < LAGOON_MEMO_MS && kept.sources.length > 0) return kept.sources;
   const lagoonLoading = lagoonLoadsInFlight();
@@ -192,11 +194,13 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
  * Huvadhu), which share one lagoon and one ring. The atoll itself first; just it when it has no outline of its own.
  */
 export function outlineAtolls(atoll: Atoll): Atoll[] {
-  if (!atoll.rimSourceUrl) return [atoll];
-  const key = `${atoll.id}|${atoll.rimSourceUrl}`;
+  const wayId = atoll.rimSourceUrl ? rimWayId(atoll) : "";
+  if (!wayId) return [atoll];
+  // By OSM way id, as rimForAtoll and the map's flow field group outlines, so two spellings of one URL still match.
+  const key = `${atoll.id}|${wayId}`;
   let partners = partnerMemo.get(key);
   if (!partners) {
-    partners = readCatalog().atolls.filter((other) => other.id !== atoll.id && other.rimSourceUrl === atoll.rimSourceUrl);
+    partners = readCatalog().atolls.filter((other) => other.id !== atoll.id && other.rimSourceUrl && rimWayId(other) === wayId);
     partnerMemo.set(key, partners);
   }
   return [atoll, ...partners];
@@ -444,14 +448,16 @@ const lenderMemo = new Map<string, DriftLender[]>();
 const lineUpKeys = new WeakMap<readonly Site[], Map<string, string>>();
 
 /**
- * What decides a site's lenders: every same-atoll pin's place and kind, hashed. Whether a mate crosses the
+ * What decides a site's lenders: the place and kind of every pin of the atolls in `owners` (the atoll and those
+ * sharing its outline), hashed. Whether a mate crosses the
  * rim depends on the passes near it and on its alongReef and flowFromSiteId, and a fallback bearing on the seeded
  * mates, so any change among them must miss the memo.
  */
 function atollMatesKey(atoll: Atoll, mates: readonly Site[], owners: ReadonlySet<string> = new Set([atoll.id])): string {
   let byAtoll = lineUpKeys.get(mates);
   if (!byAtoll) lineUpKeys.set(mates, (byAtoll = new Map()));
-  const kept = byAtoll.get(atoll.id);
+  const lineUp = `${atoll.id}|${[...owners].sort().join(",")}`;
+  const kept = byAtoll.get(lineUp);
   if (kept) return kept;
   // FNV-1a and a second, differently seeded and shifted FNV-style mix: 64 bits together, plus the count, so two
   // line-ups sharing a key is out of reach.
@@ -469,7 +475,7 @@ function atollMatesKey(atoll: Atoll, mates: readonly Site[], owners: ReadonlySet
     }
   }
   const key = `${count}:${(first >>> 0).toString(16)}:${(second >>> 0).toString(16)}`;
-  byAtoll.set(atoll.id, key);
+  byAtoll.set(lineUp, key);
   return key;
 }
 

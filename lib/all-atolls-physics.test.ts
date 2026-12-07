@@ -69,7 +69,7 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
     expect(field.atolls.length).toBe(outlines.size);
     for (const atoll of field.atolls) {
       expect(atoll.lagoon).not.toBeNull();
-      for (const gap of atoll.gaps) {
+      for (const gap of atoll.gaps ?? []) {
         expect(gap.headingDeg).toBeGreaterThanOrEqual(0);
         expect(gap.headingDeg).toBeLessThan(360);
         expect(Number.isFinite(gap.knots)).toBe(true);

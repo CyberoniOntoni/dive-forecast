@@ -1,7 +1,7 @@
 import type { AtollRing } from "./atoll-ring";
 import { pointInRing, type RimRing } from "./rim";
 import { landBackedShares } from "./rim-land";
-import { netFlowSeries } from "./forecast";
+import { netFlowSeries, parseWall } from "./forecast";
 import { distanceKm } from "./geometry";
 import { STRENGTHS, type HourForecast, type MarineHour, type Strength } from "./types";
 
@@ -142,6 +142,7 @@ export function channelWeights(points: readonly Point[], weightKm: number = CHAN
 
 /** Hours each side of an hour over which the lagoon's net exchange must come to nothing (balancedSources): 25 in all. */
 const BALANCE_HALF_HOURS = 12;
+const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * The openings with the lagoon's water budget closed. Water in must equal water out over a tide or two, or the lagoon
@@ -149,27 +150,45 @@ const BALANCE_HALF_HOURS = 12;
  * stands a few centimetres above the sea, and the lee passes carry it out (Rocas Atoll; Cocos Keeling; Callaghan et
  * al. 2006). The openings as modelled do not: catalog channel pins cluster on the east rims, each a 2 km opening
  * with the monsoon pushing in, and nothing on the lee carries their water out. In the first NE-monsoon week (6 Dec
- * 2026) the mean net exchange into North Malé was 0.42 of its tidal swing and into Baa 0.69. So each hour, the mean
- * net exchange over the 25 hours round it (Σ flow × weight, fewer hours at the ends of the series) is taken back out
- * of every opening evenly per km of weight: a uniform setup of the lagoon to first order (deep passes would take
- * more of it in reality). The tide's own exchange, which averages out over 25 hours, is untouched. Returned in the
- * order given; unchanged with no weight.
+ * 2026) the mean net exchange into North Malé was 0.42 of its tidal swing and into Baa 0.69.
+ *
+ * So each hour's correction is the mean, over the clock hours within 12 of it, of the net exchange per km of the
+ * openings that have that hour (Σ flow × weight ÷ their weight), and it is taken out of every opening present at
+ * the hour being corrected: a uniform setup of the lagoon, to first order (deep passes would take more of it in
+ * reality). Per km of the openings present, so an hour that a channel's series does not reach (series are refreshed
+ * at different times, and the 25-hour mean drops 12 hours at each end) neither counts its inflow nor takes it out
+ * of the others. The tide's own exchange, which averages out over 25 hours, is untouched. Returned in the order
+ * given; unchanged with no weight.
  */
 export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
-  const totalKm = sources.reduce((sum, source) => sum + source.weightKm, 0);
-  if (!(totalKm > 0)) return [...sources];
   const times = [...new Set(sources.flatMap((source) => [...source.flow.keys()]))].sort();
-  const exchange = times.map((time) =>
-    sources.reduce((sum, source) => sum + (source.flow.get(time) ?? 0) * source.weightKm, 0),
-  );
+  const perKm = new Map<string, number>();
+  for (const time of times) {
+    let exchange = 0;
+    let weightKm = 0;
+    for (const source of sources) {
+      const value = source.flow.get(time);
+      if (value == null || !(source.weightKm > 0)) continue;
+      exchange += value * source.weightKm;
+      weightKm += source.weightKm;
+    }
+    if (weightKm > 0) perKm.set(time, exchange / weightKm);
+  }
+  if (perKm.size === 0) return [...sources];
+  const at = (time: string) => parseWall(time);
+  const known = [...perKm.entries()].map(([time, value]) => ({ ms: at(time), value }));
   const offset = new Map<string, number>();
-  times.forEach((time, index) => {
-    const from = Math.max(0, index - BALANCE_HALF_HOURS);
-    const to = Math.min(times.length, index + BALANCE_HALF_HOURS + 1);
+  for (const time of times) {
+    const ms = at(time);
     let sum = 0;
-    for (let at = from; at < to; at += 1) sum += exchange[at];
-    offset.set(time, sum / (to - from) / totalKm);
-  });
+    let count = 0;
+    for (const item of known) {
+      if (Math.abs(item.ms - ms) > BALANCE_HALF_HOURS * HOUR_MS) continue;
+      sum += item.value;
+      count += 1;
+    }
+    if (count > 0) offset.set(time, sum / count);
+  }
   return sources.map((source) => ({
     ...source,
     flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])),
