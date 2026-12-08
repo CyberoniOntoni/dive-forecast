@@ -93,7 +93,7 @@ const round = (value: number, places: number) => {
 
 /**
  * The lagoon flow on the grid at `time`, in knots (lagoonKnots on the index's size, its heading kept). Null when
- * any cell has fewer than half the openings for that hour (lagoonVelocity), which is then true of every cell.
+ * any cell has fewer than half the rim openings for that hour (lagoonVelocity), which is then true of every cell.
  */
 export function lagoonFlowGrid(grid: LagoonGrid, sources: readonly LagoonSource[], time: string): FlowAtoll["lagoon"] {
   const east: number[] = [];

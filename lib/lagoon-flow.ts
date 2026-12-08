@@ -158,7 +158,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * model flow (before reports), so the lagoon no longer turns a channel opening against the channel's own model
  * (with the correction on the channels too, 2.8 % of North Malé's channel hours flipped in the first NE-monsoon
  * week). A channel page shifted by its reports, or a lagoon site summing every opening, can still differ. Only an hour with no rim opening present corrects the channels. The window reads only the
- * openings present at the hour corrected (each hour of it counts those with a value), so a channel whose series
+ * openings present at the hour corrected, and counts only if each of them has all 25 hours, so a channel whose series
  * ends early (series are refreshed at different times) neither counts its inflow after it ends nor is taken out of
  * the others. An hour whose window runs off the series (the first and last 12) takes the nearest full window, read
  * over its own openings all the same: a short window would not cancel the tide's own exchange, which a full 25
@@ -209,16 +209,15 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
       if (to[center] - from[center] !== 2 * BALANCE_HALF_HOURS) return null;
       let exchange = 0;
       let weightKm = 0;
+      // Every opening present at the hour corrected must have all 25 hours here: an opening with part of a window
+      // would leave its tide uncancelled and lay the others' exchange on too few of its hours.
       for (let other = from[center]; other <= to[center]; other += 1) {
-        let counted = false;
         for (const source of present) {
           const value = source.flow.get(times[other]);
-          if (value == null) continue;
+          if (value == null) return null;
           exchange += value * source.weightKm;
           if (takers.has(source)) weightKm += source.weightKm;
-          counted = true;
         }
-        if (!counted) return null;
       }
       return weightKm > 0 ? exchange / weightKm : null;
     };
@@ -346,7 +345,12 @@ export function lagoonVelocity(
     east += scale * dx;
     north += scale * dy;
   }
-  if (present * 2 < sources.length || present === 0) return null;
+  // Half the rim at least (or, with no rim, half of all openings): a field from one side alone would be lopsided.
+  // Counted on the rim, so a lagoon with many channel pins (Ari: 31 against 24 rim points) neither drops an hour
+  // the rim alone has nor runs on channels alone.
+  const rim = sources.filter((source) => source.siteId == null);
+  const rimPresent = rim.filter((source) => source.flow.has(time)).length;
+  if (present === 0 || (rim.length > 0 ? rimPresent * 2 < rim.length : present * 2 < sources.length)) return null;
   if (sink && sink.areaKm2 > 0) {
     const density = exchange / sink.areaKm2;
     east += density * sink.east;

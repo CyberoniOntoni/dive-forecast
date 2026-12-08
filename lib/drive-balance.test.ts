@@ -96,6 +96,15 @@ describe("the lagoon's water budget", () => {
     expect(alone.flow.get(times[30])! - tide(30)).toBeCloseTo(0, 1);
   });
 
+  it("gives back the right amount when the rim's series ends before a channel's", () => {
+    const tide = (i: number) => 0.2 * Math.sin((2 * Math.PI * i) / 12.42);
+    const channel = { ...source(2, (i) => tide(i) + 0.3), siteId: "some-kandu" };
+    const rim: LagoonSource = { lat: 4, lon: 73, weightKm: 6, flow: new Map(times.slice(0, 52).map((time, i) => [time, tide(i)])) };
+    const [, given] = balancedSources([channel, rim]);
+    // 2 km × 0.3 over 6 km of rim is 0.1, also in the hours whose window runs past the rim's end.
+    for (const at of [44, 48, 51]) expect(given.flow.get(times[at])! - tide(at)).toBeCloseTo(-0.1, 2);
+  });
+
   it("changes nothing with no weight", () => {
     const sources = [source(0, () => 1)];
     expect(balancedSources(sources)[0].flow.get(times[0])).toBe(1);

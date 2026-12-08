@@ -138,7 +138,9 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   const kept = lagoonMemo.get(memoKey);
   if (kept && Date.now() - kept.at < LAGOON_MEMO_MS && kept.sources.length > 0) return kept.sources;
   const lagoonLoading = lagoonLoadsInFlight();
-  const running = lagoonLoading.get(memoKey);
+  // In flight per wait mode: a caller that waits must not join a map build that skips first fetches.
+  const flightKey = `${memoKey}|${options.wait === false ? "now" : "wait"}`;
+  const running = lagoonLoading.get(flightKey);
   if (running) return running;
   // The ring and rim from the outline's first atoll by id, whichever atoll asks; the channels from the caller and its
   // partners, so an atoll outside the catalog keeps its own (and, by the key, its own memo).
@@ -189,8 +191,8 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     ]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources });
     return sources;
-  })().finally(() => lagoonLoading.delete(memoKey));
-  lagoonLoading.set(memoKey, load);
+  })().finally(() => lagoonLoading.delete(flightKey));
+  lagoonLoading.set(flightKey, load);
   return load;
 }
 

@@ -74,6 +74,14 @@ describe("lagoon flow from the rim's openings", () => {
     const sources = uniformRim(0.1).map((item, index) => (index % 3 === 0 ? item : { ...item, flow: new Map() }));
     expect(lagoonVelocity(centre, sources, TIME)).toBeNull();
   });
+
+  it("counts the half on the rim, so many channel pins neither drop a rim-only hour nor stand in for the rim", () => {
+    const rim = uniformRim(0.1);
+    const channels = Array.from({ length: rim.length + 4 }, (_, index) => ({ ...source(3.9, 73.5, 0.3, 2), siteId: `c${index}` }));
+    const quiet = channels.map((item) => ({ ...item, flow: new Map() }));
+    expect(lagoonVelocity(centre, [...rim, ...quiet], TIME)).not.toBeNull();
+    expect(lagoonVelocity(centre, [...rim.map((item) => ({ ...item, flow: new Map() })), ...channels], TIME)).toBeNull();
+  });
 });
 
 describe("rimSources", () => {
