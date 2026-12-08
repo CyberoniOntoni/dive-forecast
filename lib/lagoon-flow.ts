@@ -27,7 +27,13 @@ const KM_PER_DEG_LON = 111.32;
  * An opening in the rim: where it is, how much rim it stands for, and its net flow (positive in) by hour. A catalog
  * channel's opening carries its site id.
  */
+/** An opening in the rim. `siteId` marks a channel dive site's opening (channelSource); without it, a stretch of rim. */
 export type LagoonSource = { lat: number; lon: number; weightKm: number; flow: ReadonlyMap<string, number>; siteId?: string };
+
+/** A stretch of rim (reef flat or unpinned gap) rather than a channel dive site: the openings that give the lagoon's water back. */
+export function isRimOpening(source: LagoonSource): boolean {
+  return source.siteId == null;
+}
 
 type Point = { lat: number; lon: number };
 
@@ -165,6 +171,11 @@ const HOUR_MS = 60 * 60 * 1000;
  * hours does. Returned in the order given; an hour with no full window for its openings, and every opening with no
  * weight, unchanged.
  */
+/** Which openings an hour has and which of them take the correction, as a key: one letter per opening, in order. */
+function presenceKey(openings: readonly LagoonSource[], time: string, takers: ReadonlySet<LagoonSource>): string {
+  return openings.map((source) => (!source.flow.has(time) ? "-" : takers.has(source) ? "T" : "p")).join("");
+}
+
 export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
   const weighted = sources.filter((source) => source.weightKm > 0);
   const times = [...new Set(weighted.flatMap((source) => [...source.flow.keys()]))].sort();
@@ -187,9 +198,9 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
     const present = weighted.filter((source) => source.flow.has(time));
     // The rim takes the correction; the channels keep their own forecast's flow, so a lagoon site by a channel never
     // reads it running the other way from its page. Only with no rim present do the channels take it.
-    const rim = present.filter((source) => source.siteId == null);
+    const rim = present.filter(isRimOpening);
     const takers = new Set(rim.length > 0 ? rim : present);
-    const key = weighted.map((source) => (source.flow.has(time) ? (takers.has(source) ? "2" : "1") : "0")).join("");
+    const key = presenceKey(weighted, time, takers);
     const group = groups.get(key) ?? { present, takers, hours: [] };
     group.hours.push(index);
     groups.set(key, group);
@@ -247,9 +258,9 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
   );
 }
 
-/** A known channel as an opening: its own net flow from the channel model, weighted CHANNEL_WEIGHT_KM. */
+/** A known channel as an opening: its own net flow from the channel model, weighted CHANNEL_WEIGHT_KM, stamped with its site id. */
 export function channelSource(
-  point: Point,
+  site: Point & { id: string },
   hours: readonly MarineHour[],
   inwardBearingDeg: number,
   ringLevel: AtollRing["level"] | undefined,
@@ -257,7 +268,7 @@ export function channelSource(
   headTauHours?: number,
 ): LagoonSource {
   const flow = netFlowSeries({ hours: [...hours], inwardBearingDeg, ringLevel, headTauHours });
-  return { ...point, weightKm, flow: flowByTime(hours, flow) };
+  return { lat: site.lat, lon: site.lon, weightKm, flow: flowByTime(hours, flow), siteId: site.id };
 }
 
 /** Grid cells across the lagoon, for the rising or falling surface; at most about this many. */
@@ -336,7 +347,7 @@ export function lagoonVelocity(
   let rimPresent = 0;
   let exchange = 0;
   for (const source of sources) {
-    const onRim = source.siteId == null;
+    const onRim = isRimOpening(source);
     if (onRim) rimCount += 1;
     const q = source.flow.get(time);
     if (q == null) continue;

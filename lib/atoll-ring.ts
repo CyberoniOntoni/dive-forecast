@@ -1,6 +1,6 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
-import { fetchMarine, seawardPoint, seriesWindowKey, type FetchOptions } from "./marine";
+import { fetchMarine, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions } from "./marine";
 import { pointInRing, rimForAtoll, rimInwardBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
@@ -197,8 +197,7 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
   const kept = memo.get(key);
   if (kept && Date.now() - kept.at < MEMO_MS && kept.ring.level.length > 0) return kept.ring;
   const loading = ringLoadsInFlight();
-  // In flight per wait mode: a caller that waits must not join a map load that skips first fetches.
-  const flightKey = `${key}|${options.wait === false ? "now" : "wait"}`;
+  const flightKey = inFlightKey(options, key);
   const running = loading.get(flightKey);
   if (running) return running;
   const samples = ringSamples(rim);

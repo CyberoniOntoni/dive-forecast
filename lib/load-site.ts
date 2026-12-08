@@ -28,7 +28,7 @@ import {
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
-import { fetchMarine, marineSeriesStale, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch } from "./marine";
+import { fetchMarine, inFlightKey, marineSeriesStale, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
 import { DRIFT_SMOOTHING_MAX_KM, smoothedDriftHours, type DriftSample } from "./drift-smoothing";
 import { distanceKm } from "./geometry";
@@ -138,8 +138,7 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   const kept = lagoonMemo.get(memoKey);
   if (kept && Date.now() - kept.at < LAGOON_MEMO_MS && kept.sources.length > 0) return kept.sources;
   const lagoonLoading = lagoonLoadsInFlight();
-  // In flight per wait mode: a caller that waits must not join a map build that skips first fetches.
-  const flightKey = `${memoKey}|${options.wait === false ? "now" : "wait"}`;
+  const flightKey = inFlightKey(options, memoKey);
   const running = lagoonLoading.get(flightKey);
   if (running) return running;
   // The ring and rim from the outline's first atoll by id, whichever atoll asks; the channels from the caller and its
@@ -184,10 +183,7 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
     const sources = balancedSources([
       ...(rim ? openRim(canonical.id, porous, rim) : porous),
-      ...loadedChannels.map((item, index) => ({
-        ...channelSource(item.channel, item.hours, item.deg, ring.level, weights[index]),
-        siteId: item.channel.id,
-      })),
+      ...loadedChannels.map((item, index) => channelSource(item.channel, item.hours, item.deg, ring.level, weights[index])),
     ]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources });
     return sources;

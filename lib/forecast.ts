@@ -196,8 +196,10 @@ export function combineDrives(tide: number, push: number): number {
 
 /**
  * The extra slope to add at each hour (flowSeries) so the net flow's slope there is combineDrives of the tide's
- * own slope plus the head drive, and the through-flow. Where the hour has no tide slope from the hour before (the
- * first hour, or one after a gap) the two are added as before: no slope there reads that hour's extra.
+ * own slope plus the head drive, and the through-flow. Where the hour has no level before it (the first hour, or
+ * one after a gap) the two are added as speeds, but no slope reads that extra: such an hour's own slope is the
+ * forward difference (slopeFromResidual), which is the next hour's change and so carries the next hour's
+ * combineDrives value. The hour shows the next hour's net flow, as it did before model 39.
  */
 function netExtras(residual: readonly (number | null)[], through: readonly number[], head: readonly number[]): number[] {
   return residual.map((level, index) => {
