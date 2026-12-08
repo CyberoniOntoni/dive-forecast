@@ -48,7 +48,7 @@ describe("the lagoon's water budget", () => {
     flow: new Map(times.map((time, i) => [time, flow(i)])),
   });
 
-  it("takes a steady net inflow back out evenly per km and leaves the tide's exchange alone", () => {
+  it("takes a steady net inflow back out evenly per km of rim and leaves the tide's exchange alone", () => {
     const tide = (i: number) => 0.2 * Math.sin((2 * Math.PI * i) / 12.42);
     const sources = [source(2, (i) => tide(i) + 0.3), source(6, tide), source(0, () => 0.5)];
     const balanced = balancedSources(sources);
@@ -82,6 +82,18 @@ describe("the lagoon's water budget", () => {
     const late: LagoonSource = { ...channel, flow: new Map(times.slice(0, 55).map((time, i) => [time, tide(i) + 0.3])) };
     const lateBalanced = balancedSources([late, source(6, tide)]);
     for (const at of [56, 59]) expect(Math.abs(lateBalanced[1].flow.get(times[at])! - tide(at))).toBeLessThan(0.02);
+  });
+
+  it("lets the rim give the water back and leaves a channel's own forecast as it is", () => {
+    const tide = (i: number) => 0.2 * Math.sin((2 * Math.PI * i) / 12.42);
+    const channel = { ...source(2, (i) => tide(i) + 0.3), siteId: "some-kandu" };
+    const [kept, rim] = balancedSources([channel, source(6, tide)]);
+    expect(kept.flow.get(times[30])).toBe(channel.flow.get(times[30]));
+    // 2 km × 0.3 of inflow, given back over the 6 km of rim: 0.1 out of each.
+    expect(rim.flow.get(times[30])! - tide(30)).toBeCloseTo(-0.1, 2);
+    // With no rim present, the channels take it among themselves.
+    const [alone] = balancedSources([channel]);
+    expect(alone.flow.get(times[30])! - tide(30)).toBeCloseTo(0, 1);
   });
 
   it("changes nothing with no weight", () => {

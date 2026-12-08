@@ -152,15 +152,18 @@ const HOUR_MS = 60 * 60 * 1000;
  * with the monsoon pushing in, and nothing on the lee carries their water out. In the first NE-monsoon week (6 Dec
  * 2026) the mean net exchange into North Malé was 0.42 of its tidal swing and into Baa 0.69.
  *
- * So each hour's correction is the net exchange per km over the 25 clock hours centred on it, taken out of every
- * opening present at that hour: a uniform setup of the lagoon, to first order (deep passes would take more of it in
- * reality). The window reads only the openings present at the hour being corrected (Σ flow × weight ÷ Σ weight over
- * the window's hours where each has a value), so a channel whose series ends early (series are refreshed at
- * different times) neither counts its inflow after it ends nor has it taken out of the others. An hour whose
- * window runs off the series (the first and last 12) takes the nearest full window's correction: a short window
- * would not cancel the tide's own exchange, which a full 25 hours does; that window is still read over the openings
- * present at the hour corrected. Returned in the order given; an hour with no full window for its openings, and
- * every hour with no weight, unchanged.
+ * So each hour's correction is the net exchange of the openings present at that hour over the 25 clock hours
+ * centred on it, per km of the rim openings among them, and the rim openings give it back: a uniform setup of the
+ * lagoon, to first order, let out over the reef flats and unpinned gaps. Channel dive sites keep their own
+ * forecast's flow, so a lagoon site beside a channel never reads it running the other way from the channel's page
+ * and map arrow (with the correction on the channels too, 2.8 % of North Malé's channel hours flipped in the first
+ * NE-monsoon week). Only an hour with no rim opening present corrects the channels. The window reads only the
+ * openings present at the hour corrected (each hour of it counts those with a value), so a channel whose series
+ * ends early (series are refreshed at different times) neither counts its inflow after it ends nor is taken out of
+ * the others. An hour whose window runs off the series (the first and last 12) takes the nearest full window, read
+ * over its own openings all the same: a short window would not cancel the tide's own exchange, which a full 25
+ * hours does. Returned in the order given; an hour with no full window for its openings, and every opening with no
+ * weight, unchanged.
  */
 export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
   const weighted = sources.filter((source) => source.weightKm > 0);
@@ -179,17 +182,23 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
     to.push(hi);
   }
   // Hours with the same openings present share one set of windows: worked out once per set.
-  const groups = new Map<string, { present: LagoonSource[]; hours: number[] }>();
+  const groups = new Map<string, { present: LagoonSource[]; takers: ReadonlySet<LagoonSource>; hours: number[] }>();
   times.forEach((time, index) => {
     const present = weighted.filter((source) => source.flow.has(time));
-    const key = weighted.map((source) => (source.flow.has(time) ? "1" : "0")).join("");
-    const group = groups.get(key) ?? { present, hours: [] };
+    // The rim takes the correction; the channels keep their own forecast's flow, so a lagoon site by a channel never
+    // reads it running the other way from its page. Only with no rim present do the channels take it.
+    const rim = present.filter((source) => source.siteId == null);
+    const takers = new Set(rim.length > 0 ? rim : present);
+    const key = weighted.map((source) => (source.flow.has(time) ? (takers.has(source) ? "2" : "1") : "0")).join("");
+    const group = groups.get(key) ?? { present, takers, hours: [] };
     group.hours.push(index);
     groups.set(key, group);
   });
   const offset = new Map<string, number>();
-  for (const { present, hours } of groups.values()) {
-    // Net exchange per km of these openings over each centre's 25 clock hours; null unless all 25 have one.
+  const takersAt = new Map<string, ReadonlySet<LagoonSource>>();
+  for (const { present, takers, hours } of groups.values()) {
+    // Net exchange of these openings over each centre's 25 clock hours, per km of those taking it; null unless all
+    // 25 have one.
     const perKm = times.map((_, center) => {
       if (to[center] - from[center] !== 2 * BALANCE_HALF_HOURS) return null;
       let exchange = 0;
@@ -200,7 +209,7 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
           const value = source.flow.get(times[other]);
           if (value == null) continue;
           exchange += value * source.weightKm;
-          weightKm += source.weightKm;
+          if (takers.has(source)) weightKm += source.weightKm;
           counted = true;
         }
         if (!counted) return null;
@@ -217,12 +226,18 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
         }
       }
       if (best != null) offset.set(times[index], perKm[best] as number);
+      takersAt.set(times[index], takers);
     }
   }
   // Openings with no weight carry none of the exchange, so none of its correction: returned as they came.
   return sources.map((source) =>
     source.weightKm > 0
-      ? { ...source, flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])) }
+      ? {
+          ...source,
+          flow: new Map(
+            [...source.flow].map(([time, value]) => [time, takersAt.get(time)?.has(source) ? value - (offset.get(time) ?? 0) : value]),
+          ),
+        }
       : source,
   );
 }

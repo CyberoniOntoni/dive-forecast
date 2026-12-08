@@ -259,7 +259,8 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
 /**
  * How quickly the lagoon follows the ocean, hours. A channel runs from the higher water to the lower: the ocean just
  * outside it against the lagoon behind it, which sits near the mean of the ocean all round the atoll (the ring level).
- * That head over this time, in residual metres per hour, adds to the tide's slope and the through-flow. Calibrated
+ * That head over this time, in residual metres per hour, adds to the tide's slope, and the sum is combined with the
+ * through-flow (combineDrives). Calibrated
  * against the owner's description (scripts/atoll-head-calibrate.ts, HYDRODYNAMICS_PLAN §4.8).
  */
 export const ATOLL_HEAD_TAU_HOURS = 0.25;
@@ -1004,7 +1005,7 @@ function averageGap(
 }
 
 /**
- * Net flow direction (tide plus through-flow) at a report, at a lag. An in-series miss is outside the series, not
+ * Net flow direction (tide and head, combined with through-flow: netAt) at a report, at a lag. An in-series miss is outside the series, not
  * the unshifted hour.
  */
 function tideDirectionAtLag(

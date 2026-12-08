@@ -132,14 +132,16 @@ export function clearLagoonMemo(): void {
 export async function lagoonSources(atoll: Atoll, mates: readonly Site[], options: FetchOptions): Promise<LagoonSource[]> {
   // The long past window (options.past) has openings of its own.
   // One lagoon per outline: atolls that share one (outlineAtolls) share its openings, built once.
-  const memoKey = seriesWindowKey(options, `outline:${rimWayId(atoll) || atoll.id}`);
+  // Keyed by the outline and the atolls whose channels open on it: the same for every catalog atoll on one outline.
+  const lineUp = outlineAtolls(atoll).map((owner) => owner.id).sort().join(",");
+  const memoKey = seriesWindowKey(options, `outline:${rimWayId(atoll) || atoll.id}:${lineUp}`);
   const kept = lagoonMemo.get(memoKey);
   if (kept && Date.now() - kept.at < LAGOON_MEMO_MS && kept.sources.length > 0) return kept.sources;
   const lagoonLoading = lagoonLoadsInFlight();
   const running = lagoonLoading.get(memoKey);
   if (running) return running;
-  // The ring and rim from the outline's first atoll by id, whichever atoll asks, so the memo does not depend on who
-  // came first; the channels from the caller and its partners, so an atoll outside the catalog keeps its own.
+  // The ring and rim from the outline's first atoll by id, whichever atoll asks; the channels from the caller and its
+  // partners, so an atoll outside the catalog keeps its own (and, by the key, its own memo).
   const [canonical] = [...outlineAtolls(atoll)].sort((a, b) => a.id.localeCompare(b.id));
   const load = (async () => {
     const ring = await atollRing(canonical, options);
