@@ -135,7 +135,7 @@ What each seeded site resolves to today (`npm run bearings` prints the same). **
 | `miyaru-kandu` | Vaavu | **280°** | override | 230° | `east` | Measured, ±15°. Northernmost of the three Vaavu passes, runs W-WNW. |
 | `devana-kandu` | Vaavu | **250°** | override | 230° | `east` | Measured, ±15°. Pin is on the reef flat between two passes; both read ~250°. |
 | `alimatha-house-reef` | Vaavu | **250°** | override | 220° | `east` | Measured, ±15°. Pass south of the island. |
-| `fotteyo-kandu` | Vaavu | **298°** | override | 285° | `east` | Pinned to the old heuristic output. A rim normal would move it 134°; the OSM outline is a thin spike at Vaavu's east tip. |
+| `fotteyo-kandu` | Vaavu | **298°** | override | 285° | `east` | Pinned to the old heuristic output. A rim normal would move it 134°; the OSM outline is a thin spike at Vaavu's east tip. *Override removed 8 Dec 2026 (model 40):* the pin is on Vaavu's north rim, so 298° ran along the rim and sampled the reef top; the outline gives 151° into the lagoon. |
 | `kandooma-thila` | South Malé | **285°** | override | 280° | `east` | Measured, ±15°, from the gap between the two reefs at low zoom. |
 | `kuda-giri` | South Malé | **285°** | override | 265° | `east` | Estimate, low trust. Open lagoon water 1.9 km inside the east rim, no pass; this is the rim's inward direction. |
 | `embudhoo-express` | South Malé | **216°** | override | 225° | `east` | Pinned to the old heuristic output (a rim normal would move it 28°). |
