@@ -138,7 +138,8 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   const lagoonLoading = lagoonLoadsInFlight();
   const running = lagoonLoading.get(memoKey);
   if (running) return running;
-  // Built from the outline's first atoll by id, whichever atoll asks, so the memo does not depend on who came first.
+  // The ring and rim from the outline's first atoll by id, whichever atoll asks, so the memo does not depend on who
+  // came first; the channels from the caller and its partners, so an atoll outside the catalog keeps its own.
   const [canonical] = [...outlineAtolls(atoll)].sort((a, b) => a.id.localeCompare(b.id));
   const load = (async () => {
     const ring = await atollRing(canonical, options);
@@ -147,11 +148,11 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     const rim = rimForAtoll(canonical);
     // Atolls drawn on one outline share one lagoon: every channel round it is an opening, whichever atoll it is filed
     // under, each read as its own forecast reads it (its own atoll's ocean point and drift lenders).
-    const owners = new Map(outlineAtolls(canonical).map((owner) => [owner.id, owner]));
+    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
     const channels = mates.filter((mate) => owners.has(mate.atollId) && crossesRim(mate, mates));
     const fetched = await Promise.all(
       channels.map(async (channel) => {
-        const { owner, deg } = bearingOnOwnAtoll(channel, mates, owners, canonical);
+        const { owner, deg } = bearingOnOwnAtoll(channel, mates, owners, atoll);
         const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
         const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
           ...options,

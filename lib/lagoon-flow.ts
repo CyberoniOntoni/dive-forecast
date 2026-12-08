@@ -167,42 +167,64 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
   const times = [...new Set(weighted.flatMap((source) => [...source.flow.keys()]))].sort();
   if (times.length === 0) return [...sources];
   const ms = times.map((time) => parseWall(time));
-  // Net exchange per km of `present` over the 25 clock hours centred on times[center]; null unless all 25 have one.
-  const windowExchangePerKm = (center: number, present: readonly LagoonSource[]): number | null => {
-    let exchange = 0;
-    let weightKm = 0;
-    let hours = 0;
-    for (let other = 0; other < times.length; other += 1) {
-      if (Math.abs(ms[other] - ms[center]) > BALANCE_HALF_HOURS * HOUR_MS) continue;
-      let counted = false;
-      for (const source of present) {
-        const value = source.flow.get(times[other]);
-        if (value == null) continue;
-        exchange += value * source.weightKm;
-        weightKm += source.weightKm;
-        counted = true;
-      }
-      if (counted) hours += 1;
-    }
-    return hours === 2 * BALANCE_HALF_HOURS + 1 && weightKm > 0 ? exchange / weightKm : null;
-  };
-  const byDistance = (index: number) =>
-    times.map((_, other) => other).sort((a, b) => Math.abs(ms[a] - ms[index]) - Math.abs(ms[b] - ms[index]));
-  const offset = new Map<string, number>();
+  const reach = BALANCE_HALF_HOURS * HOUR_MS;
+  // Each hour's ±12 h window as an index range of the sorted times.
+  const from: number[] = [];
+  const to: number[] = [];
+  for (let index = 0, lo = 0, hi = 0; index < times.length; index += 1) {
+    while (ms[index] - ms[lo] > reach) lo += 1;
+    if (hi < index) hi = index;
+    while (hi + 1 < times.length && ms[hi + 1] - ms[index] <= reach) hi += 1;
+    from.push(lo);
+    to.push(hi);
+  }
+  // Hours with the same openings present share one set of windows: worked out once per set.
+  const groups = new Map<string, { present: LagoonSource[]; hours: number[] }>();
   times.forEach((time, index) => {
-    // Always the openings present at this hour, also when the window is borrowed from the nearest full one.
     const present = weighted.filter((source) => source.flow.has(time));
-    for (const center of byDistance(index)) {
-      const value = windowExchangePerKm(center, present);
-      if (value == null) continue;
-      offset.set(time, value);
-      return;
-    }
+    const key = weighted.map((source) => (source.flow.has(time) ? "1" : "0")).join("");
+    const group = groups.get(key) ?? { present, hours: [] };
+    group.hours.push(index);
+    groups.set(key, group);
   });
-  return sources.map((source) => ({
-    ...source,
-    flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])),
-  }));
+  const offset = new Map<string, number>();
+  for (const { present, hours } of groups.values()) {
+    // Net exchange per km of these openings over each centre's 25 clock hours; null unless all 25 have one.
+    const perKm = times.map((_, center) => {
+      if (to[center] - from[center] !== 2 * BALANCE_HALF_HOURS) return null;
+      let exchange = 0;
+      let weightKm = 0;
+      for (let other = from[center]; other <= to[center]; other += 1) {
+        let counted = false;
+        for (const source of present) {
+          const value = source.flow.get(times[other]);
+          if (value == null) continue;
+          exchange += value * source.weightKm;
+          weightKm += source.weightKm;
+          counted = true;
+        }
+        if (!counted) return null;
+      }
+      return weightKm > 0 ? exchange / weightKm : null;
+    });
+    for (const index of hours) {
+      // The hour's own window, else the nearest full one (read over this hour's openings all the same).
+      let best: number | null = null;
+      for (let step = 0; step < times.length && best == null; step += 1) {
+        const candidates = [index - step, index + step].filter((at) => at >= 0 && at < times.length && perKm[at] != null);
+        if (candidates.length > 0) {
+          best = candidates.reduce((a, b) => (Math.abs(ms[b] - ms[index]) < Math.abs(ms[a] - ms[index]) ? b : a));
+        }
+      }
+      if (best != null) offset.set(times[index], perKm[best] as number);
+    }
+  }
+  // Openings with no weight carry none of the exchange, so none of its correction: returned as they came.
+  return sources.map((source) =>
+    source.weightKm > 0
+      ? { ...source, flow: new Map([...source.flow].map(([time, value]) => [time, value - (offset.get(time) ?? 0)])) }
+      : source,
+  );
 }
 
 /** A known channel as an opening: its own net flow from the channel model, weighted CHANNEL_WEIGHT_KM. */

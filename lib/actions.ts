@@ -502,8 +502,8 @@ const PAST_WINDOW: FetchOptions = { past: true, refreshOlderThanMs: MARINE_CACHE
 
 /**
  * The most one report waits on the long past window, its tide and its prediction together: under the app's 30 s
- * read timeout with the week's fetch before it. Its points are often cold (a lagoon site's take in every channel of
- * the atoll), and in an outage each waits on its timeouts; past this the report is saved with what the week's series
+ * read timeout with the week's fetch before it. Its points are often cold (a lagoon site's take in every channel round
+ * its outline, a partner atoll's too at Ari and Huvadhoo: about 30 pins there, fetched 4 at a time), and in an outage each waits on its timeouts; past this the report is saved with what the week's series
  * knew, and the fetches carry on in the background into the cache.
  */
 const PAST_WINDOW_BUDGET_MS = 15_000;

@@ -26,6 +26,8 @@ describe("a lagoon two atolls share", () => {
     vi.spyOn(Marine, "marineSeriesStale").mockReturnValue(false);
   });
 
+  // Unlike the per-atoll test in all-atolls-physics.test.ts, which takes its channel list from outlineAtolls, this
+  // names both Ari atolls, so it fails if outlineAtolls stops pairing them.
   it("opens on every channel round the outline, whichever atoll it is filed under", async () => {
     const catalog = readCatalog();
     const north = catalog.atolls.find((atoll) => atoll.id === "north-ari")!;
