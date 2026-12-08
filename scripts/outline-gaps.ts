@@ -206,7 +206,13 @@ function main(): void {
     // On the rim: the cut's middle lies on the reef, which can run some way inside the outline, but not in the lagoon.
     if (kmToRing(gap.lat, gap.lon, ring) > HAND_GAP_RIM_KM) throw new Error(`hand-traced-gaps.json: gap at ${gap.lat}, ${gap.lon} is over ${HAND_GAP_RIM_KM} km from its outline`);
     const km = new ReefIndex(ring[0][0]);
-    if ([...walked, ...added].some((row) => row.wayId === gap.wayId && km.km(row.lat, row.lon, gap.lat, gap.lon) < row.widthM / 2000 + SAME_KM)) continue;
+    // An open gap already there stands for it; a reef-flat sill or a replaced mouth does not (the cut is the way through).
+    const open = [...walked.filter((row) => !sillsReplaced.has(row) && row.reefFlatBridges !== true), ...added];
+    const already = open.find((row) => row.wayId === gap.wayId && km.km(row.lat, row.lon, gap.lat, gap.lon) < row.widthM / 2000 + SAME_KM);
+    if (already) {
+      console.log(`hand-traced gap at ${gap.lat}, ${gap.lon} left out: the gap at ${already.lat}, ${already.lon} stands for it`);
+      continue;
+    }
     const sites = catalog.sites
       .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && km.km(site.lat, site.lon, gap.lat, gap.lon) <= Math.max(MATCH_KM, gap.widthM / 2000))
       .map((site) => site.id);
