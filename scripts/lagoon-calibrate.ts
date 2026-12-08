@@ -117,9 +117,11 @@ async function main(): Promise<void> {
       const sources: LagoonSource[] = balancedSources([
         ...openRimSources(rimSources(atoll.ring, TAU), atoll.rim, islands),
         // Pins in one channel share its weight, as in lib/load-site.ts.
-        ...atoll.channels.map((item, index) =>
-          channelSource(item.site, item.hours, item.bearing, atoll.ring.level, channelKm[index], TAU),
-        ),
+        // With their siteId, as lagoonSources gives them, so the balance leaves them their own flow.
+        ...atoll.channels.map((item, index) => ({
+          ...channelSource(item.site, item.hours, item.bearing, atoll.ring.level, channelKm[index], TAU),
+          siteId: item.site.id,
+        })),
       ]);
       const times = atoll.ring.level.map((item) => item.time);
       const flood = floodHours(atoll.ring);
