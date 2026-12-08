@@ -197,7 +197,9 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
   const kept = memo.get(key);
   if (kept && Date.now() - kept.at < MEMO_MS && kept.ring.level.length > 0) return kept.ring;
   const loading = ringLoadsInFlight();
-  const running = loading.get(key);
+  // In flight per wait mode: a caller that waits must not join a map load that skips first fetches.
+  const flightKey = `${key}|${options.wait === false ? "now" : "wait"}`;
+  const running = loading.get(flightKey);
   if (running) return running;
   const samples = ringSamples(rim);
   const load = Promise.all(samples.map((sample) => fetchMarine(sample.seaward.lat, sample.seaward.lon, options)))
@@ -211,8 +213,8 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
       else memo.delete(key);
       return ring;
     })
-    .finally(() => loading.delete(key));
-  loading.set(key, load);
+    .finally(() => loading.delete(flightKey));
+  loading.set(flightKey, load);
   return load;
 }
 

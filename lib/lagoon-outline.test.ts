@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, lagoonSources, outlineAtolls } from "./load-site";
+import { bearingOnOwnAtoll, clearLagoonMemo, driftLenders, lagoonSources, outlineAtolls } from "./load-site";
 import * as Marine from "./marine";
+import { seawardKmFor } from "./seaward-floor";
 import { crossesRim } from "./site-type";
 import { readCatalog } from "./store";
 import type { MarineHour } from "./types";
@@ -57,7 +58,10 @@ describe("drift shared across an outline two atolls share", () => {
     const south = catalog.atolls.find((atoll) => atoll.id === "south-ari")!;
     const moofushi = catalog.sites.find((site) => site.id === "moofushi-kandu")!;
     expect(moofushi.atollId).toBe("south-ari");
-    const own = Marine.seawardPoint(moofushi.lat, moofushi.lon, 270);
+    // Its sample point as its own forecast places it: its rim-derived bearing and seaward distance.
+    const owners = new Map(outlineAtolls(south).map((atoll) => [atoll.id, atoll]));
+    const { deg } = bearingOnOwnAtoll(moofushi, catalog.sites, owners, south);
+    const own = Marine.seawardPoint(moofushi.lat, moofushi.lon, deg, seawardKmFor(moofushi.id));
     const lenders = driftLenders(moofushi, catalog.sites, south, own).map((lender) => lender.pin.atollId);
     expect(lenders).toContain("north-ari");
   });

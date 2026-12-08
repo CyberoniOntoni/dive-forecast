@@ -321,7 +321,7 @@ export function sinkAt(site: Point, cells: SinkCells): LagoonSink {
 /**
  * Lagoon current at a point and hour: each opening's exchange spreading from it (in) or drawing toward it (out),
  * as a 2-D source, and the same water taken up evenly by the lagoon surface (the sink). East and north components.
- * Null when fewer than half the openings have that hour.
+ * Null when fewer than half the rim openings have that hour (half of all openings when there is no rim).
  */
 export function lagoonVelocity(
   site: Point,
@@ -332,11 +332,16 @@ export function lagoonVelocity(
   let east = 0;
   let north = 0;
   let present = 0;
+  let rimCount = 0;
+  let rimPresent = 0;
   let exchange = 0;
   for (const source of sources) {
+    const onRim = source.siteId == null;
+    if (onRim) rimCount += 1;
     const q = source.flow.get(time);
     if (q == null) continue;
     present += 1;
+    if (onRim) rimPresent += 1;
     exchange += q * source.weightKm;
     const dx = (site.lon - source.lon) * KM_PER_DEG_LON * Math.cos((site.lat * Math.PI) / 180);
     const dy = (site.lat - source.lat) * KM_PER_DEG_LAT;
@@ -348,9 +353,7 @@ export function lagoonVelocity(
   // Half the rim at least (or, with no rim, half of all openings): a field from one side alone would be lopsided.
   // Counted on the rim, so a lagoon with many channel pins (Ari: 31 against 24 rim points) neither drops an hour
   // the rim alone has nor runs on channels alone.
-  const rim = sources.filter((source) => source.siteId == null);
-  const rimPresent = rim.filter((source) => source.flow.has(time)).length;
-  if (present === 0 || (rim.length > 0 ? rimPresent * 2 < rim.length : present * 2 < sources.length)) return null;
+  if (present === 0 || (rimCount > 0 ? rimPresent * 2 < rimCount : present * 2 < sources.length)) return null;
   if (sink && sink.areaKm2 > 0) {
     const density = exchange / sink.areaKm2;
     east += density * sink.east;
