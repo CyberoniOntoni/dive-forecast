@@ -264,6 +264,8 @@ Bump `FORECAST_MODEL_VERSION` whenever a change alters what the forecast says fo
 
 ## Constants
 
+The strength bands (`RANGE_BANDS_M`), the slack slope and K were set while the drives were added as speeds (models up to 38). Model 39 combines them as heads, which shifts the band shares where a monsoon push runs (strong or above 47 → 58 % of channel hours in the first NE-monsoon week; Fathima Kandu very strong 37 → 57 %, since strength is graded against the day's own peak). They have not been refitted: rerun `strength-calibrate` once reports under model 39 exist.
+
 | Constant | Value | Where | Set by |
 |---|---|---|---|
 | Sample point offset | 3 km seaward | `marine.ts` | design |

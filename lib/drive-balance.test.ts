@@ -74,8 +74,17 @@ describe("the lagoon's water budget", () => {
 
   it("does not take a channel's inflow out of the others once that channel's series has ended", () => {
     const tide = (i: number) => 0.2 * Math.sin((2 * Math.PI * i) / 12.42);
-    const channel: LagoonSource = { lat: 4, lon: 73, weightKm: 2, flow: new Map(times.slice(0, 40).map((time, i) => [time, tide(i) + 0.3])) };
+    const channel: LagoonSource = {
+      lat: 4,
+      lon: 73,
+      weightKm: 2,
+      siteId: "some-kandu",
+      flow: new Map(times.slice(0, 40).map((time, i) => [time, tide(i) + 0.3])),
+    };
     const balanced = balancedSources([channel, source(6, tide)]);
+    // While it runs, the channel keeps its own flow and the rim gives its inflow back (2 × 0.3 / 6).
+    expect(balanced[0].flow.get(times[20])).toBe(channel.flow.get(times[20]));
+    expect(balanced[1].flow.get(times[20])! - tide(20)).toBeCloseTo(-0.1, 2);
     // Hour 45: the channel has ended, the rim alone nets about nothing over its window, so it keeps its own flow.
     expect(Math.abs(balanced[1].flow.get(times[45])! - tide(45))).toBeLessThan(0.02);
     // Ending within the last 12 hours: the borrowed window is read over the rim alone too.

@@ -157,9 +157,12 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
       channels.map(async (channel) => {
         const { owner, deg } = bearingOnOwnAtoll(channel, mates, owners, atoll);
         const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
+        // A channel whose last fetch failed is not waited on again (skipFailed), as with drift lenders: with every
+        // channel round a shared outline (about 30 at Ari) a page in an outage would otherwise wait on each.
         const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
           ...options,
           seawardKm: seawardKmFor(channel.id),
+          skipFailed: true,
         });
         if (!marine.ok) {
           if (marine.pending) pending = true;
@@ -218,16 +221,19 @@ export function outlineAtolls(atoll: Atoll): Atoll[] {
   if (!wayId) return [atoll];
   // By OSM way id, as rimForAtoll and the map's flow field group outlines, so two spellings of one URL still match.
   const key = `${atoll.id}|${wayId}`;
-  let partners = partnerMemo.get(key);
-  if (!partners) {
-    partners = readCatalog().atolls.filter((other) => other.id !== atoll.id && other.rimSourceUrl && rimWayId(other) === wayId);
-    partnerMemo.set(key, partners);
+  const atolls = readCatalog().atolls;
+  let partnerIds = partnerMemo.get(key);
+  if (!partnerIds) {
+    partnerIds = atolls.filter((other) => other.id !== atoll.id && other.rimSourceUrl && rimWayId(other) === wayId).map((other) => other.id);
+    partnerMemo.set(key, partnerIds);
   }
-  return [atoll, ...partners];
+  // Ids only are kept: each partner is the catalog's current atoll, so an edited ocean point is seen at once.
+  const byId = new Map(atolls.map((other) => [other.id, other]));
+  return [atoll, ...partnerIds.flatMap((id) => byId.get(id) ?? [])];
 }
 
-/** The catalog's atolls are static data: each atoll's outline partners are looked up once. */
-const partnerMemo = new Map<string, Atoll[]>();
+/** Each atoll's outline partners by id, looked up once (which atolls share a way id does not change at run time). */
+const partnerMemo = new Map<string, string[]>();
 
 /**
  * A lagoon site's hours from the flow between the rim's openings, or null when the atoll has no outline or ring

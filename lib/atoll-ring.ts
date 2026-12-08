@@ -201,6 +201,7 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
   const running = loading.get(flightKey);
   if (running) return running;
   const samples = ringSamples(rim);
+  const started = Date.now();
   const load = Promise.all(samples.map((sample) => fetchMarine(sample.seaward.lat, sample.seaward.lon, options)))
     .then((fetched) => {
       const series = fetched.map((result) => (result.ok ? result.hours : null));
@@ -209,7 +210,8 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
       const level = usable.length >= MIN_RING_POINTS ? ringLevelFromSeries(series) : [];
       const ring: AtollRing = { samples, series, level, pending };
       if (pending === 0) memo.set(key, { at: Date.now(), ring });
-      else memo.delete(key);
+      // Drops only an older ring: a full one a parallel load (the other wait mode) stored meanwhile stays.
+      else if ((memo.get(key)?.at ?? 0) < started) memo.delete(key);
       return ring;
     })
     .finally(() => loading.delete(flightKey));

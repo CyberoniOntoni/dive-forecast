@@ -24,10 +24,9 @@ const KM_PER_DEG_LAT = 110.57;
 const KM_PER_DEG_LON = 111.32;
 
 /**
- * An opening in the rim: where it is, how much rim it stands for, and its net flow (positive in) by hour. A catalog
- * channel's opening carries its site id.
+ * An opening in the rim: where it is, how much rim it stands for, and its net flow (positive in) by hour. `siteId`
+ * marks a channel dive site's opening (channelSource); without it, a stretch of rim.
  */
-/** An opening in the rim. `siteId` marks a channel dive site's opening (channelSource); without it, a stretch of rim. */
 export type LagoonSource = { lat: number; lon: number; weightKm: number; flow: ReadonlyMap<string, number>; siteId?: string };
 
 /** A stretch of rim (reef flat or unpinned gap) rather than a channel dive site: the openings that give the lagoon's water back. */
@@ -150,6 +149,11 @@ export function channelWeights(points: readonly Point[], weightKm: number = CHAN
 const BALANCE_HALF_HOURS = 12;
 const HOUR_MS = 60 * 60 * 1000;
 
+/** Which openings an hour has and which of them take the correction, as a key: one letter per opening, in order. */
+function presenceKey(openings: readonly LagoonSource[], time: string, takers: ReadonlySet<LagoonSource>): string {
+  return openings.map((source) => (!source.flow.has(time) ? "-" : takers.has(source) ? "T" : "p")).join("");
+}
+
 /**
  * The openings with the lagoon's water budget closed. Water in must equal water out over a tide or two, or the lagoon
  * would rise for good. Real atolls do this by setting up: windward reef flats and passes take water in, the lagoon
@@ -171,11 +175,6 @@ const HOUR_MS = 60 * 60 * 1000;
  * hours does. Returned in the order given; an hour with no full window for its openings, and every opening with no
  * weight, unchanged.
  */
-/** Which openings an hour has and which of them take the correction, as a key: one letter per opening, in order. */
-function presenceKey(openings: readonly LagoonSource[], time: string, takers: ReadonlySet<LagoonSource>): string {
-  return openings.map((source) => (!source.flow.has(time) ? "-" : takers.has(source) ? "T" : "p")).join("");
-}
-
 export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
   const weighted = sources.filter((source) => source.weightKm > 0);
   const times = [...new Set(weighted.flatMap((source) => [...source.flow.keys()]))].sort();
