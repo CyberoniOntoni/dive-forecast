@@ -1,0 +1,32 @@
+{
+  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 or 16) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless a gap already lies within 0.3 km. Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon.",
+  "gaps": [
+    {
+      "name": "Vaavu north rim: cut 1.5 km west of Fotteyo Kandu",
+      "traced": "2026-12-08",
+      "wayId": "671807115",
+      "lat": 3.4626,
+      "lon": 73.6574,
+      "widthM": 120,
+      "note": "Straight dark cut through the reef flat, open from the outer reef to the lagoon. The Atlas leaves about 60 m open."
+    },
+    {
+      "name": "Vaavu north rim: cut 2.8 km west of Fotteyo Kandu",
+      "traced": "2026-12-08",
+      "wayId": "671807115",
+      "lat": 3.4575,
+      "lon": 73.6319,
+      "widthM": 120,
+      "note": "Straight dark cut through the reef flat into the lagoon behind a back reef."
+    },
+    {
+      "name": "Vaavu north rim: pass 5.5 km west of Fotteyo Kandu",
+      "traced": "2026-12-08",
+      "wayId": "671807115",
+      "lat": 3.4463,
+      "lon": 73.6025,
+      "widthM": 250,
+      "note": "Natural pass between two reef tips, deep water straight through."
+    }
+  ]
+}
