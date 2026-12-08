@@ -479,6 +479,14 @@ export function seriesWindowKey(options: Pick<FetchOptions, "past">, key: string
 }
 
 /**
+ * A key for a load in flight: the memo key and the wait mode, so a caller that waits never joins a load that skips
+ * first fetches (the map's `{ wait: false }`), which would hand it a ring or lagoon with points missing.
+ */
+export function inFlightKey(options: Pick<FetchOptions, "wait">, key: string): string {
+  return `${key}|${options.wait === false ? "now" : "wait"}`;
+}
+
+/**
  * Past days in the long window: a report can be filed up to 14 days after the dive (REPORT_MAX_AGE_DAYS in
  * lib/actions.ts), and its residual needs 12 hours and its slope window 6 more before the dive.
  */

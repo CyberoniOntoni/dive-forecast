@@ -20,7 +20,10 @@
         "2026-09-26T00:00 to 2026-09-28T23:00"
       ],
       "historicalWindowDays": 730
-    }
+    },
+    "modelNotes": [
+      "Model 39 (Dec 2026): tide and monsoon push add as heads, so slack windows are shorter where the two oppose. bm-fotteyo-flood-04 (10:00) was scored a match only because model 38 read that hour as slack; model 39 reads it outgoing strong, since the SW-monsoon push out of Fotteyo ends the flood about an hour after its peak slope. The report is kept as written: these scenarios assume tide only (slack at high and low water) and are fixtures, not observations, so they are not edited to agree with the model. Replay direction: 85.0 % (model 38) -> 82.5 % (model 39)."
+    ]
   },
   "scenarios": [
     {

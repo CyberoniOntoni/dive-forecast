@@ -1,6 +1,6 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
-import { fetchMarine, seawardPoint, seriesWindowKey, type FetchOptions } from "./marine";
+import { fetchMarine, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions } from "./marine";
 import { pointInRing, rimForAtoll, rimInwardBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
@@ -197,9 +197,11 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
   const kept = memo.get(key);
   if (kept && Date.now() - kept.at < MEMO_MS && kept.ring.level.length > 0) return kept.ring;
   const loading = ringLoadsInFlight();
-  const running = loading.get(key);
+  const flightKey = inFlightKey(options, key);
+  const running = loading.get(flightKey);
   if (running) return running;
   const samples = ringSamples(rim);
+  const started = Date.now();
   const load = Promise.all(samples.map((sample) => fetchMarine(sample.seaward.lat, sample.seaward.lon, options)))
     .then((fetched) => {
       const series = fetched.map((result) => (result.ok ? result.hours : null));
@@ -208,11 +210,12 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
       const level = usable.length >= MIN_RING_POINTS ? ringLevelFromSeries(series) : [];
       const ring: AtollRing = { samples, series, level, pending };
       if (pending === 0) memo.set(key, { at: Date.now(), ring });
-      else memo.delete(key);
+      // Drops only an older ring: a full one a parallel load (the other wait mode) stored meanwhile stays.
+      else if ((memo.get(key)?.at ?? 0) < started) memo.delete(key);
       return ring;
     })
-    .finally(() => loading.delete(key));
-  loading.set(key, load);
+    .finally(() => loading.delete(flightKey));
+  loading.set(flightKey, load);
   return load;
 }
 

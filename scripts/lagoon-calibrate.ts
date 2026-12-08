@@ -1,11 +1,11 @@
 import { ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { resolveBearing } from "../lib/bearing";
-import { CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGOON_BANDS, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGOON_BANDS, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
 import { readIslands } from "../lib/islands";
 import { seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
-import { rimForAtoll, type RimRing } from "../lib/rim";
+import { rimForAtoll, rimWayId, type RimRing } from "../lib/rim";
 import { crossesRim } from "../lib/site-type";
+import { bearingOnOwnAtoll, outlineAtolls } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
 import type { MarineHour, Site } from "../lib/types";
 import { limited, longSeries } from "./long-series";
@@ -51,26 +51,29 @@ const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
 async function loadAtolls(): Promise<Atoll[]> {
   const catalog = readCatalog();
   const atolls: Atoll[] = [];
+  // One entry per outline: atolls sharing one (Ari, Huvadhoo) are one lagoon, counted once.
+  const seen = new Set<string>();
   // Flow-only outlines have no sites to calibrate against.
   for (const atoll of catalog.atolls.filter((item) => !item.flowOnly)) {
     const rim = rimForAtoll(atoll);
     if (!rim) continue;
-    const lagoon = catalog.sites.filter((site) => site.atollId === atoll.id && site.siteType === "lagoon");
+    const outline = rimWayId(atoll) || atoll.id;
+    if (seen.has(outline)) continue;
+    seen.add(outline);
+    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
+    const lagoon = catalog.sites.filter((site) => owners.has(site.atollId) && site.siteType === "lagoon");
     if (lagoon.length === 0) continue;
     const samples = ringSamples(rim);
     const series = await limited(samples.map((sample) => () => longSeries(sample.seaward.lat, sample.seaward.lon)));
     const usable = series.filter((hours): hours is MarineHour[] => hours != null);
     if (usable.length < 9) continue;
     const ring: AtollRing = { samples, series, level: ringLevelFromSeries(usable) };
-    const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
-    const across = catalog.sites.filter(
-      (site) =>
-        site.atollId === atoll.id && crossesRim(site, catalog.sites),
-    );
+    // Every channel round the outline, those of an atoll sharing it included, each from its own atoll (as lagoonSources).
+    const across = catalog.sites.filter((site) => owners.has(site.atollId) && crossesRim(site, catalog.sites));
     const channels = (
       await limited(
         across.map((site) => async () => {
-          const { deg } = resolveBearing(site, catalog.sites, outside, rim);
+          const { deg } = bearingOnOwnAtoll(site, catalog.sites, owners, atoll);
           const point = seawardPoint(site.lat, site.lon, deg, seawardKmFor(site.id));
           const hours = await longSeries(point.lat, point.lon);
           return hours ? { site, bearing: deg, hours } : null;
@@ -110,13 +113,14 @@ async function main(): Promise<void> {
     const nearChannel: string[] = [];
     for (const atoll of atolls) {
       const channelKm = channelWeights(atoll.channels.map((item) => item.site), weight);
-      const sources: LagoonSource[] = [
+      // Balanced as lagoonSources balances them (model 39).
+      const sources: LagoonSource[] = balancedSources([
         ...openRimSources(rimSources(atoll.ring, TAU), atoll.rim, islands),
         // Pins in one channel share its weight, as in lib/load-site.ts.
         ...atoll.channels.map((item, index) =>
           channelSource(item.site, item.hours, item.bearing, atoll.ring.level, channelKm[index], TAU),
         ),
-      ];
+      ]);
       const times = atoll.ring.level.map((item) => item.time);
       const flood = floodHours(atoll.ring);
       const rimPoints = atoll.ring.samples.map((sample) => sample.on);

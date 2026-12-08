@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/38";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/39";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -153,7 +153,7 @@ export function constrictionFactor(channelWidthM?: number, channelDepthM?: numbe
   return Math.min(CONSTRICTION_MAX, Math.max(CONSTRICTION_MIN, raw));
 }
 
-/** The tide's range, and the steepest net flow (tide plus through-flow) and steepest tide alone, over 25 hours. */
+/** The tide's range, and the steepest net flow (tide and head, combined with through-flow) and steepest tide alone, over 25 hours. */
 type TideStats = { range: number | null; maxAbs: number | null; maxAbsTide?: number | null };
 
 type ClassifiedBase = {
@@ -166,15 +166,50 @@ type ClassifiedBase = {
   temporalWeight: number;
   /** Age weight of this report alone: the 6-hour pull shares it only among the diver's reports in that window. */
   ownWeight: number;
-  /** Through-flow at the report's hour, in slope units; added to its stored tide slopes. */
+  /** Through-flow at the report's hour, in slope units; combined with its stored tide slopes by combineDrives. */
   through: number;
-  /** Head drive from six hours before the report through six after, slope units; added to the stored tide slopes. */
+  /** Head drive from six hours before the report through six after, slope units; added to the stored tide slopes (it is part of the tide's drive). */
   head: readonly number[];
 };
 
-/** Through-flow plus head drive at a report, `lag` hours from its hour. */
-function addedAt(item: ClassifiedBase, lag: number): number {
-  return item.through + (item.head[WINDOW_HALF_HOURS + lag] ?? 0);
+/** A report's tide slope `lag` hours from its hour with its head drive and through-flow on, combined as combineDrives does. */
+function netAt(item: ClassifiedBase, tideSlope: number, lag: number): number {
+  return combineDrives(tideSlope + (item.head[WINDOW_HALF_HOURS + lag] ?? 0), item.through);
+}
+
+/**
+ * The tide's drive (its slope, with the head across the atoll) and the monsoon push (through-flow) as one net flow,
+ * slope units. Each drives the channel with a difference in water level, and the water through a channel runs at
+ * the square root of the level difference across it (Bernoulli, and quadratic bed friction alike), so the two add as
+ * heads (speed × |speed|), not as speeds. The sign is the same as adding them, so every turn stays where it was;
+ * where both run one way the sum is smaller, and where they oppose it is larger. Up to model 38 they were added as
+ * speeds, which overstated the peaks by a fifth or so when a monsoon push ran with the tide.
+ *
+ * The head across the atoll (H/τ) stays added to the tide slope, not combined here: it is the lagoon's lag behind
+ * the ocean tide, written as the flux that closes that lag, so it is the same tidal level difference the slope
+ * stands for, not a second drive. Only the monsoon push is an independent head.
+ */
+export function combineDrives(tide: number, push: number): number {
+  const head = tide * Math.abs(tide) + push * Math.abs(push);
+  return Math.sign(head) * Math.sqrt(Math.abs(head));
+}
+
+/**
+ * The extra slope to add at each hour (flowSeries) so the net flow's slope there is combineDrives of the tide's
+ * own slope plus the head drive, and the through-flow. Where the hour has no level before it (the first hour, or
+ * one after a gap) the two are added as speeds, but no slope reads that extra: such an hour's own slope is the
+ * forward difference (slopeFromResidual), which is the next hour's change and so carries the next hour's
+ * combineDrives value. The hour shows the next hour's net flow, as it did before model 39.
+ */
+function netExtras(residual: readonly (number | null)[], through: readonly number[], head: readonly number[]): number[] {
+  return residual.map((level, index) => {
+    const before = index > 0 ? residual[index - 1] : null;
+    const push = through[index] ?? 0;
+    const drive = head[index] ?? 0;
+    if (level == null || before == null) return push + drive;
+    const tide = level - before;
+    return combineDrives(tide + drive, push) - tide;
+  });
 }
 
 type ClassifiedReport =
@@ -192,10 +227,10 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const constriction = constrictionFactor(input.channelWidthM, input.channelDepthM);
   // The tide alone: the level shown under the slider and the day's range.
   const residual = residualSeries(hours);
-  // Tide plus through-flow: everything that decides direction and strength reads its slope.
+  // Tide with the head, combined with the through-flow (combineDrives): everything that decides direction and strength reads its slope.
   const throughOnly = throughflowSeries(hours, input.inwardBearingDeg);
   const head = headSeries(hours, residual, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
-  const flow = flowSeries(residual, addSeries(throughOnly, head));
+  const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
   const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
@@ -226,7 +261,8 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
 /**
  * How quickly the lagoon follows the ocean, hours. A channel runs from the higher water to the lower: the ocean just
  * outside it against the lagoon behind it, which sits near the mean of the ocean all round the atoll (the ring level).
- * That head over this time, in residual metres per hour, adds to the tide's slope and the through-flow. Calibrated
+ * That head over this time, in residual metres per hour, adds to the tide's slope, and the sum is combined with the
+ * through-flow (combineDrives). Calibrated
  * against the owner's description (scripts/atoll-head-calibrate.ts, HYDRODYNAMICS_PLAN §4.8).
  */
 export const ATOLL_HEAD_TAU_HOURS = 0.25;
@@ -251,10 +287,6 @@ function headSeries(
     return level - lagoon;
   });
   return onRealTime(difference).map((value) => (value == null ? 0 : value / tauHours));
-}
-
-function addSeries(left: readonly number[], right: readonly number[]): number[] {
-  return left.map((value, index) => value + (right[index] ?? 0));
 }
 
 /**
@@ -459,8 +491,8 @@ function alongComponent(hour: MarineHour, headingDeg: number): number {
 }
 
 /**
- * The model's net flow at each hour, in residual metres per hour, before reports: the tide's slope plus through-flow
- * plus the head across the atoll. Positive runs in along the inward bearing. Null where the hour has no tide level.
+ * The model's net flow at each hour, in residual metres per hour, before reports: the tide's slope with the head
+ * across the atoll, combined with the through-flow (combineDrives). Positive runs in along the inward bearing. Null where the hour has no tide level.
  * The lagoon model takes it as the exchange at each opening in the rim.
  */
 export function netFlowSeries(input: ForecastInput): (number | null)[] {
@@ -468,7 +500,7 @@ export function netFlowSeries(input: ForecastInput): (number | null)[] {
   const residual = residualSeries(hours);
   const through = throughflowSeries(hours, input.inwardBearingDeg);
   const head = headSeries(hours, residual, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
-  const flow = flowSeries(residual, addSeries(through, head));
+  const flow = flowSeries(residual, netExtras(residual, through, head));
   return flow.map((level, index) => (level == null ? null : slopeFromResidual(flow, index)));
 }
 
@@ -518,7 +550,7 @@ function hourSlope(slopes: readonly (number | null)[] | null, report: Report): n
   return typeof report.slopeM === "number" && Number.isFinite(report.slopeM) ? report.slopeM : null;
 }
 
-/** Lagged net slope at an in-series report. Outside reports keep the stored tide slope plus their through-flow. */
+/** Lagged net slope at an in-series report. Outside reports keep their stored tide slope with head and through-flow (netAt). */
 function applyPullSlopes(
   classified: readonly ClassifiedReport[],
   hours: readonly MarineHour[],
@@ -527,7 +559,7 @@ function applyPullSlopes(
 ): void {
   for (const item of classified) {
     if (item.seriesIndex < 0) {
-      item.pullSlope = item.storedHourSlope == null ? null : item.storedHourSlope + addedAt(item, 0);
+      item.pullSlope = item.storedHourSlope == null ? null : netAt(item, item.storedHourSlope, 0);
       continue;
     }
     const shifted = shiftIndex(hours, item.seriesIndex, offset);
@@ -588,7 +620,7 @@ type OpenHour = {
   time: string;
   direction: Direction;
   strength: Strength;
-  /** Net slope: tide plus through-flow. */
+  /** Net slope: tide and head, combined with through-flow. */
   slope: number;
   index: number;
 };
@@ -975,7 +1007,7 @@ function averageGap(
 }
 
 /**
- * Net flow direction (tide plus through-flow) at a report, at a lag. An in-series miss is outside the series, not
+ * Net flow direction (tide and head, combined with through-flow: netAt) at a report, at a lag. An in-series miss is outside the series, not
  * the unshifted hour.
  */
 function tideDirectionAtLag(
@@ -988,7 +1020,7 @@ function tideDirectionAtLag(
   if (item.kind === "single-slope") {
     // One stored slope can support lag 0 or a 6-hour flip, not a measured intermediate lag. Six hours on the tide has
     // turned; with no through-flow so has the flow, but with through-flow one slope cannot say.
-    const sign = directionFromSlope(item.slope + addedAt(item, 0));
+    const sign = directionFromSlope(netAt(item, item.slope, 0));
     if (!sign) return null;
     if (lag === 0) return sign;
     const tideOnly = item.through === 0 && item.head.every((value) => value === 0);
@@ -998,7 +1030,7 @@ function tideDirectionAtLag(
   if (item.kind === "slope-window") {
     const slope = item.slopes[WINDOW_HALF_HOURS + lag];
     if (typeof slope !== "number" || !Number.isFinite(slope)) return null;
-    return directionFromSlope(slope + addedAt(item, lag));
+    return directionFromSlope(netAt(item, slope, lag));
   }
   const index = shiftIndex(hours, item.index, lag);
   if (index < 0) return null;
@@ -1057,7 +1089,7 @@ function ownHourBands(
  */
 function storedPrior(item: ClassifiedReport, offset: number, constriction: number): Strength | null {
   if (item.storedHourSlope == null) return null;
-  if (!isGradedStored(item)) return Math.abs(item.storedHourSlope + addedAt(item, 0)) < SLACK_SLOPE_M ? "slack" : "mild";
+  if (!isGradedStored(item)) return Math.abs(netAt(item, item.storedHourSlope, 0)) < SLACK_SLOPE_M ? "slack" : "mild";
   return gradedStoredBand(item, offset, constriction);
 }
 
@@ -1075,11 +1107,11 @@ function gradedStoredBand(item: ClassifiedReport, offset: number, constriction: 
   // Thirteen hours span more than a half cycle, so the window holds this run's steepest hour.
   const tides = item.slopes.map((value) => (typeof value === "number" ? Math.abs(value) : 0));
   const nets = item.slopes.map((value, index) =>
-    typeof value === "number" ? Math.abs(value + addedAt(item, index - WINDOW_HALF_HOURS)) : 0,
+    typeof value === "number" ? Math.abs(netAt(item, value, index - WINDOW_HALF_HOURS)) : 0,
   );
   const stats: TideStats = { range, maxAbs: Math.max(...nets), maxAbsTide: Math.max(...tides) };
   const envelope = envelopeFor(stats, constriction);
-  return envelope == null ? null : hourlyStrength(Math.abs(slope + addedAt(item, offset)), stats.maxAbs as number, envelope);
+  return envelope == null ? null : hourlyStrength(Math.abs(netAt(item, slope, offset)), stats.maxAbs as number, envelope);
 }
 
 function laggedSlopeBand(
@@ -1251,15 +1283,15 @@ function throughflowSeries(hours: readonly MarineHour[], inwardBearingDeg: numbe
 }
 
 /**
- * The residual plus the accumulated through-flow, so that its hour-to-hour change is the tide's slope plus that
- * hour's through-flow: the net flow. It has a value exactly where the residual does. Only its slopes mean anything.
+ * The residual plus the accumulated extra slopes (netExtras), so that its hour-to-hour change is that hour's net
+ * flow: the tide's slope with the head, combined with the through-flow. It has a value exactly where the residual does. Only its slopes mean anything.
  */
-function flowSeries(residual: readonly (number | null)[], through: readonly number[]): (number | null)[] {
+function flowSeries(residual: readonly (number | null)[], extras: readonly number[]): (number | null)[] {
   // Each hour's extra slope is added from that hour on, so the change from the hour before (slopeFromResidual)
-  // carries this hour's own through-flow and head.
+  // carries this hour's own extra.
   let added = 0;
   return residual.map((level, index) => {
-    added += through[index] ?? 0;
+    added += extras[index] ?? 0;
     return level == null ? null : level + added;
   });
 }

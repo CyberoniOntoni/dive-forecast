@@ -93,7 +93,7 @@ const round = (value: number, places: number) => {
 
 /**
  * The lagoon flow on the grid at `time`, in knots (lagoonKnots on the index's size, its heading kept). Null when
- * any cell has fewer than half the openings for that hour (lagoonVelocity), which is then true of every cell.
+ * any cell has fewer than half the rim openings for that hour (lagoonVelocity), which is then true of every cell.
  */
 export function lagoonFlowGrid(grid: LagoonGrid, sources: readonly LagoonSource[], time: string): FlowAtoll["lagoon"] {
   const east: number[] = [];
@@ -145,28 +145,17 @@ export function atollRoles(atoll: Atoll, sites: readonly Site[]): Pick<FlowAtoll
 
 /**
  * One outline's flow. Atolls that share an outline (Gaafu Alif and Gaafu Dhaalu round Huvadhu) are one lagoon: the
- * first atoll's openings (its porous rim and channels) with the others' channels added, so the rim is counted once.
+ * first atoll's openings already hold the porous rim once and every channel round the outline (lagoonSources).
  */
 async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], time: string, options: FetchOptions): Promise<FlowAtoll | null> {
-  const [first, ...others] = atolls;
+  const [first] = atolls;
   const rim = rimForAtoll(first);
   if (!rim) return null;
   const wayId = rimWayId(first);
-  const [ring, own, ...rest] = await Promise.all([
-    atollRing(first, options),
-    lagoonSources(first, sites, options),
-    ...others.map((atoll) => lagoonSources(atoll, sites, options)),
-  ]);
+  const [ring, sources] = await Promise.all([atollRing(first, options), lagoonSources(first, sites, options)]);
   const roles = atolls.map((atoll) => atollRoles(atoll, sites));
-  const sources = [
-    ...own,
-    ...rest.flatMap((list, index) => {
-      const channels = new Set(roles[index + 1].channels.map((channel) => channel.id));
-      return list.filter((source) => source.siteId != null && channels.has(source.siteId));
-    }),
-  ];
   const ocean = oceanPoints(ring.samples, ring.series, time);
-  const lagoon = own.length > 0 ? lagoonFlowGrid(lagoonGrid(rim, wayId), sources, time) : null;
+  const lagoon = sources.length > 0 ? lagoonFlowGrid(lagoonGrid(rim, wayId), sources, time) : null;
   if (!lagoon && ocean.length === 0) return null;
   const channelIds = new Set(roles.flatMap((role) => role.channels.map((channel) => channel.id)));
   const gaps = gapFlows(
