@@ -1,12 +1,11 @@
 import { ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { resolveBearing } from "../lib/bearing";
 import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGOON_BANDS, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
 import { readIslands } from "../lib/islands";
 import { seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
 import { rimForAtoll, rimWayId, type RimRing } from "../lib/rim";
 import { crossesRim } from "../lib/site-type";
-import { outlineAtolls } from "../lib/load-site";
+import { bearingOnOwnAtoll, outlineAtolls } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
 import type { MarineHour, Site } from "../lib/types";
 import { limited, longSeries } from "./long-series";
@@ -74,9 +73,7 @@ async function loadAtolls(): Promise<Atoll[]> {
     const channels = (
       await limited(
         across.map((site) => async () => {
-          const owner = owners.get(site.atollId) ?? atoll;
-          const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
-          const { deg } = resolveBearing(site, catalog.sites, outside, rimForAtoll(owner) ?? rim);
+          const { deg } = bearingOnOwnAtoll(site, catalog.sites, owners, atoll);
           const point = seawardPoint(site.lat, site.lon, deg, seawardKmFor(site.id));
           const hours = await longSeries(point.lat, point.lon);
           return hours ? { site, bearing: deg, hours } : null;

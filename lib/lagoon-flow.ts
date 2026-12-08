@@ -168,7 +168,7 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
   if (times.length === 0) return [...sources];
   const ms = times.map((time) => parseWall(time));
   // Net exchange per km of `present` over the 25 clock hours centred on times[center]; null unless all 25 have one.
-  const windowOffset = (center: number, present: readonly LagoonSource[]): number | null => {
+  const windowExchangePerKm = (center: number, present: readonly LagoonSource[]): number | null => {
     let exchange = 0;
     let weightKm = 0;
     let hours = 0;
@@ -193,7 +193,7 @@ export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[
     // Always the openings present at this hour, also when the window is borrowed from the nearest full one.
     const present = weighted.filter((source) => source.flow.has(time));
     for (const center of byDistance(index)) {
-      const value = windowOffset(center, present);
+      const value = windowExchangePerKm(center, present);
       if (value == null) continue;
       offset.set(time, value);
       return;

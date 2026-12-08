@@ -151,9 +151,8 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
     const channels = mates.filter((mate) => owners.has(mate.atollId) && crossesRim(mate, mates));
     const fetched = await Promise.all(
       channels.map(async (channel) => {
-        const owner = owners.get(channel.atollId) ?? canonical;
+        const { owner, deg } = bearingOnOwnAtoll(channel, mates, owners, canonical);
         const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
-        const { deg } = resolveBearing(channel, mates, outside, rimForAtoll(owner));
         const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
           ...options,
           seawardKm: seawardKmFor(channel.id),
@@ -190,6 +189,21 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   })().finally(() => lagoonLoading.delete(memoKey));
   lagoonLoading.set(memoKey, load);
   return load;
+}
+
+/**
+ * A pin's inward bearing as its own forecast resolves it, on its own atoll's ocean point and outline, for a pin of
+ * any atoll in `owners` (outlineAtolls); `fallback` when its atoll is not among them.
+ */
+export function bearingOnOwnAtoll(
+  site: Site,
+  mates: readonly Site[],
+  owners: ReadonlyMap<string, Atoll>,
+  fallback: Atoll,
+): { owner: Atoll; deg: number } {
+  const owner = owners.get(site.atollId) ?? fallback;
+  const { deg } = resolveBearing(site, mates, { lat: owner.oceanLat, lon: owner.oceanLon }, rimForAtoll(owner));
+  return { owner, deg };
 }
 
 /**
@@ -516,8 +530,7 @@ export function driftLenders(
     )
     .map((mate) => {
       // Each lender's sample point as its own forecast places it: its own atoll's ocean point and outline.
-      const owner = owners.get(mate.atollId) ?? atoll;
-      const deg = resolveBearing(mate, mates, { lat: owner.oceanLat, lon: owner.oceanLon }, rimForAtoll(owner)).deg;
+      const { deg } = bearingOnOwnAtoll(mate, mates, owners, atoll);
       return { pin: mate, point: samplePoint(mate, deg) };
     })
     .filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
