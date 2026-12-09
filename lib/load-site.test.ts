@@ -149,6 +149,12 @@ describe("loadSite", () => {
       // Filed while it was a lagoon site: "incoming" toward an axis pointing out of the atoll was water leaving it.
       const report: Report = { id: "r", siteId: pass.id, time: at.time, direction: "incoming", strength: "strong", alongHeadingDeg: (bearing + 180) % 360 };
       expect(directionAt(await loadSite(pass, [pass], atoll, [report]))).toBe("outgoing");
+      // Filed while it was a wall: its heading runs along the reef, square across the bearing, so it says nothing
+      // about in or out. Up to model 40 a degree of rounding either way decided which it counted as.
+      const along = (offset: number): Report => ({ ...report, direction: "outgoing", alongHeadingDeg: (bearing + 90 + offset) % 360 });
+      for (const offset of [-1, 0, 1]) {
+        expect((await loadSite(pass, [pass], atoll, [along(offset)])).hours).toEqual(plain.hours);
+      }
     } finally {
       vi.mocked(Marine.siteMarineHours).mockReset();
     }

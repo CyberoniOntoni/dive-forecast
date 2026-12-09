@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/40";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/41";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -447,7 +447,8 @@ const FIRST_SAVED_HEADING_VERSION = 21;
  * The heading saved with the report decides; failing that, the bearing in its saved prediction, if that prediction
  * came from a model that already read walls along the reef but did not yet save the heading. A report from before
  * that, or one from a later model with no heading saved (filed while the site was a channel), meant into or out of
- * the atoll and has no along-reef reading. A saved heading more than 90° from today's flips the direction.
+ * the atoll and has no along-reef reading. A saved heading more than 90° from today's flips the direction; one
+ * within 30° of square across it (AXIS_READ_MAX_OFF_DEG) has no reading.
  */
 export function alongReportDirection(
   report: Report,
@@ -469,8 +470,19 @@ export function alongReportDirection(
   }
   if (saved == null || !Number.isFinite(saved)) return null;
   const apart = Math.abs(((saved - alongHeadingDeg + 540) % 360) - 180);
+  // Across today's axis the report says nothing along it: a wall report (heading = bearing + 90°) read against a
+  // channel's inward bearing sits exactly 90° off, where a degree either way used to flip it.
+  if (Math.abs(apart - 90) < 90 - AXIS_READ_MAX_OFF_DEG) return null;
   return apart > 90 ? opposite(report.direction) : report.direction;
 }
+
+/**
+ * A report's saved heading is read along today's axis only within this many degrees of it, or of its opposite. Further
+ * round, toward square across it, the report says too little about the flow along today's axis (cos 60° = 0.5) and is
+ * left out. Up to model 40 it was kept up to 90° and flipped past it, so a report square across the axis took
+ * whichever way rounding put it.
+ */
+export const AXIS_READ_MAX_OFF_DEG = 60;
 
 function modelVersionNumber(version: string): number {
   const match = /\/(\d+)$/.exec(version);

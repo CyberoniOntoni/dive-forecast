@@ -233,6 +233,17 @@ describe("alongReportDirection", () => {
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 135)).toBe("outgoing");
   });
 
+  it("has no reading for a heading square across today's axis", () => {
+    // A wall report (heading = bearing + 90) read against the channel's inward bearing: 89°, 90° and 91° apart used to
+    // read incoming, incoming and outgoing.
+    for (const axis of [29, 30, 31]) expect(alongReportDirection({ ...base, alongHeadingDeg: 120 }, axis, "lagoon")).toBeNull();
+    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 61)).toBeNull();
+    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 119)).toBeNull();
+    // Up to 60° either side of the axis or its opposite still reads.
+    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 60)).toBe("incoming");
+    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 120)).toBe("outgoing");
+  });
+
   it("falls back to the bearing in an along-reef prediction", () => {
     // Bearing 270 means the reef heading was 0.
     expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow+alongreef/8", 270) }, 0)).toBe("incoming");
