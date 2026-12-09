@@ -3924,44 +3924,44 @@
       ]
     },
     "fotteyo-kandu": {
-      "km": 12,
+      "km": 3,
       "open": true,
       "pinElevationM": -13,
       "pinTid": 44,
       "steps": [
         {
           "km": 3,
-          "lat": 3.47504,
-          "lon": 73.72198,
-          "elevationM": -16,
+          "lat": 3.51132,
+          "lon": 73.68503,
+          "elevationM": -217,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 3.46237,
-          "lon": 73.74584,
-          "elevationM": -19,
-          "tid": 16
+          "lat": 3.53493,
+          "lon": 73.67195,
+          "elevationM": -1097,
+          "tid": 40
         },
         {
           "km": 9,
-          "lat": 3.44971,
-          "lon": 73.76971,
-          "elevationM": -1,
-          "tid": 16
+          "lat": 3.55853,
+          "lon": 73.65886,
+          "elevationM": -1477,
+          "tid": 40
         },
         {
           "km": 12,
-          "lat": 3.43704,
-          "lon": 73.79357,
-          "elevationM": -503,
+          "lat": 3.58214,
+          "lon": 73.64578,
+          "elevationM": -1892,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 3.42437,
-          "lon": 73.81743,
-          "elevationM": -1918,
+          "lat": 3.60575,
+          "lon": 73.63269,
+          "elevationM": -2072,
           "tid": 40
         }
       ]
