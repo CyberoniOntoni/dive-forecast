@@ -14,14 +14,15 @@
  *    points the forecast already fetches, so the open sea costs no extra requests);
  *  - on both sides of the outline where reef or an island backs it, the part running at it taken away close to it, so
  *    the water slides along; outside, within WALL_BAND_KM, turned to the along-reef model's current at the ring
- *    points (FlowAtoll.reef). Across open water between reefs the water goes on through;
+ *    points (FlowAtoll.reef). Across open water between reefs the water goes on through, the part crossing the
+ *    outline turned to the open rim's own exchange (acrossAt: the channel model at the ring points and the gaps);
  *  - at each channel (every reef gap, and catalog channel sites in no gap), a sink fan upstream (speed falling as 1/r)
  *    and a jet downstream along its heading, both as wide as the gap, its gate kept open through the reef tops.
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
 import { decodeRing } from "./atlas-overlays";
-import { decodeVectors, type FlowAtoll } from "./flow-wire";
+import { decodeVectors, type FlowAtoll, type FlowReef } from "./flow-wire";
 import type { RimRing } from "./rim";
 
 export const KIND_SEA = 0;
@@ -208,7 +209,8 @@ const PIECE_KM = 0.25;
 /**
  * Distance (km) from each cell within `bandKm` of the ring to its nearest segment, and that segment's direction as a
  * unit east/north vector. Cells farther away keep Infinity. With `walled`, the ring is cut in PIECE_KM pieces and only
- * walled pieces count for those; `open` is then the distance to the nearest open piece (Infinity without `walled`).
+ * walled pieces count for those; `open` is then the distance to the nearest open piece and `openEast`/`openNorth`
+ * that piece's direction (Infinity and nothing without `walled`).
  */
 function reefBand(
   raster: FlowRaster,
@@ -223,6 +225,8 @@ function reefBand(
   const tangentEast = new Float32Array(size);
   const tangentNorth = new Float32Array(size);
   const open = new Float32Array(size).fill(Infinity);
+  const openEast = new Float32Array(size);
+  const openNorth = new Float32Array(size);
   const padLat = bandKm / KM_PER_DEG_LAT;
   const padLon = bandKm / frame.kmLon;
   for (let index = 0; index + 1 < ring.length; index += 1) {
@@ -254,7 +258,11 @@ function reefBand(
           const d = Math.hypot(px - share * ax, py - share * ay);
           const cell = row * columns + column;
           if (isOpen) {
-            if (d < open[cell]) open[cell] = d;
+            if (d < open[cell]) {
+              open[cell] = d;
+              openEast[cell] = ax / length;
+              openNorth[cell] = ay / length;
+            }
             continue;
           }
           if (d >= distance[cell] || d > bandKm) continue;
@@ -265,7 +273,7 @@ function reefBand(
       }
     }
   }
-  return { distance, tangentEast, tangentNorth, open };
+  return { distance, tangentEast, tangentNorth, open, openEast, openNorth };
 }
 
 const smooth = (t: number) => {
@@ -501,6 +509,7 @@ export function buildFlowRaster(
     raster.edge[cell] = km <= WALL_BAND_KM ? Math.round(km * 10) : EDGE_FAR;
   }
   const reef = atoll.reef ?? [];
+  const hasAcross = reef.some((point) => point.across != null);
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
   const scale = lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
@@ -542,6 +551,27 @@ export function buildFlowRaster(
         ve = ve * (1 - share) + along * te * share;
         vn = vn * (1 - share) + along * tn * share;
       }
+      const o = band.open[cell];
+      const openReach = kind === KIND_LAGOON ? LAGOON_EDGE_KM : OPEN_REACH_KM;
+      if (o <= openReach && hasAcross) {
+        // Across open rim the water crossing the outline is the tide's exchange and the push, as in the gaps beside it:
+        // the part across the outline is the open rim's own (acrossAt); the part along it stays.
+        const share = (1 - smooth(o / openReach)) * smooth(0.5 + (d - o) / (2 * PIECE_KM));
+        if (share > 0) {
+          const te = band.openEast[cell];
+          const tn = band.openNorth[cell];
+          // The inward normal: the piece's direction turned a quarter toward the inside (left on an anticlockwise ring).
+          const ne = -tn * turn;
+          const nn = te * turn;
+          const across = acrossAt(reef, channels, lat, lon, ne, nn, frame);
+          if (across != null) {
+            const now = ve * ne + vn * nn;
+            const change = (across - now) * share;
+            ve += change * ne;
+            vn += change * nn;
+          }
+        }
+      }
       raster.vEast[cell] = ve;
       raster.vNorth[cell] = vn;
     }
@@ -566,6 +596,45 @@ export function buildFlowRaster(
 
 /** An outline stretch with reef or an island this close is walled, km. */
 const WALLED_KM = 0.4;
+
+/** Outside, within this of an open stretch of the outline, the water crossing it is the open rim's own exchange, km. */
+const OPEN_REACH_KM = 1.5;
+/**
+ * Across open rim the exchange runs at this share of the channel model's band speed: the bands are a pass's speeds,
+ * and wide open water between reefs carries the same exchange spread wider, so slower.
+ */
+export const OPEN_RIM_SHARE = 0.5;
+
+/**
+ * The speed across the outline at a point on open rim, knots, positive inward (along `ne`/`nn`): the channel model at
+ * the ring points (FlowReef.across) and at the gaps (each gate's speed along this normal), blended by inverse distance
+ * squared, so a gap beside an open stretch sets its way there, times OPEN_RIM_SHARE. Null with neither.
+ */
+function acrossAt(
+  reef: readonly FlowReef[],
+  channels: readonly FlowChannel[],
+  lat: number,
+  lon: number,
+  ne: number,
+  nn: number,
+  frame: Frame,
+): number | null {
+  let sum = 0;
+  let total = 0;
+  const add = (point: { lat: number; lon: number }, value: number) => {
+    const dx = (lon - point.lon) * frame.kmLon;
+    const dy = (lat - point.lat) * KM_PER_DEG_LAT;
+    const weight = 1 / (dx * dx + dy * dy + 1);
+    sum += value * weight;
+    total += weight;
+  };
+  for (const point of reef) if (point.across != null) add(point, point.across);
+  for (const gate of channels) {
+    const radians = (gate.headingDeg * Math.PI) / 180;
+    add(gate, gate.knots * (Math.sin(radians) * ne + Math.cos(radians) * nn));
+  }
+  return total > 0 ? (sum / total) * OPEN_RIM_SHARE : null;
+}
 
 /**
  * The cells the reef tops cover: every cell whose centre a shape encloses (not its pools) and every cell its outer

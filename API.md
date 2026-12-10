@@ -505,7 +505,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
       "channels": [{ "id": "kandooma-thila", "widthM": 300 }],
       "walls": ["cocoa-corner"],
       "gaps": [{ "lat": 3.9, "lon": 73.48, "widthM": 250, "headingDeg": 270, "knots": 1.6, "siteIds": ["kandooma-thila"] }],
-      "reef": [{ "lat": 3.95, "lon": 73.55, "knots": -0.8 }] }
+      "reef": [{ "lat": 3.95, "lon": 73.55, "knots": -0.8, "across": 1.6 }] }
   ]
 }
 ```
@@ -519,7 +519,11 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   catalog channel `siteIds` takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
   gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 0.8, strong 1.6, very strong
   2.5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
-  90° clockwise. `walls` are the catalog wall sites (outer and strait walls): near each pin the water along the reef
+  90° clockwise, and `across` (absent in fields saved before 10 Dec 2026) the water crossing the outline there,
+  positive inward: the channel model at that point, as a gap there would run. Across open rim (no reef top or island
+  within 0.4 km of the outline) the part of the water crossing the outline is `across` and the gates' speeds along
+  the outline's normal, blended by inverse distance, at half their band speed, within 1.5 km outside and 0.8 km inside
+  (`acrossAt`); the part along it stays. `walls` are the catalog wall sites (outer and strait walls): near each pin the water along the reef
   follows that site's own forecast arrow, blended with `reef` by inverse distance (`wallsOf`, any atoll's walls, so
   a strait follows the pins on both sides); within 1 km of a pin it turns along the reef even where no reef top is
   mapped. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.

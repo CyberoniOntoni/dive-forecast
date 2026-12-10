@@ -367,6 +367,21 @@ describe("reef tops as the walls", () => {
     expect(Math.abs(speedAt(raster, 3.93, 73.603).east)).toBeLessThan(0.2);
   });
 
+  it("runs the water across an open stretch out on the ebb, against an ocean running in, as the gaps beside it do", () => {
+    // The same 1-knot ocean running west at the east rim, but the ring points say the rim is ebbing at 1.6 knots.
+    const ebb = { ...atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, -1, 0)), reef: [{ lat: 4.0, lon: 73.6, knots: 0, across: -1.6 }] };
+    const raster = buildFlowRaster(ebb, { outline: RIM, islands: [], reefs }, []);
+    // Right at the open rim, outside and inside, the water heads out (east) at the open rim's share of the band speed.
+    expect(speedAt(raster, 3.995, 73.6025).east).toBeGreaterThan(0.4);
+    expect(speedAt(raster, 3.995, 73.5975).east).toBeGreaterThan(0.4);
+    // Far out at sea the ocean runs on as it was.
+    expect(speedAt(raster, 3.995, 73.64).east).toBeLessThan(-0.95);
+    // A gap beside the open stretch running in sets the way there over the ring point's ebb.
+    const gap: FlowChannel = { lat: 4.0, lon: 73.6, headingDeg: 270, knots: 1.6, widthKm: 0.4 };
+    const flooding = buildFlowRaster(ebb, { outline: RIM, islands: [], reefs }, [gap]);
+    expect(speedAt(flooding, 4.02, 73.6025).east).toBeLessThan(0);
+  });
+
   it("turns the water along the reef at a wall's pin even where no reef top is mapped", () => {
     // The same open stretch, with a wall pin there running north at 0.8 knots.
     const wall = { lat: 3.985, lon: 73.602, headingDeg: 0, knots: 0.8 };

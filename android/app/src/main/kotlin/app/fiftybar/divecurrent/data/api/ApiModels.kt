@@ -614,7 +614,7 @@ data class ApiFlowGap(
   val siteIds: List<String> = emptyList(),
 )
 
-@Serializable data class ApiFlowReef(val lat: Double, val lon: Double, val knots: Double)
+@Serializable data class ApiFlowReef(val lat: Double, val lon: Double, val knots: Double, val across: Double? = null)
 
 /** GET /api/v1/flow/shapes/{wayId}: the flow's walls round one outline. */
 @Serializable

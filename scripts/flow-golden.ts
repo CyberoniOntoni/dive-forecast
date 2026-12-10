@@ -44,7 +44,7 @@ for (let row = 0; row < rows; row += 1) {
 }
 
 // Twelve ring points 3 km off the box, the ocean current turning round them; the along-reef current at the outline's
-// every eighth point; three gaps on the outline, one with a catalog channel in it.
+// every eighth point, with the exchange across it there; three gaps on the outline, one with a catalog channel in it.
 const ocean = Array.from({ length: 12 }, (_, index) => {
   const angle = (index / 12) * 2 * Math.PI;
   return {
@@ -56,7 +56,7 @@ const ocean = Array.from({ length: 12 }, (_, index) => {
 });
 const reef = shapes.outline
   .filter((_, index) => index % 8 === 0)
-  .map(([lat, lon], index) => ({ lat, lon, knots: round(0.9 * Math.sin(index), 3) }));
+  .map(([lat, lon], index) => ({ lat, lon, knots: round(0.9 * Math.sin(index), 3), across: round(1.6 * Math.cos(index / 2), 3) }));
 const at = (share: number) => shapes.outline[Math.floor(shapes.outline.length * share)];
 const gaps = [
   { lat: at(0.1)[0], lon: at(0.1)[1], widthM: 300, headingDeg: 80, knots: 1.6, siteIds: ["golden-channel"] },

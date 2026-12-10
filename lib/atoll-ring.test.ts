@@ -55,3 +55,34 @@ describe("atollRing", () => {
     expect(await atollRing(atoll, { wait: false })).toBe(full);
   });
 });
+
+describe("ringSamples", () => {
+  it("puts the opening between two samples on the outline halfway round it, not on the chord across a bend", () => {
+    // An L-shaped outline: going round the corner, the chord between the samples either side cuts across the inside.
+    const ring: [number, number][] = [
+      [0, 0],
+      [0, 0.3],
+      [0.1, 0.3],
+      [0.1, 0.1],
+      [0.3, 0.1],
+      [0.3, 0],
+      [0, 0],
+    ];
+    const samples = ringSamples(ring);
+    expect(samples.length).toBe(RING_POINTS);
+    const onOutline = (point: { lat: number; lon: number }) =>
+      ring.slice(1).some(([lat2, lon2], index) => {
+        const [lat1, lon1] = ring[index];
+        const cross = (lat2 - lat1) * (point.lon - lon1) - (lon2 - lon1) * (point.lat - lat1);
+        const within = Math.min(lat1, lat2) - 1e-9 <= point.lat && point.lat <= Math.max(lat1, lat2) + 1e-9 && Math.min(lon1, lon2) - 1e-9 <= point.lon && point.lon <= Math.max(lon1, lon2) + 1e-9;
+        return Math.abs(cross) < 1e-9 && within;
+      });
+    for (const sample of samples) expect(onOutline(sample.between)).toBe(true);
+    // At least one chord midpoint is off the outline: the case this guards.
+    const chordOff = samples.some((sample, index) => {
+      const next = samples[(index + 1) % samples.length].on;
+      return !onOutline({ lat: (sample.on.lat + next.lat) / 2, lon: (sample.on.lon + next.lon) / 2 });
+    });
+    expect(chordOff).toBe(true);
+  });
+});

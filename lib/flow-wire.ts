@@ -56,7 +56,17 @@ export type FlowGap = { lat: number; lon: number; widthM: number; headingDeg: nu
  * turned 90° clockwise (the along-reef model's "incoming"), negative the other way. That way round is the same all
  * round an outline, so the map can blend neighbouring points across a corner.
  */
-export type FlowReef = { lat: number; lon: number; knots: number };
+export type FlowReef = {
+  lat: number;
+  lon: number;
+  knots: number;
+  /**
+   * The water crossing the outline here, knots, positive inward: the channel model (forecastHours) on this point's own
+   * series along its inward normal, at its band speed, as a gap there would run. The map uses it across open rim, where
+   * no reef stops the exchange. Absent in fields saved before it was added.
+   */
+  across?: number;
+};
 
 /**
  * One hour's flow. `missing` counts the outlines left out (series not cached yet, or a failure), so a partial field

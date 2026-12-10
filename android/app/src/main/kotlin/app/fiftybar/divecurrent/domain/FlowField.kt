@@ -164,6 +164,8 @@ object FlowField {
   private const val OCEAN_SOFT_KM2 = 25.0
   private const val PIECE_KM = 0.25
   private const val WALLED_KM = 0.4
+  private const val OPEN_REACH_KM = 1.5
+  const val OPEN_RIM_SHARE = 0.5
   private const val FRINGE_REACH_KM = 1.0
   private const val PASSAGE_START_KM = 0.4
   private const val PASSAGE_MAX_KM = 3.0
@@ -253,7 +255,14 @@ object FlowField {
     }
   }
 
-  private class Band(val distance: FloatArray, val tangentEast: FloatArray, val tangentNorth: FloatArray, val open: FloatArray)
+  private class Band(
+    val distance: FloatArray,
+    val tangentEast: FloatArray,
+    val tangentNorth: FloatArray,
+    val open: FloatArray,
+    val openEast: FloatArray,
+    val openNorth: FloatArray,
+  )
 
   private fun reefBand(raster: FlowRaster, ring: FlowRing, bandKm: Double, frame: Frame, walled: ((Double, Double) -> Boolean)? = null): Band {
     val size = raster.rows * raster.columns
@@ -261,6 +270,8 @@ object FlowField {
     val tangentEast = FloatArray(size)
     val tangentNorth = FloatArray(size)
     val open = FloatArray(size) { Float.POSITIVE_INFINITY }
+    val openEast = FloatArray(size)
+    val openNorth = FloatArray(size)
     val padLat = bandKm / KM_PER_DEG_LAT
     val padLon = bandKm / frame.kmLon
     for (index in 0 until ring.size - 1) {
@@ -293,7 +304,11 @@ object FlowField {
             val d = hypot(px - share * ax, py - share * ay)
             val cell = row * raster.columns + column
             if (isOpen) {
-              if (d < open[cell]) open[cell] = d.toFloat()
+              if (d < open[cell]) {
+                open[cell] = d.toFloat()
+                openEast[cell] = (ax / length).toFloat()
+                openNorth[cell] = (ay / length).toFloat()
+              }
               continue
             }
             if (d >= distance[cell] || d > bandKm) continue
@@ -304,7 +319,7 @@ object FlowField {
         }
       }
     }
-    return Band(distance, tangentEast, tangentNorth, open)
+    return Band(distance, tangentEast, tangentNorth, open, openEast, openNorth)
   }
 
   private fun smooth(t: Double): Double {
@@ -362,6 +377,33 @@ object FlowField {
       total += weight
     }
     return if (total <= 0) null else value / total
+  }
+
+  /**
+   * The speed across the outline at a point on open rim, knots, positive inward along ([ne], [nn]) (lib/flow-raster.ts
+   * acrossAt): the ring points' channel model ([ApiFlowReef.across]) and each gate's speed along this normal, blended by
+   * inverse distance squared, times OPEN_RIM_SHARE. Null with neither.
+   */
+  private fun acrossAt(reef: List<ApiFlowReef>, channels: List<FlowChannel>, lat: Double, lon: Double, ne: Double, nn: Double, frame: Frame): Double? {
+    var value = 0.0
+    var total = 0.0
+    for (point in reef) {
+      val across = point.across ?: continue
+      val dx = (lon - point.lon) * frame.kmLon
+      val dy = (lat - point.lat) * KM_PER_DEG_LAT
+      val weight = 1 / (dx * dx + dy * dy + 1)
+      value += across * weight
+      total += weight
+    }
+    for (gate in channels) {
+      val dx = (lon - gate.lon) * frame.kmLon
+      val dy = (lat - gate.lat) * KM_PER_DEG_LAT
+      val weight = 1 / (dx * dx + dy * dy + 1)
+      val radians = gate.headingDeg * PI / 180
+      value += gate.knots * (sin(radians) * ne + cos(radians) * nn) * weight
+      total += weight
+    }
+    return if (total > 0) value / total * OPEN_RIM_SHARE else null
   }
 
   /** Whether a wall pin is within WALL_PIN_KM of a point (lib/flow-raster.ts nearPin). */
@@ -499,6 +541,7 @@ object FlowField {
       (if (km <= WALL_BAND_KM) Math.round(km * 10).toInt() else EDGE_FAR).toByte()
     }
     val reef = atoll.reef
+    val hasAcross = reef.any { it.across != null }
     val turn = ringTurn(outline, frame)
     val lagoon = atoll.lagoon?.let { grid -> decodeVectors(grid.vectors)?.let { (e, n) -> Lagoon(grid, e, n) } }
     val scale = if (lagoon != null) lagoonScale(raster, lagoon, channels, frame) else DEFAULT_LAGOON_SCALE
@@ -540,6 +583,24 @@ object FlowField {
           val share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM))
           ve = ve * (1 - share) + along * te * share
           vn = vn * (1 - share) + along * tn * share
+        }
+        val o = band.open[cell].toDouble()
+        val openReach = if (kind == KIND_LAGOON) LAGOON_EDGE_KM else OPEN_REACH_KM
+        if (o <= openReach && hasAcross) {
+          // Across open rim the water crossing the outline is the open rim's own exchange (lib/flow-raster.ts acrossAt).
+          val share = (1 - smooth(o / openReach)) * smooth(0.5 + (d - o) / (2 * PIECE_KM))
+          if (share > 0) {
+            val te = band.openEast[cell].toDouble()
+            val tn = band.openNorth[cell].toDouble()
+            val ne = -tn * turn
+            val nn = te * turn
+            val across = acrossAt(reef, channels, lat, lon, ne, nn, frame)
+            if (across != null) {
+              val change = (across - (ve * ne + vn * nn)) * share
+              ve += change * ne
+              vn += change * nn
+            }
+          }
         }
         raster.vEast[cell] = ve.toFloat()
         raster.vNorth[cell] = vn.toFloat()

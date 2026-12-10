@@ -133,10 +133,12 @@ export function gapFlows(
 
 /**
  * The current along the outer reef at each ring point at `time`, from the along-reef model on that point's own
- * series: its band speed, signed by which way along the reef it runs (FlowReef), placed on the outline. Points with no series or no
- * forecast hour are left out.
+ * series: its band speed, signed by which way along the reef it runs (FlowReef), placed on the outline. With it, the
+ * water crossing the outline there (`across`), from the channel model on the same series, as a gap at that point
+ * would run (without the head when `head` is false, as in gapFlows). Points with no series or no forecast hour are
+ * left out.
  */
-export function reefFlows(ring: AtollRing, time: string): FlowReef[] {
+export function reefFlows(ring: AtollRing, time: string, head = true): FlowReef[] {
   const reef: FlowReef[] = [];
   ring.samples.forEach((sample, index) => {
     const hours = ring.series[index];
@@ -144,10 +146,14 @@ export function reefFlows(ring: AtollRing, time: string): FlowReef[] {
     const alongHeadingDeg = (sample.inwardDeg + 90) % 360;
     const hour = alongReefHours({ hours, alongHeadingDeg }).find((item) => item.time === time);
     if (!hour) return;
+    const cross = forecastHours({ hours, inwardBearingDeg: sample.inwardDeg, ringLevel: head ? ring.level : undefined }).find(
+      (item) => item.time === time,
+    );
     reef.push({
       lat: round(sample.on.lat, 5),
       lon: round(sample.on.lon, 5),
       knots: (hour.direction === "incoming" ? 1 : -1) * FLOW_KNOTS[hour.strength],
+      ...(cross ? { across: (cross.direction === "incoming" ? 1 : -1) * FLOW_KNOTS[cross.strength] } : {}),
     });
   });
   return reef;
