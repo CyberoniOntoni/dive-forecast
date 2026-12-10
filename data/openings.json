@@ -4184,20 +4184,6 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.22392,
-      "lon": 72.86582,
-      "widthM": 1820,
-      "alongM": 512,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
       "lat": 4.12093,
       "lon": 72.72741,
       "widthM": 2707,
@@ -8090,6 +8076,20 @@
         "south-ari"
       ],
       "wayId": "671807122",
+      "lat": 4.23007,
+      "lon": 72.87006,
+      "widthM": 1091,
+      "alongM": 775,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromOutline": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
       "lat": 4.16714,
       "lon": 72.74319,
       "widthM": 3601,
@@ -10471,6 +10471,20 @@
     "kondey-coral-garden"
   ],
   "tracedOver": [
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.22392,
+      "lon": 72.86582,
+      "widthM": 1820,
+      "alongM": 512,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
     {
       "atollIds": [
         "rasdhoo"
