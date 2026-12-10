@@ -1,5 +1,5 @@
 import { applyAxisReports } from "./axis-reports";
-import { alongReefHours, alongReportDirection, alongReportReading, axisReportsOnBearing, forecastHours, parseWall } from "./forecast";
+import { alongReefHours, alongReportReading, axisReportsOnBearing, forecastHours, parseWall } from "./forecast";
 import type { HourForecast, MarineHour, Report } from "./types";
 
 /** Matches forecast nearestIndex: a report further than 90 minutes is not in the series. */
@@ -61,14 +61,14 @@ export function replayReports(input: ReplayInput): ReplayResult {
     if (!inSeries(input.hours, original.time)) continue;
     let report = original;
     if (along != null) {
-      const direction = alongReportDirection(original, along);
-      if (direction == null) continue;
-      report = { ...original, direction };
+      const reading = alongReportReading(original, along);
+      // A directionless one has no direction to score; a slack one is still scored for slack and its timing.
+      if (reading == null || (reading.directionless && original.strength !== "slack")) continue;
+      report = { ...original, direction: reading.direction };
     } else {
-      // Read as the site page reads it: a report filed on an axis, against the inward bearing (or left out).
+      // Read as the site page reads it: a report filed on an axis, against the inward bearing.
       const [read] = axisReportsOnBearing([original], input.inwardBearingDeg);
-      // One square across the bearing says nothing about in or out, so there is no direction to score.
-      if (read.directionless) continue;
+      if (read.directionless && read.strength !== "slack") continue;
       report = read;
     }
     const earlier = reports.filter((item) => isEarlier(item.time, report.time));

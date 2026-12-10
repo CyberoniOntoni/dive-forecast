@@ -451,7 +451,7 @@ export type AxisReading = { direction: Direction; directionless: boolean };
  * came from a model that already read walls along the reef but did not yet save the heading. A report from before
  * that, or one from a later model with no heading saved (filed while the site was a channel), meant into or out of
  * the atoll and has no along-reef reading. A saved heading more than 90° from today's flips the direction. One within
- * AXIS_SQUARE_BAND_DEG of square across it is `directionless`: it says nothing about which way the water runs along
+ * less than AXIS_SQUARE_BAND_DEG from square across it is `directionless`: it says nothing about which way the water runs along
  * today's axis, but the diver still saw how strong it was, so it pulls strength and casts no direction vote, as a
  * slack report does.
  */
@@ -492,7 +492,7 @@ export function alongReportDirection(
 }
 
 /**
- * Degrees either side of square across today's axis within which a saved heading gives no direction
+ * Degrees either side of square across today's axis inside which (strictly) a saved heading gives no direction
  * (alongReportReading): there cos(apart) is under 0.5, too little of the report along today's axis to say which way.
  */
 export const AXIS_SQUARE_BAND_DEG = 30;
@@ -856,6 +856,9 @@ function fitSpeedFactor(
   const used: ClassifiedReport[] = [];
 
   for (const item of classified) {
+    // A directionless report's strength was seen along another axis (a wall's along the reef), not this channel's: it
+    // pulls the hours after it but does not rescale the whole week.
+    if (item.report.directionless) continue;
     const prior = speedPrior(item, hours, flow, tides, offset, constriction);
     if (!prior) continue;
     const reportPhase = tideDirectionAtLag(item, hours, flow, offset);
@@ -909,7 +912,10 @@ function confidenceFor(input: {
     });
 
   const similar = input.classified.filter(samePhase);
-  if (diverCount(similar) < 2) return "low";
+  // A directionless report (filed square across the axis) says nothing about this phase's direction, so it does not
+  // count toward the two divers or the four reports.
+  const counted = similar.filter((item) => item.report.directionless !== true);
+  if (diverCount(counted) < 2) return "low";
 
   const weightOf = (items: readonly ClassifiedReport[]) => items.reduce((sum, item) => sum + item.temporalWeight, 0);
   // Slack reports count toward strength agreement but not direction.
@@ -931,7 +937,7 @@ function confidenceFor(input: {
   if (
     directionUnanimous &&
     strengthAgree >= 0.6 &&
-    similar.length >= 4 &&
+    counted.length >= 4 &&
     !hasRecentContradiction
   ) {
     return input.allowHighConfidence ? "high" : "medium";

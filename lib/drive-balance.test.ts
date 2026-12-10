@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { combineDrives, netFlowSeries } from "./forecast";
+import { combineDrives, forecastHours, netFlowSeries } from "./forecast";
 import { balancedSources, type LagoonSource } from "./lagoon-flow";
-import type { MarineHour } from "./types";
+import type { HourForecast, MarineHour, Report } from "./types";
 
 const hours = (pushMs: number): MarineHour[] =>
   Array.from({ length: 72 }, (_, i) => ({
@@ -117,5 +117,38 @@ describe("the lagoon's water budget", () => {
   it("changes nothing with no weight", () => {
     const sources = [source(0, () => 1)];
     expect(balancedSources(sources)[0].flow.get(times[0])).toBe(1);
+  });
+});
+
+describe("reports filed square across the axis (directionless)", () => {
+  const series = hours(0);
+  const at = (index: number, user: string, direction: Report["direction"], strength: Report["strength"], directionless = false): Report => ({
+    id: `${user}-${index}`,
+    siteId: "s",
+    time: series[index].time,
+    direction,
+    strength,
+    userId: user,
+    ...(directionless ? { directionless: true } : {}),
+  });
+
+  it("do not lift confidence: one diver's direction stays low however many directionless reports agree in phase", () => {
+    const base = forecastHours({ hours: series, inwardBearingDeg: 90 });
+    const hourAt = (index: number) => base.find((hour) => hour.time === series[index].time)!;
+    const pick = [24, 25, 37, 38, 49];
+    const one = pick.slice(0, 1).map((index) => at(index, "a", hourAt(index).direction, hourAt(index).strength));
+    const across = pick.slice(1).map((index) => at(index, "b", hourAt(index).direction, hourAt(index).strength, true));
+    const shown = forecastHours({ hours: series, inwardBearingDeg: 90, reports: [...one, ...across] });
+    expect(shown.filter((hour) => hour.confidence !== "low")).toEqual([]);
+  });
+
+  it("pull the hours after them but do not rescale the week", () => {
+    const base = forecastHours({ hours: series, inwardBearingDeg: 90 });
+    const across = [20, 21].flatMap((index) => [at(index, "a", "incoming", "too_strong", true), at(index, "b", "incoming", "too_strong", true)]);
+    const shown = forecastHours({ hours: series, inwardBearingDeg: 90, reports: across });
+    // Far from the reports nothing moves; with both divers training the speed factor every hour would rise.
+    const later = (list: HourForecast[]) => list.filter((hour) => hour.time >= series[40].time).map((hour) => hour.strength);
+    expect(later(shown)).toEqual(later(base));
+    expect(shown.map((hour) => hour.direction)).toEqual(base.map((hour) => hour.direction));
   });
 });
