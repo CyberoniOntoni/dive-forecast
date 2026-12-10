@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/41";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/42";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -265,10 +265,13 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
  * How quickly the lagoon follows the ocean, hours. A channel runs from the higher water to the lower: the ocean just
  * outside it against the lagoon behind it, which sits near the mean of the ocean all round the atoll (the ring level).
  * That head over this time, in residual metres per hour, adds to the tide's slope, and the sum is combined with the
- * through-flow (combineDrives). Calibrated
- * against the owner's description (scripts/atoll-head-calibrate.ts, HYDRODYNAMICS_PLAN §4.8).
+ * through-flow (combineDrives). First set at 0.25 h against the owner's description (scripts/atoll-head-calibrate.ts,
+ * HYDRODYNAMICS_PLAN §4.8); 1 h since model 42: the ocean model's level difference across an atoll is mostly its own
+ * (an ~7 km tide grid in the narrow channels between atolls put Ari's east side 6 cm below its west for hours, with a
+ * one-hour lag no deep-water tide can have over 30 km), and Malé's and Gan's gauges show no lagoon lag, so at 0.25 h
+ * it outweighed the tide and the monsoon push (5 to 23 % of channel hours turned by it; 2 to 8 % at 1 h).
  */
-export const ATOLL_HEAD_TAU_HOURS = 0.25;
+export const ATOLL_HEAD_TAU_HOURS = 1;
 
 /**
  * The head drive for each hour, in slope units: (the hour's residual less the ring level at that hour) / tau.

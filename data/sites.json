@@ -383,7 +383,6 @@
     },
     {
       "id": "hp-reef",
-      "inwardBearingDeg": 300,
       "outgoingBearingDeg": 150,
       "name": "HP Reef",
       "atollId": "north-male",

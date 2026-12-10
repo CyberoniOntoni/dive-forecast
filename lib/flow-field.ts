@@ -175,7 +175,7 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
     channels: roles.flatMap((role) => role.channels),
     walls: roles.flatMap((role) => role.walls),
     gaps,
-    reef: reefFlows(ring, time),
+    reef: reefFlows(ring, time, !first.flowOnly),
   };
 }
 

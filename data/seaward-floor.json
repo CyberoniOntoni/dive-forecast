@@ -5178,37 +5178,37 @@
       "steps": [
         {
           "km": 3,
-          "lat": 4.30006,
-          "lon": 73.60205,
-          "elevationM": -730,
-          "tid": 44
+          "lat": 4.29109,
+          "lon": 73.59361,
+          "elevationM": -990,
+          "tid": 40
         },
         {
           "km": 6,
-          "lat": 4.28657,
-          "lon": 73.62548,
-          "elevationM": -1862,
+          "lat": 4.26864,
+          "lon": 73.60861,
+          "elevationM": -1652,
           "tid": 44
         },
         {
           "km": 9,
-          "lat": 4.27308,
-          "lon": 73.64891,
-          "elevationM": -1815,
-          "tid": 40
+          "lat": 4.24618,
+          "lon": 73.6236,
+          "elevationM": -1672,
+          "tid": 11
         },
         {
           "km": 12,
-          "lat": 4.25958,
-          "lon": 73.67234,
-          "elevationM": -1934,
+          "lat": 4.22372,
+          "lon": 73.6386,
+          "elevationM": -1958,
           "tid": 11
         },
         {
           "km": 15,
-          "lat": 4.24609,
-          "lon": 73.69576,
-          "elevationM": -2159,
+          "lat": 4.20127,
+          "lon": 73.65359,
+          "elevationM": -2115,
           "tid": 11
         }
       ]

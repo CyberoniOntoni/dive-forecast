@@ -46,7 +46,8 @@ function flowByTime(hours: readonly MarineHour[], flow: readonly (number | null)
 }
 
 /**
- * The porous rim: each ring sample on the outline and a midpoint between each pair of neighbours, so 24 openings
+ * The porous rim: each ring sample on the outline and a midpoint between each pair of neighbours (halfway along the
+ * outline, RingSample.between, since model 42; the chord's midpoint before, which round a curve lay inside), so 24 openings
  * for 12 samples, each standing for its share of the perimeter. A sample's flow is the channel model's net flow at
  * its sample point, along its inward normal, against the ring level; a midpoint takes the mean of its neighbours.
  * Samples with no series are left out with their midpoints.
@@ -74,13 +75,13 @@ export function rimSources(ring: AtollRing, headTauHours?: number): LagoonSource
     const nextIndex = (index + 1) % count;
     const next = flows[nextIndex];
     if (!next) continue;
-    const nextPoint = ring.samples[nextIndex].on;
+    const between = ring.samples[index].between;
     const mean = new Map<string, number>();
     for (const [time, value] of here) {
       const other = next.get(time);
       if (other != null) mean.set(time, (value + other) / 2);
     }
-    sources.push({ lat: (point.lat + nextPoint.lat) / 2, lon: (point.lon + nextPoint.lon) / 2, weightKm, flow: mean });
+    sources.push({ lat: between.lat, lon: between.lon, weightKm, flow: mean });
   }
   return sources;
 }

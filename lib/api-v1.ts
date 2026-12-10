@@ -1085,7 +1085,7 @@ export function apiFlowField(view: FlowFieldView): ApiFlowField {
       channels: atoll.channels.map(({ id, widthM }) => ({ id, widthM })),
       walls: [...(atoll.walls ?? [])],
       gaps: (atoll.gaps ?? []).map(({ lat, lon, widthM, headingDeg, knots, siteIds }) => ({ lat, lon, widthM, headingDeg, knots, siteIds: [...siteIds] })),
-      reef: (atoll.reef ?? []).map(({ lat, lon, knots }) => ({ lat, lon, knots })),
+      reef: (atoll.reef ?? []).map(({ lat, lon, knots, across }) => ({ lat, lon, knots, ...(across != null ? { across } : {}) })),
     })),
   };
 }

@@ -495,7 +495,7 @@ function atollMatesKey(atoll: Atoll, mates: readonly Site[], owners: ReadonlySet
 }
 
 /** A catalog pin that lends a site its drift, and where its series is fetched. */
-export type DriftLender = { pin: Site; point: { lat: number; lon: number } };
+export type DriftLender = { pin: Site; point: { lat: number; lon: number }; deg: number };
 
 /**
  * The sample points that lend a site their drift (lib/drift-smoothing.ts): those of the other catalog channel sites
@@ -527,7 +527,7 @@ export function driftLenders(
     .map((mate) => {
       // Each lender's sample point as its own forecast places it: its own atoll's ocean point and outline.
       const { deg } = bearingOnOwnAtoll(mate, mates, owners, atoll);
-      return { pin: mate, point: samplePoint(mate, deg) };
+      return { pin: mate, point: samplePoint(mate, deg), deg };
     })
     .filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
   if (lenderMemo.size >= LENDER_MEMO_MAX) lenderMemo.clear();
@@ -583,5 +583,55 @@ async function sharedDriftHours(
   const loaded = fetched.filter((item) => item != null);
   const shares = driftShares(site, loaded.map((item) => item.pin));
   const samples: DriftSample[] = loaded.map((item, index) => ({ point: item.point, hours: item.hours, share: shares.lenders[index] }));
-  return { hours: smoothedDriftHours({ point: own, hours, share: shares.own }, samples), pending };
+  const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
+  return { hours: pushedOnSharedBearing(smoothed, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+}
+
+/** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */
+export const PUSH_SHARE_KM = 1.5;
+export const PUSH_SHARE_MAX_TURN_DEG = 30;
+
+/**
+ * The bearing the ocean current is projected on for a channel's through-flow push: the mean of its own inward bearing
+ * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it.
+ * Two openings a kilometre apart read the same ocean cell, tide and lagoon; when the current runs nearly along the
+ * rim, a few degrees between their bearings alone used to turn one in and the other out (HP Reef and Middle Point,
+ * North Malé, Dec 2026). Their arrows, sample points and the rest of the model keep their own bearings.
+ */
+export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
+  let east = Math.sin((bearing * Math.PI) / 180);
+  let north = Math.cos((bearing * Math.PI) / 180);
+  for (const lender of lenders) {
+    if (distanceKm(lender.pin, site) > PUSH_SHARE_KM) continue;
+    const turn = Math.abs(((lender.deg - bearing + 540) % 360) - 180);
+    if (turn > PUSH_SHARE_MAX_TURN_DEG) continue;
+    east += Math.sin((lender.deg * Math.PI) / 180);
+    north += Math.cos((lender.deg * Math.PI) / 180);
+  }
+  return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+}
+
+/**
+ * The hours with each current turned so that its component along `bearing` is the one along `pushBearing`: the
+ * through-flow (projected on the site's own bearing) then pushes as on the shared one. The component across the
+ * bearing is kept. Unchanged when the two bearings are the same.
+ */
+export function pushedOnSharedBearing(hours: MarineHour[], bearing: number, pushBearing: number): MarineHour[] {
+  if (Math.abs(((pushBearing - bearing + 540) % 360) - 180) < 1e-9) return hours;
+  const ne = Math.sin((bearing * Math.PI) / 180);
+  const nn = Math.cos((bearing * Math.PI) / 180);
+  const se = Math.sin((pushBearing * Math.PI) / 180);
+  const sn = Math.cos((pushBearing * Math.PI) / 180);
+  return hours.map((hour) => {
+    const speed = hour.currentVelocityMs;
+    const direction = hour.currentDirectionDeg;
+    if (speed == null || direction == null || !Number.isFinite(speed) || !Number.isFinite(direction)) return hour;
+    const east = speed * Math.sin((direction * Math.PI) / 180);
+    const north = speed * Math.cos((direction * Math.PI) / 180);
+    const change = east * se + north * sn - (east * ne + north * nn);
+    const e = east + change * ne;
+    const n = north + change * nn;
+    const turned = Math.hypot(e, n);
+    return { ...hour, currentVelocityMs: turned, currentDirectionDeg: turned > 0 ? ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360 : 0 };
+  });
 }

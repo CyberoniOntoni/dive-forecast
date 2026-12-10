@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveBearing } from "./bearing";
 import { nowcastGlance } from "./nowcast-glance";
-import { rimInwardBearing, type RimRing } from "./rim";
+import { rimForAtoll, rimInwardBearing, type RimRing } from "./rim";
 import {
   ALONG_REEF_NOTE,
   LAGOON_NOTE,
@@ -116,10 +116,14 @@ describe("the owner's site classification", () => {
     }
   });
 
-  it("points HP Reef in toward 10 o'clock and out toward 5", () => {
+  it("gives HP Reef the rim's inward bearing, as Middle Point beside it has, and its curved way out toward 5 o'clock", () => {
+    // Its 300° override put the monsoon current running along the rim in at HP Reef and out at Middle Point, 1 km off.
     const hp = byId.get("hp-reef")!;
-    expect(hp.inwardBearingDeg).toBe(300);
+    const middle = byId.get("middle-point")!;
+    expect(hp.inwardBearingDeg).toBeUndefined();
     expect(hp.outgoingBearingDeg).toBe(150);
+    const rim = rimForAtoll(readCatalog().atolls.find((atoll) => atoll.id === "north-male"))!;
+    expect(Math.abs(rimInwardBearing(hp, rim)! - rimInwardBearing(middle, rim)!)).toBeLessThan(5);
   });
 });
 

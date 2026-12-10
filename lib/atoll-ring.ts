@@ -14,11 +14,16 @@ const KM_PER_DEG_LON = 111.32;
 
 export type { RingLevel };
 
-/** A point on the outline, its inward normal there, and its sample point 3 km out to sea. */
+/**
+ * A point on the outline, its inward normal there, and its sample point 3 km out to sea. `between` is the outline point
+ * halfway along the outline to the next sample (the next in the list, round to the first), where the lagoon model's
+ * porous rim puts the opening between the two.
+ */
 export type RingSample = {
   on: { lat: number; lon: number };
   inwardDeg: number;
   seaward: { lat: number; lon: number };
+  between: { lat: number; lon: number };
 };
 
 /**
@@ -34,9 +39,9 @@ export function ringSamples(ring: RimRing): RingSample[] {
   const lengths = ring.slice(1).map((point, index) => km(ring[index], point));
   const perimeter = lengths.reduce((sum, value) => sum + value, 0);
   if (!(perimeter > 0)) return [];
-  const samples: RingSample[] = [];
-  for (let step = 0; step < RING_POINTS; step += 1) {
-    let target = (step * perimeter) / RING_POINTS;
+  // The outline point `along` km round it from its first point.
+  const pointAt = (along: number) => {
+    let target = ((along % perimeter) + perimeter) % perimeter;
     let segment = 0;
     while (segment < lengths.length - 1 && target > lengths[segment]) {
       target -= lengths[segment];
@@ -45,7 +50,12 @@ export function ringSamples(ring: RimRing): RingSample[] {
     const share = lengths[segment] > 0 ? Math.min(1, target / lengths[segment]) : 0;
     const [lat1, lon1] = ring[segment];
     const [lat2, lon2] = ring[segment + 1];
-    const on = { lat: lat1 + share * (lat2 - lat1), lon: lon1 + share * (lon2 - lon1) };
+    return { lat: lat1 + share * (lat2 - lat1), lon: lon1 + share * (lon2 - lon1) };
+  };
+  const placed: { sample: Omit<RingSample, "between">; along: number }[] = [];
+  for (let step = 0; step < RING_POINTS; step += 1) {
+    const along = (step * perimeter) / RING_POINTS;
+    const on = pointAt(along);
     const normal = rimInwardBearing(on, ring);
     if (normal == null) continue;
     // At an exact corner the normal can come out reversed; the sample point must be outside the atoll.
@@ -53,9 +63,15 @@ export function ringSamples(ring: RimRing): RingSample[] {
     const out = seawardPoint(on.lat, on.lon, normal);
     const reversed = pointInRing(out.lat, out.lon, ring);
     const inwardDeg = reversed ? (normal + 180) % 360 : normal;
-    samples.push({ on, inwardDeg, seaward: reversed ? seawardPoint(on.lat, on.lon, inwardDeg) : out });
+    placed.push({ sample: { on, inwardDeg, seaward: reversed ? seawardPoint(on.lat, on.lon, inwardDeg) : out }, along });
   }
-  return samples;
+  // Halfway along the outline to the next sample, not the chord's midpoint: round a curve the chord cuts across the
+  // lagoon, and an opening there was a spring or drain kilometres inside it (4 km at Ari's north end).
+  return placed.map(({ sample, along }, index) => {
+    const next = placed[(index + 1) % placed.length];
+    const span = (next.along - along + perimeter) % perimeter || perimeter;
+    return { ...sample, between: pointAt(along + span / 2) };
+  });
 }
 
 /** The ring samples' sample points. */
@@ -79,7 +95,7 @@ const MAX_WEIGHT_SUM = 3;
  *
  * Series can cover different hours (one fetched on another Maldives date, or kept from an older fetch after a failed
  * one). A plain mean over whichever points an hour has would step by up to 3.7 cm where the set changes, which the
- * head's τ of 0.25 h turns into 0.15 m/h: as much as a typical tide slope. So at an hour with points missing, the
+ * head's τ of 1 h turns into 0.04 m/h (0.15 m/h at the 0.25 h before model 42): a fair part of a typical tide slope. So at an hour with points missing, the
  * mean of all the ring's points is predicted from the points it has, by least squares over the hours where every
  * point has data. The ring's levels are tidal and span a few constituents, so that prediction holds to under 0.5 cm
  * (checked on all 20 atolls, 23 Nov 2026, 1 to 3 neighbouring points missing). With fewer than MIN_FIT_HOURS of full

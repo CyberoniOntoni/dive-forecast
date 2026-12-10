@@ -65,8 +65,10 @@ describe("head across the atoll", () => {
   const flat = hours(() => 0);
 
   it("runs a flat-tide channel in when the ocean outside is above the lagoon, out when below", () => {
-    const above = forecastHours({ hours: flat, inwardBearingDeg: 90, ringLevel: flatRing(flat, -0.05) });
-    const below = forecastHours({ hours: flat, inwardBearingDeg: 90, ringLevel: flatRing(flat, 0.05) });
+    // A head that drives 0.2 m/h, well clear of slack, whatever τ is.
+    const head = 0.2 * ATOLL_HEAD_TAU_HOURS;
+    const above = forecastHours({ hours: flat, inwardBearingDeg: 90, ringLevel: flatRing(flat, -head) });
+    const below = forecastHours({ hours: flat, inwardBearingDeg: 90, ringLevel: flatRing(flat, head) });
     expect(above.length).toBeGreaterThan(0);
     expect(above.every((hour) => hour.direction === "incoming" && hour.strength !== "slack")).toBe(true);
     expect(below.every((hour) => hour.direction === "outgoing" && hour.strength !== "slack")).toBe(true);
