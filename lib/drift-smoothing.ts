@@ -8,7 +8,8 @@ import type { MarineHour } from "./types";
  * turns with every tide (Prisca Head and Prisca Corner, North Malé, Nov 2026). Neither cell knows the reef that well.
  * Each channel site's drift is therefore the mean of the current at its own sample point and its neighbours' sample
  * points, weighted by a Gaussian of their distance: nearby sites end up with nearly the same drift, and a lone site
- * keeps its own. The tide and sea level stay the site's own; only the current is shared.
+ * keeps its own. The tide and sea level stay the site's own; only the current is shared. Pins close enough also share
+ * the bearing it is projected on (sharedPushBearing in lib/load-site.ts).
  */
 export const DRIFT_SMOOTHING_SIGMA_KM = 3;
 /** Neighbours' sample points further than this from the site's own add nothing worth fetching (weight under 2%). */

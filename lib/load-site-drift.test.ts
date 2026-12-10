@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, driftShares, loadSite, reportTideForSite } from "./load-site";
+import { clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
 import { distanceKm } from "./geometry";
 import * as Marine from "./marine";
 import type { Atoll, MarineHour, Site } from "./types";
@@ -206,5 +206,32 @@ describe("shared drift at a channel site", () => {
     const withoutTwin = await throughflow([site, other]);
     expect(withStaleTwin).not.toBeNull();
     expect(withStaleTwin!).toBeCloseTo(withoutTwin!, 12);
+  });
+});
+
+describe("shared push bearing", () => {
+  const at = (deg: number, lat = 4.4888, lon = 73.6885) => ({ pin: corner(`m${deg}`, lat, lon), point: { lat, lon }, deg });
+
+  it("gives close pins facing nearly the same way one bearing, and leaves far or turned ones out", () => {
+    const own = { lat: 4.4834, lon: 73.6943 };
+    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 2 km off.
+    const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7125)]);
+    expect(mean).toBeCloseTo(327.5, 5);
+    // Seen from the neighbour, the same mean.
+    expect(sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon)])).toBeCloseTo(327.5, 5);
+    expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
+  });
+
+  it("turns the current so its part along the own bearing is the part along the shared one", () => {
+    // 0.6 m/s toward 240, nearly along a rim facing 326: projected on 326 and on 329 it differs in sign.
+    const hours: MarineHour[] = [{ time: "2026-12-10T11:00", seaLevelM: 0, currentVelocityMs: 0.6, currentDirectionDeg: 236.5 }];
+    const along = (hour: MarineHour, deg: number) =>
+      hour.currentVelocityMs! * Math.cos(((hour.currentDirectionDeg! - deg) * Math.PI) / 180);
+    expect(Math.sign(along(hours[0], 326))).not.toBe(Math.sign(along(hours[0], 329)));
+    const turned = pushedOnSharedBearing(hours, 326, 327.5)[0];
+    expect(along(turned, 326)).toBeCloseTo(along(hours[0], 327.5), 9);
+    const other = pushedOnSharedBearing(hours, 329, 327.5)[0];
+    expect(along(other, 329)).toBeCloseTo(along(turned, 326), 9);
+    expect(pushedOnSharedBearing(hours, 326, 326)).toBe(hours);
   });
 });
