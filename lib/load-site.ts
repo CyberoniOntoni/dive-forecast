@@ -5,6 +5,7 @@ import { atollRing, atollRingLevel } from "./atoll-ring";
 import {
   alongReefHours,
   alongReportDirection,
+  axisReportsOnBearing,
   straitHours,
   forecastHours,
   headWindowAt,
@@ -410,22 +411,6 @@ export async function loadSite(
   return loaded("channel", null, hours);
 }
 
-/**
- * Reports for the channel model. One filed on an axis (a wall, the strait or the lagoon, before the site fell back to
- * the channel model or was retyped as a channel) says "incoming" toward its saved heading, not along the inward
- * bearing, so it is read against the bearing like a wall report against a changed heading, and left out when its
- * heading is square across the bearing (AXIS_READ_MAX_OFF_DEG). A report with no saved heading was filed on the
- * channel model.
- */
-function axisReportsOnBearing(reports: readonly Report[], inwardBearingDeg: number): Report[] {
-  return reports.flatMap((report) => {
-    const direction = alongReportDirection(report, inwardBearingDeg, "lagoon");
-    if (direction) return [{ ...report, direction }];
-    // A saved heading square across the bearing (a wall's runs along the reef) says nothing about in or out: left out.
-    // Up to model 40 such a report was kept as filed, so "incoming along the reef" counted as into the atoll.
-    return typeof report.alongHeadingDeg === "number" ? [] : [report];
-  });
-}
 
 export type ReportTide = {
   slopeWindowM: (number | null)[];

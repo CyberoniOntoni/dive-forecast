@@ -5,6 +5,7 @@ import {
   alongReefHours,
   alongReefStrength,
   alongReportDirection,
+  axisReportsOnBearing,
   alongTideGain,
 } from "./forecast";
 import { replayReports } from "./replay";
@@ -242,6 +243,18 @@ describe("alongReportDirection", () => {
     // Up to 60° either side of the axis or its opposite still reads.
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 60)).toBe("incoming");
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 120)).toBe("outgoing");
+    // A slack report casts no direction vote but still pulls strength, so it keeps a reading at any heading.
+    expect(alongReportDirection({ ...base, strength: "slack", alongHeadingDeg: 120 }, 30, "lagoon")).toBe("incoming");
+  });
+
+  it("drops only reports whose saved heading is square across the bearing on the channel model", () => {
+    const square = { ...base, alongHeadingDeg: 120 };
+    expect(axisReportsOnBearing([square], 30)).toEqual([]);
+    expect(axisReportsOnBearing([{ ...square, strength: "slack" }], 30)).toHaveLength(1);
+    // No saved heading, or an unreadable one, was filed on the channel model: kept as filed.
+    expect(axisReportsOnBearing([base], 30)).toEqual([base]);
+    expect(axisReportsOnBearing([{ ...base, alongHeadingDeg: Number.NaN }], 30)).toHaveLength(1);
+    expect(axisReportsOnBearing([{ ...base, alongHeadingDeg: 210 }], 30)[0].direction).toBe("outgoing");
   });
 
   it("falls back to the bearing in an along-reef prediction", () => {

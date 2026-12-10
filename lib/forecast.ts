@@ -472,7 +472,8 @@ export function alongReportDirection(
   const apart = Math.abs(((saved - alongHeadingDeg + 540) % 360) - 180);
   // Across today's axis the report says nothing along it: a wall report (heading = bearing + 90°) read against a
   // channel's inward bearing sits exactly 90° off, where a degree either way used to flip it.
-  if (Math.abs(apart - 90) < 90 - AXIS_READ_MAX_OFF_DEG) return null;
+  // A slack report casts no direction vote (it pulls strength only), so its heading does not matter: it always reads.
+  if (Math.abs(apart - 90) < 90 - AXIS_READ_MAX_OFF_DEG && report.strength !== "slack") return null;
   return apart > 90 ? opposite(report.direction) : report.direction;
 }
 
@@ -483,6 +484,23 @@ export function alongReportDirection(
  * whichever way rounding put it.
  */
 export const AXIS_READ_MAX_OFF_DEG = 60;
+
+/**
+ * Reports for the channel model. One filed on an axis (a wall, the strait or the lagoon, before the site fell back to
+ * the channel model or was retyped as a channel) says "incoming" toward its saved heading, not along the inward
+ * bearing, so it is read against the bearing like a wall report against a changed heading, and left out when its
+ * heading is square across the bearing (AXIS_READ_MAX_OFF_DEG). A report with no saved heading was filed on the
+ * channel model. Shared by loadSite and the replay, so the replay reads reports as the site page does.
+ */
+export function axisReportsOnBearing(reports: readonly Report[], inwardBearingDeg: number): Report[] {
+  return reports.flatMap((report) => {
+    const direction = alongReportDirection(report, inwardBearingDeg, "lagoon");
+    if (direction) return [{ ...report, direction }];
+    // A saved heading square across the bearing (a wall's runs along the reef) says nothing about in or out: left out.
+    // Up to model 40 such a report was kept as filed, so "incoming along the reef" counted as into the atoll.
+    return Number.isFinite(report.alongHeadingDeg) ? [] : [report];
+  });
+}
 
 function modelVersionNumber(version: string): number {
   const match = /\/(\d+)$/.exec(version);
