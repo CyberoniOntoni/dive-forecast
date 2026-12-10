@@ -4,7 +4,8 @@ import { inFlightPerRequest } from "./cloudflare";
 import { atollRing, atollRingLevel } from "./atoll-ring";
 import {
   alongReefHours,
-  alongReportDirection,
+  alongReportReading,
+  axisReportsOnBearing,
   straitHours,
   forecastHours,
   headWindowAt,
@@ -385,7 +386,7 @@ export async function loadSite(
   // Reports pull the stream at walls, the strait and lagoon sites too (lib/axis-reports.ts), read along today's axis.
   // A strait or lagoon report is read only by the heading saved with it; a wall's can also fall back on its bearing.
   const onAxis = (hours: HourForecast[], axisDeg: number, kind: "wall" | "strait" | "lagoon") =>
-    applyAxisReports(hours, reports, (report) => alongReportDirection(report, axisDeg, kind));
+    applyAxisReports(hours, reports, (report) => alongReportReading(report, axisDeg, kind));
   if (route.route === "strait" && axis != null) {
     return loaded("strait", axis, onAxis(straitHours({ hours: marine.hours, axisDeg: axis }), axis, "strait"));
   }
@@ -410,18 +411,6 @@ export async function loadSite(
   return loaded("channel", null, hours);
 }
 
-/**
- * Reports for the channel model. One filed on an axis (a wall, the strait or the lagoon, before the site fell back to
- * the channel model or was retyped as a channel) says "incoming" toward its saved heading, not along the inward
- * bearing, so it is read against the bearing like a wall report against a changed heading. A report with no saved
- * heading was filed on the channel model.
- */
-function axisReportsOnBearing(reports: readonly Report[], inwardBearingDeg: number): Report[] {
-  return reports.map((report) => {
-    const direction = alongReportDirection(report, inwardBearingDeg, "lagoon");
-    return direction ? { ...report, direction } : report;
-  });
-}
 
 export type ReportTide = {
   slopeWindowM: (number | null)[];

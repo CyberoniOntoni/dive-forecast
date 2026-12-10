@@ -17,7 +17,7 @@ function report(id: string, time: string, direction: Direction, strength: Streng
   return { id, siteId: "wall", time, direction, strength };
 }
 
-const asFiled = (item: Report) => item.direction;
+const asFiled = (item: Report) => ({ direction: item.direction, directionless: false });
 
 describe("applyAxisReports", () => {
   it("changes nothing with no reports, or none it can read", () => {
@@ -81,7 +81,7 @@ describe("applyAxisReports", () => {
     const old = [report("a", "2026-10-01T02:00", "outgoing", "strong")];
     expect(applyAxisReports(stream(), old, asFiled)).toEqual(stream());
     // A report filed on a flipped heading reads the other way along today's axis.
-    const flipped = applyAxisReports(stream(), [report("a", "2026-11-03T02:00", "outgoing", "mild")], () => "incoming");
+    const flipped = applyAxisReports(stream(), [report("a", "2026-11-03T02:00", "outgoing", "mild")], () => ({ direction: "incoming", directionless: false }));
     expect(flipped[3].direction).toBe("incoming");
   });
 
@@ -122,5 +122,12 @@ describe("applyAxisReports", () => {
     const slack = applyAxisReports(stream(), [report("a", "2026-11-03T02:00", "outgoing", "slack")], asFiled);
     expect(slack[3].direction).toBe("incoming");
     expect(slack[2].strength).toBe("slack");
+  });
+
+  it("lets a directionless report pull strength but not direction", () => {
+    const across = (item: Report) => ({ direction: item.direction, directionless: true });
+    const pulled = applyAxisReports(stream(), [report("a", "2026-11-03T02:00", "outgoing", "strong")], across);
+    expect(pulled.map((hour) => hour.direction)).toEqual(stream().map((hour) => hour.direction));
+    expect(pulled[2].strength).toBe("strong");
   });
 });

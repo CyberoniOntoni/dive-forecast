@@ -73,7 +73,8 @@ function seriesNear(point: { lat: number; lon: number }, ring: AtollRing): Marin
 
 /**
  * Every gap of the outline at `time`: where the water heads (along the inward normal, or out along it) and how fast,
- * from the channel model at the gap's width. Catalog channel sites within GAP_SITE_KM of the gap's edge (half its width
+ * from the channel model. A gap's width alone does not size it: the constriction factor needs a depth too, which the
+ * openings do not carry, so every gap runs unconstricted (the map spreads the flow across the width instead). Catalog channel sites within GAP_SITE_KM of the gap's edge (half its width
  * out from its point), each with its nearest gap only, are listed with it, so the map
  * shows their own forecast there instead. A gap with no series near it, no inward normal or no forecast hour is left
  * out (the map then has no gate there). With `head` false (a flow-only outline: its ring spans several natural atolls,
@@ -99,7 +100,7 @@ export function gapFlows(
     if (inward == null) continue;
     const hours = seriesNear(opening, ring);
     if (!hours) continue;
-    const hour = forecastHours({ hours, inwardBearingDeg: inward, ringLevel: head ? ring.level : undefined, channelWidthM: opening.widthM }).find(
+    const hour = forecastHours({ hours, inwardBearingDeg: inward, ringLevel: head ? ring.level : undefined }).find(
       (item) => item.time === time,
     );
     if (!hour) continue;
