@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combineDrives, forecastHours, netFlowSeries } from "./forecast";
+import { combineDrives, forecastHours, netFlowSeries, sharedByDiver } from "./forecast";
 import { balancedSources, type LagoonSource } from "./lagoon-flow";
 import type { HourForecast, MarineHour, Report } from "./types";
 
@@ -150,5 +150,22 @@ describe("reports filed square across the axis (directionless)", () => {
     const later = (list: HourForecast[]) => list.filter((hour) => hour.time >= series[40].time).map((hour) => hour.strength);
     expect(later(shown)).toEqual(later(base));
     expect(shown.map((hour) => hour.direction)).toEqual(base.map((hour) => hour.direction));
+  });
+});
+
+describe("a diver's directionless reports", () => {
+  it("do not thin out the same diver's direction vote", () => {
+    const report = (id: string, directionless: boolean): Report => ({
+      id,
+      siteId: "s",
+      time: "2026-12-06T10:00",
+      direction: "incoming",
+      strength: "mild",
+      userId: "a",
+      ...(directionless ? { directionless: true } : {}),
+    });
+    const weights = sharedByDiver([report("1", false), report("2", true), report("3", true), report("4", true)].map((item) => ({ report: item, weight: 1 })));
+    expect(weights[0]).toBe(1);
+    expect(weights.slice(1).reduce((sum, weight) => sum + weight, 0)).toBeCloseTo(1, 12);
   });
 });

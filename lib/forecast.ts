@@ -102,15 +102,18 @@ export function diverCount(reports: readonly { report: Report }[]): number {
  */
 export function sharedByDiver(items: readonly { report: Report; weight: number }[]): number[] {
   const totals = new Map<string, { sum: number; max: number }>();
+  // A diver's directionless reports (read square across the axis) share their own vote, so they do not thin out the
+  // same diver's reports that say which way the water ran.
+  const keyOf = (report: Report) => (report.directionless === true ? `across:${diverKey(report)}` : diverKey(report));
   for (const { report, weight } of items) {
-    const key = diverKey(report);
+    const key = keyOf(report);
     const entry = totals.get(key) ?? { sum: 0, max: 0 };
     entry.sum += weight;
     entry.max = Math.max(entry.max, weight);
     totals.set(key, entry);
   }
   return items.map(({ report, weight }) => {
-    const { sum, max } = totals.get(diverKey(report))!;
+    const { sum, max } = totals.get(keyOf(report))!;
     return sum > 0 ? (weight * max) / sum : weight;
   });
 }
@@ -918,15 +921,15 @@ function confidenceFor(input: {
   if (diverCount(counted) < 2) return "low";
 
   const weightOf = (items: readonly ClassifiedReport[]) => items.reduce((sum, item) => sum + item.temporalWeight, 0);
-  // Slack reports count toward strength agreement but not direction.
-  const directional = similar.filter((item) => !isSlackReport(item));
-  const totalWeight = weightOf(similar);
+  // Slack reports count toward strength agreement but not direction; directionless ones toward neither.
+  const directional = counted.filter((item) => !isSlackReport(item));
+  const totalWeight = weightOf(counted);
   const directionalWeight = weightOf(directional);
   const dirAgreeWeight = weightOf(directional.filter((item) => item.report.direction === input.direction));
   // Strength is a track record too: did the model get each report's band right at that report's own hour?
   // Reports come from all points in a run, so comparing them with this hour's band would miss a right model near a turn.
   const strAgreeWeight = weightOf(
-    similar.filter((item) => item.report.strength === (input.reportBands.get(item) ?? input.strength)),
+    counted.filter((item) => item.report.strength === (input.reportBands.get(item) ?? input.strength)),
   );
 
   const directionAgree = directionalWeight > 0 ? dirAgreeWeight / directionalWeight : 0;

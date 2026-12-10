@@ -51,7 +51,9 @@ export function applyAxisReports(
     if (index < 0) return [];
     const weight = reportTemporalWeight(report.time, referenceMs);
     if (!(weight > 0)) return [];
-    return [{ report, direction, index, hourMs: times[index], weight, ownWeight: weight, slack: report.strength === "slack" || reading.directionless }];
+    // Marked so sharedByDiver keeps a directionless reading's weight apart from the diver's directional ones.
+    const kept = reading.directionless ? { ...report, directionless: true } : report;
+    return [{ report: kept, direction, index, hourMs: times[index], weight, ownWeight: weight, slack: report.strength === "slack" || reading.directionless }];
   });
   if (read.length === 0) return [...hours];
   // One diver's reports together weigh as much as their heaviest one (sharedByDiver), as at channels: across the
