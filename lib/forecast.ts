@@ -442,19 +442,24 @@ const FIRST_ALONG_REEF_VERSION = 8;
  */
 const FIRST_SAVED_HEADING_VERSION = 21;
 
+/** A report read along today's axis: its direction there, or `directionless` when it can say only how strong. */
+export type AxisReading = { direction: Direction; directionless: boolean };
+
 /**
- * A wall report's direction against today's reef heading, or null when it cannot be read along the reef.
+ * A wall report's reading against today's reef heading, or null when it cannot be read along the reef.
  * The heading saved with the report decides; failing that, the bearing in its saved prediction, if that prediction
  * came from a model that already read walls along the reef but did not yet save the heading. A report from before
  * that, or one from a later model with no heading saved (filed while the site was a channel), meant into or out of
- * the atoll and has no along-reef reading. A saved heading more than 90° from today's flips the direction; one
- * within 30° of square across it (AXIS_READ_MAX_OFF_DEG) has no reading.
+ * the atoll and has no along-reef reading. A saved heading more than 90° from today's flips the direction. One within
+ * AXIS_SQUARE_BAND_DEG of square across it is `directionless`: it says nothing about which way the water runs along
+ * today's axis, but the diver still saw how strong it was, so it pulls strength and casts no direction vote, as a
+ * slack report does.
  */
-export function alongReportDirection(
+export function alongReportReading(
   report: Report,
   alongHeadingDeg: number,
   kind: "wall" | "strait" | "lagoon" = "wall",
-): Direction | null {
+): AxisReading | null {
   let saved: number | null = typeof report.alongHeadingDeg === "number" ? report.alongHeadingDeg : null;
   // A lagoon site's axis comes from its flow and a strait's from the strait, not the bearing, so only a saved
   // heading can read their reports.
@@ -470,35 +475,40 @@ export function alongReportDirection(
   }
   if (saved == null || !Number.isFinite(saved)) return null;
   const apart = Math.abs(((saved - alongHeadingDeg + 540) % 360) - 180);
-  // Across today's axis the report says nothing along it: a wall report (heading = bearing + 90°) read against a
-  // channel's inward bearing sits exactly 90° off, where a degree either way used to flip it.
-  // A slack report casts no direction vote (it pulls strength only), so its heading does not matter: it always reads.
-  if (Math.abs(apart - 90) < 90 - AXIS_READ_MAX_OFF_DEG && report.strength !== "slack") return null;
-  return apart > 90 ? opposite(report.direction) : report.direction;
+  // Square across today's axis: a wall report (heading = bearing + 90°) read against a channel's inward bearing sits
+  // exactly 90° off, where up to model 40 a degree either way flipped it.
+  if (Math.abs(apart - 90) < AXIS_SQUARE_BAND_DEG) return { direction: report.direction, directionless: true };
+  return { direction: apart > 90 ? opposite(report.direction) : report.direction, directionless: false };
+}
+
+/** A wall report's direction against today's reef heading (alongReportReading), or null when it has none there. */
+export function alongReportDirection(
+  report: Report,
+  alongHeadingDeg: number,
+  kind: "wall" | "strait" | "lagoon" = "wall",
+): Direction | null {
+  const reading = alongReportReading(report, alongHeadingDeg, kind);
+  return reading && !reading.directionless ? reading.direction : null;
 }
 
 /**
- * A report's saved heading is read along today's axis only within this many degrees of it, or of its opposite. Further
- * round, toward square across it, the report says too little about the flow along today's axis (cos 60° = 0.5) and is
- * left out. Up to model 40 it was kept up to 90° and flipped past it, so a report square across the axis took
- * whichever way rounding put it.
+ * Degrees either side of square across today's axis within which a saved heading gives no direction
+ * (alongReportReading): there cos(apart) is under 0.5, too little of the report along today's axis to say which way.
  */
-export const AXIS_READ_MAX_OFF_DEG = 60;
+export const AXIS_SQUARE_BAND_DEG = 30;
 
 /**
  * Reports for the channel model. One filed on an axis (a wall, the strait or the lagoon, before the site fell back to
  * the channel model or was retyped as a channel) says "incoming" toward its saved heading, not along the inward
- * bearing, so it is read against the bearing like a wall report against a changed heading, and left out when its
- * heading is square across the bearing (AXIS_READ_MAX_OFF_DEG). A report with no saved heading was filed on the
- * channel model. Shared by loadSite and the replay, so the replay reads reports as the site page does.
+ * bearing, so it is read against the bearing like a wall report against a changed heading; one square across the
+ * bearing (AXIS_SQUARE_BAND_DEG) keeps only its strength (Report.directionless). A report with no saved heading was
+ * filed on the channel model. Shared by loadSite and the replay, so the replay reads reports as the site page does.
  */
 export function axisReportsOnBearing(reports: readonly Report[], inwardBearingDeg: number): Report[] {
-  return reports.flatMap((report) => {
-    const direction = alongReportDirection(report, inwardBearingDeg, "lagoon");
-    if (direction) return [{ ...report, direction }];
-    // A saved heading square across the bearing (a wall's runs along the reef) says nothing about in or out: left out.
-    // Up to model 40 such a report was kept as filed, so "incoming along the reef" counted as into the atoll.
-    return Number.isFinite(report.alongHeadingDeg) ? [] : [report];
+  return reports.map((report) => {
+    const reading = alongReportReading(report, inwardBearingDeg, "lagoon");
+    if (!reading) return report;
+    return reading.directionless ? { ...report, directionless: true } : { ...report, direction: reading.direction };
   });
 }
 
@@ -1192,8 +1202,12 @@ function slopesOpposite(left: number | null, right: number | null): boolean {
   return a != null && b != null && a !== b;
 }
 
+/**
+ * A report that casts no direction vote: slack (it saw no flow) or directionless (filed square across today's axis,
+ * axisReportsOnBearing). Both still pull strength.
+ */
 function isSlackReport(item: ClassifiedReport): boolean {
-  return item.report.strength === "slack";
+  return item.report.strength === "slack" || item.report.directionless === true;
 }
 
 /**

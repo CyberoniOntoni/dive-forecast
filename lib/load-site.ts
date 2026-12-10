@@ -4,7 +4,7 @@ import { inFlightPerRequest } from "./cloudflare";
 import { atollRing, atollRingLevel } from "./atoll-ring";
 import {
   alongReefHours,
-  alongReportDirection,
+  alongReportReading,
   axisReportsOnBearing,
   straitHours,
   forecastHours,
@@ -386,7 +386,7 @@ export async function loadSite(
   // Reports pull the stream at walls, the strait and lagoon sites too (lib/axis-reports.ts), read along today's axis.
   // A strait or lagoon report is read only by the heading saved with it; a wall's can also fall back on its bearing.
   const onAxis = (hours: HourForecast[], axisDeg: number, kind: "wall" | "strait" | "lagoon") =>
-    applyAxisReports(hours, reports, (report) => alongReportDirection(report, axisDeg, kind));
+    applyAxisReports(hours, reports, (report) => alongReportReading(report, axisDeg, kind));
   if (route.route === "strait" && axis != null) {
     return loaded("strait", axis, onAxis(straitHours({ hours: marine.hours, axisDeg: axis }), axis, "strait"));
   }

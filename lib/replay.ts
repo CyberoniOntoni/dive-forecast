@@ -1,5 +1,5 @@
 import { applyAxisReports } from "./axis-reports";
-import { alongReefHours, alongReportDirection, axisReportsOnBearing, forecastHours, parseWall } from "./forecast";
+import { alongReefHours, alongReportDirection, alongReportReading, axisReportsOnBearing, forecastHours, parseWall } from "./forecast";
 import type { HourForecast, MarineHour, Report } from "./types";
 
 /** Matches forecast nearestIndex: a report further than 90 minutes is not in the series. */
@@ -67,13 +67,14 @@ export function replayReports(input: ReplayInput): ReplayResult {
     } else {
       // Read as the site page reads it: a report filed on an axis, against the inward bearing (or left out).
       const [read] = axisReportsOnBearing([original], input.inwardBearingDeg);
-      if (!read) continue;
+      // One square across the bearing says nothing about in or out, so there is no direction to score.
+      if (read.directionless) continue;
       report = read;
     }
     const earlier = reports.filter((item) => isEarlier(item.time, report.time));
     const forecast =
       alongStream != null
-        ? applyAxisReports(alongStream.model, earlier, (item) => alongReportDirection(item, alongStream.along))
+        ? applyAxisReports(alongStream.model, earlier, (item) => alongReportReading(item, alongStream.along))
         : forecastHours({
             hours: [...input.hours],
             inwardBearingDeg: input.inwardBearingDeg,

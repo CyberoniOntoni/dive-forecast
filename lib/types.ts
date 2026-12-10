@@ -229,6 +229,11 @@ export type Report = {
    * (inward bearing + 90°). Saved so the report keeps its meaning if the site's bearing changes. Absent elsewhere.
    */
   alongHeadingDeg?: number;
+  /**
+   * In memory only, never stored: set when the report is read against an axis square across its saved heading
+   * (axisReportsOnBearing in lib/forecast.ts). It then pulls strength but casts no direction vote, as a slack report.
+   */
+  directionless?: boolean;
   /** What the forecast said for this hour when the report was filed. Absent when there was no forecast. */
   predicted?: ForecastAtReport;
   /** When the report was filed, ISO UTC. Absent on reports filed before it was recorded (1 Oct 2026). */

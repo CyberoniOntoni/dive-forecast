@@ -5,6 +5,7 @@ import {
   alongReefHours,
   alongReefStrength,
   alongReportDirection,
+  alongReportReading,
   axisReportsOnBearing,
   alongTideGain,
 } from "./forecast";
@@ -234,26 +235,28 @@ describe("alongReportDirection", () => {
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 135)).toBe("outgoing");
   });
 
-  it("has no reading for a heading square across today's axis", () => {
+  it("gives no direction for a heading square across today's axis, only strength", () => {
     // A wall report (heading = bearing + 90) read against the channel's inward bearing: 89°, 90° and 91° apart used to
     // read incoming, incoming and outgoing.
-    for (const axis of [29, 30, 31]) expect(alongReportDirection({ ...base, alongHeadingDeg: 120 }, axis, "lagoon")).toBeNull();
+    for (const axis of [29, 30, 31]) {
+      expect(alongReportDirection({ ...base, alongHeadingDeg: 120 }, axis, "lagoon")).toBeNull();
+      expect(alongReportReading({ ...base, alongHeadingDeg: 120 }, axis, "lagoon")).toEqual({ direction: "incoming", directionless: true });
+    }
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 61)).toBeNull();
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 119)).toBeNull();
     // Up to 60° either side of the axis or its opposite still reads.
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 60)).toBe("incoming");
     expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 120)).toBe("outgoing");
-    // A slack report casts no direction vote but still pulls strength, so it keeps a reading at any heading.
-    expect(alongReportDirection({ ...base, strength: "slack", alongHeadingDeg: 120 }, 30, "lagoon")).toBe("incoming");
+    // No saved heading at all is no reading, not a directionless one.
+    expect(alongReportReading(base, 0, "lagoon")).toBeNull();
   });
 
-  it("drops only reports whose saved heading is square across the bearing on the channel model", () => {
-    const square = { ...base, alongHeadingDeg: 120 };
-    expect(axisReportsOnBearing([square], 30)).toEqual([]);
-    expect(axisReportsOnBearing([{ ...square, strength: "slack" }], 30)).toHaveLength(1);
+  it("keeps square-across reports on the channel model for their strength only", () => {
+    const square = { ...base, strength: "too_strong" as const, alongHeadingDeg: 120 };
+    expect(axisReportsOnBearing([square], 30)).toEqual([{ ...square, directionless: true }]);
     // No saved heading, or an unreadable one, was filed on the channel model: kept as filed.
     expect(axisReportsOnBearing([base], 30)).toEqual([base]);
-    expect(axisReportsOnBearing([{ ...base, alongHeadingDeg: Number.NaN }], 30)).toHaveLength(1);
+    expect(axisReportsOnBearing([{ ...base, alongHeadingDeg: Number.NaN }], 30)).toEqual([{ ...base, alongHeadingDeg: Number.NaN }]);
     expect(axisReportsOnBearing([{ ...base, alongHeadingDeg: 210 }], 30)[0].direction).toBe("outgoing");
   });
 

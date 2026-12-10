@@ -1,4 +1,5 @@
 import {
+  type AxisReading,
   CONSENSUS_RATIO_THRESHOLD,
   CONTRADICTION_NEAR_MS,
   diverCount,
@@ -30,26 +31,27 @@ const MEDIUM_AGREEMENT = 0.8;
  *   three hours says otherwise. Otherwise low.
  *
  * Only reports inside the series count: the stream at a report's hour is not saved with it, so an older report has
- * nothing to be compared with. `readDirection` reads a report along today's axis (alongReportDirection), or null
- * when it cannot be read; such a report is ignored. Reports weigh 2^(−age / 90 days) from the series' first hour.
+ * nothing to be compared with. `readReport` reads a report along today's axis (alongReportReading), or null when
+ * it cannot be read; such a report is ignored. A directionless reading pulls strength only, like slack. Reports weigh 2^(−age / 90 days) from the series' first hour.
  */
 export function applyAxisReports(
   hours: readonly HourForecast[],
   reports: readonly Report[],
-  readDirection: (report: Report) => Direction | null,
+  readReport: (report: Report) => AxisReading | null,
 ): HourForecast[] {
   if (hours.length === 0 || reports.length === 0) return [...hours];
   const times = hours.map((hour) => parseWall(hour.time));
   const referenceMs = times[0];
   const read = reports.flatMap((report): AxisReport[] => {
-    const direction = readDirection(report);
+    const reading = readReport(report);
     const ms = parseWall(report.time);
-    if (direction == null || !Number.isFinite(ms)) return [];
+    if (reading == null || !Number.isFinite(ms)) return [];
+    const direction = reading.direction;
     const index = nearestHour(times, ms);
     if (index < 0) return [];
     const weight = reportTemporalWeight(report.time, referenceMs);
     if (!(weight > 0)) return [];
-    return [{ report, direction, index, hourMs: times[index], weight, ownWeight: weight, slack: report.strength === "slack" }];
+    return [{ report, direction, index, hourMs: times[index], weight, ownWeight: weight, slack: report.strength === "slack" || reading.directionless }];
   });
   if (read.length === 0) return [...hours];
   // One diver's reports together weigh as much as their heaviest one (sharedByDiver), as at channels: across the
@@ -77,7 +79,7 @@ type AxisReport = {
   weight: number;
   /** This report's own age weight, for the pull. */
   ownWeight: number;
-  /** Slack saw no flow: it pulls strength but casts no direction vote. */
+  /** Slack (saw no flow) or directionless (filed square across the axis): pulls strength, casts no direction vote. */
   slack: boolean;
 };
 
