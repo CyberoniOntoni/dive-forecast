@@ -17,7 +17,8 @@
  *    points (FlowAtoll.reef). Across open water between reefs the water goes on through, the part crossing the
  *    outline turned to the open rim's own exchange (acrossAt: the channel model at the ring points and the gaps);
  *  - at each channel (every reef gap, and catalog channel sites in no gap), a sink fan upstream (speed falling as 1/r)
- *    and a jet downstream along its heading, both as wide as the gap, its gate kept open through the reef tops.
+ *    and a jet downstream along its heading, both as wide as the gap, its gate kept open through the reef tops;
+ *  - last, near any island or reef top, the part running into it taken away, so water slides round land (slideAroundLand).
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
@@ -591,7 +592,62 @@ export function buildFlowRaster(
     }
     raster.openRim = true;
   }
+  slideAroundLand(raster, frame);
   return raster;
+}
+
+/** Within this of an island or a reef top, the part of the water running into it is taken away, km. */
+const SLIDE_KM = 0.6;
+
+/**
+ * Water does not run into land: within SLIDE_KM of the nearest island or reef-top cell, the part of each cell's flow
+ * heading at it is taken away, all of it next to the land and less farther off, so a jet or a current meeting an
+ * island slides round it instead of stopping dead against it (Ukulhas, North Ari, 10 Dec 2026). The part along the
+ * shore stays; nothing is added.
+ */
+function slideAroundLand(raster: FlowRaster, frame: Frame): void {
+  const { rows, columns, stepLat, stepLon, kind } = raster;
+  const cellLatKm = stepLat * KM_PER_DEG_LAT;
+  const cellLonKm = stepLon * frame.kmLon;
+  const reachRows = Math.ceil(SLIDE_KM / cellLatKm);
+  const reachColumns = Math.ceil(SLIDE_KM / cellLonKm);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const cell = row * columns + column;
+      if (kind[cell] === KIND_LAND) continue;
+      let best = Infinity;
+      let toEast = 0;
+      let toNorth = 0;
+      for (let dr = -reachRows; dr <= reachRows; dr += 1) {
+        const r = row + dr;
+        if (r < 0 || r >= rows) continue;
+        for (let dc = -reachColumns; dc <= reachColumns; dc += 1) {
+          const c = column + dc;
+          if (c < 0 || c >= columns || kind[r * columns + c] !== KIND_LAND) continue;
+          const dx = dc * cellLonKm;
+          const dy = dr * cellLatKm;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best) {
+            best = d2;
+            toEast = dx;
+            toNorth = dy;
+          }
+        }
+      }
+      if (!(best > 0) || best === Infinity) continue;
+      const d = Math.sqrt(best);
+      // Measured to the land cell's centre: the shore is half a cell nearer.
+      const shore = Math.max(0, d - Math.min(cellLatKm, cellLonKm) / 2);
+      if (shore >= SLIDE_KM) continue;
+      const ue = toEast / d;
+      const un = toNorth / d;
+      const into = raster.vEast[cell] * ue + raster.vNorth[cell] * un;
+      if (into <= 0) continue;
+      const take = into * (1 - smooth(shore / SLIDE_KM));
+      raster.vEast[cell] -= take * ue;
+      raster.vNorth[cell] -= take * un;
+    }
+  }
 }
 
 /** An outline stretch with reef or an island this close is walled, km. */

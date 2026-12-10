@@ -165,6 +165,7 @@ object FlowField {
   private const val PIECE_KM = 0.25
   private const val WALLED_KM = 0.4
   private const val OPEN_REACH_KM = 1.5
+  private const val SLIDE_KM = 0.6
   const val OPEN_RIM_SHARE = 0.5
   private const val FRINGE_REACH_KM = 1.0
   private const val PASSAGE_START_KM = 0.4
@@ -619,7 +620,57 @@ object FlowField {
       }
       raster.openRim = true
     }
+    slideAroundLand(raster, frame)
     return raster
+  }
+
+  /**
+   * Within SLIDE_KM of the nearest island or reef-top cell, the part of each cell's flow heading at it is taken away
+   * (lib/flow-raster.ts slideAroundLand), so water slides round land instead of stopping dead against it.
+   */
+  private fun slideAroundLand(raster: FlowRaster, frame: Frame) {
+    val rows = raster.rows
+    val columns = raster.columns
+    val cellLatKm = raster.stepLat * KM_PER_DEG_LAT
+    val cellLonKm = raster.stepLon * frame.kmLon
+    val reachRows = ceil(SLIDE_KM / cellLatKm).toInt()
+    val reachColumns = ceil(SLIDE_KM / cellLonKm).toInt()
+    for (row in 0 until rows) {
+      for (column in 0 until columns) {
+        val cell = row * columns + column
+        if (raster.kind[cell] == KIND_LAND) continue
+        var best = Double.POSITIVE_INFINITY
+        var toEast = 0.0
+        var toNorth = 0.0
+        for (dr in -reachRows..reachRows) {
+          val r = row + dr
+          if (r < 0 || r >= rows) continue
+          for (dc in -reachColumns..reachColumns) {
+            val c = column + dc
+            if (c < 0 || c >= columns || raster.kind[r * columns + c] != KIND_LAND) continue
+            val dx = dc * cellLonKm
+            val dy = dr * cellLatKm
+            val d2 = dx * dx + dy * dy
+            if (d2 < best) {
+              best = d2
+              toEast = dx
+              toNorth = dy
+            }
+          }
+        }
+        if (!(best > 0) || best == Double.POSITIVE_INFINITY) continue
+        val d = sqrt(best)
+        val shore = max(0.0, d - min(cellLatKm, cellLonKm) / 2)
+        if (shore >= SLIDE_KM) continue
+        val ue = toEast / d
+        val un = toNorth / d
+        val into = raster.vEast[cell].toDouble() * ue + raster.vNorth[cell].toDouble() * un
+        if (into <= 0) continue
+        val take = into * (1 - smooth(shore / SLIDE_KM))
+        raster.vEast[cell] = (raster.vEast[cell].toDouble() - take * ue).toFloat()
+        raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - take * un).toFloat()
+      }
+    }
   }
 
   private fun reefMask(raster: FlowRaster, shapes: List<List<FlowRing>>, frame: Frame): ByteArray {

@@ -367,6 +367,21 @@ describe("reef tops as the walls", () => {
     expect(Math.abs(speedAt(raster, 3.93, 73.603).east)).toBeLessThan(0.2);
   });
 
+  it("slides a jet aimed at an island round it instead of running it into the shore", () => {
+    // The east pass's flood jet runs west straight at an island 2 km in.
+    const island: RimRing = [
+      [3.99, 73.575],
+      [3.99, 73.58],
+      [4.01, 73.58],
+      [4.01, 73.575],
+      [3.99, 73.575],
+    ];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [island] }, [EAST_PASS]);
+    // Right against its east shore nothing runs on into it; the jet still runs a few hundred metres off.
+    expect(speedAt(raster, 4.0, 73.5815).east).toBeGreaterThan(-0.15);
+    expect(speedAt(raster, 4.0, 73.59).east).toBeLessThan(-0.5);
+  });
+
   it("runs the water across an open stretch out on the ebb, against an ocean running in, as the gaps beside it do", () => {
     // The same 1-knot ocean running west at the east rim, but the ring points say the rim is ebbing at 1.6 knots.
     const ebb = { ...atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, -1, 0)), reef: [{ lat: 4.0, lon: 73.6, knots: 0, across: -1.6 }] };
