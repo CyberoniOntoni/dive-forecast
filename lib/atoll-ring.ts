@@ -79,7 +79,7 @@ const MAX_WEIGHT_SUM = 3;
  *
  * Series can cover different hours (one fetched on another Maldives date, or kept from an older fetch after a failed
  * one). A plain mean over whichever points an hour has would step by up to 3.7 cm where the set changes, which the
- * head's τ of 0.25 h turns into 0.15 m/h: as much as a typical tide slope. So at an hour with points missing, the
+ * head's τ of 1 h turns into 0.04 m/h (0.15 m/h at the 0.25 h before model 42): a fair part of a typical tide slope. So at an hour with points missing, the
  * mean of all the ring's points is predicted from the points it has, by least squares over the hours where every
  * point has data. The ring's levels are tidal and span a few constituents, so that prediction holds to under 0.5 cm
  * (checked on all 20 atolls, 23 Nov 2026, 1 to 3 neighbouring points missing). With fewer than MIN_FIT_HOURS of full
