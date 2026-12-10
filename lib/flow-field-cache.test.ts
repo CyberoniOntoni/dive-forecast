@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowFieldView } from "./flow-wire";
+import { FORECAST_MODEL_VERSION } from "./forecast";
+
+const TAG = FORECAST_MODEL_VERSION.split("/").pop();
 
 // A worker's request context, R2 bucket and edge cache, faked in memory; flowField is counted, not run.
 const objects = new Map<string, string>();
@@ -33,7 +36,7 @@ vi.mock("./flow-field", () => ({ flowField: (time: string) => flowField(time) })
 const { flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
 
 const HOUR = "2026-11-26T16:00";
-const KEY = "flowfield/2026-11-26T16.json";
+const KEY = `flowfield/2026-11-26T16-m${TAG}.json`;
 const edge = new Map<string, string>();
 
 beforeEach(() => {
@@ -115,7 +118,7 @@ describe("mapFlowField", () => {
   it("rebuilds a coming hour's field soon when outlines were left out of it", async () => {
     // 16:40 in the Maldives: a partial 17:00 field saved before the hour.
     vi.useFakeTimers({ now: Date.parse("2026-11-26T11:40:00Z") });
-    objects.set("flowfield/2026-11-26T17.json", JSON.stringify({ computedAt: Date.now(), field: { time: "2026-11-26T17:00", atolls: [], missing: 3 } }));
+    objects.set(`flowfield/2026-11-26T17-m${TAG}.json`, JSON.stringify({ computedAt: Date.now(), field: { time: "2026-11-26T17:00", atolls: [], missing: 3 } }));
     vi.setSystemTime(Date.parse("2026-11-26T11:41:00Z"));
     await mapFlowField("2026-11-26T17:00");
     await Promise.all(background);

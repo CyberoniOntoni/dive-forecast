@@ -3,7 +3,7 @@ import { inFlightPerRequest, runInBackground, workerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { flowField } from "./flow-field";
 import type { FlowFieldView } from "./flow-wire";
-import { parseWall } from "./forecast";
+import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
 import type { FetchOptions } from "./marine";
 
 /** A saved field younger than this is served as it is; an older one from the same hour is served while a new one is made. */
@@ -121,9 +121,15 @@ export async function buildFlowField(hour: string, options?: FetchOptions): Prom
   return { field, saved };
 }
 
+/**
+ * An hour's key, with the model version that built it, so a deploy that changes the model never serves the old
+ * model's field for the rest of the hour.
+ */
 function hourKey(hour: string): string {
-  return `${KEY_PREFIX}${hour.slice(0, 13)}.json`;
+  return `${KEY_PREFIX}${hour.slice(0, 13)}-m${MODEL_TAG}.json`;
 }
+
+const MODEL_TAG = FORECAST_MODEL_VERSION.split("/").pop();
 
 /** How long a field is served as it is: FRESH_MS, or PARTIAL_MS when outlines were left out, so they join soon. */
 const keepFor = (field: FlowFieldView) => ((field.missing ?? 0) > 0 ? PARTIAL_MS : FRESH_MS);

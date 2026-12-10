@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SiteNowcast } from "./nowcast";
 import type { Site } from "./types";
+import { FORECAST_MODEL_VERSION } from "./forecast";
+
+const TAG = FORECAST_MODEL_VERSION.split("/").pop();
 
 // A worker's request context and R2 bucket, faked in memory; nowcastSites is counted, not run.
 const objects = new Map<string, string>();
@@ -66,7 +69,7 @@ describe("mapNowcasts", () => {
     expect(background).toHaveLength(1);
     await Promise.all(background);
     expect(nowcastSites).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(objects.get("nowcast/2026-10-30T16.json")!).computedAt).toBe(Date.parse("2026-10-30T11:06:00Z"));
+    expect(JSON.parse(objects.get(`nowcast/2026-10-30T16-m${TAG}.json`)!).computedAt).toBe(Date.parse("2026-10-30T11:06:00Z"));
   });
 
   it("recomputes for a new hour or a changed site list", async () => {
@@ -100,12 +103,12 @@ describe("mapNowcasts", () => {
       // Another data centre's rebuild put a newer list in R2: an old edge copy is served, then replaced from R2.
       vi.setSystemTime(Date.parse("2026-10-30T11:08:00Z"));
       const newer = { computedAt: Date.now(), sitesKey: siteIdsKey(sites), nowcasts: [{ siteId: "a" }] };
-      objects.set("nowcast/2026-10-30T16.json", JSON.stringify(newer));
+      objects.set(`nowcast/2026-10-30T16-m${TAG}.json`, JSON.stringify(newer));
       expect((await mapNowcasts(sites, [], WALL)).map((item) => item.siteId)).toEqual(["a", "b"]);
       // The R2 check puts the newer copy in the background too.
       await Promise.all(background);
       await Promise.all(background);
-      expect(r2Reads).toEqual(["nowcast/2026-10-30T16.json"]);
+      expect(r2Reads).toEqual([`nowcast/2026-10-30T16-m${TAG}.json`]);
       expect(nowcastSites).toHaveBeenCalledTimes(1);
       expect((await mapNowcasts(sites, [], WALL)).map((item) => item.siteId)).toEqual(["a"]);
     } finally {

@@ -166,6 +166,9 @@ object FlowField {
   private const val WALLED_KM = 0.4
   private const val OPEN_REACH_KM = 1.5
   private const val SLIDE_KM = 0.6
+  private const val ACROSS_GATE_KM = 5.0
+  private const val ACROSS_HANDOVER_KM = 1.0
+  private const val NO_LAND: Short = 32767
   const val OPEN_RIM_SHARE = 0.5
   private const val FRINGE_REACH_KM = 1.0
   private const val PASSAGE_START_KM = 0.4
@@ -396,15 +399,20 @@ object FlowField {
       value += across * weight
       total += weight
     }
+    var edgeKm = Double.POSITIVE_INFINITY
     for (gate in channels) {
       val dx = (lon - gate.lon) * frame.kmLon
       val dy = (lat - gate.lat) * KM_PER_DEG_LAT
+      // Gates on another stretch of rim would read reversed along this normal; next to one, its fan carries the water.
+      val km = sqrt(dx * dx + dy * dy)
+      if (km > ACROSS_GATE_KM) continue
+      edgeKm = min(edgeKm, km - widthOf(gate) / 2)
       val weight = 1 / (dx * dx + dy * dy + 1)
       val radians = gate.headingDeg * PI / 180
       value += gate.knots * (sin(radians) * ne + cos(radians) * nn) * weight
       total += weight
     }
-    return if (total > 0) value / total * OPEN_RIM_SHARE else null
+    return if (total > 0) value / total * OPEN_RIM_SHARE * smooth(edgeKm / ACROSS_HANDOVER_KM) else null
   }
 
   /** Whether a wall pin is within WALL_PIN_KM of a point (lib/flow-raster.ts nearPin). */
@@ -629,48 +637,75 @@ object FlowField {
    * (lib/flow-raster.ts slideAroundLand), so water slides round land instead of stopping dead against it.
    */
   private fun slideAroundLand(raster: FlowRaster, frame: Frame) {
-    val rows = raster.rows
-    val columns = raster.columns
     val cellLatKm = raster.stepLat * KM_PER_DEG_LAT
     val cellLonKm = raster.stepLon * frame.kmLon
-    val reachRows = ceil(SLIDE_KM / cellLatKm).toInt()
-    val reachColumns = ceil(SLIDE_KM / cellLonKm).toInt()
+    val (dr, dc) = nearestLand(raster, cellLatKm, cellLonKm)
+    val half = min(cellLatKm, cellLonKm) / 2
+    for (cell in 0 until raster.rows * raster.columns) {
+      // A gate's own cells keep their stream: the reef beside a passage is its bank.
+      if (raster.kind[cell] == KIND_LAND || raster.gate[cell].toInt() != 0 || dr[cell] == NO_LAND) continue
+      val toEast = dc[cell] * cellLonKm
+      val toNorth = dr[cell] * cellLatKm
+      val d = sqrt(toEast * toEast + toNorth * toNorth)
+      val shore = max(0.0, d - half)
+      if (!(d > 0) || shore >= SLIDE_KM) continue
+      val ue = toEast / d
+      val un = toNorth / d
+      val into = raster.vEast[cell].toDouble() * ue + raster.vNorth[cell].toDouble() * un
+      if (into <= 0) continue
+      val take = into * (1 - smooth(shore / SLIDE_KM))
+      raster.vEast[cell] = (raster.vEast[cell].toDouble() - take * ue).toFloat()
+      raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - take * un).toFloat()
+    }
+  }
+
+  /** Each cell's offset (rows, columns) to its nearest land cell by two sweeps (lib/flow-raster.ts nearestLand). */
+  private fun nearestLand(raster: FlowRaster, cellLatKm: Double, cellLonKm: Double): Pair<ShortArray, ShortArray> {
+    val rows = raster.rows
+    val columns = raster.columns
+    val dr = ShortArray(rows * columns) { NO_LAND }
+    val dc = ShortArray(rows * columns) { NO_LAND }
+    for (cell in 0 until rows * columns) {
+      if (raster.kind[cell] == KIND_LAND) {
+        dr[cell] = 0
+        dc[cell] = 0
+      }
+    }
+    fun length2(r: Int, c: Int): Double = r * cellLatKm * (r * cellLatKm) + c * cellLonKm * (c * cellLonKm)
+    fun offer(cell: Int, row: Int, column: Int, stepRow: Int, stepColumn: Int) {
+      val fromRow = row + stepRow
+      val fromColumn = column + stepColumn
+      if (fromRow < 0 || fromRow >= rows || fromColumn < 0 || fromColumn >= columns) return
+      val from = fromRow * columns + fromColumn
+      if (dr[from] == NO_LAND) return
+      val r = dr[from] + stepRow
+      val c = dc[from] + stepColumn
+      if (dr[cell] == NO_LAND || length2(r, c) < length2(dr[cell].toInt(), dc[cell].toInt())) {
+        dr[cell] = r.toShort()
+        dc[cell] = c.toShort()
+      }
+    }
     for (row in 0 until rows) {
       for (column in 0 until columns) {
         val cell = row * columns + column
-        if (raster.kind[cell] == KIND_LAND) continue
-        var best = Double.POSITIVE_INFINITY
-        var toEast = 0.0
-        var toNorth = 0.0
-        for (dr in -reachRows..reachRows) {
-          val r = row + dr
-          if (r < 0 || r >= rows) continue
-          for (dc in -reachColumns..reachColumns) {
-            val c = column + dc
-            if (c < 0 || c >= columns || raster.kind[r * columns + c] != KIND_LAND) continue
-            val dx = dc * cellLonKm
-            val dy = dr * cellLatKm
-            val d2 = dx * dx + dy * dy
-            if (d2 < best) {
-              best = d2
-              toEast = dx
-              toNorth = dy
-            }
-          }
-        }
-        if (!(best > 0) || best == Double.POSITIVE_INFINITY) continue
-        val d = sqrt(best)
-        val shore = max(0.0, d - min(cellLatKm, cellLonKm) / 2)
-        if (shore >= SLIDE_KM) continue
-        val ue = toEast / d
-        val un = toNorth / d
-        val into = raster.vEast[cell].toDouble() * ue + raster.vNorth[cell].toDouble() * un
-        if (into <= 0) continue
-        val take = into * (1 - smooth(shore / SLIDE_KM))
-        raster.vEast[cell] = (raster.vEast[cell].toDouble() - take * ue).toFloat()
-        raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - take * un).toFloat()
+        offer(cell, row, column, -1, -1)
+        offer(cell, row, column, -1, 0)
+        offer(cell, row, column, -1, 1)
+        offer(cell, row, column, 0, -1)
       }
+      for (column in columns - 1 downTo 0) offer(row * columns + column, row, column, 0, 1)
     }
+    for (row in rows - 1 downTo 0) {
+      for (column in columns - 1 downTo 0) {
+        val cell = row * columns + column
+        offer(cell, row, column, 1, 1)
+        offer(cell, row, column, 1, 0)
+        offer(cell, row, column, 1, -1)
+        offer(cell, row, column, 0, 1)
+      }
+      for (column in 0 until columns) offer(row * columns + column, row, column, 0, -1)
+    }
+    return Pair(dr, dc)
   }
 
   private fun reefMask(raster: FlowRaster, shapes: List<List<FlowRing>>, frame: Frame): ByteArray {

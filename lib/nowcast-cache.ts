@@ -1,7 +1,7 @@
 import { cacheGet, cachePut } from "./cache-bucket";
 import { runInBackground, workerEnv, type WorkerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
-import { parseWall } from "./forecast";
+import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
 import type { FetchOptions } from "./marine";
 import { nowcastSites, type SiteNowcast } from "./nowcast";
 import type { Atoll, Site } from "./types";
@@ -94,9 +94,12 @@ export async function buildMapNowcasts(
   return { nowcasts, saved };
 }
 
+/** An hour's key, with the model version that built it (as the flow field's, lib/flow-field-cache.ts). */
 function hourKey(maldivesWall: string): string {
-  return `${KEY_PREFIX}${maldivesWall.slice(0, 13)}.json`;
+  return `${KEY_PREFIX}${maldivesWall.slice(0, 13)}-m${MODEL_TAG}.json`;
 }
+
+const MODEL_TAG = FORECAST_MODEL_VERSION.split("/").pop();
 
 /**
  * Younger than FRESH_MS, counted from when it was built or from the start of its hour if that is later: the warm-up

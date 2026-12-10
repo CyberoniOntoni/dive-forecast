@@ -367,6 +367,24 @@ describe("reef tops as the walls", () => {
     expect(Math.abs(speedAt(raster, 3.93, 73.603).east)).toBeLessThan(0.2);
   });
 
+  it("leaves an open stretch's exchange to its own ring point, not to a gate on the far rim pointing the other way", () => {
+    // The east rim floods in at 1.6 knots by its ring point 9 km down the rim; ten gates on the west rim, 22 km off,
+    // flood east into the lagoon.
+    const flood = { ...atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, 0, 0)), reef: [{ lat: 3.92, lon: 73.6, knots: 0, across: 1.6 }] };
+    const west: FlowChannel[] = Array.from({ length: 10 }, (_, index) => ({ lat: 3.91 + index * 0.02, lon: 73.4, headingDeg: 90, knots: 2.5, widthKm: 0.4 }));
+    const raster = buildFlowRaster(flood, { outline: RIM, islands: [], reefs }, west);
+    expect(speedAt(raster, 3.995, 73.6025).east).toBeLessThan(-0.4);
+  });
+
+  it("does not add the open rim's exchange on top of a gate's own fan next to it", () => {
+    // A gap in the open stretch flooding at 1.6 knots, still ocean: 400 m off its edge the fan alone draws the water in
+    // (about 0.6 knots), not the fan and the open rim's 0.8 knots on top (about 1 knot).
+    const flood = { ...atoll(uniformLagoon(0, 0), ringOf(4.0, 73.5, 14, 0, 0)), reef: [{ lat: 4.0, lon: 73.6, knots: 0, across: 1.6 }] };
+    const raster = buildFlowRaster(flood, { outline: RIM, islands: [], reefs }, [{ ...EAST_PASS, knots: 1.6 }]);
+    const at = speedAt(raster, 4.004, 73.603);
+    expect(Math.hypot(at.east, at.north)).toBeLessThan(0.8);
+  });
+
   it("slides a jet aimed at an island round it instead of running it into the shore", () => {
     // The east pass's flood jet runs west straight at an island 2 km in.
     const island: RimRing = [
