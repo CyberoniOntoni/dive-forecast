@@ -13,6 +13,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,14 +81,16 @@ class OfflineAreas(
   fun save(atollId: String, quiet: Boolean = false) {
     synchronized(jobs) {
       if (jobs[atollId]?.isActive == true) return
-      jobs[atollId] = scope.launch { run(atollId, quiet) }
+      jobs[atollId] = scope.launch { lockFor(atollId).withLock { run(atollId, quiet) } }
     }
   }
 
   /** Forgets the atoll and drops the copies no other saved atoll holds. Stops a save that is running for it. */
   fun remove(atollId: String) {
     val running = synchronized(jobs) { jobs.remove(atollId)?.also { it.cancel() } }
-    scope.launch {
+    // Under the atoll's lock, taken in the order asked: a save tapped again while this removal runs waits for it,
+    // rather than being undone by it halfway.
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { lockFor(atollId).withLock {
       read.await()
       // Let a stopped save finish stopping first: MapLibre may still be creating its region, which would be left behind.
       running?.join()
@@ -103,8 +106,12 @@ class OfflineAreas(
       repository.deleteCopies(OfflineArea.keysToDrop(area, _areas.value.values))
       update { it - atollId }
       _errors.update { it - atollId }
-    }
+    } }
   }
+
+  private val locks = HashMap<String, Mutex>()
+
+  private fun lockFor(atollId: String): Mutex = synchronized(locks) { locks.getOrPut(atollId) { Mutex() } }
 
   /** Saves again every atoll saved longer ago than [OfflineArea.REFRESH_AFTER_MS]: on start, and when the map has signal. */
   fun refreshStale() {

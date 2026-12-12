@@ -93,15 +93,19 @@ class MapViewModel(private val repository: DataRepository, private val offline: 
     }
   }
 
-  private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?): MapUiState {
-    val rows = rows(sites, nowcast, saved)
+  private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?, nowMs: Long = System.currentTimeMillis()): MapUiState {
+    val rows = rows(sites, nowcast, saved, nowMs)
     return current.copy(rows = rows, savedRows = rows.count { it.fromSaved })
   }
 
-  /** On coming back to the map: fetch again once the Maldives hour has moved past the one shown. */
+  /**
+   * On coming back to the map, and once a minute while it shows (MapScreen): fetch again once the Maldives hour has
+   * moved past the one shown. Until the new map comes, the old hour's arrows go (rows() hides an outdated nowcast) and
+   * [MapUiState.outdatedWall] says so, so last hour's water never reads as now's.
+   */
   fun refreshIfHourPassed(nowMs: Long = System.currentTimeMillis()) {
     // Saved weeks move on with the clock, signal or not.
-    lastSites?.let { sites -> _state.update { withRows(it, sites, lastNowcast) } }
+    lastSites?.let { sites -> _state.update { withRows(it, sites, lastNowcast, nowMs).copy(outdatedWall = outdated(lastNowcast, nowMs)) } }
     val wall = _state.value.maldivesWall ?: return
     if (!_state.value.loading && isEarlierHour(wall, nowMs)) refresh()
   }

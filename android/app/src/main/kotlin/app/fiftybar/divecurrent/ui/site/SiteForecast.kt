@@ -108,7 +108,10 @@ internal class WeekView(forecast: ApiForecast, nowMs: Long = System.currentTimeM
   val levels: List<Double> = hours.map { it.levelM }
   val turns: List<TideTurn> = SiteOutlook.tideTurns(levels)
   val dayStarts: List<Int> = SiteOutlook.dayStarts(hours.map { it.time })
-  val nowIndex: Int = MaldivesTime.currentIndex(hours.map { it.time }, nowMs)
+  /** The hour that is now, or -1 when the whole week is past (an old offline copy): no hour is then called "Now". */
+  val nowIndex: Int = MaldivesTime.nowIndexOrNull(hours.map { it.time }, nowMs) ?: -1
+  /** Every hour is past: the copy ended before now. */
+  val pastEnd: Boolean = hours.isNotEmpty() && nowIndex < 0
   val maxLevel: Double = (levels.maxOfOrNull { abs(it) } ?: 0.0).coerceAtLeast(0.05)
   val seaByTime: Map<String, ApiSeaStateHour> = forecast.seaState?.associateBy { it.time }.orEmpty()
 
@@ -139,7 +142,11 @@ internal fun HourCard(week: WeekView, selected: Int, reducedMotion: Boolean) {
   ) {
     Box {
       Text(
-        (if (selected == week.nowIndex) "Now · " else "${MaldivesTime.dayLabel(hour.time).take(3)} ") + MaldivesTime.clock(hour.time),
+        when {
+          selected == week.nowIndex -> "Now · "
+          week.pastEnd && selected == week.hours.lastIndex -> "Last hour of this copy · ${MaldivesTime.dayLabel(hour.time).take(3)} "
+          else -> "${MaldivesTime.dayLabel(hour.time).take(3)} "
+        } + MaldivesTime.clock(hour.time),
         style = MaterialTheme.typography.labelMedium,
         color = colors.dim,
         modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp),
@@ -448,7 +455,7 @@ internal fun DayChart(week: WeekView, selected: Int, onSelect: (Int) -> Unit, on
       Text(" Bars: flow", style = MaterialTheme.typography.bodySmall, color = colors.mist)
       Box(Modifier.padding(start = 12.dp).size(14.dp, 2.5.dp).clip(RoundedCornerShape(2.dp)).background(colors.tide))
       Text(" Line: tide", style = MaterialTheme.typography.bodySmall, color = colors.mist, modifier = Modifier.weight(1f))
-      if (selected != week.nowIndex) {
+      if (selected != week.nowIndex && !week.pastEnd) {
         TextButton(onClick = onNow, modifier = Modifier.heightIn(min = 44.dp)) { Text("Back to now") }
       } else {
         Text("Drag to scrub", style = MaterialTheme.typography.bodySmall, color = colors.dim, modifier = Modifier.padding(end = 12.dp, top = 14.dp, bottom = 14.dp))

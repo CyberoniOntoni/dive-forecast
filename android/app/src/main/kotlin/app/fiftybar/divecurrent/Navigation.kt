@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,13 +47,23 @@ import app.fiftybar.divecurrent.ui.site.SiteScreen
 import app.fiftybar.divecurrent.ui.site.SiteTextsScreen
 
 @Composable
-fun MainNavigation(startPlanId: String? = null) {
+fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, onLinkedPlanShown: () -> Unit = {}) {
   // A plan link the app was opened with goes on top of the map, so Back still reaches the map.
   val start: List<NavKey> = listOfNotNull(MapKey, startPlanId?.let(::PlanKey))
   val backStack = rememberNavBackStack(*start.toTypedArray())
   // A screen that leaves by itself (signed in, signed out) never pops the map: an empty back stack would crash.
   val leave: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
   val sessions = appAccount().sessions
+  // A plan link tapped while the app was already open: its page goes on top of wherever the diver was.
+  LaunchedEffect(linkedPlanId) {
+    val id = linkedPlanId ?: return@LaunchedEffect
+    val key = PlanKey(id)
+    if (backStack.lastOrNull() != key) {
+      backStack.remove(key)
+      backStack.add(key)
+    }
+    onLinkedPlanShown()
+  }
   // A site page's "see it on the map": the map takes it once it is on top again.
   var showOnMap by remember { mutableStateOf<ShowOnMap?>(null) }
   // A site page being pulled down: the map under it previews the site until the pull is let go.
@@ -165,7 +176,7 @@ fun MainNavigation(startPlanId: String? = null) {
           entry<NavigateKey> { key -> NavigateScreen(key.destinationId, key.name, key.lat, key.lon, onBack = leave) }
           entry<SignInKey> { key ->
             val root = isTabRoot(key)
-            val toScoreboard: () -> Unit = { backStack.add(ScoreboardKey) }
+            val toScoreboard: () -> Unit = { if (backStack.getOrNull(backStack.size - 2) == ScoreboardKey) leave() else backStack.add(ScoreboardKey) }
             SignInScreen(
               onDone = { if (root) swapYou(AccountKey) else leave() },
               onBack = leave.takeUnless { root },
@@ -178,7 +189,8 @@ fun MainNavigation(startPlanId: String? = null) {
               onBack = leave.takeUnless { root },
               onSignedOut = { if (backStack.lastOrNull() == key) { if (root) swapYou(SignInKey) else leave() } },
               onPlans = { backStack.add(PlansKey) },
-              onScoreboard = { backStack.add(ScoreboardKey) },
+              // From the scoreboard's own "You" button: back to it, not a second scoreboard (and account) on top.
+              onScoreboard = { if (backStack.getOrNull(backStack.size - 2) == ScoreboardKey) leave() else backStack.add(ScoreboardKey) },
               onMyPage = { nickname -> backStack.add(DiverKey(nickname)) },
             )
           }
@@ -187,7 +199,14 @@ fun MainNavigation(startPlanId: String? = null) {
               onBack = leave,
               onDiver = { nickname -> backStack.add(DiverKey(nickname)) },
               onSite = { id -> backStack.add(SiteKey(id)) },
-              onAccount = { signedIn -> backStack.add(if (signedIn) AccountKey else SignInKey) },
+              // Opened from the You tab: go back to it rather than stack a second account (or sign-in) on top, which
+              // the tab bar would also take for the tab's own screen.
+              onAccount = { signedIn ->
+                val you = if (signedIn) AccountKey else SignInKey
+                if (backStack.getOrNull(backStack.size - 2) == you) leave() else if (you !in backStack) backStack.add(you) else {
+                  while (backStack.lastOrNull() != you) backStack.removeLastOrNull()
+                }
+              },
             )
           }
           entry<DiverKey> { key ->

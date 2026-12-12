@@ -87,6 +87,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -199,6 +202,20 @@ fun MapScreen(
     viewModel.refreshIfHourPassed()
     onPauseOrDispose {}
   }
+  // The app can stay in front across the hour (a boat route keeps the screen on, and the map lives on under it), and
+  // coming back from another screen is no resume: check once a minute while started, and on being uncovered.
+  val scope = rememberCoroutineScope()
+  LifecycleStartEffect(viewModel) {
+    val ticker =
+      scope.launch {
+        while (true) {
+          delay(HOUR_CHECK_MS)
+          viewModel.refreshIfHourPassed()
+        }
+      }
+    onStopOrDispose { ticker.cancel() }
+  }
+  LaunchedEffect(covered) { if (!covered) viewModel.refreshIfHourPassed() }
   // Signal back after a failed load: fetch at once, so "Offline copy" does not stay up until the next refresh. Once
   // Android has checked the network reaches the internet, not when it merely comes up.
   val online = rememberOnline()
@@ -953,3 +970,6 @@ private val LayersIcon: ImageVector by lazy {
 
 /** Where the map flies to show one site: where pins no longer merge into bubbles, so the site's own arrow shows. */
 private val SITE_ZOOM = CLUSTER_UNTIL_ZOOM.toDouble()
+
+/** How often the map checks that the Maldives hour it shows is still the current one. */
+private const val HOUR_CHECK_MS = 60_000L

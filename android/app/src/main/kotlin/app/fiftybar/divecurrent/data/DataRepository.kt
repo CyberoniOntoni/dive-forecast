@@ -20,6 +20,7 @@ import app.fiftybar.divecurrent.data.api.ApiSites
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.data.db.CachedBody
 import app.fiftybar.divecurrent.data.db.CachedBodyDao
+import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,6 +94,18 @@ class DataRepository(
   suspend fun plan(id: String, token: String?): Loaded<ApiPlan> =
     load("plan/$id", ApiPlan.serializer()) { api.plan(id, token).second }
 
+  /**
+   * Signed out (or the account deleted): the plan copies go, since each holds `isOwner` for whoever was signed in, and
+   * a deleted account's plans are gone from the server too.
+   */
+  suspend fun dropPlanCopies() {
+    try {
+      cache.deletePrefix("plan/")
+    } catch (_: SQLiteException) {
+      // Left; the next fetch of each plan replaces it.
+    }
+  }
+
   suspend fun cachedPlan(id: String): Loaded<ApiPlan>? = cached("plan/$id", ApiPlan.serializer(), null)
 
   suspend fun planLegs(id: String, dayIndex: Int): Loaded<ApiPlanLegs> =
@@ -126,7 +139,7 @@ class DataRepository(
         if (e is ApiException.Server && e.code == "not_found") throw e
         return cached(key, ApiFlowShapes.serializer(), e)?.value ?: throw e
       }
-    cache.put(CachedBody(key, text, now()))
+    keep(CachedBody(key, text, now()))
     return shapes
   }
 
@@ -201,9 +214,21 @@ class DataRepository(
         return onFailure(e)
       }
     val savedAt = now()
-    if (keep) cache.put(CachedBody(key, text, savedAt))
+    if (keep) keep(CachedBody(key, text, savedAt))
     onFresh(savedAt)
     return text
+  }
+
+  /**
+   * Keeps a fresh body. A phone with no room left (SQLiteFullException) or a damaged cache file must not turn a
+   * fetch that worked into a crash: the body is still shown, only not kept for next time.
+   */
+  private suspend fun keep(body: CachedBody) {
+    try {
+      cache.put(body)
+    } catch (_: SQLiteException) {
+      // Not kept; the next fetch tries again.
+    }
   }
 
   private suspend fun <T> cached(key: String, serializer: KSerializer<T>, error: ApiException?): Loaded<T>? {

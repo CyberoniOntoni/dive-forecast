@@ -36,6 +36,11 @@ data class NavReadout(
   val veryStrongLine: String?,
   /** The route crosses a reef-flat sill. */
   val shallow: Boolean,
+  /**
+   * Seconds since the last GPS fix, once that is past [NavReadouts.GPS_LOST_MS]: speed, steer and arrival are then
+   * blank rather than frozen at the last fix's values, and the panel says the fix is lost. Null while fixes come.
+   */
+  val gpsLostS: Long? = null,
 )
 
 object NavReadouts {
@@ -44,6 +49,12 @@ object NavReadouts {
   /** Below this the current is not worth a word. */
   private const val CURRENT_NOTE_KNOTS = 0.2
   private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
+  /** No fix for this long and the live readouts go blank: they would read as now while the boat moves on. */
+  const val GPS_LOST_MS = 20_000L
+
+  /** No first fix for this long and the panel says GPS is not answering, as the web's 30 s watchPosition timeout. */
+  const val FIRST_FIX_TIMEOUT_MS = 30_000L
 
   /** "14:35" in the Maldives for a Unix-ms time. */
   fun clock(timeMs: Long): String = LocalDateTime.ofInstant(Instant.ofEpochMilli(timeMs), MaldivesTime.OFFSET).format(CLOCK)
@@ -55,6 +66,7 @@ object NavReadouts {
    * @param route the last route from the server, or null while the first is on its way.
    * @param routeFailed the last request for a route failed (or the destination is unknown).
    * @param nowMs the phone's clock, for the arrival time.
+   * @param fixAgeMs how long since the phone received the last fix (its own clock, not the fix's GPS time).
    */
   fun of(
     destination: LatLon,
@@ -62,8 +74,33 @@ object NavReadouts {
     route: ApiBoatRoute?,
     routeFailed: Boolean,
     nowMs: Long,
+    fixAgeMs: Long = 0L,
   ): NavReadout? {
     val boat = fixes.lastOrNull() ?: return null
+    val live = of(destination, fixes, route, routeFailed, nowMs, boat)
+    if (fixAgeMs <= GPS_LOST_MS) return live
+    // The last fix is old: only what holds without knowing where the boat is now stays (distance from the last fix,
+    // the route's warnings); speed, steer and arrival go.
+    return live.copy(
+      motion = null,
+      stopped = false,
+      steerDeg = null,
+      etaMinutes = null,
+      arrival = null,
+      currentBeatsBoat = false,
+      referenceLine = null,
+      gpsLostS = fixAgeMs / 1000,
+    )
+  }
+
+  private fun of(
+    destination: LatLon,
+    fixes: List<Fix>,
+    route: ApiBoatRoute?,
+    routeFailed: Boolean,
+    nowMs: Long,
+    boat: Fix,
+  ): NavReadout {
     val motion = BoatNav.motionFrom(fixes)
     val points = route?.let { points(it) }?.takeIf { it.isNotEmpty() }
     val along = points?.let { BoatNav.alongRoute(boat.point, it) }

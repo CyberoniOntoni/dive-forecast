@@ -1,5 +1,6 @@
 package app.fiftybar.divecurrent.ui.nav
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.fiftybar.divecurrent.data.DataRepository
@@ -32,6 +33,8 @@ data class NavState(
   val routeError: String? = null,
   /** Bumped to ask the map to frame the boat and the route. */
   val frame: Int = 0,
+  /** When the phone received the last fix, on [NavigateViewModel]'s clock (elapsed realtime); null before the first. */
+  val lastFixAt: Long? = null,
 )
 
 /**
@@ -41,16 +44,25 @@ data class NavState(
 class NavigateViewModel(
   private val destinationId: String,
   private val repository: DataRepository,
-  private val now: () -> Long = System::currentTimeMillis,
+  /** Elapsed realtime: steady while the phone's wall clock is set, and what the screen ages the last fix by. */
+  private val now: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
+  /** When the screen started following the boat, on the same clock, for the first-fix timeout. */
+  val startedAt: Long = now()
+
   private val _state = MutableStateFlow(NavState())
   val state: StateFlow<NavState> = _state.asStateFlow()
   private var busy = false
   private var lastAskMs: Long? = null
 
   fun onFix(fix: Fix) {
-    _state.update { it.copy(fixes = BoatNav.keepFixes(it.fixes, fix), gps = GpsStatus.Ok) }
+    _state.update { it.copy(fixes = BoatNav.keepFixes(it.fixes, fix), gps = GpsStatus.Ok, lastFixAt = now()) }
     maybeRoute(fix)
+  }
+
+  /** A provider is on again: an earlier "location is off" no longer holds; fixes are on their way. */
+  fun onGpsSearching() {
+    _state.update { if (it.gps is GpsStatus.Error) it.copy(gps = if (it.fixes.isEmpty()) GpsStatus.Waiting else GpsStatus.Ok) else it }
   }
 
   fun onGpsError(message: String) {

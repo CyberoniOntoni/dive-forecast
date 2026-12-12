@@ -10,6 +10,7 @@ import app.fiftybar.divecurrent.data.SignedOutException
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.domain.PhotoSize
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,7 +23,24 @@ class PhotoException(message: String) : Exception(message)
  * strips any it still finds.
  */
 object PhotoShrink {
+  /**
+   * A provider that cannot hand the file over (a photo kept only in the cloud, picked without signal; a revoked grant)
+   * throws IOException or SecurityException: told as a [PhotoException] like any other photo problem, never a crash.
+   */
   suspend fun shrink(context: Context, uri: Uri): ByteArray =
+    try {
+      shrinkOrThrow(context, uri)
+    } catch (e: IOException) {
+      throw PhotoException(CANNOT_OPEN)
+    } catch (e: SecurityException) {
+      throw PhotoException(CANNOT_OPEN)
+    } catch (e: OutOfMemoryError) {
+      throw PhotoException("That photo is too big for this phone to shrink.")
+    }
+
+  private const val CANNOT_OPEN = "Could not open that photo. If it is kept in the cloud, try again with signal."
+
+  private suspend fun shrinkOrThrow(context: Context, uri: Uri): ByteArray =
     withContext(Dispatchers.IO) {
       val resolver = context.contentResolver
       val size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
