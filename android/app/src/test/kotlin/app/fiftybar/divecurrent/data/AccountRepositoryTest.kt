@@ -261,6 +261,24 @@ class AccountRepositoryTest {
     assertEquals("Bearer t.sig", server.takeRequest().getHeader("Authorization"))
   }
 
+  @Test
+  fun `a 401 for an older token leaves a newer sign-in alone`() = runTest {
+    account.sessions.set(Session("old.sig", "Manta", 9000))
+    // The answer comes back after the diver has signed in again with a new token.
+    server.dispatcher =
+      object : okhttp3.mockwebserver.Dispatcher() {
+        override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+          account.sessions.set(Session("new.sig", "Manta", 9000))
+          return reply(401, """{"error":{"code":"signed_out","message":"Sign in again."}}""")
+        }
+      }
+    try {
+      account.fileReport("kuda-haa", ReportRequest("2026-11-15T09:00", "incoming", "mild"))
+      fail("expected a signed-out answer")
+    } catch (_: SignedOutException) {}
+    assertEquals("new.sig", account.sessions.current()?.token)
+  }
+
   private class MemoryStorage : SessionStorage {
     var saved: Session? = null
 

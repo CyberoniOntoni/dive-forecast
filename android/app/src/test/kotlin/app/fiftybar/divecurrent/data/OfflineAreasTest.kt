@@ -190,6 +190,20 @@ class OfflineAreasTest {
   }
 
   @Test
+  fun `saving again right after removing keeps the new save`() = runBlocking {
+    val offline = areas()
+    offline.save("north-male")
+    withTimeout(10_000) { offline.areas.first { it.isNotEmpty() } }
+    // Removed and saved again at once: the removal's clean-up must not undo the new save halfway.
+    offline.remove("north-male")
+    offline.save("north-male")
+    withTimeout(10_000) { offline.saving.first { it.isEmpty() && offline.areas.value.isNotEmpty() } }
+    kotlinx.coroutines.delay(200)
+    assertTrue(offline.areas.value.containsKey("north-male"))
+    assertNotNull(dao.rows["forecast/kuda-haa"])
+  }
+
+  @Test
   fun `says so without signal and saves nothing`() = runBlocking {
     online = false
     val offline = areas()

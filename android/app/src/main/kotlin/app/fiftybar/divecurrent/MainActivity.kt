@@ -1,6 +1,10 @@
 package app.fiftybar.divecurrent
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -18,6 +22,15 @@ import app.fiftybar.divecurrent.domain.PlanLink
 import app.fiftybar.divecurrent.ui.theme.DiveCurrentTheme
 
 class MainActivity : ComponentActivity() {
+  /** A plan link opened while the app already runs (singleTop, onNewIntent): goes on top of the running back stack. */
+  private var linkedPlanId by mutableStateOf<String?>(null)
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    PlanLink.idOf(intent.data?.path)?.let { linkedPlanId = it }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     // Opened from a shared https://50bar.app/plans/<id> link (AndroidManifest.xml); a restored activity keeps its own
@@ -35,7 +48,7 @@ class MainActivity : ComponentActivity() {
           Box(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
           ) {
-            MainNavigation(startPlanId = startPlanId)
+            MainNavigation(startPlanId = startPlanId, linkedPlanId = linkedPlanId, onLinkedPlanShown = { linkedPlanId = null })
           }
         }
       }

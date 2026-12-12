@@ -87,7 +87,12 @@ class SitePhotosViewModel(private val siteId: String, private val account: Accou
   fun reportText(field: String, reason: String, note: String) =
     send(FlagBody("text", siteId = siteId, field = field, reason = reason, note = note.ifBlank { null }))
 
+  /** A report on its way: a second tap meanwhile sends nothing more. */
+  private var reporting = false
+
   private fun send(body: FlagBody) {
+    if (reporting) return
+    reporting = true
     viewModelScope.launch {
       val line =
         try {
@@ -98,6 +103,7 @@ class SitePhotosViewModel(private val siteId: String, private val account: Accou
         } catch (e: ApiException) {
           e.message ?: "Could not send the report."
         }
+      reporting = false
       _state.update { it.copy(reportNote = line) }
     }
   }

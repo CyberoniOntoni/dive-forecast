@@ -204,14 +204,20 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
     sessions.set(null)
   }
 
-  private suspend fun <T> authed(call: suspend () -> T): T =
-    try {
+  /**
+   * A 401 forgets the token the call was made with, never a newer one: a request from before a sign-out and a new
+   * sign-in that answers late must not sign the new diver out.
+   */
+  private suspend fun <T> authed(call: suspend () -> T): T {
+    val token = sessions.current()?.token
+    return try {
       call()
     } catch (e: ApiException.Server) {
       if (e.signedOut) {
-        sessions.set(null)
+        if (token != null && sessions.current()?.token == token) sessions.set(null)
         throw SignedOutException()
       }
       throw e
     }
+  }
 }

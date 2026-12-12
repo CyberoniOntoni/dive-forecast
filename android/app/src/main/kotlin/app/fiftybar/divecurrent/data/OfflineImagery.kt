@@ -171,7 +171,13 @@ class MapLibreOfflineImagery(
             }
           }
 
-          override fun mapboxTileCountLimitExceeded(limit: Long) = Unit
+          // MapLibre stops at its tile limit: say so at once, not a minute later as "no signal", which saving again
+          // with signal would never cure.
+          override fun mapboxTileCountLimitExceeded(limit: Long) {
+            if (!cont.isActive) return
+            stop()
+            cont.resumeWithException(IOException("This atoll's satellite imagery is over the phone's limit of $limit map tiles, so it was not saved."))
+          }
         }
       )
       // Cancelled from any thread; MapLibre's region is the main thread's.

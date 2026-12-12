@@ -46,7 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
+import app.fiftybar.divecurrent.ui.components.rememberSafeUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -78,7 +78,7 @@ fun SiteTextsScreen(siteId: String, siteName: String, onBack: () -> Unit, onSign
   val state by viewModel.state.collectAsStateWithLifecycle()
   val session by viewModel.session.collectAsStateWithLifecycle()
   val colors = CurrentTheme.colors
-  val uri = LocalUriHandler.current
+  val uri = rememberSafeUriHandler()
   var confirmLeave by remember { mutableStateOf(false) }
   var confirmWithdraw by remember { mutableStateOf(false) }
   val leave: () -> Unit = { if (state.dirty) confirmLeave = true else onBack() }

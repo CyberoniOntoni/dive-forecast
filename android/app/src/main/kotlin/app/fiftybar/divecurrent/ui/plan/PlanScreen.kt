@@ -1,5 +1,6 @@
 package app.fiftybar.divecurrent.ui.plan
 
+import app.fiftybar.divecurrent.ui.components.startActivitySafely
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -113,7 +114,7 @@ fun PlanScreen(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
               }
-              context.startActivity(Intent.createChooser(send, "Share this plan"))
+              context.startActivitySafely(Intent.createChooser(send, "Share this plan"))
             }
           ) {
             Icon(Icons.Filled.Share, "Share this plan")

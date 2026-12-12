@@ -1,5 +1,6 @@
 package app.fiftybar.divecurrent.ui.site
 
+import app.fiftybar.divecurrent.ui.components.startActivitySafely
 import app.fiftybar.divecurrent.ui.components.SafetyCopy
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.runtime.DisposableEffect
@@ -88,7 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import app.fiftybar.divecurrent.ui.components.rememberSafeUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -414,7 +415,7 @@ fun SiteScreen(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
               }
-            context.startActivity(Intent.createChooser(send, "Share this hour"))
+            context.startActivitySafely(Intent.createChooser(send, "Share this hour"))
           }
         ) {
           Icon(Icons.Filled.Share, "Share this hour")
@@ -564,7 +565,7 @@ private fun AboutCard(
   adder: @Composable () -> Unit = {},
 ) {
   val colors = CurrentTheme.colors
-  val uri = LocalUriHandler.current
+  val uri = rememberSafeUriHandler()
   // Block is left out: a blocked diver's site texts still show (they are the site's, written together).
   val reportText: @Composable (String) -> Unit = { field ->
     val mine = myNickname != null && site.editedBy[field]?.equals(myNickname, ignoreCase = true) == true

@@ -1,5 +1,6 @@
 package app.fiftybar.divecurrent.ui.nav
 
+import app.fiftybar.divecurrent.ui.components.startActivitySafely
 import app.fiftybar.divecurrent.ui.components.RouteLimitation
 import app.fiftybar.divecurrent.ui.savedImageryBoxes
 
@@ -7,7 +8,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.ContextWrapper
+import android.content.IntentFilter
+import androidx.compose.runtime.mutableIntStateOf
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -15,6 +19,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -160,7 +166,20 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
   KeepScreenOn()
 
   val reducedMotion = rememberReducedMotion()
-  val readout = remember(state, target) { NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis()) }
+  // Ticks every second, so a fix that stops coming shows as lost instead of leaving the last readouts up as now.
+  var tick by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      delay(1_000)
+      tick = SystemClock.elapsedRealtime()
+    }
+  }
+  val fixAgeMs = state.lastFixAt?.let { (tick - it).coerceAtLeast(0) } ?: 0L
+  val readout =
+    remember(state, target, fixAgeMs > NavReadouts.GPS_LOST_MS, fixAgeMs / 1000) {
+      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), fixAgeMs)
+    }
+  val firstFixLate = state.fixes.isEmpty() && tick - viewModel.startedAt > NavReadouts.FIRST_FIX_TIMEOUT_MS
 
   Scaffold(
     containerColor = colors.ink,
@@ -215,7 +234,7 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
                 OutlinedButton(
                   onClick = {
                     if (blocked) {
-                      context.startActivity(
+                      context.startActivitySafely(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                       )
                     } else {
@@ -228,6 +247,12 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
                 }
               }
             gps is GpsStatus.Error -> Text(gps.message, color = colors.stop)
+            readout == null && firstFixLate ->
+              Text(
+                "No GPS fix yet. Out in the open, with a clear view of the sky, the phone finds one sooner.",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.outgoing,
+              )
             readout == null -> Text("Waiting for GPS…", style = MaterialTheme.typography.titleMedium, color = colors.mist)
             else -> Cockpit(readout, state.routeError, reducedMotion)
           }
@@ -295,6 +320,12 @@ private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boo
     )
   }
   // Red only for very strong current ahead, the stop colour's one meaning; every other warning amber, as on the web.
+  readout.gpsLostS?.let { seconds ->
+    Banner(
+      "No GPS fix for ${BoatNav.formatDuration(seconds / 60.0).takeIf { seconds >= 60 } ?: "$seconds s"}: speed, steer and arrival are hidden until the phone finds the boat again. Distance is from the last fix.",
+      colors.outgoing,
+    )
+  }
   val danger = listOfNotNull(readout.veryStrongLine)
   val caution =
     listOfNotNull(
@@ -408,7 +439,20 @@ private fun KeepScreenOn() {
 @SuppressLint("MissingPermission")
 @Composable
 private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
-  LifecycleStartEffect(viewModel) {
+  // Location switched on or off (or GPS joining network location) from the quick settings shade, which does not stop
+  // the screen: pick the provider again rather than wait for the diver to leave and come back.
+  var providers by remember { mutableIntStateOf(0) }
+  DisposableEffect(context) {
+    val receiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          providers += 1
+        }
+      }
+    ContextCompat.registerReceiver(context, receiver, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    onDispose { context.unregisterReceiver(receiver) }
+  }
+  LifecycleStartEffect(viewModel, providers) {
     val manager = context.getSystemService(LocationManager::class.java)
     val provider =
       when {
@@ -435,6 +479,7 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
       viewModel.onGpsError("Location is off. Turn it on in the phone's settings to follow the boat.")
     } else {
       try {
+        viewModel.onGpsSearching()
         manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < 60_000 }?.let { viewModel.onFix(it.toFix()) }
         manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
       } catch (_: SecurityException) {
