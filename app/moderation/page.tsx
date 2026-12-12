@@ -144,7 +144,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
               {edit.changes.map((change) => (
                 <TextDiff key={change.field} change={change} />
               ))}
-              <EditReviewActions editId={edit.id} cannotApprove={edit.cannotApprove} stale={edit.stale.length > 0} />
+              <EditReviewActions editId={edit.id} shownAt={edit.createdAt} cannotApprove={edit.cannotApprove} stale={edit.stale.length > 0} />
             </article>
           ))}
         </section>

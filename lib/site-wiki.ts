@@ -193,6 +193,9 @@ export function approveRefusal(store: Pick<StoreData, "users" | "sites">, edit: 
   return null;
 }
 
+/** Approve refused because the diver changed the edit after the moderator's page showed it. */
+export const EDIT_CHANGED = "The diver changed this edit since you opened it. Reload the page to see the new text.";
+
 /**
  * A moderator approves (the edit goes live over whatever the site says now) or rejects (with an optional reason the
  * diver sees) an edit that is waiting. Throws the refusal in words.
@@ -205,12 +208,16 @@ export function reviewEdit(
   original: Record<WikiField, string>,
   nowMs: number,
   reason?: string,
+  shownAt?: string,
 ): SiteEdit {
   const edit = store.siteEdits.find((item) => item.id === editId);
   if (!edit) throw new Error("That edit is gone.");
   if (edit.status !== "pending") throw new Error("That edit was already looked at.");
   const nowIso = new Date(nowMs).toISOString();
   if (action === "approve") {
+    // The diver can change a waiting edit in place (proposeEdit sets a new createdAt): approve only the text the
+    // moderator was shown, never one swapped in after the page loaded.
+    if (shownAt != null && shownAt !== edit.createdAt) throw new Error(EDIT_CHANGED);
     const refusal = approveRefusal(store, edit);
     if (refusal) throw new Error(refusal);
     goLive(edit, liveTexts(original, store.siteEdits, edit.siteId).texts, moderatorId, nowIso);

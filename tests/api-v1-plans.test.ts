@@ -12,7 +12,8 @@ import { POST as requestCode } from "@/app/api/v1/sign-in/code/route";
 import { POST as getToken } from "@/app/api/v1/sign-in/token/route";
 import { completeSignIn, requestSignIn } from "@/lib/account-actions";
 import { savePlan } from "@/lib/plan-actions";
-import { readStore, setStorePath } from "@/lib/store";
+import { TERMS_FIRST } from "@/lib/moderation";
+import { mutateStore, readStore, setStorePath } from "@/lib/store";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 
@@ -259,6 +260,17 @@ describe("API v1 plans", () => {
       const refused = await createPlan(call("/api/v1/plans", { token, body: { ...body, title: " " } }));
       expect(refused.status).toBe(400);
       expect(await refused.json()).toEqual({ error: { code: "bad_request", message: "Give the plan a title" } });
+      expect(readStore().plans).toHaveLength(0);
+    });
+
+    it("asks a diver from before the content rules to agree first: a plan's words are public to its link", async () => {
+      const token = await signInApp("a@example.com", "Ann");
+      await mutateStore((store) => {
+        delete store.users[0].acceptedTermsAt;
+      });
+      const refused = await createPlan(call("/api/v1/plans", { token, body }));
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).error.message).toBe(TERMS_FIRST);
       expect(readStore().plans).toHaveLength(0);
     });
 

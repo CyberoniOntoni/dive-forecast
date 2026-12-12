@@ -58,7 +58,7 @@ export default function PrivacyPage() {
         <ul>
           <li>
             Your <strong className="text-foam">email address</strong>, to send you a six-digit sign-in code. Only you see
-            it, on your account page. We keep a hash of each code, never the code itself. A code works for 15 minutes; its hash stays at least an hour, to count codes against the sending limits, and is removed the next time anyone asks for a code after that.
+            it, on your account page. We keep a hash of each code, never the code itself. A code works for 15 minutes; its hash stays at least an hour, to count codes against the sending limits (a day when a wrong code was tried with it, to count wrong codes), and is removed the next time anyone asks for a code after that.
           </li>
           <li>
             A keyed hash of your connection&rsquo;s <strong className="text-foam">IP address</strong> with each code, to

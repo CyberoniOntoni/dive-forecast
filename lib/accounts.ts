@@ -1,10 +1,10 @@
 import { BANNED } from "./moderation";
-import type { SitePhoto, StoreData, User } from "./types";
+import type { PendingLogin, SitePhoto, StoreData, User } from "./types";
 
 /**
  * Sign-in by emailed code, on the store's data: no passwords. A code is good for LOGIN_CODE_TTL_MS and
  * LOGIN_MAX_ATTEMPTS wrong tries; asking again replaces it. Sends are capped per address, per IP address and overall,
- * since anyone can type any address. On D1 the counts hold under parallel requests too: a change made from a stale read
+ * since anyone can type any address, and an address with LOGIN_WRONG_PER_DAY wrong codes in a day is locked till then. On D1 the counts hold under parallel requests too: a change made from a stale read
  * is not written (lib/store-d1.ts storeChanges) and runs again. These functions only change the store they are given (lib/store.ts mutateStore).
  */
 
@@ -19,7 +19,30 @@ export const LOGIN_SENDS_PER_HOUR = 200;
  * shared address (carrier-grade NAT) can put many divers behind one address; it stops one sender, not a crowd.
  */
 export const LOGIN_SENDS_PER_IP = 30;
+/**
+ * Wrong codes for one address in 24 hours before it is locked until the day is up. Without a daily cap the hourly send
+ * limit still allowed 25 guesses an hour, every hour, at one diver's six digits.
+ */
+export const LOGIN_WRONG_PER_DAY = 20;
+export const LOGIN_LOCKED = "Too many wrong codes for this address today. Try again tomorrow.";
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Whether a sign-in row still counts toward a limit: an hour for the send limits, a day for one that took wrong tries
+ * (LOGIN_WRONG_PER_DAY).
+ */
+function loginCounts(login: PendingLogin, nowMs: number): boolean {
+  const age = nowMs - Date.parse(login.sentAt);
+  return age < HOUR_MS || (login.attempts > 0 && age < DAY_MS);
+}
+
+/** Wrong codes tried for the address in the last 24 hours. */
+export function wrongCodesToday(store: Pick<StoreData, "logins">, email: string, nowMs: number): number {
+  return store.logins
+    .filter((login) => login.email === email && nowMs - Date.parse(login.sentAt) < DAY_MS)
+    .reduce((sum, login) => sum + login.attempts, 0);
+}
 
 export const NICKNAME_MIN = 2;
 export const NICKNAME_MAX = 20;
@@ -86,12 +109,14 @@ export function startLogin(
   nowMs: number,
   ipKey: string | null = null,
 ): { newUser: boolean } {
-  store.logins = store.logins.filter((login) => nowMs - Date.parse(login.sentAt) < HOUR_MS);
-  if (ipKey && store.logins.filter((login) => login.ipKey === ipKey).length >= LOGIN_SENDS_PER_IP) {
+  store.logins = store.logins.filter((login) => loginCounts(login, nowMs));
+  const lastHour = store.logins.filter((login) => nowMs - Date.parse(login.sentAt) < HOUR_MS);
+  if (ipKey && lastHour.filter((login) => login.ipKey === ipKey).length >= LOGIN_SENDS_PER_IP) {
     throw new Error("Too many codes asked from this connection. Try again in an hour.");
   }
-  if (store.logins.length >= LOGIN_SENDS_PER_HOUR) throw new Error("Too many sign-ins right now. Try again later.");
-  const mine = store.logins.filter((login) => login.email === email);
+  if (lastHour.length >= LOGIN_SENDS_PER_HOUR) throw new Error("Too many sign-ins right now. Try again later.");
+  if (wrongCodesToday(store, email, nowMs) >= LOGIN_WRONG_PER_DAY) throw new Error(LOGIN_LOCKED);
+  const mine = lastHour.filter((login) => login.email === email);
   if (mine.length >= LOGIN_SENDS_PER_EMAIL) throw new Error("Too many codes sent to this address. Try again in an hour.");
   const now = new Date(nowMs).toISOString();
   for (const login of mine) if (Date.parse(login.expiresAt) > nowMs) login.expiresAt = now;
@@ -141,6 +166,7 @@ export function finishLogin(
   matches: (stored: string, given: string) => boolean,
   acceptTerms = false,
 ): LoginResult {
+  if (wrongCodesToday(store, email, nowMs) >= LOGIN_WRONG_PER_DAY) return { ok: false, error: LOGIN_LOCKED };
   const live = store.logins.find((login) => login.email === email && Date.parse(login.expiresAt) > nowMs);
   if (!live || live.attempts >= LOGIN_MAX_ATTEMPTS) {
     return { ok: false, error: "That code has expired. Ask for a new one." };
