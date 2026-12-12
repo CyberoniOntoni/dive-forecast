@@ -114,7 +114,8 @@ describe("the app's bearer token", () => {
     const cookie = await signSession({ userId: "u2", nickname: "Bob", issuedAt: Date.now() }, "dev-only-auth-secret-not-for-production");
     cookiesBehaviour = () => ({ get: (name: string) => (name === SESSION_COOKIE ? { name, value: cookie } : undefined) });
     headersBehaviour = () => new Headers({ authorization: `Bearer ${token}` });
-    expect(await currentSession()).toMatchObject({ userId: "u1" });
+    // The nickname is the store's now, not the one the token was sealed with (a rename, or a moderator's reset).
+    expect(await currentSession()).toMatchObject({ userId: "u1", nickname: "u1" });
     headersBehaviour = () => new Headers({ authorization: "Bearer forged.token" });
     expect(await currentSession()).toBeNull();
     // The cookie's own value is not an app token.

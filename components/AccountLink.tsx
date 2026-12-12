@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { currentSession } from "@/lib/auth";
+import { ready } from "@/lib/ready";
 import { SignInLink } from "@/components/SignInLink";
 
 /** The header's account button: the diver's initial when signed in (to their points), else a sign-in person icon. */
 export async function AccountLink() {
+  // The store first, so a signed-out-everywhere or deleted account shows signed out and a reset nickname is the new one.
+  await ready();
   const session = await currentSession();
   const base =
     "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full text-sm font-medium no-underline whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ABOUT_MAX, deleteAccountRecords, LOGIN_CODE_TTL_MS, LOGIN_MAX_ATTEMPTS, LOGIN_SENDS_PER_EMAIL, finishLogin, normalizeEmail, requireAbout, requireNickname, startLogin } from "./accounts";
+import { ABOUT_MAX, deleteAccountRecords, LOGIN_CODE_TTL_MS, LOGIN_LOCKED, LOGIN_MAX_ATTEMPTS, LOGIN_SENDS_PER_EMAIL, LOGIN_WRONG_PER_DAY, finishLogin, normalizeEmail, requireAbout, requireNickname, startLogin } from "./accounts";
 import type { StoreData } from "./types";
 
 const NOW = Date.parse("2026-10-30T10:00:00Z");
@@ -71,6 +71,30 @@ describe("sign-in codes", () => {
     expect(() => startLogin(store, "a@b.co", "hx", NOW)).toThrow();
     expect(() => startLogin(store, "c@b.co", "hx", NOW)).not.toThrow();
     expect(() => startLogin(store, "a@b.co", "hy", NOW + 61 * 60 * 1000)).not.toThrow();
+  });
+});
+
+describe("wrong codes in a day", () => {
+  it("locks an address for the day after LOGIN_WRONG_PER_DAY wrong codes, over many hours of codes", () => {
+    const store = emptyStore();
+    let at = NOW;
+    let wrong = 0;
+    while (wrong < LOGIN_WRONG_PER_DAY) {
+      startLogin(store, "a@b.co", `h${wrong}`, at);
+      for (let index = 0; index < LOGIN_MAX_ATTEMPTS && wrong < LOGIN_WRONG_PER_DAY; index += 1, wrong += 1) {
+        expect(finishLogin(store, "a@b.co", "wrong", at, "Manta", same, true).ok).toBe(false);
+      }
+      // An hour on, the hourly send limit no longer holds them back.
+      at += 61 * 60 * 1000;
+    }
+    // The rows that took wrong tries are kept the day, though the hour's limits forget them.
+    expect(() => startLogin(store, "a@b.co", "hx", at)).toThrow(LOGIN_LOCKED);
+    expect(finishLogin(store, "a@b.co", "hx", at, "Manta", same, true)).toMatchObject({ ok: false, error: LOGIN_LOCKED });
+    // Another address is not held back, and a day after the first wrong code it opens again.
+    expect(() => startLogin(store, "c@b.co", "hc", at)).not.toThrow();
+    const later = NOW + 24 * 60 * 60 * 1000 + 61 * 60 * 1000 * 4;
+    startLogin(store, "a@b.co", "hz", later);
+    expect(finishLogin(store, "a@b.co", "hz", later, "Manta", same, true)).toMatchObject({ ok: true });
   });
 });
 

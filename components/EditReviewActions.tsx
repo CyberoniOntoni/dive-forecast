@@ -9,7 +9,18 @@ import { reviewSiteEdit, revertSiteEdit } from "@/lib/wiki-actions";
  * A moderator's answers to a diver's site edit on /moderation: Approve (it goes live with the diver's name on it) or
  * Reject with an optional reason the diver sees. Approve is left out when the server would refuse it.
  */
-export function EditReviewActions({ editId, cannotApprove, stale }: { editId: string; cannotApprove: string | null; stale: boolean }) {
+export function EditReviewActions({
+  editId,
+  shownAt,
+  cannotApprove,
+  stale,
+}: {
+  editId: string;
+  /** The edit's createdAt as this page shows it: Approve is refused if the diver changed it since. */
+  shownAt: string;
+  cannotApprove: string | null;
+  stale: boolean;
+}) {
   const { confirm, pending, run, error } = useModerationAction<"approve" | "reject">();
   const [reason, setReason] = useState("");
   return (
@@ -29,7 +40,7 @@ export function EditReviewActions({ editId, cannotApprove, stale }: { editId: st
             type="button"
             disabled={pending}
             // Over a newer edit, approving writes over it: a second tap.
-            onClick={() => run("approve", stale, () => reviewSiteEdit(editId, "approve"))}
+            onClick={() => run("approve", stale, () => reviewSiteEdit(editId, "approve", undefined, shownAt))}
             className="button-primary"
           >
             {confirm === "approve" ? "Tap again to write over the newer text" : "Approve"}
