@@ -101,7 +101,11 @@ describe("moderation", () => {
     const data = store();
     addFlag(data, "ann", { kind: "diver", userId: "bad", reason: "hate" }, NOW);
     addFlag(data, "ann", { kind: "review", siteId: "s1", userId: "bad", reason: "hate" }, NOW);
+    const plan = (id: string, ownerId: string) => ({ id, ownerId, title: id, boatSpeedKn: 8, days: [], createdAt: "", updatedAt: "" });
+    data.plans = [plan("theirs", "bad"), plan("anns", "ann")];
     const photos = banDiver(data, "bad", NOW);
+    // Their plans' links stop working; other divers' stay.
+    expect(data.plans.map((item) => item.id)).toEqual(["anns"]);
     expect(photos?.map((item) => item.photo.id).sort()).toEqual(["p1", "r1"]);
     resolveFlags(data, data.flags[0], "banned", new Date(NOW).toISOString());
     expect(data.flags.every((flag) => flag.resolution === "banned")).toBe(true);
@@ -135,6 +139,10 @@ describe("moderation", () => {
     expect(banRefusal(data, "review", "ann")).toMatch("store-review");
     expect(banRefusal(data, "nobody", "ann")).toMatch("gone");
     expect(banRefusal(data, undefined, "ann")).toMatch("No diver");
+    // Another moderator: refused here and in moderate(), which the buttons and the server share.
+    expect(banRefusal(data, "bad", "ann", "ann@example.com, BAD@example.com")).toMatch("each other");
+    expect(() => moderate(data, { kind: "diver", userId: "bad" }, "ban", "ann", NOW, "ann@example.com,bad@example.com")).toThrow("each other");
+    expect(data.users.find((user) => user.id === "bad")?.bannedAt).toBeUndefined();
     banDiver(data, "bad", NOW);
     expect(banRefusal(data, "bad", "ann")).toMatch("already");
   });

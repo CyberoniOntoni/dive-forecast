@@ -257,7 +257,8 @@ export function removeFlagged(store: StoreData, flag: Pick<ContentFlag, "kind" |
 
 /**
  * Bans a diver: signs them out everywhere, refuses their sign-in from now on, and removes every review, photo and site
- * they posted and their profile text, takes back their live site texts and rejects the site edits they had waiting. Their dive reports stay. Returns the photos to delete.
+ * they posted, their dive plans (public to anyone with the link) and their profile text, takes back their live site
+ * texts and rejects the site edits they had waiting. Their dive reports stay. Returns the photos to delete.
  */
 export function banDiver(store: StoreData, userId: string, nowMs: number): StoredPhoto[] | null {
   const user = store.users.find((item) => item.id === userId);
@@ -281,21 +282,25 @@ export function banDiver(store: StoreData, userId: string, nowMs: number): Store
     edit.reviewedAt = nowIso;
     edit.rejectReason = BANNED_EDIT_REASON;
   }
+  store.plans = store.plans.filter((plan) => plan.ownerId !== userId);
   resetProfile(store, userId);
   return photos;
 }
 
 /**
- * Why a moderator may not ban this diver, or null when they may: not oneself, not a diver already banned or gone, and
- * never the store-review account, whose sign-in details are written down in Play Console (CLOUDFLARE.md § Store-review
- * account: a ban would lock out the next review). The one rule for the buttons and the server alike.
+ * Why a moderator may not ban this diver, or null when they may: not oneself, not another moderator (`moderatorEmails`,
+ * the MODERATOR_EMAILS setting: one moderator must not lock another out; take them off the list instead), not a diver
+ * already banned or gone, and never the store-review account, whose sign-in details are written down in Play Console
+ * (CLOUDFLARE.md § Store-review account: a ban would lock out the next review). The one rule for the buttons and the
+ * server alike.
  */
-export function banRefusal(store: StoreData, userId: string | undefined, moderatorId: string): string | null {
+export function banRefusal(store: StoreData, userId: string | undefined, moderatorId: string, moderatorEmails: string | null = null): string | null {
   if (!userId) return "No diver to ban.";
   if (userId === moderatorId) return "You cannot ban yourself.";
   const user = store.users.find((item) => item.id === userId);
   if (!user) return "That diver is gone.";
   if (user.storeReview) return "The store-review account cannot be banned.";
+  if (isModeratorEmail(user.email, moderatorEmails)) return "Moderators cannot ban each other.";
   if (user.bannedAt) return "That diver is already banned.";
   return null;
 }
@@ -307,10 +312,17 @@ export type ModeratedContent = Pick<ContentFlag, "kind" | "siteId" | "userId">;
  * A moderator's Remove or Ban on some content, with or without a report: bans its diver (banRefusal first, and throws
  * its reason) or takes it down, then closes every open report on it. Returns the photos to delete.
  */
-export function moderate(store: StoreData, content: ModeratedContent, action: "remove" | "ban", moderatorId: string, nowMs: number): StoredPhoto[] {
+export function moderate(
+  store: StoreData,
+  content: ModeratedContent,
+  action: "remove" | "ban",
+  moderatorId: string,
+  nowMs: number,
+  moderatorEmails: string | null = null,
+): StoredPhoto[] {
   const nowIso = new Date(nowMs).toISOString();
   if (action === "ban") {
-    const refusal = banRefusal(store, content.userId, moderatorId);
+    const refusal = banRefusal(store, content.userId, moderatorId, moderatorEmails);
     if (refusal) throw new Error(refusal);
     const removed = banDiver(store, content.userId!, nowMs) ?? [];
     resolveFlags(store, content, "banned", nowIso);

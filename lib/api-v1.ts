@@ -1,3 +1,4 @@
+import { ready } from "./ready";
 import { bearerToken, currentSession } from "./auth";
 import type { Session } from "./session-token";
 import {
@@ -1275,6 +1276,8 @@ export type ApiDiver = {
  */
 export async function apiViewer(request: Request): Promise<Session | null | Response> {
   if (bearerToken(request.headers.get("authorization")) === undefined) return null;
+  // The store first: before it is loaded a token signed out everywhere, banned or deleted still reads as good.
+  await ready();
   return (await currentSession()) ?? apiError(401, "unauthorized", "Sign in again.");
 }
 

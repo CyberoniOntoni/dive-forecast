@@ -109,6 +109,12 @@ describe("addSite", () => {
     await expect(addSite({ name: "n".repeat(5000), lat: 4.3, lon: 73.5 })).rejects.toThrow();
   });
 
+  it("puts a name on one line, without control characters or bidi overrides", async () => {
+    const site = await addSite({ name: " Manta\r\nPoint\u202e  Reef\u0007 ", lat: 4.2342, lon: 73.534 });
+    expect(site.name).toBe("Manta Point Reef");
+    await expect(addSite({ name: "\n\u202e\t", lat: 4.2342, lon: 73.534 })).rejects.toThrow("Site name is required");
+  });
+
   it("rejects latitude 85 and longitude 150 with Maldives-bounds wording", async () => {
     // C4
     await expect(addSite({ name: "North", lat: 85, lon: 73.5 })).rejects.toThrow(/Maldives.*bounds/i);
@@ -610,6 +616,14 @@ describe("addReport guards", () => {
     await addReport(report);
     await expect(addReport(report)).rejects.toThrow("already saved");
     await expect(addReport({ ...report, strength: "strong" })).resolves.toBeTruthy();
+  });
+
+  it("takes another diver's identical report of the same dive", async () => {
+    const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
+    await addReport(report);
+    await signInAs("diver-2");
+    await expect(addReport(report)).resolves.toBeTruthy();
+    await expect(addReport(report)).rejects.toThrow("already saved");
   });
 
   it("refuses one diver's dive reported again at the pin that shares its channel's forecast, not another diver's", async () => {

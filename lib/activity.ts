@@ -103,7 +103,8 @@ export function recentActivity(
     days = ACTIVITY_DAYS,
     kinds = ACTIVITY_KINDS,
     moderatorId,
-  }: { days?: number; kinds?: readonly ActivityKind[]; moderatorId?: string } = {},
+    moderatorEmails = null,
+  }: { days?: number; kinds?: readonly ActivityKind[]; moderatorId?: string; moderatorEmails?: string | null } = {},
 ): ActivityItem[] {
   const since = nowMs - days * 24 * 60 * 60 * 1000;
   const recent = (at: string | null | undefined): at is string => {
@@ -135,7 +136,7 @@ export function recentActivity(
     if (report.userId) visibleBy.set(report.userId, (visibleBy.get(report.userId) ?? 0) + 1);
   }
   const push = (item: Omit<ActivityItem, "openFlags" | "banTarget" | "noDiver" | "report"> & { report?: ActivityItem["report"] }, userId: string | undefined, subject: ActivityTarget | null = null) => {
-    const bannable = moderatorId != null && item.kind !== "flag" && item.diver != null && banRefusal(store, item.diver.userId, moderatorId) == null;
+    const bannable = moderatorId != null && item.kind !== "flag" && item.diver != null && banRefusal(store, item.diver.userId, moderatorId, moderatorEmails) == null;
     items.push({
       ...item,
       openFlags: subject ? openFlags(subject) : 0,

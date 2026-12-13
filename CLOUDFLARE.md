@@ -109,7 +109,7 @@ needs none of them and prints the code to its own log instead. Users, pending co
 in the store (D1 on the worker); points and badges are worked out from the reports (`lib/points.ts`), nothing extra is stored.
 
 Limits (`lib/accounts.ts`): 5 codes per address and 30 per IP address (an IPv6 /64) an hour (the IP is kept only as an HMAC with
-`AUTH_SECRET`), 200 an hour in all, 5 wrong tries per code; 10 added sites per diver a day (`lib/actions.ts`). "Sign
+`AUTH_SECRET`), 200 an hour in all, 5 wrong tries per code and 20 wrong codes per address a day (then the address is locked till the day is up); 10 added sites per diver a day (`lib/actions.ts`). "Sign
 out everywhere" on the account page sets `sessionsValidFrom` on the user, which ends every older cookie.
 
 **Hiding an added site** (spam, a duplicate): set `hidden` on it and bump the version so isolates read it at once:

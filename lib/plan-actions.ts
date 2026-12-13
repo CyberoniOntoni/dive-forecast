@@ -18,7 +18,8 @@ import {
 } from "./dive-plan";
 import { legMinutes } from "./plan-legs";
 import { ready } from "./ready";
-import { addPlanRecord, deletePlanRecord, findPlan, listMergedSites, plansForOwner, updatePlanRecord } from "./store";
+import { requireTermsAccepted } from "./moderation";
+import { addPlanRecord, deletePlanRecord, findPlan, listMergedSites, plansForOwner, readStore, updatePlanRecord } from "./store";
 import type { DivePlan } from "./types";
 
 /**
@@ -74,6 +75,8 @@ export async function savePlan(id: string | null, input: unknown): Promise<SaveP
   try {
     await ready();
     const session = await requireSession();
+    // A plan's title and notes are shown to anyone with its link: posting them falls under the content rules.
+    requireTermsAccepted(readStore(), session.userId);
     if (id !== null && !isPlanId(id)) return { ok: false, error: PLAN_UNKNOWN };
     const known = new Set(listMergedSites().map((site) => site.id));
     const body = requirePlanInput(input, (siteId) => known.has(siteId));

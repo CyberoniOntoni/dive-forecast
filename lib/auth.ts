@@ -95,7 +95,7 @@ export async function currentSession(): Promise<Session | null> {
       : cookie
         ? await verifySession(cookie, secret)
         : null;
-  return session && !signedOutSince(session) ? session : null;
+  return session ? liveSession(session) : null;
 }
 
 /**
@@ -111,16 +111,19 @@ export function bearerToken(authorization: string | null): string | null | undef
 }
 
 /**
- * Whether the diver chose "Sign out everywhere" after this cookie was issued, or deleted the account. Read from the
- * store when this request has loaded it (every server action has, by ready()); a page that has not is checked again
- * by the action it calls.
+ * The session as the store has it now: null when the diver chose "Sign out everywhere" after this cookie was issued
+ * (a ban does that too) or deleted the account, and with the nickname they have now, not the one the cookie was
+ * signed with (a rename on another device, or a moderator's Reset profile). Read from the store when this request has
+ * loaded it (every server action has, by ready()); a caller that has not gets the cookie as it is, and the action it
+ * calls checks again.
  */
-function signedOutSince(session: Session): boolean {
+function liveSession(session: Session): Session | null {
   const store = peekStore();
-  if (!store) return false;
+  if (!store) return session;
   const user = store.users.find((item) => item.id === session.userId);
-  if (!user) return true;
-  return user.sessionsValidFrom != null && session.issuedAt < user.sessionsValidFrom;
+  if (!user) return null;
+  if (user.sessionsValidFrom != null && session.issuedAt < user.sessionsValidFrom) return null;
+  return user.nickname === session.nickname ? session : { ...session, nickname: user.nickname };
 }
 
 export async function requireSession(): Promise<Session> {

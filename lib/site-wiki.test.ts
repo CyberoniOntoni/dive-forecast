@@ -123,6 +123,19 @@ describe("reviewing edits", () => {
     expect(() => reviewEdit(data, b.id, "reject", "mod", ORIGINAL, T0)).toThrow(/already/);
   });
 
+  it("refuses to approve an edit its diver changed after the moderator's page showed it", () => {
+    const data = store();
+    const shown = proposeEdit(data, "ann", input({ description: "A thila." }), ORIGINAL, T0).edit;
+    const shownAt = shown.createdAt;
+    // The diver swaps the waiting text before the moderator taps Approve.
+    proposeEdit(data, "ann", input({ description: "Vandalism." }), ORIGINAL, T0 + 5000);
+    expect(() => reviewEdit(data, shown.id, "approve", "mod", ORIGINAL, T0 + 6000, undefined, shownAt)).toThrow(/changed this edit/);
+    expect(liveTexts(ORIGINAL, data.siteEdits, "kandu").texts.description).toBe("");
+    // Seen afresh, it can be approved.
+    reviewEdit(data, shown.id, "approve", "mod", ORIGINAL, T0 + 7000, undefined, shown.createdAt);
+    expect(liveTexts(ORIGINAL, data.siteEdits, "kandu").texts.description).toBe("Vandalism.");
+  });
+
   it("rejects with a reason, and never approves the store-review account's edit", () => {
     const data = store();
     const a = proposeEdit(data, "ann", input({ description: "Spam" }), ORIGINAL, T0).edit;

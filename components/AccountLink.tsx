@@ -1,10 +1,17 @@
 import Link from "next/link";
 import { currentSession } from "@/lib/auth";
+import { ready } from "@/lib/ready";
 import { SignInLink } from "@/components/SignInLink";
 
 /** The header's account button: the diver's initial when signed in (to their points), else a sign-in person icon. */
 export async function AccountLink() {
-  const session = await currentSession();
+  // A signed-in cookie is checked against the store, so a signed-out-everywhere or deleted account shows signed out and
+  // a reset nickname is the new one. Signed-out visitors (most of them) skip loading the store on pages that need none.
+  let session = await currentSession();
+  if (session) {
+    await ready();
+    session = await currentSession();
+  }
   const base =
     "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full text-sm font-medium no-underline whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming";
   if (!session) {

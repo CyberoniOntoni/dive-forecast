@@ -197,7 +197,7 @@ export async function listOpenFlags(): Promise<FlagView[] | null> {
       laterEdits: flag.kind === "text" && flag.siteId && flag.userId ? laterOverTheirs(store, flag.userId, flag.siteId) : 0,
       photos,
       alsoReported: open.filter((item) => `${item.kind}|${item.siteId ?? ""}|${item.userId ?? ""}` === key).length - 1,
-      canBan: banRefusal(store, flag.userId, moderator) == null,
+      canBan: banRefusal(store, flag.userId, moderator, appSetting("MODERATOR_EMAILS")) == null,
     });
   }
   return views;
@@ -222,7 +222,7 @@ export async function moderateFlag(flagId: unknown, action: unknown): Promise<Mo
         resolveFlags(store, flag, "dismissed", nowIso);
         return [];
       }
-      return moderate(store, flag, action, moderator, nowMs);
+      return moderate(store, flag, action, moderator, nowMs, appSetting("MODERATOR_EMAILS"));
     });
     if (!photos) return { ok: false, error: "That report is gone." };
     await Promise.all(photos.map(({ siteId, photo }) => deletePhotoBytes(siteId, photo.id).catch(() => undefined)));
@@ -245,7 +245,7 @@ export async function listRecentActivity(filter: ActivityFilter = "all", page: n
   const store = readStore();
   // Added sites are in the store; the rest are catalog names. Not findSite, which places every added pin on each call.
   const catalog = new Map(readCatalog().sites.map((site) => [site.id, site]));
-  const all = recentActivity(store, (id) => catalog.get(id), Date.now(), { moderatorId: moderator });
+  const all = recentActivity(store, (id) => catalog.get(id), Date.now(), { moderatorId: moderator, moderatorEmails: appSetting("MODERATOR_EMAILS") });
   // A server action can be called with anything: read the filter and page again rather than trust the types.
   const kinds = new Set<ActivityKind>(ACTIVITY_FILTERS[readActivityFilter(filter)].kinds);
   const shown = all.filter((item) => kinds.has(item.kind));
@@ -272,7 +272,7 @@ export async function moderateContent(target: unknown, action: unknown): Promise
     const userId = text(record.userId);
     if (!kind || (kind !== "diver" && !siteId) || (kind !== "site" && !userId)) return { ok: false, error: "Unknown content." };
     const content = { kind, ...(siteId && kind !== "diver" ? { siteId } : {}), ...(userId ? { userId } : {}) };
-    const photos = await mutateStore((store): StoredPhoto[] => moderate(store, content, action, moderator, Date.now()));
+    const photos = await mutateStore((store): StoredPhoto[] => moderate(store, content, action, moderator, Date.now(), appSetting("MODERATOR_EMAILS")));
     await Promise.all(photos.map(({ siteId: site, photo }) => deletePhotoBytes(site, photo.id).catch(() => undefined)));
     return { ok: true, error: null };
   } catch (caught) {

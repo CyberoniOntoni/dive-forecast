@@ -245,8 +245,12 @@ export async function listPendingEdits(): Promise<PendingEditView[] | null> {
 
 export type ModeratorResult = { ok: boolean; error: string | null };
 
-/** A moderator approves or rejects an edit waiting for review; a rejection can carry a reason for the diver. */
-export async function reviewSiteEdit(editId: unknown, action: unknown, reason?: unknown): Promise<ModeratorResult> {
+/**
+ * A moderator approves or rejects an edit waiting for review; a rejection can carry a reason for the diver. Approve
+ * takes `shownAt`, the edit's `createdAt` as the moderator's page showed it (PendingEditView.createdAt), and is refused
+ * when the diver changed the edit since.
+ */
+export async function reviewSiteEdit(editId: unknown, action: unknown, reason?: unknown, shownAt?: unknown): Promise<ModeratorResult> {
   await ready();
   try {
     const moderator = await moderatorId();
@@ -254,9 +258,10 @@ export async function reviewSiteEdit(editId: unknown, action: unknown, reason?: 
     if (typeof editId !== "string" || !editId) return { ok: false, error: "Unknown edit." };
     if (action !== "approve" && action !== "reject") return { ok: false, error: "Unknown action." };
     const words = typeof reason === "string" ? reason : undefined;
+    if (action === "approve" && (typeof shownAt !== "string" || !shownAt)) return { ok: false, error: "Reload the page and try again." };
     await mutateStore((store) => {
       const siteId = store.siteEdits.find((edit) => edit.id === editId)?.siteId;
-      return reviewEdit(store, editId, action, moderator, originalTexts(siteId ? siteRecord(store, siteId) : null), Date.now(), words);
+      return reviewEdit(store, editId, action, moderator, originalTexts(siteId ? siteRecord(store, siteId) : null), Date.now(), words, typeof shownAt === "string" ? shownAt : undefined);
     });
     return { ok: true, error: null };
   } catch (caught) {

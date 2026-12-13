@@ -396,7 +396,7 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  requireNotDuplicate(site.id, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
+  requireNotDuplicate(site.id, session.userId, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -674,9 +674,16 @@ function requireReportInput(input: unknown): {
   return input as { siteId: unknown; time: unknown; direction: unknown; strength: unknown };
 }
 
+/** Control characters, and the bidi embeddings and overrides that make a name read backwards or hide a part of it. */
+const NAME_UNWANTED = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A site name on one line: control characters (a newline would also reach the moderators' email subject) and bidi
+ * overrides become spaces, runs of spaces one.
+ */
 function requireSiteName(name: unknown): string {
   if (typeof name !== "string") throw new Error("Site name is required");
-  const trimmed = name.trim();
+  const trimmed = name.replace(NAME_UNWANTED, " ").replace(/\s+/g, " ").trim();
   if (!trimmed) throw new Error("Site name is required");
   if (trimmed.length > 80) throw new Error("Site name must be 1 to 80 characters");
   return trimmed;
@@ -730,9 +737,14 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
   }
 }
 
-function requireNotDuplicate(siteId: string, time: string, direction: Direction, strength: Strength, nowMs: number): void {
+/**
+ * The same diver sending the same report again within DUPLICATE_WINDOW_MS (a double tap). Another diver's identical
+ * report is a second diver on the same dive, which is what the forecast most wants to hear.
+ */
+function requireNotDuplicate(siteId: string, userId: string, time: string, direction: Direction, strength: Strength, nowMs: number): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
   const repeat = forecastReportsForSite(siteId).some((report) => {
+    if (report.userId !== userId) return false;
     if (report.time !== time || report.direction !== direction || report.strength !== strength) return false;
     const filed = report.filedAt ? Date.parse(report.filedAt) : Number.NaN;
     return Number.isFinite(filed) && nowMs - filed < DUPLICATE_WINDOW_MS;
@@ -804,6 +816,11 @@ export async function getShelter(
   await readyWith("shelter-grid.json");
   const { south, west, north, east } = view ?? {};
   if (![south, west, north, east].every((value) => typeof value === "number" && Number.isFinite(value))) {
+    throw new Error("Bad view");
+  }
+  // A server action can be called with anything. No size cap here, unlike the API route: a 4K screen at the map's
+  // zoom 8 shows about 21 degrees, and the work is bounded by the atolls anyway (every one fits in 10 degrees).
+  if (south >= north || west >= east) {
     throw new Error("Bad view");
   }
   if (time !== undefined && !WALL_HOUR.test(time)) throw new Error("Bad time");
