@@ -59,10 +59,6 @@ object MaldivesTime {
   fun clock(wall: String): String = parse(wall)?.format(CLOCK) ?: wall.takeLast(5)
 
   /**
-   * Index of the hour to open on: the Maldives hour nearest the clock (the one the map shows), else the first hour
-   * after it, else the last.
-   */
-  /**
    * Index of the hour that is now (the nearest Maldives hour, else the first after it), or null when every hour is
    * already past: an old offline copy, whose last hour must not be called "Now".
    */
@@ -73,6 +69,10 @@ object MaldivesTime {
     return at.takeIf { it >= 0 }
   }
 
+  /**
+   * Index of the hour to open on: the Maldives hour nearest the clock (the one the map shows), else the first hour
+   * after it, else the last.
+   */
   fun currentIndex(times: List<String>, nowMs: Long = System.currentTimeMillis()): Int {
     if (times.isEmpty()) return 0
     val now = nearestHour(nowMs)

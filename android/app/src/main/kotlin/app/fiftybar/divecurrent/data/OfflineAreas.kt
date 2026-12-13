@@ -132,6 +132,8 @@ class OfflineAreas(
 
   private suspend fun run(atollId: String, quiet: Boolean) {
     read.await()
+    // A background refresh queued behind a removal of the same atoll: the diver removed it, so it stays removed.
+    if (quiet && atollId !in _areas.value) return
     _errors.update { it - atollId }
     _saving.update { it + (atollId to 0f) }
     try {

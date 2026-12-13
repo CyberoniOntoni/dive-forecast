@@ -480,7 +480,8 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
     } else {
       try {
         viewModel.onGpsSearching()
-        manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < 60_000 }?.let { viewModel.onFix(it.toFix()) }
+        // Only a recent one: it starts the clock that ages fixes, so an older one would read as fresh for a while.
+        manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < NavReadouts.GPS_LOST_MS / 2 }?.let { viewModel.onFix(it.toFix()) }
         manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
       } catch (_: SecurityException) {
         viewModel.onGpsError("Location is blocked for this app. Allow it in the phone's settings, then try again.")
