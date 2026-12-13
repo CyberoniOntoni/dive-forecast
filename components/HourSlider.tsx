@@ -5,7 +5,7 @@ import { useId, useMemo, useState, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
-import { compassWord, confidenceOpacity, onCompass, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
+import { compassWord, onCompass, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
 import type { BearingSource, Confidence, Direction, ForecastRoute, HourForecast, SeaBand, SeaStateHour, Strength } from "@/lib/types";
 
 const STRENGTH_LABEL: Record<Strength, string> = {
@@ -566,7 +566,7 @@ function DayTurns({
                 type="button"
                 onClick={() => onPick(index)}
                 aria-pressed={index === selected}
-                className={`min-h-9 rounded-full px-3 text-sm tabular-nums ring-1 ring-foam/15 hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${index === selected ? "bg-foam/15" : "bg-ink/40"}`}
+                className={`min-h-11 rounded-full px-3 text-sm tabular-nums ring-1 ring-foam/15 hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${index === selected ? "bg-foam/15" : "bg-ink/40"}`}
               >
                 <span className="text-foam/85">{clock(hours[index].time)}</span>{" "}
                 <span className={`font-semibold ${flowTone(hours[index], compass)}`}>{wordFor(hours[index].direction)}</span>
@@ -705,7 +705,7 @@ function WeekStrip({
             <linearGradient id={flowId} gradientUnits="userSpaceOnUse" x1={-0.5} x2={last + 0.5} y1={0} y2={0}>
               {hours.flatMap((hour, index) => {
                 const color = stripColor(hour, compass);
-                const opacity = confidenceOpacity(hour.confidence);
+                const opacity = stripOpacity(hour.confidence);
                 const width = last + 1;
                 return [
                   <stop key={`${hour.time}-a`} offset={index / width} stopColor={color} stopOpacity={opacity} />,
@@ -784,6 +784,16 @@ function releasePointer(event: PointerEvent<HTMLDivElement>) {
 }
 
 /** Very strong is the stop token; otherwise in/out colours, or foam where the way is a compass heading. */
+/**
+ * How strongly each hour's band shows on the week strip. Wider apart than the map pins' fade, because the strip has no
+ * other mark of which hours are better supported.
+ */
+function stripOpacity(confidence: Confidence): number {
+  if (confidence === "low") return 0.42;
+  if (confidence === "medium") return 0.74;
+  return 1;
+}
+
 export function stripColor(hour: HourForecast, compass: boolean): string {
   if (hour.strength === "too_strong") return "var(--stop)";
   if (compass) return "var(--foam)";

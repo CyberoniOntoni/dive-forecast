@@ -75,7 +75,7 @@ return destinationKm(lat, lon, outwardBearing, 3.0); // 3 km seaward
 - **Cache Invalidation**: Because `data/marine-cache` keys files by `lat_lon.json`, fixing the bearing will query a new coordinate. Offline test suites that mock or cache marine hours must be checked to ensure test fixtures provide coverage for the new seaward points.
 
 ### 3.4b Missing-Bearing Contract
-Implemented. A site resolves in order: override, rim-derived, heuristic (`resolveBearing` in `lib/bearing.ts`), and each result carries its `BearingSource`. A heuristic heading is drawn as an outlined arrow with "heading estimated" in the tooltip and an estimate note on the site page. A pin with no atoll (an app-added pin more than 5 km from every stored outline gets `atollId: "unseeded"`) has no bearing, no forecast, and no arrow; `SiteNowcast.inwardBearingDeg` is `number | null` and the old `?? 0` is gone.
+Implemented. A site resolves in order: override, rim-derived, heuristic (`resolveBearing` in `lib/bearing.ts`), and each result carries its `BearingSource`. A heuristic heading is drawn as an outlined arrow with "direction approximate" in the tooltip and an estimate note on the site page. A pin with no atoll (an app-added pin more than 5 km from every stored outline gets `atollId: "unseeded"`) has no bearing, no forecast, and no arrow; `SiteNowcast.inwardBearingDeg` is `number | null` and the old `?? 0` is gone.
 
 ### 3.5 Data Schema Changes
 In [`lib/types.ts`](lib/types.ts):

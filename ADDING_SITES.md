@@ -40,7 +40,7 @@ Read the result as a direction:
 
 `rim-derived` on a pin that sits in a pass is usually good to about 15 degrees. `fallback` needs a check every time.
 
-In the app, a `fallback` pin draws an outlined arrow instead of a solid one, its tooltip says "heading estimated", and its site page carries an estimate note. Getting a pin to a solid arrow means giving it an override or putting it on the rim.
+In the app, a `fallback` pin draws an outlined arrow instead of a solid one, its tooltip says "direction approximate", and its site page carries an estimate note. Getting a pin to a solid arrow means giving it an override or putting it on the rim.
 
 ## 3. Measure it when it is not rim-derived, or looks off
 

@@ -67,7 +67,7 @@ export default async function AccountPage() {
             aria-hidden="true"
             className="inline-block h-2 w-2 rotate-45 border-t-2 border-r-2 border-current transition-transform group-open:rotate-135"
           />
-          How points work
+          <h2 className="text-base font-semibold">How points work</h2>
         </summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-foam/85">
           {pointsRuleLines().map((line) => (
