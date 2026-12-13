@@ -482,7 +482,9 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
         override fun onProviderDisabled(provider: String) =
           viewModel.onGpsError("Location is off. Turn it on in the phone's settings to follow the boat.")
 
-        override fun onProviderEnabled(provider: String) {}
+        // Switched back on while following: Android can call onProviderDisabled on a fresh listener while the
+        // provider is still coming up, then this; without it "Location is off" would stay up (seen on the phone).
+        override fun onProviderEnabled(provider: String) = viewModel.onGpsSearching(viewModel.state.value.source)
 
         @Deprecated("Called only before Android 10")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
