@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 
@@ -91,20 +93,32 @@ class DataRepository(
    * A plan and its legs, kept for offline use like the forecast: a plan is read on the boat, often out of signal. The
    * copy is per plan, whoever is signed in; it holds nothing private but `isOwner`.
    */
-  suspend fun plan(id: String, token: String?): Loaded<ApiPlan> =
-    load("plan/$id", ApiPlan.serializer()) { api.plan(id, token).second }
+  suspend fun plan(id: String, token: String?): Loaded<ApiPlan> {
+    // A fetch made with the old sign-in that answers after sign-out must not put its `isOwner` copy back.
+    val generation = planGeneration
+    return load("plan/$id", ApiPlan.serializer(), store = { body -> keepPlan(body, generation) }) { api.plan(id, token).second }
+  }
+
+  /** Bumped (under [planCopies]) each time the plan copies are dropped. */
+  private var planGeneration = 0
+  private val planCopies = Mutex()
+
+  private suspend fun keepPlan(body: CachedBody, generation: Int) =
+    planCopies.withLock { if (generation == planGeneration) keep(body) }
 
   /**
    * Signed out (or the account deleted): the plan copies go, since each holds `isOwner` for whoever was signed in, and
    * a deleted account's plans are gone from the server too.
    */
-  suspend fun dropPlanCopies() {
-    try {
-      cache.deletePrefix("plan/")
-    } catch (_: SQLiteException) {
-      // Left; the next fetch of each plan replaces it.
+  suspend fun dropPlanCopies() =
+    planCopies.withLock {
+      planGeneration++
+      try {
+        cache.deletePrefix("plan/")
+      } catch (_: SQLiteException) {
+        // Left; the next fetch of each plan replaces it.
+      }
     }
-  }
 
   suspend fun cachedPlan(id: String): Loaded<ApiPlan>? = cached("plan/$id", ApiPlan.serializer(), null)
 
@@ -188,9 +202,15 @@ class DataRepository(
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
     fetchOrCopy(key, fetch) { error -> cache.get(key)?.json ?: throw error }
 
-  private suspend fun <T> load(key: String, serializer: KSerializer<T>, keep: Boolean = true, fetch: suspend () -> String): Loaded<T> {
+  private suspend fun <T> load(
+    key: String,
+    serializer: KSerializer<T>,
+    keep: Boolean = true,
+    store: suspend (CachedBody) -> Unit = ::keep,
+    fetch: suspend () -> String,
+  ): Loaded<T> {
     var savedAt = 0L
-    val text = fetchOrCopy(key, fetch, keep, onFresh = { savedAt = it }) { error -> return cached(key, serializer, error) ?: throw error }
+    val text = fetchOrCopy(key, fetch, keep, store, onFresh = { savedAt = it }) { error -> return cached(key, serializer, error) ?: throw error }
     return Loaded(ApiJson.decodeFromString(serializer, text), savedAt)
   }
 
@@ -203,6 +223,7 @@ class DataRepository(
     key: String,
     noinline fetch: suspend () -> String,
     keep: Boolean = true,
+    noinline store: suspend (CachedBody) -> Unit = ::keep,
     onFresh: (savedAt: Long) -> Unit = {},
     onFailure: (ApiException) -> String,
   ): String {
@@ -214,7 +235,7 @@ class DataRepository(
         return onFailure(e)
       }
     val savedAt = now()
-    if (keep) keep(CachedBody(key, text, savedAt))
+    if (keep) store(CachedBody(key, text, savedAt))
     onFresh(savedAt)
     return text
   }

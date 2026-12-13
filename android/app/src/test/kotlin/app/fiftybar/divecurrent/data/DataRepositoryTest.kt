@@ -3,7 +3,10 @@ package app.fiftybar.divecurrent.data
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.data.db.CachedBody
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -203,6 +206,28 @@ class DataRepositoryTest {
     assertTrue(stop.veryStrong)
     assertEquals("Forecast: fairly sure", stop.confidenceLabel)
     assertEquals("North Malé week", repository.cachedPlan("Kq7vHtmWpdNrcXfa")!!.value.title)
+  }
+
+  @Test
+  fun `a plan fetched before sign-out that answers after it is not kept`() = runTest {
+    // Signed out while the plan is on its way: the copies are dropped, and the late answer (with the old diver's
+    // isOwner) must not come back into the cache.
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          runBlocking { repository.dropPlanCopies() }
+          return reply(200, PLAN)
+        }
+      }
+    assertEquals("North Malé week", repository.plan("Kq7vHtmWpdNrcXfa", token = "app1.abc").value.title)
+    assertNull(dao.rows["plan/Kq7vHtmWpdNrcXfa"])
+    // The next fetch, after the sign-out, is kept as usual.
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest) = reply(200, PLAN)
+      }
+    repository.plan("Kq7vHtmWpdNrcXfa", token = null)
+    assertNotNull(dao.rows["plan/Kq7vHtmWpdNrcXfa"])
   }
 
   @Test

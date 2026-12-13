@@ -47,8 +47,12 @@ class NavigateViewModel(
   /** Elapsed realtime: steady while the phone's wall clock is set, and what the screen ages the last fix by. */
   private val now: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
-  /** When the screen started following the boat, on the same clock, for the first-fix timeout. */
-  val startedAt: Long = now()
+  /**
+   * When the phone last started looking for a fix (following began, or a provider came back), on the same clock, for
+   * the first-fix timeout: time on the permission prompt or with location off does not count.
+   */
+  var startedAt: Long = now()
+    private set
 
   private val _state = MutableStateFlow(NavState())
   val state: StateFlow<NavState> = _state.asStateFlow()
@@ -62,6 +66,7 @@ class NavigateViewModel(
 
   /** A provider is on again: an earlier "location is off" no longer holds; fixes are on their way. */
   fun onGpsSearching() {
+    if (_state.value.fixes.isEmpty()) startedAt = now()
     _state.update { if (it.gps is GpsStatus.Error) it.copy(gps = if (it.fixes.isEmpty()) GpsStatus.Waiting else GpsStatus.Ok) else it }
   }
 
