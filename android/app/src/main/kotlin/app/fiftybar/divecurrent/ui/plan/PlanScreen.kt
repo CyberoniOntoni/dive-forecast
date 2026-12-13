@@ -92,6 +92,7 @@ fun PlanScreen(
   val account = appAccount()
   val viewModel: PlanViewModel = viewModel(key = "plan/$planId") { PlanViewModel(planId, repository, account) }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val session by account.sessions.session.collectAsStateWithLifecycle()
   val colors = CurrentTheme.colors
   // Back from the editor (or a report): the plan may have changed, so it reloads.
   LaunchedEffect(Unit) { viewModel.shown() }
@@ -135,7 +136,7 @@ fun PlanScreen(
           when {
             state.notFound -> Text("No plan at this link. It may have been deleted.", color = colors.stop)
             plan == null -> if (!state.loading) Text(state.error ?: "Could not load the plan.", color = colors.stop)
-            else -> PlanHeader(plan, state, onEdit = onEdit)
+            else -> PlanHeader(plan, state, mine = isMine(plan, session?.nickname), onEdit = onEdit)
           }
         }
       }
@@ -158,7 +159,7 @@ fun PlanScreen(
 }
 
 @Composable
-private fun PlanHeader(plan: ApiPlan, state: PlanUiState, onEdit: () -> Unit) {
+private fun PlanHeader(plan: ApiPlan, state: PlanUiState, mine: Boolean, onEdit: () -> Unit) {
   val colors = CurrentTheme.colors
   val facts = listOfNotNull(plan.span.takeIf { it.isNotBlank() }, plan.ownerNickname?.let { "by $it" }, "boat ${trim(plan.boatSpeedKn)} kn")
   Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.foam)
@@ -172,10 +173,17 @@ private fun PlanHeader(plan: ApiPlan, state: PlanUiState, onEdit: () -> Unit) {
     }
   }
   plan.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam) }
-  if (plan.isOwner) {
+  if (mine) {
     OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 44.dp)) { Text("Edit plan") }
   }
 }
+
+/**
+ * The plan's Edit button: the server says the diver owns it, and an offline copy kept from an earlier sign-in (one
+ * that lapsed, then another diver signed in) is not taken for this diver's.
+ */
+internal fun isMine(plan: ApiPlan, nickname: String?): Boolean =
+  plan.isOwner && nickname != null && (plan.ownerNickname == null || plan.ownerNickname.equals(nickname, ignoreCase = true))
 
 private fun trim(value: Double): String = if (value == Math.floor(value)) value.toInt().toString() else value.toString()
 

@@ -162,6 +162,14 @@ class RouteCurrentTest {
     assertFalse(lost.stopped)
     // Distance from the last fix still shows.
     assertEquals(fresh.remainingKm!!, lost.remainingKm!!, 1e-9)
+    // The note under the readouts gives no steer or course from the old fix either.
+    assertTrue(fresh.note.contains("Steer"))
+    assertFalse(lost.note.contains("Steer"))
+    assertFalse(lost.note.contains("course"))
+    assertNull(lost.veryStrongLine)
+    // By network, fixes come minutes apart: the same age is not lost.
+    val network = NavReadouts.of(target, fixes, route(null), false, t0, fixAgeMs = 45_000, lostAfterMs = NavReadouts.NETWORK_LOST_MS)!!
+    assertNull(network.gpsLostS)
   }
 
   @Test

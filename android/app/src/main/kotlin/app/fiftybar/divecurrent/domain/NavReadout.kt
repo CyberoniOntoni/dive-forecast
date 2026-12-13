@@ -53,6 +53,13 @@ object NavReadouts {
   /** No fix for this long and the live readouts go blank: they would read as now while the boat moves on. */
   const val GPS_LOST_MS = 20_000L
 
+  /**
+   * The same limit when the phone locates by network (GPS off, or only approximate location allowed): Android then
+   * sends a fix every minute or so, and approximate ones only every 10 minutes, so 20 s would blank it between fixes.
+   */
+  const val NETWORK_LOST_MS = 3 * 60_000L
+  const val APPROXIMATE_LOST_MS = 12 * 60_000L
+
   /** No first fix for this long and the panel says GPS is not answering, as the web's 30 s watchPosition timeout. */
   const val FIRST_FIX_TIMEOUT_MS = 30_000L
 
@@ -75,13 +82,17 @@ object NavReadouts {
     routeFailed: Boolean,
     nowMs: Long,
     fixAgeMs: Long = 0L,
+    lostAfterMs: Long = GPS_LOST_MS,
   ): NavReadout? {
     val boat = fixes.lastOrNull() ?: return null
-    val live = of(destination, fixes, route, routeFailed, nowMs, boat)
-    if (fixAgeMs <= GPS_LOST_MS) return live
+    val lost = fixAgeMs > lostAfterMs
+    val live = of(destination, fixes, route, routeFailed, nowMs, boat, lost)
+    if (!lost) return live
     // The last fix is old: only what holds without knowing where the boat is now stays (distance from the last fix,
-    // the route's warnings); speed, steer and arrival go.
+    // the route's warnings); speed, steer, arrival, the note's steer, course and current, and the timed very-strong
+    // warning (worked out from the boat's last place and speed) go.
     return live.copy(
+      veryStrongLine = null,
       motion = null,
       stopped = false,
       steerDeg = null,
@@ -100,6 +111,7 @@ object NavReadouts {
     routeFailed: Boolean,
     nowMs: Long,
     boat: Fix,
+    lost: Boolean = false,
   ): NavReadout {
     val motion = BoatNav.motionFrom(fixes)
     val points = route?.let { points(it) }?.takeIf { it.isNotEmpty() }
@@ -143,19 +155,19 @@ object NavReadouts {
     val steerOffTrack = steerTrack != null && BoatNav.headingGapDeg(steer, steerTrack) >= STEER_NOTE_DEG
     val parts =
       listOfNotNull(
-        "Steer ${BoatNav.formatBearing(steer)}" + if (steerOffTrack) " for track ${BoatNav.formatBearing(steerTrack)}" else "",
-        if (here != null && knots >= CURRENT_NOTE_KNOTS) {
+        if (lost) null else "Steer ${BoatNav.formatBearing(steer)}" + if (steerOffTrack) " for track ${BoatNav.formatBearing(steerTrack)}" else "",
+        if (!lost && here != null && knots >= CURRENT_NOTE_KNOTS) {
           "current ${"%.1f".format(Locale.ROOT, knots)} kn toward ${compassWord(here.current.headingDeg)}" +
             (if (here.source.siteId != null) " (${here.source.name})" else "")
         } else null,
-        motion?.courseDeg?.let { "course ${BoatNav.formatBearing(it)}" },
+        motion?.courseDeg?.takeIf { !lost }?.let { "course ${BoatNav.formatBearing(it)}" },
         route?.takeIf { routed }?.let { "${BoatNav.formatNm(it.lengthKm)} by route (${BoatNav.formatNm(it.directKm)} straight)" },
         when {
           gaps == 1 -> "1 reef gap"
           gaps > 1 -> "$gaps reef gaps"
           else -> null
         },
-        "GPS ±${Math.round(boat.accuracyM)} m",
+        "${if (lost) "last fix" else "GPS"} ±${Math.round(boat.accuracyM)} m",
       )
     val note = (if (route == null && !routeFailed) "Planning the route… · " else "") + parts.joinToString(" · ")
     val trouble =

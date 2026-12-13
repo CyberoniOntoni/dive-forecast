@@ -58,7 +58,8 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
   LaunchedEffect(linkedPlanId) {
     val id = linkedPlanId ?: return@LaunchedEffect
     val key = PlanKey(id)
-    if (backStack.lastOrNull() != key) {
+    // Already open, or its editor is (on top of its page): leave the diver where they are, edits and all.
+    if (backStack.lastOrNull() != key && backStack.lastOrNull() != PlanEditKey(id)) {
       backStack.remove(key)
       backStack.add(key)
     }

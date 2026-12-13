@@ -23,6 +23,13 @@ sealed interface GpsStatus {
   data class Error(val message: String) : GpsStatus
 }
 
+/** Where fixes come from, and how long one may go before the readouts count as lost ([lostAfterMs]). */
+enum class FixSource(val lostAfterMs: Long) {
+  Gps(NavReadouts.GPS_LOST_MS),
+  Network(NavReadouts.NETWORK_LOST_MS),
+  Approximate(NavReadouts.APPROXIMATE_LOST_MS),
+}
+
 data class NavState(
   val fixes: List<Fix> = emptyList(),
   val gps: GpsStatus = GpsStatus.Waiting,
@@ -35,6 +42,8 @@ data class NavState(
   val frame: Int = 0,
   /** When the phone took the last fix, on [NavigateViewModel]'s clock (elapsed realtime); null before the first. */
   val lastFixAt: Long? = null,
+  /** How the phone locates the boat now: GPS, or the network (GPS off, or only approximate location allowed). */
+  val source: FixSource = FixSource.Gps,
 )
 
 /**
@@ -68,9 +77,10 @@ class NavigateViewModel(
     maybeRoute(fix)
   }
 
-  /** A provider is on again: an earlier "location is off" no longer holds; fixes are on their way. */
-  fun onGpsSearching() {
+  /** A provider is on again: an earlier "location is off" no longer holds; fixes are on their way from [source]. */
+  fun onGpsSearching(source: FixSource = FixSource.Gps) {
     if (_state.value.fixes.isEmpty()) startedAt = now()
+    _state.update { it.copy(source = source) }
     _state.update { if (it.gps is GpsStatus.Error) it.copy(gps = if (it.fixes.isEmpty()) GpsStatus.Waiting else GpsStatus.Ok) else it }
   }
 

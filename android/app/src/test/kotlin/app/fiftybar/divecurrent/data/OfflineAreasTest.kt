@@ -198,7 +198,6 @@ class OfflineAreasTest {
     offline.remove("north-male")
     offline.save("north-male")
     withTimeout(10_000) { offline.saving.first { it.isEmpty() && offline.areas.value.isNotEmpty() } }
-    kotlinx.coroutines.delay(200)
     assertTrue(offline.areas.value.containsKey("north-male"))
     assertNotNull(dao.rows["forecast/kuda-haa"])
   }

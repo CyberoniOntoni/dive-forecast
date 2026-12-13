@@ -178,12 +178,19 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
       tick = SystemClock.elapsedRealtime()
     }
   }
-  val lostS by remember { derivedStateOf { state.lastFixAt?.let { at -> (tick - at).takeIf { it > NavReadouts.GPS_LOST_MS }?.div(1000) } } }
+  val lostS by remember { derivedStateOf { state.lastFixAt?.let { at -> (tick - at).takeIf { it > state.source.lostAfterMs }?.div(1000) } } }
   val readout =
     remember(state, target, lostS) {
-      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), lostS?.times(1000) ?: 0L)
+      val ageMs = lostS?.times(1000) ?: 0L
+      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), ageMs, state.source.lostAfterMs)
     }
-  val firstFixLate by remember { derivedStateOf { state.fixes.isEmpty() && tick - viewModel.startedAt > NavReadouts.FIRST_FIX_TIMEOUT_MS } }
+  // By network the first fix can take as long as the gap between fixes.
+  val firstFixLate by remember {
+    derivedStateOf {
+      val wait = maxOf(NavReadouts.FIRST_FIX_TIMEOUT_MS, if (state.source == FixSource.Gps) 0L else state.source.lostAfterMs)
+      state.fixes.isEmpty() && tick - viewModel.startedAt > wait
+    }
+  }
 
   Scaffold(
     containerColor = colors.ink,
@@ -253,12 +260,13 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
             gps is GpsStatus.Error -> Text(gps.message, color = colors.stop)
             readout == null && firstFixLate ->
               Text(
-                "No GPS fix yet. Out in the open, with a clear view of the sky, the phone finds one sooner.",
+                if (state.source == FixSource.Gps) "No GPS fix yet. Out in the open, with a clear view of the sky, the phone finds one sooner."
+                else "No location yet. With GPS off or only approximate location allowed, the phone locates the boat by network, which at sea can take long or fail. Turn on precise location and GPS.",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.outgoing,
               )
             readout == null -> Text("Waiting for GPS…", style = MaterialTheme.typography.titleMedium, color = colors.mist)
-            else -> Cockpit(readout, state.routeError, reducedMotion)
+            else -> Cockpit(readout, state.routeError, reducedMotion, state.source)
           }
           if (granted && !hasPreciseLocation(context)) {
             Text(
@@ -289,7 +297,7 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
  * in three cells, then any warning as a banner. Readable at arm's length on a moving boat.
  */
 @Composable
-private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boolean) {
+private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boolean, source: FixSource = FixSource.Gps) {
   val colors = CurrentTheme.colors
   val steer = readout.steerDeg?.let(BoatNav::formatBearing)
   Row(
@@ -326,7 +334,7 @@ private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boo
   // Red only for very strong current ahead, the stop colour's one meaning; every other warning amber, as on the web.
   readout.gpsLostS?.let { seconds ->
     Banner(
-      "No GPS fix for ${BoatNav.formatDuration(seconds / 60.0).takeIf { seconds >= 60 } ?: "$seconds s"}: speed, steer and arrival are hidden until the phone finds the boat again. Distance is from the last fix.",
+      "No ${if (source == FixSource.Gps) "GPS fix" else "location fix"} for ${BoatNav.formatDuration(seconds / 60.0).takeIf { seconds >= 60 } ?: "$seconds s"}: speed, steer and arrival are hidden until the phone finds the boat again. Distance is from the last fix.",
       colors.outgoing,
     )
   }
@@ -483,10 +491,19 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
       viewModel.onGpsError("Location is off. Turn it on in the phone's settings to follow the boat.")
     } else {
       try {
-        viewModel.onGpsSearching()
-        // Only a recent one, aged from when it was taken: an older one would show as lost at once anyway.
+        val source =
+          when {
+            provider == LocationManager.GPS_PROVIDER -> FixSource.Gps
+            hasPreciseLocation(context) -> FixSource.Network
+            else -> FixSource.Approximate
+          }
+        viewModel.onGpsSearching(source)
+        // Only a recent one, aged from when it was taken (an older one would show as lost at once anyway), and only
+        // one newer than the fixes already kept: after a switch from GPS, the network's last fix can be older.
+        val newest = viewModel.state.value.lastFixAt
         manager.getLastKnownLocation(provider)
-          ?.takeIf { SystemClock.elapsedRealtime() - it.takenAt() < NavReadouts.GPS_LOST_MS }
+          ?.takeIf { SystemClock.elapsedRealtime() - it.takenAt() < source.lostAfterMs }
+          ?.takeIf { newest == null || it.takenAt() > newest }
           ?.let { viewModel.onFix(it.toFix(), it.takenAt()) }
         manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
       } catch (_: SecurityException) {

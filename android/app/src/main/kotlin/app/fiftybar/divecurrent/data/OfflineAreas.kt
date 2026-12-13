@@ -166,6 +166,7 @@ class OfflineAreas(
     val done = AtomicInteger(0)
     val missed = AtomicInteger(0)
     val full = AtomicBoolean(false)
+    val missedTiles = AtomicInteger(0)
     // With imagery to fetch after, the forecasts and reef shapes are the first part of the bar.
     val dataShare = if (imagery != null) DATA_SHARE else 1f
     fun tick() = _saving.update { it + (atollId to dataShare * done.incrementAndGet() / total) }
@@ -190,8 +191,13 @@ class OfflineAreas(
         atlas.map { (folder, tile) ->
           async {
             gate.withPermit {
-              // Static files: one already kept is the same file.
-              if (!repository.hasCopy(Keys.atlas(folder, tile))) tryOrNull { repository.atlasTile(folder, tile) }
+              // Static files: one already kept is the same file. One that still has no copy after (no signal, or the
+              // phone's storage full) is counted, so the atoll does not read as saved with its reef shapes missing.
+              val key = Keys.atlas(folder, tile)
+              if (!repository.hasCopy(key)) {
+                tryOrNull { repository.atlasTile(folder, tile) }
+                if (!repository.hasCopy(key)) missedTiles.incrementAndGet()
+              }
               tick()
             }
           }
@@ -199,6 +205,11 @@ class OfflineAreas(
       (siteJobs + tileJobs).awaitAll()
     }
     if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(if (full.get()) NO_ROOM else NO_SIGNAL)
+    if (missedTiles.get() > 0 && !quiet) {
+      _errors.update {
+        it + (atollId to "${missedTiles.get()} of ${atlas.size} reef map tiles were not saved (no signal, or the phone's storage full): save again to fill them in.")
+      }
+    }
     val keys =
       sites.flatMap { listOf(Keys.site(it.id), Keys.forecast(it.id), Keys.reports(it.id)) } +
         AtlasOverlay.entries.map { Keys.atlas(it.folder, "index.json") } +
@@ -275,7 +286,7 @@ class OfflineAreas(
     /** The share of the progress bar for the forecasts and reef shapes; the imagery takes the rest. */
     const val DATA_SHARE = 0.3f
     const val NO_SIGNAL = "No signal: save this atoll when you are online."
-    const val NO_ROOM = "The phone's storage is full: free some space, then save this atoll again."
+    const val NO_ROOM = "The phone could not store the forecasts (is its storage full?): free some space, then save this atoll again."
     val LIST = ListSerializer(SavedArea.serializer())
   }
 }
