@@ -210,7 +210,7 @@ fun MapScreen(
       scope.launch {
         while (true) {
           delay(HOUR_CHECK_MS)
-          viewModel.refreshIfHourPassed()
+          viewModel.refreshIfHourPassed(whileShown = true)
         }
       }
     onStopOrDispose { ticker.cancel() }

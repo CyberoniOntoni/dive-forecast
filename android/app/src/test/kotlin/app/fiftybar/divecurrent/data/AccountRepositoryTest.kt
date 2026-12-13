@@ -6,6 +6,9 @@ import app.fiftybar.divecurrent.data.api.ReportRequest
 import app.fiftybar.divecurrent.data.session.Session
 import app.fiftybar.divecurrent.data.session.SessionStorage
 import app.fiftybar.divecurrent.data.session.SessionStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -162,6 +165,29 @@ class AccountRepositoryTest {
     server.enqueue(reply(200, """{"apiVersion":1,"nickname":"Manta Ray","points":40,"monthPoints":20,"reports":2}"""))
     assertEquals(40, account.me()?.points)
     assertEquals("Manta Ray", storage.saved?.nickname)
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun `only a sign-out the diver chose says so, not a 401 or an expired token`() = runTest {
+    // The plan copies kept for the boat are dropped on this signal: a sign-in lapsing at sea must not take them.
+    var events = 0
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { account.signedOutByDiver.collect { events++ } }
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    server.enqueue(reply(401, """{"error":{"code":"unauthorized","message":"Sign in again."}}"""))
+    try {
+      account.fileReport("banana-reef", ReportRequest("2026-11-15T08:00", "outgoing", "mild"))
+      fail("expected SignedOutException")
+    } catch (_: SignedOutException) {}
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    nowMs = 10_000L
+    assertNull(account.me())
+    assertEquals(0, events)
+
+    nowMs = 1_000L
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    account.signOut()
+    assertEquals(1, events)
   }
 
   @Test

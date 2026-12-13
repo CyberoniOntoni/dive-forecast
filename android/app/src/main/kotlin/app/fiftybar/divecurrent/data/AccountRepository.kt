@@ -1,5 +1,7 @@
 package app.fiftybar.divecurrent.data
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import app.fiftybar.divecurrent.data.api.AddSiteBody
 import app.fiftybar.divecurrent.data.api.ApiBlocked
 import app.fiftybar.divecurrent.data.api.ApiCodeSent
@@ -162,8 +164,22 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
     return authed { call(session.token) }
   }
 
+  /**
+   * The diver signed out (here or everywhere) or deleted the account: what their sign-in made private on the phone
+   * (the plan copies' `isOwner`) goes. Not a token that expired or a 401: a guide whose sign-in lapses at sea keeps
+   * the plans saved for the boat.
+   */
+  val signedOutByDiver: SharedFlow<Unit>
+    get() = _signedOutByDiver
+  private val _signedOutByDiver = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+  private fun endSession() {
+    sessions.set(null)
+    _signedOutByDiver.tryEmit(Unit)
+  }
+
   /** Forgets the token on this phone only. */
-  fun signOut() = sessions.set(null)
+  fun signOut() = endSession()
 
   /** Ends every session of the diver, the web's included, then forgets the token here. */
   suspend fun signOutEverywhere() {
@@ -173,7 +189,7 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
     } catch (e: ApiException.Server) {
       if (!e.signedOut) throw e
     }
-    sessions.set(null)
+    endSession()
   }
 
   /** Reports content to the moderators (FlagBody: a review is its site and author, a site its id, a diver a nickname). */
@@ -201,7 +217,7 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
     } catch (e: ApiException.Server) {
       if (!e.signedOut) throw e
     }
-    sessions.set(null)
+    endSession()
   }
 
   /**

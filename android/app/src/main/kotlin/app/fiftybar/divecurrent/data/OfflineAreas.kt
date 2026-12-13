@@ -10,6 +10,7 @@ import app.fiftybar.divecurrent.domain.OfflineArea
 import app.fiftybar.divecurrent.domain.SavedArea
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -151,6 +152,7 @@ class OfflineAreas(
   private suspend fun fetch(atollId: String, quiet: Boolean): SavedArea {
     val list = tryOrNull { repository.sites() }
     if (list == null || list.fromCache) throw IOException(NO_SIGNAL)
+    if (!list.kept) throw IOException(NO_ROOM)
     val atoll = list.value.atolls.firstOrNull { it.id == atollId }
     val sites = list.value.sites.filter { it.atollId == atollId }
     val box = OfflineArea.box(atoll?.bounds, sites) ?: throw IOException("This atoll has no sites to save.")
@@ -163,6 +165,7 @@ class OfflineAreas(
     val total = sites.size + atlas.size
     val done = AtomicInteger(0)
     val missed = AtomicInteger(0)
+    val full = AtomicBoolean(false)
     // With imagery to fetch after, the forecasts and reef shapes are the first part of the bar.
     val dataShare = if (imagery != null) DATA_SHARE else 1f
     fun tick() = _saving.update { it + (atollId to dataShare * done.incrementAndGet() / total) }
@@ -172,7 +175,10 @@ class OfflineAreas(
         sites.map { site ->
           async {
             gate.withPermit {
-              if (tryOrNull { repository.forecast(site.id) }?.fromCache != false) missed.incrementAndGet()
+              // Old (no signal) or not kept (phone storage full): either way no fresh copy for the boat.
+              val forecast = tryOrNull { repository.forecast(site.id) }
+              if (forecast == null || forecast.fromCache || !forecast.kept) missed.incrementAndGet()
+              if (forecast?.kept == false) full.set(true)
               // The page and its reports are worth having but not worth failing the save for.
               tryOrNull { repository.site(site.id) }
               tryOrNull { repository.reports(site.id) }
@@ -192,7 +198,7 @@ class OfflineAreas(
         }
       (siteJobs + tileJobs).awaitAll()
     }
-    if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(NO_SIGNAL)
+    if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(if (full.get()) NO_ROOM else NO_SIGNAL)
     val keys =
       sites.flatMap { listOf(Keys.site(it.id), Keys.forecast(it.id), Keys.reports(it.id)) } +
         AtlasOverlay.entries.map { Keys.atlas(it.folder, "index.json") } +
@@ -269,6 +275,7 @@ class OfflineAreas(
     /** The share of the progress bar for the forecasts and reef shapes; the imagery takes the rest. */
     const val DATA_SHARE = 0.3f
     const val NO_SIGNAL = "No signal: save this atoll when you are online."
+    const val NO_ROOM = "The phone's storage is full: free some space, then save this atoll again."
     val LIST = ListSerializer(SavedArea.serializer())
   }
 }

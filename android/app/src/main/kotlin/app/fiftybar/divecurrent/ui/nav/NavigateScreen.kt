@@ -12,6 +12,8 @@ import android.content.BroadcastReceiver
 import android.content.ContextWrapper
 import android.content.IntentFilter
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.derivedStateOf
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -166,20 +168,22 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
   KeepScreenOn()
 
   val reducedMotion = rememberReducedMotion()
-  // Ticks every second, so a fix that stops coming shows as lost instead of leaving the last readouts up as now.
-  var tick by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+  // Ticks every second, so a fix that stops coming shows as lost instead of leaving the last readouts up as now. Read
+  // only through derivedStateOf: the screen (map included) redraws when the lost seconds or "no fix yet" change, not
+  // every second while fixes come.
+  var tick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
   LaunchedEffect(Unit) {
     while (true) {
       delay(1_000)
       tick = SystemClock.elapsedRealtime()
     }
   }
-  val fixAgeMs = state.lastFixAt?.let { (tick - it).coerceAtLeast(0) } ?: 0L
+  val lostS by remember { derivedStateOf { state.lastFixAt?.let { at -> (tick - at).takeIf { it > NavReadouts.GPS_LOST_MS }?.div(1000) } } }
   val readout =
-    remember(state, target, fixAgeMs > NavReadouts.GPS_LOST_MS, fixAgeMs / 1000) {
-      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), fixAgeMs)
+    remember(state, target, lostS) {
+      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), lostS?.times(1000) ?: 0L)
     }
-  val firstFixLate = state.fixes.isEmpty() && tick - viewModel.startedAt > NavReadouts.FIRST_FIX_TIMEOUT_MS
+  val firstFixLate by remember { derivedStateOf { state.fixes.isEmpty() && tick - viewModel.startedAt > NavReadouts.FIRST_FIX_TIMEOUT_MS } }
 
   Scaffold(
     containerColor = colors.ink,

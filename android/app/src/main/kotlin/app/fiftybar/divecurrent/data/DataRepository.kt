@@ -36,7 +36,8 @@ import kotlinx.serialization.SerializationException
  * @property savedAt when this phone received it (Unix ms).
  * @property offlineError set when the fetch failed and this is the last copy; its message can be shown.
  */
-data class Loaded<T>(val value: T, val savedAt: Long, val offlineError: ApiException? = null) {
+/** [kept] is false when a fresh body could not be kept (phone storage full): shown now, but no copy for offline use. */
+data class Loaded<T>(val value: T, val savedAt: Long, val offlineError: ApiException? = null, val kept: Boolean = true) {
   val fromCache: Boolean
     get() = offlineError != null
 }
@@ -103,8 +104,8 @@ class DataRepository(
   private var planGeneration = 0
   private val planCopies = Mutex()
 
-  private suspend fun keepPlan(body: CachedBody, generation: Int) =
-    planCopies.withLock { if (generation == planGeneration) keep(body) }
+  private suspend fun keepPlan(body: CachedBody, generation: Int): Boolean =
+    planCopies.withLock { generation == planGeneration && keep(body) }
 
   /**
    * Signed out (or the account deleted): the plan copies go, since each holds `isOwner` for whoever was signed in, and
@@ -206,12 +207,13 @@ class DataRepository(
     key: String,
     serializer: KSerializer<T>,
     keep: Boolean = true,
-    store: suspend (CachedBody) -> Unit = ::keep,
+    store: suspend (CachedBody) -> Boolean = ::keep,
     fetch: suspend () -> String,
   ): Loaded<T> {
     var savedAt = 0L
-    val text = fetchOrCopy(key, fetch, keep, store, onFresh = { savedAt = it }) { error -> return cached(key, serializer, error) ?: throw error }
-    return Loaded(ApiJson.decodeFromString(serializer, text), savedAt)
+    var kept = true
+    val text = fetchOrCopy(key, fetch, keep, store, onFresh = { at, ok -> savedAt = at; kept = ok }) { error -> return cached(key, serializer, error) ?: throw error }
+    return Loaded(ApiJson.decodeFromString(serializer, text), savedAt, kept = kept)
   }
 
   /**
@@ -223,8 +225,8 @@ class DataRepository(
     key: String,
     noinline fetch: suspend () -> String,
     keep: Boolean = true,
-    noinline store: suspend (CachedBody) -> Unit = ::keep,
-    onFresh: (savedAt: Long) -> Unit = {},
+    noinline store: suspend (CachedBody) -> Boolean = ::keep,
+    onFresh: (savedAt: Long, kept: Boolean) -> Unit = { _, _ -> },
     onFailure: (ApiException) -> String,
   ): String {
     val text =
@@ -235,8 +237,8 @@ class DataRepository(
         return onFailure(e)
       }
     val savedAt = now()
-    if (keep) store(CachedBody(key, text, savedAt))
-    onFresh(savedAt)
+    val kept = !keep || store(CachedBody(key, text, savedAt))
+    onFresh(savedAt, kept)
     return text
   }
 
@@ -244,13 +246,14 @@ class DataRepository(
    * Keeps a fresh body. A phone with no room left (SQLiteFullException) or a damaged cache file must not turn a
    * fetch that worked into a crash: the body is still shown, only not kept for next time.
    */
-  private suspend fun keep(body: CachedBody) {
+  private suspend fun keep(body: CachedBody): Boolean =
     try {
       cache.put(body)
+      true
     } catch (_: SQLiteException) {
-      // Not kept; the next fetch tries again.
+      // Not kept; the next fetch tries again. An offline save counts it as missed (Loaded.kept).
+      false
     }
-  }
 
   private suspend fun <T> cached(key: String, serializer: KSerializer<T>, error: ApiException?): Loaded<T>? {
     val body = cache.get(key) ?: return null

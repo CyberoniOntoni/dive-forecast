@@ -101,12 +101,15 @@ class MapViewModel(private val repository: DataRepository, private val offline: 
   /**
    * On coming back to the map, and once a minute while it shows (MapScreen): fetch again once the Maldives hour has
    * moved past the one shown. Until the new map comes, the old hour's arrows go (rows() hides an outdated nowcast) and
-   * [MapUiState.outdatedWall] says so, so last hour's water never reads as now's.
+   * [MapUiState.outdatedWall] says so, so last hour's water never reads as now's. [whileShown] (the once-a-minute
+   * check) fetches only while the last load worked: offline it would fail every minute, and the network-back retry
+   * ([onNetworkBack]) fetches as soon as there is signal.
    */
-  fun refreshIfHourPassed(nowMs: Long = System.currentTimeMillis()) {
+  fun refreshIfHourPassed(nowMs: Long = System.currentTimeMillis(), whileShown: Boolean = false) {
     // Saved weeks move on with the clock, signal or not.
     lastSites?.let { sites -> _state.update { withRows(it, sites, lastNowcast, nowMs).copy(outdatedWall = outdated(lastNowcast, nowMs)) } }
     val wall = _state.value.maldivesWall ?: return
+    if (whileShown && _state.value.error != null) return
     if (!_state.value.loading && isEarlierHour(wall, nowMs)) refresh()
   }
 

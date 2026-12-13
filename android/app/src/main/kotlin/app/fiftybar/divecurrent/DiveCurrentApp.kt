@@ -16,10 +16,6 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.offline.OfflineManager
@@ -53,7 +49,7 @@ class DiveCurrentApp : Application() {
     offline = OfflineAreas(repository, File(filesDir, "offline-areas.json"), appScope, imagery)
     offline.refreshStale()
     // Signed out, signed out everywhere, or the account deleted: the phone's plan copies were that diver's.
-    appScope.launch { account.sessions.session.map { it != null }.distinctUntilChanged().drop(1).filter { !it }.collect { repository.dropPlanCopies() } }
+    appScope.launch { account.signedOutByDiver.collect { repository.dropPlanCopies() } }
   }
 
   private companion object {
