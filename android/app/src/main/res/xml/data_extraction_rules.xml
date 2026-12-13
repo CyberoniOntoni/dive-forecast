@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The sign-in token (shared prefs file "session") never leaves the phone: a restored copy would sign in elsewhere. -->
+<!--
+  The sign-in token (shared prefs file "session") never leaves the phone: a restored copy would sign in elsewhere.
+  The caches stay too: the forecast copies (Room), MapLibre's tiles and saved imagery (up to 512 MB) and the saved-atoll
+  list that points at them. Over the 25 MB quota Android skips the app's whole backup, so the small settings worth
+  keeping (map layers, the closed introduction, the picked atoll) would go with them.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="session.xml" />
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="session.xml" />
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
     </device-transfer>
 </data-extraction-rules>

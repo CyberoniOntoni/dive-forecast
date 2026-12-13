@@ -37,7 +37,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalUriHandler
+import app.fiftybar.divecurrent.ui.components.rememberSafeUriHandler
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -167,7 +167,7 @@ fun AccountScreen(
   val colors = CurrentTheme.colors
   var confirmEverywhere by remember { mutableStateOf(false) }
   var confirmDelete by remember { mutableStateOf(false) }
-  val uri = LocalUriHandler.current
+  val uri = rememberSafeUriHandler()
 
   // Signed out here, everywhere, or by the server: nothing left to show.
   LaunchedEffect(session) { if (session == null) onSignedOut() }

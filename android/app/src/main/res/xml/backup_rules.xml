@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older. The sign-in token (shared prefs file "session") is never backed up. -->
+<!-- Android 11 and older: as data_extraction_rules.xml. The token and the caches are never backed up, only settings. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="session.xml" />
+    <exclude domain="database" path="." />
+    <exclude domain="file" path="." />
 </full-backup-content>

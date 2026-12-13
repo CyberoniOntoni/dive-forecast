@@ -87,7 +87,11 @@ class SitePhotosViewModel(private val siteId: String, private val account: Accou
   fun reportText(field: String, reason: String, note: String) =
     send(FlagBody("text", siteId = siteId, field = field, reason = reason, note = note.ifBlank { null }))
 
+  /** Reports on their way, by what they are about: a second tap on the same one sends nothing more. */
+  private val reporting = mutableSetOf<FlagBody>()
+
   private fun send(body: FlagBody) {
+    if (!reporting.add(body)) return
     viewModelScope.launch {
       val line =
         try {
@@ -97,6 +101,8 @@ class SitePhotosViewModel(private val siteId: String, private val account: Accou
           "Sign in again first."
         } catch (e: ApiException) {
           e.message ?: "Could not send the report."
+        } finally {
+          reporting.remove(body)
         }
       _state.update { it.copy(reportNote = line) }
     }

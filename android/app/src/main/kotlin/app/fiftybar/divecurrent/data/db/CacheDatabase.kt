@@ -35,6 +35,9 @@ interface CachedBodyDao {
   /** The characters stored under these keys, about their size on the phone. At most [MAX_KEYS] keys. */
   @Query("SELECT COALESCE(SUM(LENGTH(json)), 0) FROM cached_body WHERE `key` IN (:keys)") suspend fun size(keys: List<String>): Long
 
+  /** Drops every copy whose key starts with [prefix] ("plan/"): what one diver's sign-in made private. */
+  @Query("DELETE FROM cached_body WHERE `key` LIKE :prefix || '%'") suspend fun deletePrefix(prefix: String)
+
   companion object {
     const val MAX_KEYS = 500
   }

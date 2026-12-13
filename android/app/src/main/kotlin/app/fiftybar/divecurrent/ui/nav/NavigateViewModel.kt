@@ -1,5 +1,6 @@
 package app.fiftybar.divecurrent.ui.nav
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.fiftybar.divecurrent.data.DataRepository
@@ -22,6 +23,13 @@ sealed interface GpsStatus {
   data class Error(val message: String) : GpsStatus
 }
 
+/** Where fixes come from, and how long one may go before the readouts count as lost ([lostAfterMs]). */
+enum class FixSource(val lostAfterMs: Long) {
+  Gps(NavReadouts.GPS_LOST_MS),
+  Network(NavReadouts.NETWORK_LOST_MS),
+  Approximate(NavReadouts.APPROXIMATE_LOST_MS),
+}
+
 data class NavState(
   val fixes: List<Fix> = emptyList(),
   val gps: GpsStatus = GpsStatus.Waiting,
@@ -32,6 +40,10 @@ data class NavState(
   val routeError: String? = null,
   /** Bumped to ask the map to frame the boat and the route. */
   val frame: Int = 0,
+  /** When the phone took the last fix, on [NavigateViewModel]'s clock (elapsed realtime); null before the first. */
+  val lastFixAt: Long? = null,
+  /** How the phone locates the boat now: GPS, or the network (GPS off, or only approximate location allowed). */
+  val source: FixSource = FixSource.Gps,
 )
 
 /**
@@ -41,16 +53,35 @@ data class NavState(
 class NavigateViewModel(
   private val destinationId: String,
   private val repository: DataRepository,
-  private val now: () -> Long = System::currentTimeMillis,
+  /** Elapsed realtime: steady while the phone's wall clock is set, and what the screen ages the last fix by. */
+  private val now: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
+  /**
+   * When the phone last started looking for a fix (following began, or a provider came back), on the same clock, for
+   * the first-fix timeout: time on the permission prompt or with location off does not count.
+   */
+  var startedAt: Long = now()
+    private set
+
   private val _state = MutableStateFlow(NavState())
   val state: StateFlow<NavState> = _state.asStateFlow()
   private var busy = false
   private var lastAskMs: Long? = null
 
-  fun onFix(fix: Fix) {
-    _state.update { it.copy(fixes = BoatNav.keepFixes(it.fixes, fix), gps = GpsStatus.Ok) }
+  /**
+   * [takenAt] is when the phone took the fix, on the same clock (Location.elapsedRealtimeNanos): a last-known fix
+   * handed over at start is aged from then, not from now, so it never reads as fresher than it is.
+   */
+  fun onFix(fix: Fix, takenAt: Long = now()) {
+    _state.update { it.copy(fixes = BoatNav.keepFixes(it.fixes, fix), gps = GpsStatus.Ok, lastFixAt = minOf(takenAt, now())) }
     maybeRoute(fix)
+  }
+
+  /** A provider is on again: an earlier "location is off" no longer holds; fixes are on their way from [source]. */
+  fun onGpsSearching(source: FixSource = FixSource.Gps) {
+    if (_state.value.fixes.isEmpty()) startedAt = now()
+    _state.update { it.copy(source = source) }
+    _state.update { if (it.gps is GpsStatus.Error) it.copy(gps = if (it.fixes.isEmpty()) GpsStatus.Waiting else GpsStatus.Ok) else it }
   }
 
   fun onGpsError(message: String) {

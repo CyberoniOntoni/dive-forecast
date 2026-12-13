@@ -10,9 +10,11 @@ import app.fiftybar.divecurrent.domain.OfflineArea
 import app.fiftybar.divecurrent.domain.SavedArea
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,14 +82,16 @@ class OfflineAreas(
   fun save(atollId: String, quiet: Boolean = false) {
     synchronized(jobs) {
       if (jobs[atollId]?.isActive == true) return
-      jobs[atollId] = scope.launch { run(atollId, quiet) }
+      jobs[atollId] = scope.launch { lockFor(atollId).withLock { run(atollId, quiet) } }
     }
   }
 
   /** Forgets the atoll and drops the copies no other saved atoll holds. Stops a save that is running for it. */
   fun remove(atollId: String) {
     val running = synchronized(jobs) { jobs.remove(atollId)?.also { it.cancel() } }
-    scope.launch {
+    // Under the atoll's lock, taken in the order asked: a save tapped again while this removal runs waits for it,
+    // rather than being undone by it halfway.
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { lockFor(atollId).withLock {
       read.await()
       // Let a stopped save finish stopping first: MapLibre may still be creating its region, which would be left behind.
       running?.join()
@@ -103,8 +107,12 @@ class OfflineAreas(
       repository.deleteCopies(OfflineArea.keysToDrop(area, _areas.value.values))
       update { it - atollId }
       _errors.update { it - atollId }
-    }
+    } }
   }
+
+  private val locks = HashMap<String, Mutex>()
+
+  private fun lockFor(atollId: String): Mutex = synchronized(locks) { locks.getOrPut(atollId) { Mutex() } }
 
   /** Saves again every atoll saved longer ago than [OfflineArea.REFRESH_AFTER_MS]: on start, and when the map has signal. */
   fun refreshStale() {
@@ -125,6 +133,8 @@ class OfflineAreas(
 
   private suspend fun run(atollId: String, quiet: Boolean) {
     read.await()
+    // A background refresh queued behind a removal of the same atoll: the diver removed it, so it stays removed.
+    if (quiet && atollId !in _areas.value) return
     _errors.update { it - atollId }
     _saving.update { it + (atollId to 0f) }
     try {
@@ -142,6 +152,7 @@ class OfflineAreas(
   private suspend fun fetch(atollId: String, quiet: Boolean): SavedArea {
     val list = tryOrNull { repository.sites() }
     if (list == null || list.fromCache) throw IOException(NO_SIGNAL)
+    if (!list.kept) throw IOException(NO_ROOM)
     val atoll = list.value.atolls.firstOrNull { it.id == atollId }
     val sites = list.value.sites.filter { it.atollId == atollId }
     val box = OfflineArea.box(atoll?.bounds, sites) ?: throw IOException("This atoll has no sites to save.")
@@ -154,6 +165,8 @@ class OfflineAreas(
     val total = sites.size + atlas.size
     val done = AtomicInteger(0)
     val missed = AtomicInteger(0)
+    val full = AtomicBoolean(false)
+    val missedTiles = AtomicInteger(0)
     // With imagery to fetch after, the forecasts and reef shapes are the first part of the bar.
     val dataShare = if (imagery != null) DATA_SHARE else 1f
     fun tick() = _saving.update { it + (atollId to dataShare * done.incrementAndGet() / total) }
@@ -163,7 +176,10 @@ class OfflineAreas(
         sites.map { site ->
           async {
             gate.withPermit {
-              if (tryOrNull { repository.forecast(site.id) }?.fromCache != false) missed.incrementAndGet()
+              // Old (no signal) or not kept (phone storage full): either way no fresh copy for the boat.
+              val forecast = tryOrNull { repository.forecast(site.id) }
+              if (forecast == null || forecast.fromCache || !forecast.kept) missed.incrementAndGet()
+              if (forecast?.kept == false) full.set(true)
               // The page and its reports are worth having but not worth failing the save for.
               tryOrNull { repository.site(site.id) }
               tryOrNull { repository.reports(site.id) }
@@ -175,15 +191,25 @@ class OfflineAreas(
         atlas.map { (folder, tile) ->
           async {
             gate.withPermit {
-              // Static files: one already kept is the same file.
-              if (!repository.hasCopy(Keys.atlas(folder, tile))) tryOrNull { repository.atlasTile(folder, tile) }
+              // Static files: one already kept is the same file. One that still has no copy after (no signal, or the
+              // phone's storage full) is counted, so the atoll does not read as saved with its reef shapes missing.
+              val key = Keys.atlas(folder, tile)
+              if (!repository.hasCopy(key)) {
+                tryOrNull { repository.atlasTile(folder, tile) }
+                if (!repository.hasCopy(key)) missedTiles.incrementAndGet()
+              }
               tick()
             }
           }
         }
       (siteJobs + tileJobs).awaitAll()
     }
-    if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(NO_SIGNAL)
+    if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(if (full.get()) NO_ROOM else NO_SIGNAL)
+    if (missedTiles.get() > 0 && !quiet) {
+      _errors.update {
+        it + (atollId to "${missedTiles.get()} of ${atlas.size} reef map tiles were not saved (no signal, or the phone's storage full): save again to fill them in.")
+      }
+    }
     val keys =
       sites.flatMap { listOf(Keys.site(it.id), Keys.forecast(it.id), Keys.reports(it.id)) } +
         AtlasOverlay.entries.map { Keys.atlas(it.folder, "index.json") } +
@@ -260,6 +286,7 @@ class OfflineAreas(
     /** The share of the progress bar for the forecasts and reef shapes; the imagery takes the rest. */
     const val DATA_SHARE = 0.3f
     const val NO_SIGNAL = "No signal: save this atoll when you are online."
+    const val NO_ROOM = "The phone could not store the forecasts (is its storage full?): free some space, then save this atoll again."
     val LIST = ListSerializer(SavedArea.serializer())
   }
 }

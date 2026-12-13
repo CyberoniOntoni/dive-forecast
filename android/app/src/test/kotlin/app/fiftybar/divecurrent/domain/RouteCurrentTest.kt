@@ -147,6 +147,32 @@ class RouteCurrentTest {
   }
 
   @Test
+  fun `a fix that stops coming blanks speed, steer and arrival instead of freezing them`() {
+    val target = LatLon(4 + 5 * nmLat, 73.5)
+    val fixes = listOf(Fix(4.0, 73.5, t0, 5.0, speedMs = 10 * BoatNav.MS_PER_KNOT, headingDeg = 0.0))
+    val fresh = NavReadouts.of(target, fixes, route(null), routeFailed = false, nowMs = t0, fixAgeMs = 5_000)!!
+    assertNull(fresh.gpsLostS)
+    assertNotNull(fresh.motion)
+    val lost = NavReadouts.of(target, fixes, route(null), routeFailed = false, nowMs = t0, fixAgeMs = 45_000)!!
+    assertEquals(45L, lost.gpsLostS)
+    assertNull(lost.motion)
+    assertNull(lost.steerDeg)
+    assertNull(lost.etaMinutes)
+    assertNull(lost.arrival)
+    assertFalse(lost.stopped)
+    // Distance from the last fix still shows.
+    assertEquals(fresh.remainingKm!!, lost.remainingKm!!, 1e-9)
+    // The note under the readouts gives no steer or course from the old fix either.
+    assertTrue(fresh.note.contains("Steer"))
+    assertFalse(lost.note.contains("Steer"))
+    assertFalse(lost.note.contains("course"))
+    assertNull(lost.veryStrongLine)
+    // By network, fixes come minutes apart: the same age is not lost.
+    val network = NavReadouts.of(target, fixes, route(null), false, t0, fixAgeMs = 45_000, lostAfterMs = NavReadouts.NETWORK_LOST_MS)!!
+    assertNull(network.gpsLostS)
+  }
+
+  @Test
   fun `asks for a route at first, then only off it, and never twice in 20 seconds`() {
     val boat = LatLon(4.0, 73.5)
     val onRoute = route(null)

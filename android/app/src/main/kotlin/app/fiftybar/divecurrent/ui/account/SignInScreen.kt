@@ -33,7 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import app.fiftybar.divecurrent.ui.components.rememberSafeUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,7 +52,7 @@ fun SignInScreen(onDone: () -> Unit, onBack: (() -> Unit)?, onScoreboard: (() ->
   val viewModel: SignInViewModel = viewModel { SignInViewModel(account) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val colors = CurrentTheme.colors
-  val uri = LocalUriHandler.current
+  val uri = rememberSafeUriHandler()
 
   LaunchedEffect(state.step) { if (state.step == SignInStep.Done) onDone() }
 

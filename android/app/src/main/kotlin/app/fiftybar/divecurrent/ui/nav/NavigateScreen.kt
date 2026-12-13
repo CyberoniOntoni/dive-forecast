@@ -1,5 +1,6 @@
 package app.fiftybar.divecurrent.ui.nav
 
+import app.fiftybar.divecurrent.ui.components.startActivitySafely
 import app.fiftybar.divecurrent.ui.components.RouteLimitation
 import app.fiftybar.divecurrent.ui.savedImageryBoxes
 
@@ -7,7 +8,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.ContextWrapper
+import android.content.IntentFilter
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.derivedStateOf
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -15,6 +21,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -160,7 +168,29 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
   KeepScreenOn()
 
   val reducedMotion = rememberReducedMotion()
-  val readout = remember(state, target) { NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis()) }
+  // Ticks every second, so a fix that stops coming shows as lost instead of leaving the last readouts up as now. Read
+  // only through derivedStateOf: the screen (map included) redraws when the lost seconds or "no fix yet" change, not
+  // every second while fixes come.
+  var tick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      delay(1_000)
+      tick = SystemClock.elapsedRealtime()
+    }
+  }
+  val lostS by remember { derivedStateOf { state.lastFixAt?.let { at -> (tick - at).takeIf { it > state.source.lostAfterMs }?.div(1000) } } }
+  val readout =
+    remember(state, target, lostS) {
+      val ageMs = lostS?.times(1000) ?: 0L
+      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), ageMs, state.source.lostAfterMs)
+    }
+  // By network the first fix can take as long as the gap between fixes.
+  val firstFixLate by remember {
+    derivedStateOf {
+      val wait = maxOf(NavReadouts.FIRST_FIX_TIMEOUT_MS, if (state.source == FixSource.Gps) 0L else state.source.lostAfterMs)
+      state.fixes.isEmpty() && tick - viewModel.startedAt > wait
+    }
+  }
 
   Scaffold(
     containerColor = colors.ink,
@@ -215,7 +245,7 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
                 OutlinedButton(
                   onClick = {
                     if (blocked) {
-                      context.startActivity(
+                      context.startActivitySafely(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                       )
                     } else {
@@ -228,8 +258,15 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
                 }
               }
             gps is GpsStatus.Error -> Text(gps.message, color = colors.stop)
+            readout == null && firstFixLate ->
+              Text(
+                if (state.source == FixSource.Gps) "No GPS fix yet. Out in the open, with a clear view of the sky, the phone finds one sooner."
+                else "No location yet. With GPS off or only approximate location allowed, the phone locates the boat by network, which at sea can take long or fail. Turn on precise location and GPS.",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.outgoing,
+              )
             readout == null -> Text("Waiting for GPS…", style = MaterialTheme.typography.titleMedium, color = colors.mist)
-            else -> Cockpit(readout, state.routeError, reducedMotion)
+            else -> Cockpit(readout, state.routeError, reducedMotion, state.source)
           }
           if (granted && !hasPreciseLocation(context)) {
             Text(
@@ -260,7 +297,7 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
  * in three cells, then any warning as a banner. Readable at arm's length on a moving boat.
  */
 @Composable
-private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boolean) {
+private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boolean, source: FixSource = FixSource.Gps) {
   val colors = CurrentTheme.colors
   val steer = readout.steerDeg?.let(BoatNav::formatBearing)
   Row(
@@ -295,6 +332,12 @@ private fun Cockpit(readout: NavReadout, routeError: String?, reducedMotion: Boo
     )
   }
   // Red only for very strong current ahead, the stop colour's one meaning; every other warning amber, as on the web.
+  readout.gpsLostS?.let { seconds ->
+    Banner(
+      "No ${if (source == FixSource.Gps) "GPS fix" else "location fix"} for ${BoatNav.formatDuration(seconds / 60.0).takeIf { seconds >= 60 } ?: "$seconds s"}: speed, steer and arrival are hidden until the phone finds the boat again. Distance is from the last fix.",
+      colors.outgoing,
+    )
+  }
   val danger = listOfNotNull(readout.veryStrongLine)
   val caution =
     listOfNotNull(
@@ -408,7 +451,20 @@ private fun KeepScreenOn() {
 @SuppressLint("MissingPermission")
 @Composable
 private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
-  LifecycleStartEffect(viewModel) {
+  // Location switched on or off (or GPS joining network location) from the quick settings shade, which does not stop
+  // the screen: pick the provider again rather than wait for the diver to leave and come back.
+  var providers by remember { mutableIntStateOf(0) }
+  DisposableEffect(context) {
+    val receiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          providers += 1
+        }
+      }
+    ContextCompat.registerReceiver(context, receiver, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    onDispose { context.unregisterReceiver(receiver) }
+  }
+  LifecycleStartEffect(viewModel, providers) {
     val manager = context.getSystemService(LocationManager::class.java)
     val provider =
       when {
@@ -421,12 +477,14 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
     // Every method overridden: before Android 11 they had no default, and a lambda would crash when one is called.
     val listener =
       object : LocationListener {
-        override fun onLocationChanged(location: Location) = viewModel.onFix(location.toFix())
+        override fun onLocationChanged(location: Location) = viewModel.onFix(location.toFix(), location.takenAt())
 
         override fun onProviderDisabled(provider: String) =
           viewModel.onGpsError("Location is off. Turn it on in the phone's settings to follow the boat.")
 
-        override fun onProviderEnabled(provider: String) {}
+        // Switched back on while following: Android can call onProviderDisabled on a fresh listener while the
+        // provider is still coming up, then this; without it "Location is off" would stay up (seen on the phone).
+        override fun onProviderEnabled(provider: String) = viewModel.onGpsSearching(viewModel.state.value.source)
 
         @Deprecated("Called only before Android 10")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
@@ -435,7 +493,20 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
       viewModel.onGpsError("Location is off. Turn it on in the phone's settings to follow the boat.")
     } else {
       try {
-        manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < 60_000 }?.let { viewModel.onFix(it.toFix()) }
+        val source =
+          when {
+            provider == LocationManager.GPS_PROVIDER -> FixSource.Gps
+            hasPreciseLocation(context) -> FixSource.Network
+            else -> FixSource.Approximate
+          }
+        viewModel.onGpsSearching(source)
+        // Only a recent one, aged from when it was taken (an older one would show as lost at once anyway), and only
+        // one newer than the fixes already kept: after a switch from GPS, the network's last fix can be older.
+        val newest = viewModel.state.value.lastFixAt
+        manager.getLastKnownLocation(provider)
+          ?.takeIf { SystemClock.elapsedRealtime() - it.takenAt() < source.lostAfterMs }
+          ?.takeIf { newest == null || it.takenAt() > newest }
+          ?.let { viewModel.onFix(it.toFix(), it.takenAt()) }
         manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
       } catch (_: SecurityException) {
         viewModel.onGpsError("Location is blocked for this app. Allow it in the phone's settings, then try again.")
@@ -451,6 +522,9 @@ private tailrec fun Context.findActivity(): Activity? =
     is ContextWrapper -> baseContext.findActivity()
     else -> null
   }
+
+/** When the phone took this fix, on the elapsed-realtime clock: steady while the wall clock or GPS time is set. */
+private fun Location.takenAt(): Long = elapsedRealtimeNanos / 1_000_000
 
 private fun Location.toFix(): Fix =
   Fix(

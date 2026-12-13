@@ -23,6 +23,14 @@ class MaldivesTimeTest {
   }
 
   @Test
+  fun `a copy whose hours are all past has no hour that is now`() {
+    assertEquals(null, MaldivesTime.nowIndexOrNull(listOf("2026-11-14T07:00", "2026-11-14T08:00"), now))
+    assertEquals(1, MaldivesTime.nowIndexOrNull(listOf("2026-11-15T08:00", "2026-11-15T09:00", "2026-11-15T10:00"), now))
+    assertEquals(0, MaldivesTime.nowIndexOrNull(listOf("2026-11-15T11:00"), now))
+    assertEquals(null, MaldivesTime.nowIndexOrNull(emptyList(), now))
+  }
+
+  @Test
   fun `the nearest hour is the map's hour, half past keeping the earlier one`() {
     fun at(utc: String) = Instant.parse(utc).toEpochMilli()
     // 09:48 in the Maldives opens on 10:00, as the map's nowcast does; the report form's "this hour" stays 09:00.

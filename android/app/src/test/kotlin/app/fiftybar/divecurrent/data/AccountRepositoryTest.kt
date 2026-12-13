@@ -6,6 +6,9 @@ import app.fiftybar.divecurrent.data.api.ReportRequest
 import app.fiftybar.divecurrent.data.session.Session
 import app.fiftybar.divecurrent.data.session.SessionStorage
 import app.fiftybar.divecurrent.data.session.SessionStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -164,6 +167,29 @@ class AccountRepositoryTest {
     assertEquals("Manta Ray", storage.saved?.nickname)
   }
 
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun `only a sign-out the diver chose says so, not a 401 or an expired token`() = runTest {
+    // The plan copies kept for the boat are dropped on this signal: a sign-in lapsing at sea must not take them.
+    var events = 0
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { account.signedOutByDiver.collect { events++ } }
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    server.enqueue(reply(401, """{"error":{"code":"unauthorized","message":"Sign in again."}}"""))
+    try {
+      account.fileReport("banana-reef", ReportRequest("2026-11-15T08:00", "outgoing", "mild"))
+      fail("expected SignedOutException")
+    } catch (_: SignedOutException) {}
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    nowMs = 10_000L
+    assertNull(account.me())
+    assertEquals(0, events)
+
+    nowMs = 1_000L
+    account.sessions.set(Session("t.sig", "Manta", 9000))
+    account.signOut()
+    assertEquals(1, events)
+  }
+
   @Test
   fun `signs out everywhere, then forgets the token`() = runTest {
     account.sessions.set(Session("t.sig", "Manta", 9000))
@@ -259,6 +285,24 @@ class AccountRepositoryTest {
     server.enqueue(reply(200, body))
     account.siteHistory("kuda-thila")
     assertEquals("Bearer t.sig", server.takeRequest().getHeader("Authorization"))
+  }
+
+  @Test
+  fun `a 401 for an older token leaves a newer sign-in alone`() = runTest {
+    account.sessions.set(Session("old.sig", "Manta", 9000))
+    // The answer comes back after the diver has signed in again with a new token.
+    server.dispatcher =
+      object : okhttp3.mockwebserver.Dispatcher() {
+        override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+          account.sessions.set(Session("new.sig", "Manta", 9000))
+          return reply(401, """{"error":{"code":"signed_out","message":"Sign in again."}}""")
+        }
+      }
+    try {
+      account.fileReport("kuda-haa", ReportRequest("2026-11-15T09:00", "incoming", "mild"))
+      fail("expected a signed-out answer")
+    } catch (_: SignedOutException) {}
+    assertEquals("new.sig", account.sessions.current()?.token)
   }
 
   private class MemoryStorage : SessionStorage {

@@ -93,18 +93,30 @@ class MapViewModel(private val repository: DataRepository, private val offline: 
     }
   }
 
-  private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?): MapUiState {
-    val rows = rows(sites, nowcast, saved)
+  private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?, nowMs: Long = System.currentTimeMillis()): MapUiState {
+    val rows = rows(sites, nowcast, saved, nowMs)
     return current.copy(rows = rows, savedRows = rows.count { it.fromSaved })
   }
 
-  /** On coming back to the map: fetch again once the Maldives hour has moved past the one shown. */
-  fun refreshIfHourPassed(nowMs: Long = System.currentTimeMillis()) {
+  /**
+   * On coming back to the map, and once a minute while it shows (MapScreen): fetch again once the Maldives hour has
+   * moved past the one shown. Until the new map comes, the old hour's arrows go (rows() hides an outdated nowcast) and
+   * [MapUiState.outdatedWall] says so, so last hour's water never reads as now's. [whileShown] (the once-a-minute
+   * check), after a failed load, tries again only every [RETRY_AFTER_ERROR_MS]: offline it would fail every minute,
+   * and the network-back retry ([onNetworkBack]) fetches as soon as there is signal.
+   */
+  fun refreshIfHourPassed(nowMs: Long = System.currentTimeMillis(), whileShown: Boolean = false) {
     // Saved weeks move on with the clock, signal or not.
-    lastSites?.let { sites -> _state.update { withRows(it, sites, lastNowcast) } }
+    lastSites?.let { sites -> _state.update { withRows(it, sites, lastNowcast, nowMs).copy(outdatedWall = outdated(lastNowcast, nowMs)) } }
     val wall = _state.value.maldivesWall ?: return
-    if (!_state.value.loading && isEarlierHour(wall, nowMs)) refresh()
+    if (_state.value.loading || !isEarlierHour(wall, nowMs)) return
+    if (whileShown && _state.value.error != null && nowMs - lastHourTry < RETRY_AFTER_ERROR_MS) return
+    lastHourTry = nowMs
+    refresh()
   }
+
+  /** When [refreshIfHourPassed] last fetched, for its back-off after a failed load. */
+  private var lastHourTry = 0L
 
   private var networkBack: Job? = null
 
@@ -168,6 +180,9 @@ class MapViewModel(private val repository: DataRepository, private val offline: 
   }
 
   companion object {
+    /** The minute check's wait between tries while the map's last load failed (offline at sea). */
+    const val RETRY_AFTER_ERROR_MS = 10 * 60_000L
+
     /** Tries after the network comes back: at once, then twice more while the load keeps failing. */
     private val NETWORK_BACK_TRIES_MS = listOf(0L, 4_000L, 15_000L)
 

@@ -20,10 +20,13 @@ import app.fiftybar.divecurrent.data.api.ApiSites
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.data.db.CachedBody
 import app.fiftybar.divecurrent.data.db.CachedBodyDao
+import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 
@@ -33,7 +36,8 @@ import kotlinx.serialization.SerializationException
  * @property savedAt when this phone received it (Unix ms).
  * @property offlineError set when the fetch failed and this is the last copy; its message can be shown.
  */
-data class Loaded<T>(val value: T, val savedAt: Long, val offlineError: ApiException? = null) {
+/** [kept] is false when a fresh body could not be kept (phone storage full): shown now, but no copy for offline use. */
+data class Loaded<T>(val value: T, val savedAt: Long, val offlineError: ApiException? = null, val kept: Boolean = true) {
   val fromCache: Boolean
     get() = offlineError != null
 }
@@ -90,8 +94,32 @@ class DataRepository(
    * A plan and its legs, kept for offline use like the forecast: a plan is read on the boat, often out of signal. The
    * copy is per plan, whoever is signed in; it holds nothing private but `isOwner`.
    */
-  suspend fun plan(id: String, token: String?): Loaded<ApiPlan> =
-    load("plan/$id", ApiPlan.serializer()) { api.plan(id, token).second }
+  suspend fun plan(id: String, token: String?): Loaded<ApiPlan> {
+    // A fetch made with the old sign-in that answers after sign-out must not put its `isOwner` copy back.
+    val generation = planGeneration
+    return load("plan/$id", ApiPlan.serializer(), store = { body -> keepPlan(body, generation) }) { api.plan(id, token).second }
+  }
+
+  /** Bumped (under [planCopies]) each time the plan copies are dropped. */
+  @Volatile private var planGeneration = 0
+  private val planCopies = Mutex()
+
+  private suspend fun keepPlan(body: CachedBody, generation: Int): Boolean =
+    planCopies.withLock { generation == planGeneration && keep(body) }
+
+  /**
+   * Signed out (or the account deleted): the plan copies go, since each holds `isOwner` for whoever was signed in, and
+   * a deleted account's plans are gone from the server too.
+   */
+  suspend fun dropPlanCopies() =
+    planCopies.withLock {
+      planGeneration++
+      try {
+        cache.deletePrefix("plan/")
+      } catch (_: SQLiteException) {
+        // Left; the next fetch of each plan replaces it.
+      }
+    }
 
   suspend fun cachedPlan(id: String): Loaded<ApiPlan>? = cached("plan/$id", ApiPlan.serializer(), null)
 
@@ -126,7 +154,7 @@ class DataRepository(
         if (e is ApiException.Server && e.code == "not_found") throw e
         return cached(key, ApiFlowShapes.serializer(), e)?.value ?: throw e
       }
-    cache.put(CachedBody(key, text, now()))
+    keep(CachedBody(key, text, now()))
     return shapes
   }
 
@@ -175,10 +203,17 @@ class DataRepository(
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
     fetchOrCopy(key, fetch) { error -> cache.get(key)?.json ?: throw error }
 
-  private suspend fun <T> load(key: String, serializer: KSerializer<T>, keep: Boolean = true, fetch: suspend () -> String): Loaded<T> {
+  private suspend fun <T> load(
+    key: String,
+    serializer: KSerializer<T>,
+    keep: Boolean = true,
+    store: suspend (CachedBody) -> Boolean = ::keep,
+    fetch: suspend () -> String,
+  ): Loaded<T> {
     var savedAt = 0L
-    val text = fetchOrCopy(key, fetch, keep, onFresh = { savedAt = it }) { error -> return cached(key, serializer, error) ?: throw error }
-    return Loaded(ApiJson.decodeFromString(serializer, text), savedAt)
+    var kept = true
+    val text = fetchOrCopy(key, fetch, keep, store, onFresh = { at, ok -> savedAt = at; kept = ok }) { error -> return cached(key, serializer, error) ?: throw error }
+    return Loaded(ApiJson.decodeFromString(serializer, text), savedAt, kept = kept)
   }
 
   /**
@@ -190,7 +225,8 @@ class DataRepository(
     key: String,
     noinline fetch: suspend () -> String,
     keep: Boolean = true,
-    onFresh: (savedAt: Long) -> Unit = {},
+    noinline store: suspend (CachedBody) -> Boolean = ::keep,
+    onFresh: (savedAt: Long, kept: Boolean) -> Unit = { _, _ -> },
     onFailure: (ApiException) -> String,
   ): String {
     val text =
@@ -201,10 +237,23 @@ class DataRepository(
         return onFailure(e)
       }
     val savedAt = now()
-    if (keep) cache.put(CachedBody(key, text, savedAt))
-    onFresh(savedAt)
+    val kept = !keep || store(CachedBody(key, text, savedAt))
+    onFresh(savedAt, kept)
     return text
   }
+
+  /**
+   * Keeps a fresh body. A phone with no room left (SQLiteFullException) or a damaged cache file must not turn a
+   * fetch that worked into a crash: the body is still shown, only not kept for next time.
+   */
+  private suspend fun keep(body: CachedBody): Boolean =
+    try {
+      cache.put(body)
+      true
+    } catch (_: SQLiteException) {
+      // Not kept; the next fetch tries again. An offline save counts it as missed (Loaded.kept).
+      false
+    }
 
   private suspend fun <T> cached(key: String, serializer: KSerializer<T>, error: ApiException?): Loaded<T>? {
     val body = cache.get(key) ?: return null
