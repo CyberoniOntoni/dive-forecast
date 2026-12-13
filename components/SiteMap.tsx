@@ -19,7 +19,7 @@ import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
 import { addMapLayers } from "@/lib/map-layers";
-import { loadMapView, saveMapView, spotlightZoom, type MapView } from "@/lib/map-view";
+import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
 import { nowcastGlance, type NowcastGlance } from "@/lib/nowcast-glance";
 import { pointDestinationId } from "@/lib/point-destination";
 import type { SiteNowcast } from "@/lib/nowcast";
@@ -183,17 +183,19 @@ function mountDiveMap(
   const reportView = () => {
     const bounds = map.getBounds();
     hooks.onView({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() });
-    // Kept for this tab, so "Back to map" (or the browser's back) opens the map where it was.
+    // Kept for this tab, so "Back to map" (or the browser's back) opens the map where it was, and for the next visit.
     const center = map.getCenter();
-    saveMapView({ lat: center.lat, lon: center.lng, zoom: map.getZoom() });
+    saveStartView({ lat: center.lat, lon: center.lng, zoom: map.getZoom() });
   };
   map.on("zoomend", () => {
     hooks.onZoom(map.getZoom());
   });
   map.on("moveend", reportView);
 
-  const saved = loadMapView();
+  // Where this tab or the last visit left the map; a first visit opens round Malé with arrows showing.
+  const saved = loadStartView();
   if (saved) map.setView(L.latLng(saved.lat, saved.lon), saved.zoom);
+  else if (siteGlances.length > 0) map.setView(L.latLng(FIRST_VIEW.lat, FIRST_VIEW.lon), FIRST_VIEW.zoom);
   else frameSites(L, map, siteGlances);
   // Layers credit themselves once the map has a view, so this goes after them: the open credits start with the
   // imagery credit.
