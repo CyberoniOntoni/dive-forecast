@@ -3,7 +3,7 @@ import { TideLine } from "@/components/TideLine";
 export default function Loading() {
   return (
     <main
-      className="mx-auto flex min-h-0 w-full max-w-3xl lg:max-w-6xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8"
+      className="mx-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8 lg:max-w-6xl"
       aria-busy="true"
     >
       <p className="sr-only">Loading</p>
@@ -20,7 +20,8 @@ export default function Loading() {
         <div className="h-8 w-2/3 max-w-sm rounded-xl bg-foam/15 sm:h-9" />
       </header>
       {/* Shaped like the forecast card (components/HourSlider.tsx), so the page does not jump when it arrives. */}
-      <section className="tideline-card surface px-5 pt-10 pb-5 sm:px-6 sm:pb-6">
+      {/* As wide as the page's left column (7 of 12) from 1024 px. */}
+      <section className="tideline-card surface px-5 pt-10 pb-5 sm:px-6 sm:pb-6 lg:w-[calc((100%-1.5rem)*7/12)]">
         <TideLine />
         <div className="flex min-w-0 items-center gap-4">
           <div className="size-28 shrink-0 animate-pulse rounded-full bg-foam/15 sm:size-32" />

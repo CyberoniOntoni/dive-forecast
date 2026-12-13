@@ -9,6 +9,8 @@
   --outgoing: #ffd089;
   /* Too strong. Not the incoming teal or the outgoing amber. */
   --stop: #ff7a8a;
+  /* The stop colour for small text on ink, lighter so 12 px words keep 4.5:1. */
+  --stop-text: #ffb3bc;
   /* The tide line: sea level, not the current, so neither of the flow colours. */
   --tide: #9fd8ff;
   --glass: rgba(14, 62, 82, 0.9);
@@ -175,6 +177,7 @@
     --incoming: #3ecfb8;
     --outgoing: #e0a24a;
     --stop: #d45266;
+    --stop-text: #ef8f9c;
     --tide: #6fb6e0;
     --glass: rgba(8, 22, 32, 0.88);
     --background: var(--ink);
@@ -279,7 +282,7 @@ body {
   padding: 0.25rem 1rem 0.4rem;
   font-size: 0.75rem;
   line-height: 1.25rem;
-  color: color-mix(in srgb, var(--foam) 62%, var(--ink));
+  color: color-mix(in srgb, var(--foam) 72%, var(--ink));
 }
 
 /* At the foot of a scrolling page, the page's own padding lines it up. */
@@ -333,6 +336,7 @@ main > .chart-credit {
     --incoming: #0f8a77;
     --outgoing: #b26a00;
     --stop: #c2253d;
+    --stop-text: #c2253d;
     --tide: #2a6f9a;
     --glass: #ffffff;
     --background: #ffffff;

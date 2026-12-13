@@ -321,7 +321,8 @@ function CurrentBits({ glance, age }: { glance: NowcastGlance; age: string | nul
   if (!hasForecast(glance)) {
     return <span className="shrink-0 text-xs text-foam/80">unavailable</span>;
   }
-  const color = glance.color ?? undefined;
+  // Very strong takes the lighter stop shade for small text, so the most important word is not the hardest to read.
+  const color = glance.tone === "stop" ? "var(--stop-text)" : (glance.color ?? undefined);
   // Full-strength words: confidence is its own mark (the bars), never a fade, so the words stay readable.
   return (
     <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs">

@@ -64,7 +64,7 @@ function close() {
 export function BetaInviteStrip() {
   const pathname = usePathname();
   const view = useSyncExternalStore(subscribe, () => (closedHere ? "hidden" : viewInBrowser()), viewOnServer);
-  // Only on the map and the account page: on a site page, a plan or the scoreboard the line is screen a phone needs.
+  // Only on the map and the account page: a site page, a plan or the scoreboard needs that line of a phone's screen more.
   if (view === "hidden" || !STRIP_PAGES.has(pathname)) return null;
 
   // Padded to a 40 px tall hit area (the strip's height), so the strip's one action is easy to tap.
