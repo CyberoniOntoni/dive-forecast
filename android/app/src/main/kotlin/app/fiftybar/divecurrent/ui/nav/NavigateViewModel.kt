@@ -33,7 +33,7 @@ data class NavState(
   val routeError: String? = null,
   /** Bumped to ask the map to frame the boat and the route. */
   val frame: Int = 0,
-  /** When the phone received the last fix, on [NavigateViewModel]'s clock (elapsed realtime); null before the first. */
+  /** When the phone took the last fix, on [NavigateViewModel]'s clock (elapsed realtime); null before the first. */
   val lastFixAt: Long? = null,
 )
 
@@ -59,8 +59,12 @@ class NavigateViewModel(
   private var busy = false
   private var lastAskMs: Long? = null
 
-  fun onFix(fix: Fix) {
-    _state.update { it.copy(fixes = BoatNav.keepFixes(it.fixes, fix), gps = GpsStatus.Ok, lastFixAt = now()) }
+  /**
+   * [takenAt] is when the phone took the fix, on the same clock (Location.elapsedRealtimeNanos): a last-known fix
+   * handed over at start is aged from then, not from now, so it never reads as fresher than it is.
+   */
+  fun onFix(fix: Fix, takenAt: Long = now()) {
+    _state.update { it.copy(fixes = BoatNav.keepFixes(it.fixes, fix), gps = GpsStatus.Ok, lastFixAt = minOf(takenAt, now())) }
     maybeRoute(fix)
   }
 

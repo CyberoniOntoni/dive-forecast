@@ -101,7 +101,7 @@ class DataRepository(
   }
 
   /** Bumped (under [planCopies]) each time the plan copies are dropped. */
-  private var planGeneration = 0
+  @Volatile private var planGeneration = 0
   private val planCopies = Mutex()
 
   private suspend fun keepPlan(body: CachedBody, generation: Int): Boolean =

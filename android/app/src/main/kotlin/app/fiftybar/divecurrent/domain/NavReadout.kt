@@ -66,7 +66,7 @@ object NavReadouts {
    * @param route the last route from the server, or null while the first is on its way.
    * @param routeFailed the last request for a route failed (or the destination is unknown).
    * @param nowMs the phone's clock, for the arrival time.
-   * @param fixAgeMs how long since the phone received the last fix (its own clock, not the fix's GPS time).
+   * @param fixAgeMs how long since the phone took the last fix (elapsed realtime, not the fix's GPS time).
    */
   fun of(
     destination: LatLon,

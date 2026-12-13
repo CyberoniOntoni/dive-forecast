@@ -469,7 +469,7 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
     // Every method overridden: before Android 11 they had no default, and a lambda would crash when one is called.
     val listener =
       object : LocationListener {
-        override fun onLocationChanged(location: Location) = viewModel.onFix(location.toFix())
+        override fun onLocationChanged(location: Location) = viewModel.onFix(location.toFix(), location.takenAt())
 
         override fun onProviderDisabled(provider: String) =
           viewModel.onGpsError("Location is off. Turn it on in the phone's settings to follow the boat.")
@@ -484,8 +484,10 @@ private fun FollowGps(context: Context, viewModel: NavigateViewModel) {
     } else {
       try {
         viewModel.onGpsSearching()
-        // Only a recent one: it starts the clock that ages fixes, so an older one would read as fresh for a while.
-        manager.getLastKnownLocation(provider)?.takeIf { System.currentTimeMillis() - it.time < NavReadouts.GPS_LOST_MS / 2 }?.let { viewModel.onFix(it.toFix()) }
+        // Only a recent one, aged from when it was taken: an older one would show as lost at once anyway.
+        manager.getLastKnownLocation(provider)
+          ?.takeIf { SystemClock.elapsedRealtime() - it.takenAt() < NavReadouts.GPS_LOST_MS }
+          ?.let { viewModel.onFix(it.toFix(), it.takenAt()) }
         manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
       } catch (_: SecurityException) {
         viewModel.onGpsError("Location is blocked for this app. Allow it in the phone's settings, then try again.")
@@ -501,6 +503,9 @@ private tailrec fun Context.findActivity(): Activity? =
     is ContextWrapper -> baseContext.findActivity()
     else -> null
   }
+
+/** When the phone took this fix, on the elapsed-realtime clock: steady while the wall clock or GPS time is set. */
+private fun Location.takenAt(): Long = elapsedRealtimeNanos / 1_000_000
 
 private fun Location.toFix(): Fix =
   Fix(
