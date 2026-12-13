@@ -1,5 +1,6 @@
 /**
- * The map's view and what the map page keeps per browser tab (where it was, whether the list is open). The Navigate
+ * The map's view and what the map page keeps per browser tab (where it was, whether the list is open), plus the last
+ * view in this browser for the next visit. The Navigate
  * tab's address and saved destination are in navigate-tab.ts.
  */
 
@@ -86,7 +87,7 @@ export function parseMapView(raw: string | null | undefined): SavedMapView | nul
   }
 }
 
-/** The view saved in this tab, or null. Storage is a convenience: any failure just frames every site. */
+/** The view saved in this tab, or null. Storage is a convenience: on any failure the map opens on FIRST_VIEW. */
 export function loadMapView(storage: SessionLike | undefined = tabStorage()): SavedMapView | null {
   try {
     return parseMapView(storage?.getItem(VIEW_KEY));
@@ -99,7 +100,7 @@ export function saveMapView(view: SavedMapView, storage: SessionLike | undefined
   try {
     storage?.setItem(VIEW_KEY, JSON.stringify(view));
   } catch {
-    // Blocked or full storage: the map frames every site next time.
+    // Blocked or full storage: the map opens on FIRST_VIEW next time.
   }
 }
 

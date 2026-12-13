@@ -213,7 +213,7 @@ describe("API v1 glance", () => {
       wayToward: "outgoing, toward SE",
       label: "very strong",
       tone: "stop",
-      opacity: 0.86,
+      opacity: 0.74,
       rank: 0,
       estimatedHeading: false,
     });

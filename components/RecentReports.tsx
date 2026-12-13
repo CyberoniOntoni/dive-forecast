@@ -10,7 +10,7 @@ function capital(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-/** The site's newest diver reports, each beside what the forecast said for that hour. */
+/** The site's newest diver reports, each beside what the forecast said for that hour. The page leaves it out when there are none. */
 export function RecentReports({ rows }: { rows: readonly RecentReportRow[] }) {
   return (
     <section
@@ -20,15 +20,11 @@ export function RecentReports({ rows }: { rows: readonly RecentReportRow[] }) {
       <h2 id="recent-reports-heading" className="card-title">
         Recent reports
       </h2>
-      {rows.length === 0 ? (
-        <p className="copy">No reports yet. Add one below after your dive.</p>
-      ) : (
-        <ul className="flex min-w-0 flex-col divide-y divide-foam/10">
-          {rows.map((row) => (
-            <ReportRow key={row.time + row.way + row.strength} row={row} />
-          ))}
-        </ul>
-      )}
+      <ul className="flex min-w-0 flex-col divide-y divide-foam/10">
+        {rows.map((row) => (
+          <ReportRow key={row.time + row.way + row.strength} row={row} />
+        ))}
+      </ul>
       {rows.some((row) => row.beforeAxis) ? (
         <p className="meta">
           * Filed when this site was still forecast as incoming or outgoing, before it showed a compass direction.

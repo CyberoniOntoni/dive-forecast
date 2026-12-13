@@ -7,6 +7,7 @@ import { BetaInviteStrip } from "@/components/BetaInviteStrip";
 import { ForecastIntro } from "@/components/ForecastIntro";
 import { BrandMark } from "@/components/BrandMark";
 import { MapPageLink } from "@/components/MapPageLink";
+import { SkipLink } from "@/components/SkipLink";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -31,9 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <a href="#content" className="skip-link">
-          Skip to content
-        </a>
+        <SkipLink target="content">Skip to content</SkipLink>
         <header className="chart-bar chart-bar-top flex print:hidden items-center justify-between gap-3">
           <MapPageLink
             href="/"

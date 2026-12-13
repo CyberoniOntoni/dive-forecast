@@ -167,3 +167,13 @@ describe("route words", () => {
     expect(routeArrowBearing("lagoon", "incoming", 300, 45)).toBe(45);
   });
 });
+
+describe("webPinOpacity", () => {
+  it("fades web pins less than the API's glance opacity, which the app relies on", async () => {
+    const { webPinOpacity, confidenceOpacity } = await import("./nowcast-glance");
+    expect(confidenceOpacity("low")).toBe(0.42);
+    expect(webPinOpacity("low")).toBeGreaterThan(confidenceOpacity("low"));
+    expect(webPinOpacity("medium")).toBeGreaterThan(confidenceOpacity("medium"));
+    expect(webPinOpacity("high")).toBe(1);
+  });
+});

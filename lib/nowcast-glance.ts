@@ -6,10 +6,21 @@ export function strengthLabel(strength: Strength): string {
   return strength === "too_strong" ? "very strong" : strength;
 }
 
-/** Low confidence draws quieter. High stays solid. */
+/**
+ * Low confidence draws quieter. High stays solid. This is the API's `glance.opacity`, which the Android app uses as
+ * its only confidence cue on pins, so it keeps a wide spread.
+ */
 export function confidenceOpacity(confidence: Confidence): number {
-  // Gentle: nearly every site is low confidence while reports are few, so a strong fade would dim the whole map. The
-  // web list and the site card show confidence as bars as well; this only quietens the arrow.
+  if (confidence === "low") return 0.42;
+  if (confidence === "medium") return 0.74;
+  return 1;
+}
+
+/**
+ * The web map's arrow fade: gentler than `confidenceOpacity`, because nearly every site is low confidence while
+ * reports are few and the web list and site card show confidence as bars as well. Web only; the API is unchanged.
+ */
+export function webPinOpacity(confidence: Confidence | null): number {
   if (confidence === "low") return 0.72;
   if (confidence === "medium") return 0.86;
   return 1;

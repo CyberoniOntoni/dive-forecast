@@ -220,8 +220,10 @@ body {
     top: 0;
     z-index: 1000;
   }
+  /* Vertical overflow reaches the page; a long unbroken word in user text is clipped instead of scrolling it sideways. */
   body:not(:has(#map-page)) main {
-    overflow: visible;
+    overflow-x: clip;
+    overflow-y: visible;
   }
   /* Anchors (#report, #about) land below the stuck header. */
   html:not(:has(#map-page)) {

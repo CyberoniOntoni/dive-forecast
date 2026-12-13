@@ -68,7 +68,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
                 </Link>
               )}
               {flag.diver.banned ? " (banned)" : ""}
-              {flag.kind === "diver" && flag.diver.about ? <span className="block whitespace-pre-line">About: {flag.diver.about}</span> : null}
+              {flag.kind === "diver" && flag.diver.about ? <span className="block whitespace-pre-line wrap-anywhere">About: {flag.diver.about}</span> : null}
             </p>
           ) : null}
           {flag.site ? (
@@ -78,16 +78,16 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
                 {flag.site.name}
               </Link>
               {flag.site.hidden ? " (hidden)" : ""}
-              {flag.kind === "site" && flag.site.howToDive ? <span className="block whitespace-pre-line">Notes: {flag.site.howToDive}</span> : null}
+              {flag.kind === "site" && flag.site.howToDive ? <span className="block whitespace-pre-line wrap-anywhere">Notes: {flag.site.howToDive}</span> : null}
             </p>
           ) : null}
           {flag.review ? (
-            <p className="text-sm whitespace-pre-line text-foam/85">
+            <p className="text-sm whitespace-pre-line wrap-anywhere text-foam/85">
               {flag.review.score}/5{flag.review.text ? `: ${flag.review.text}` : ""}
             </p>
           ) : null}
           {flag.texts.map((item) => (
-            <p key={item.label} className="text-sm whitespace-pre-line text-foam/85">
+            <p key={item.label} className="text-sm whitespace-pre-line wrap-anywhere text-foam/85">
               <span className="font-medium">{item.label}:</span> {item.text}
             </p>
           ))}

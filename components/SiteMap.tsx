@@ -20,7 +20,8 @@ import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
 import { addMapLayers } from "@/lib/map-layers";
 import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
-import { nowcastGlance, type NowcastGlance } from "@/lib/nowcast-glance";
+import { nowcastGlance, webPinOpacity, type NowcastGlance } from "@/lib/nowcast-glance";
+import { SkipLink } from "@/components/SkipLink";
 import { pointDestinationId } from "@/lib/point-destination";
 import type { SiteNowcast } from "@/lib/nowcast";
 import type { Site, Strength } from "@/lib/types";
@@ -102,7 +103,7 @@ function arrowFields(glance: NowcastGlance): ArrowFields | null {
   return {
     bearing: glance.arrowBearing,
     strength: glance.strength ?? "mild",
-    opacity: glance.opacity,
+    opacity: webPinOpacity(glance.confidence),
     label: glance.label,
     color: glance.color,
     estimated: glance.estimatedHeading,
@@ -609,9 +610,7 @@ export function SiteMap({
           />
         ) : null}
         {/* The list holds two stops per site: a keyboard user can jump past all of them to the map. */}
-        <a href="#site-map" className="skip-link">
-          Skip to the map
-        </a>
+        <SkipLink target="site-map">Skip to the map</SkipLink>
         {navigating ? null : (
           <CurrentOverlay
             siteGlances={siteGlances}

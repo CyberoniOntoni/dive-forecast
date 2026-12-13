@@ -194,14 +194,14 @@ function StopCard({ stop, number }: { stop: PlanStopView; number: number }) {
         </div>
         <Outlook stop={stop} />
         {stop.note ? (
-          <p className="whitespace-pre-line border-l-2 border-foam/25 pl-3 text-sm leading-6 text-foam/90">{stop.note}</p>
+          <p className="whitespace-pre-line wrap-anywhere border-l-2 border-foam/25 pl-3 text-sm leading-6 text-foam/90">{stop.note}</p>
         ) : null}
         {stop.howToDive ? (
           <details className="group text-sm text-foam/85">
             <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-foam/75 marker:content-none">
               <span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span> How to dive it
             </summary>
-            <p className="whitespace-pre-line leading-6">{stop.howToDive}</p>
+            <p className="whitespace-pre-line wrap-anywhere leading-6">{stop.howToDive}</p>
           </details>
         ) : null}
         {stop.reportHref ? (

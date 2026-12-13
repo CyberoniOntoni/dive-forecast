@@ -519,7 +519,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
         swatch.style.background = `rgb(${item.rgb})`;
-        swatch.style.height = `${Math.max(2, Math.round(item.width * 1.5))}px`;
+        swatch.style.height = `${Math.round(item.width * 2.5)}px`;
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);

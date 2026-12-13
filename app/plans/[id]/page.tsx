@@ -55,7 +55,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           </p>
         </div>
         {plan.notes ? (
-          <p className="whitespace-pre-line rounded-2xl bg-foam/[0.06] px-4 py-3 text-base leading-7 text-foam/90 ring-1 ring-foam/10">
+          <p className="whitespace-pre-line wrap-anywhere rounded-2xl bg-foam/[0.06] px-4 py-3 text-base leading-7 text-foam/90 ring-1 ring-foam/10">
             {plan.notes}
           </p>
         ) : null}

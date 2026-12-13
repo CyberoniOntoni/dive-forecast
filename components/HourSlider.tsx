@@ -5,7 +5,7 @@ import { useId, useMemo, useState, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
-import { compassWord, onCompass, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
+import { compassWord, confidenceOpacity, onCompass, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
 import type { BearingSource, Confidence, Direction, ForecastRoute, HourForecast, SeaBand, SeaStateHour, Strength } from "@/lib/types";
 
 const STRENGTH_LABEL: Record<Strength, string> = {
@@ -705,7 +705,7 @@ function WeekStrip({
             <linearGradient id={flowId} gradientUnits="userSpaceOnUse" x1={-0.5} x2={last + 0.5} y1={0} y2={0}>
               {hours.flatMap((hour, index) => {
                 const color = stripColor(hour, compass);
-                const opacity = stripOpacity(hour.confidence);
+                const opacity = confidenceOpacity(hour.confidence);
                 const width = last + 1;
                 return [
                   <stop key={`${hour.time}-a`} offset={index / width} stopColor={color} stopOpacity={opacity} />,
@@ -784,16 +784,6 @@ function releasePointer(event: PointerEvent<HTMLDivElement>) {
 }
 
 /** Very strong is the stop token; otherwise in/out colours, or foam where the way is a compass heading. */
-/**
- * How strongly each hour's band shows on the week strip. Wider apart than the map pins' fade, because the strip has no
- * other mark of which hours are better supported.
- */
-function stripOpacity(confidence: Confidence): number {
-  if (confidence === "low") return 0.42;
-  if (confidence === "medium") return 0.74;
-  return 1;
-}
-
 export function stripColor(hour: HourForecast, compass: boolean): string {
   if (hour.strength === "too_strong") return "var(--stop)";
   if (compass) return "var(--foam)";

@@ -119,7 +119,7 @@ export function CurrentOverlay({
     if (next.atollId && next.atollId !== filter.atollId) onFocusAtoll(next.atollId);
   }
 
-  /** On a phone the open list covers half the map, so it folds down to show the site; the search stays. */
+  /** On a phone the open list covers most of the map, so it folds down to show the site; the search stays. */
   function showOnMap(siteId: string) {
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
       onAddingChange(false);

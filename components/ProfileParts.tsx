@@ -17,9 +17,10 @@ export type BadgeCard = { id: BadgeId; label: string; detail: string; earned: bo
 
 /**
  * Badges: the earned ones as lit cards, then the rest folded under "N more to earn", so a new diver's page is not a long
- * list of locked badges before the settings.
+ * list of locked badges before the settings. `own`: the diver's own page, which speaks to them ("to earn"); another
+ * diver's page says "not earned yet".
  */
-export function BadgeGrid({ badges }: { badges: readonly BadgeCard[] }) {
+export function BadgeGrid({ badges, own = false }: { badges: readonly BadgeCard[]; own?: boolean }) {
   const earned = badges.filter((badge) => badge.earned);
   const locked = badges.filter((badge) => !badge.earned);
   return (
@@ -36,7 +37,7 @@ export function BadgeGrid({ badges }: { badges: readonly BadgeCard[] }) {
               aria-hidden="true"
               className="inline-block h-2 w-2 rotate-45 border-t-2 border-r-2 border-current transition-transform group-open:rotate-135"
             />
-            {locked.length} more to earn
+            {own ? `${locked.length} more to earn` : `${locked.length} not earned yet`}
           </summary>
           <div className="mt-2">
             <BadgeList badges={locked} />
