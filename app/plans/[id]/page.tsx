@@ -84,7 +84,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         // One tap to any day of a long trip; stays at the top while the days scroll by.
         <nav
           aria-label="Days"
-          className="sticky top-0 z-10 -mx-4 flex shrink-0 gap-1.5 overflow-x-auto bg-[color-mix(in_srgb,var(--ink)_88%,transparent)] px-4 py-2 backdrop-blur-md [scrollbar-width:none] print:hidden sm:-mx-8 sm:px-8"
+          className="sticky top-[var(--page-top,0px)] z-10 -mx-4 flex shrink-0 gap-1.5 overflow-x-auto bg-[color-mix(in_srgb,var(--ink)_88%,transparent)] px-4 py-2 backdrop-blur-md [scrollbar-width:none] print:hidden sm:-mx-8 sm:px-8"
         >
           {plan.days.map((day, index) => {
             const dayWarned = warnedCount(day.stops);

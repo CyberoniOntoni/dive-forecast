@@ -209,6 +209,8 @@ body {
  */
 @supports selector(:has(a)) {
   body:not(:has(#map-page)) {
+    /* How far a page's own sticky bar sits from the top: below the stuck header (one 44 px row and padding, 57 px). */
+    --page-top: 3.6rem;
     height: auto;
     min-height: 100dvh;
     overflow: visible;

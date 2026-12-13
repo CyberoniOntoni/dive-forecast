@@ -175,7 +175,7 @@ showing a saved copy later must not present it as the current hour.
         "time": "2026-11-15T09:00", "direction": "incoming", "strength": "mild", "confidence": "medium", "levelM": 0.12,
         "glance": {
           "arrowBearing": 131, "way": "running SE", "spokenWay": "running SE along the reef",
-          "wayToward": "running SE along the reef", "label": "mild", "tone": "along", "opacity": 0.74, "rank": 2,
+          "wayToward": "running SE along the reef", "label": "mild", "tone": "along", "opacity": 0.86, "rank": 2,
           "estimatedHeading": false
         }
       },

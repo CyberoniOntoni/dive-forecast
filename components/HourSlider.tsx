@@ -548,12 +548,16 @@ function DayTurns({
 }) {
   const turns = dayTurns(hours, selected);
   const date = hours[selected].time.slice(0, 10);
+  // The week's first and last days are partly outside the series: no turn there says nothing about the rest of the day.
+  const partDay = hours.filter((item) => item.time.slice(0, 10) === date).length < 24;
   const day = date === today ? "today" : `on ${shortDayName(date, today)}`;
   return (
     <div className="mt-3">
       <p className="eyebrow !text-foam/70">Turns {day}</p>
       {turns.length === 0 ? (
-        <p className="meta mt-1">No turn this day: it runs one way throughout.</p>
+        <p className="meta mt-1">
+          {partDay ? "No turn in the hours the forecast covers this day." : "No turn this day: it runs one way throughout."}
+        </p>
       ) : (
         <ul className="mt-1.5 flex flex-wrap gap-1.5">
           {turns.map((index) => (

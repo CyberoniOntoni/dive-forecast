@@ -43,8 +43,8 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
             {/* Below 420 px the three tabs and the account button need the room: the mark alone stands for the name. */}
             <span className="min-w-0 max-[419px]:sr-only">
               <span className="chart-name block">50Bar</span>
-              {/* On a phone the map and the forecast need the height more than the tagline. */}
-              <span className="chart-line hidden sm:block">Maldives dive sites, incoming or outgoing right now.</span>
+              {/* Below 1024 px the tagline would wrap and grow the stuck header; the map and the forecast need the height more. */}
+              <span className="chart-line hidden lg:block">Maldives dive sites, incoming or outgoing right now.</span>
             </span>
           </MapPageLink>
           <div className="flex shrink-0 items-center gap-1">

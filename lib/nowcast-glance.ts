@@ -8,8 +8,10 @@ export function strengthLabel(strength: Strength): string {
 
 /** Low confidence draws quieter. High stays solid. */
 export function confidenceOpacity(confidence: Confidence): number {
-  if (confidence === "low") return 0.42;
-  if (confidence === "medium") return 0.74;
+  // Gentle: nearly every site is low confidence while reports are few, so a strong fade would dim the whole map. The
+  // web list and the site card show confidence as bars as well; this only quietens the arrow.
+  if (confidence === "low") return 0.72;
+  if (confidence === "medium") return 0.86;
   return 1;
 }
 
