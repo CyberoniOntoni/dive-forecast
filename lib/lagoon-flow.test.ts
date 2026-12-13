@@ -204,7 +204,7 @@ describe("lagoon glance", () => {
       },
       true,
     );
-    expect(glance.spoken).toBe("Thila, running E, mild, low");
+    expect(glance.spoken).toBe("Thila, running E, mild, low confidence");
     expect(glance.arrowBearing).toBe(90);
   });
 });

@@ -23,7 +23,7 @@ import { loadMapView, saveMapView, spotlightZoom, type MapView } from "@/lib/map
 import { nowcastGlance, type NowcastGlance } from "@/lib/nowcast-glance";
 import { pointDestinationId } from "@/lib/point-destination";
 import type { SiteNowcast } from "@/lib/nowcast";
-import type { Site, Strength } from "@/lib/types";
+import type { Confidence, Site, Strength } from "@/lib/types";
 
 type Point = { lat: number; lon: number };
 type LeafletLib = typeof import("leaflet");
@@ -102,7 +102,7 @@ function arrowFields(glance: NowcastGlance): ArrowFields | null {
   return {
     bearing: glance.arrowBearing,
     strength: glance.strength ?? "mild",
-    opacity: glance.opacity,
+    opacity: pinArrowOpacity(glance.confidence ?? "low"),
     label: glance.label,
     color: glance.color,
     estimated: glance.estimatedHeading,
@@ -124,7 +124,16 @@ function strengthBadge(strength: string): string {
 function arrowPin(spoken: string, arrow: ArrowFields, strengthMark: string): string {
   const length = ARROW_LENGTH[arrow.strength];
   const half = ARROW_WIDTH / 2;
-  return `<div style="width:${PIN_SIZE}px;height:${PIN_SIZE}px;position:relative;opacity:${arrow.opacity}" aria-label="${spoken}"><div style="position:absolute;left:50%;top:50%;width:${ARROW_WIDTH}px;height:${length}px;margin-left:-${half}px;margin-top:-${length}px;transform:rotate(${arrow.bearing}deg);transform-origin:${half}px ${length}px;color:${arrow.color}"><svg width="${ARROW_WIDTH}" height="${length}" viewBox="0 0 ${ARROW_WIDTH} ${length}" overflow="visible" aria-hidden="true">${arrowSvgBody(arrow.strength, arrow.estimated)}</svg></div><span style="position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:999px;background:${arrow.color};box-shadow:0 0 0 2px var(--ink)"></span>${strengthMark}</div>`;
+  // A dark disc under the dot and a dark halo round the arrow keep the pin readable over satellite imagery and the
+  // flow particles. Confidence softens only the arrow, never the disc, so a low-confidence pin is still easy to find.
+  return `<div style="width:${PIN_SIZE}px;height:${PIN_SIZE}px;position:relative" aria-label="${spoken}"><span style="position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:999px;background:rgba(6,34,46,0.82);box-shadow:0 0 0 1.5px ${arrow.color},0 1px 6px rgba(0,0,0,0.45)"></span><div style="position:absolute;left:50%;top:50%;width:${ARROW_WIDTH}px;height:${length}px;margin-left:-${half}px;margin-top:-${length}px;transform:rotate(${arrow.bearing}deg);transform-origin:${half}px ${length}px;color:${arrow.color};opacity:${arrow.opacity};filter:drop-shadow(0 0 1.5px rgba(6,34,46,0.95))"><svg width="${ARROW_WIDTH}" height="${length}" viewBox="0 0 ${ARROW_WIDTH} ${length}" overflow="visible" aria-hidden="true">${arrowSvgBody(arrow.strength, arrow.estimated)}</svg></div><span style="position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:999px;background:${arrow.color}"></span>${strengthMark}</div>`;
+}
+
+/** How much a pin's arrow fades with confidence: gentler than the API's opacity, so low pins stay legible. */
+export function pinArrowOpacity(confidence: Confidence): number {
+  if (confidence === "low") return 0.72;
+  if (confidence === "medium") return 0.86;
+  return 1;
 }
 
 /** `phoneBottom`: how much of a phone map's bottom edge a panel covers (the closed site sheet by default). */
@@ -604,6 +613,10 @@ export function SiteMap({
             onHeight={setNavCover}
           />
         ) : null}
+        {/* The list holds two stops per site: a keyboard user can jump past all of them to the map. */}
+        <a href="#site-map" className="skip-link">
+          Skip to the map
+        </a>
         {navigating ? null : (
           <CurrentOverlay
             siteGlances={siteGlances}
@@ -621,7 +634,7 @@ export function SiteMap({
           />
         )}
         {/* h-full: the page body is a 100dvh column. Without it the map collapses on a wide window. */}
-        <div className="relative z-0 h-full min-h-0 min-w-0 flex-1">
+        <div id="site-map" tabIndex={-1} className="relative z-0 h-full min-h-0 min-w-0 flex-1 focus:outline-none">
           <LeafletMap
             siteGlances={siteGlances}
             maldivesWall={maldivesWall}

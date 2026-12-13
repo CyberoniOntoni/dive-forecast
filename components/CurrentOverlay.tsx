@@ -53,12 +53,12 @@ function maldivesHourTitle(wall: string): string {
 /** Phone: bottom sheet. Wide window: a fixed column beside the map, not an overlay. */
 const SHEET_CLASS = `now-sheet ${DOCKED_PANEL_CLASS} max-h-full overflow-x-hidden bg-ink pb-[env(safe-area-inset-bottom)] shadow-lg lg:pb-0`;
 
-/* Open phone sheet stays at most half the viewport so the map stays visible. 50dvh is the fallback when clamp is unavailable. */
+/* Open phone sheet stays under two thirds of the viewport so the map stays visible. 62dvh is the fallback when clamp is unavailable. */
 const SHEET_STYLE = `
 @media (max-width: 1023px) {
   .now-sheet[data-open="true"] {
-    max-height: 50dvh !important;
-    max-height: clamp(11rem, calc(100% - 50dvh), 50dvh) !important;
+    max-height: 62dvh !important;
+    max-height: clamp(11rem, calc(100% - 38dvh), 62dvh) !important;
   }
   /* W10: add form needs more sheet; closed sheet still leaves half the map. */
   .now-sheet[data-open="true"][data-adding="true"] {
@@ -172,24 +172,12 @@ export function CurrentOverlay({
         </div>
       </div>
       <div id="now-sheet-body" className={expanded ? "block" : "hidden lg:block"}>
-        <p className="px-3 pt-3 text-xs leading-5 tabular-nums text-foam/75">{maldivesHourTitle(maldivesWall)}</p>
-        <div className="flex flex-col gap-2 px-3 py-3">
-          <button
-            type="button"
-            className="min-h-11 w-full rounded-full border border-incoming/50 px-3 text-sm font-semibold hover:bg-foam/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
-            aria-expanded={adding}
-            aria-controls={adding ? "add-site-form" : undefined}
-            onClick={() => onAddingChange(!adding)}
-          >
-            {adding ? "Close" : "Add site"}
-          </button>
-          {adding ? <AddSiteForm point={draft} onAdded={onAdded} /> : null}
-        </div>
-        <div className="flex flex-col gap-2 px-3 pb-3" role="search">
-          <label className="sr-only" htmlFor="site-search">
-            Search sites
-          </label>
+        {/* Search and atoll share one row, and the hour and "Add site" another, so an open phone sheet shows sites. */}
+        <div className="flex flex-col gap-2 px-3 pt-3 pb-2" role="search">
           <div className="flex min-w-0 gap-2">
+            <label className="sr-only" htmlFor="site-search">
+              Search sites
+            </label>
             <input
               id="site-search"
               type="search"
@@ -198,8 +186,29 @@ export function CurrentOverlay({
               maxLength={80}
               value={filter.query}
               onChange={(event) => changeFilter({ ...filter, query: event.target.value })}
-              className={`${SEARCH_FIELD_CLASS} w-full flex-1`}
+              className={`${SEARCH_FIELD_CLASS} w-full min-w-0 flex-[3]`}
             />
+            <label className="sr-only" htmlFor="site-atoll">
+              Atoll
+            </label>
+            <select
+              id="site-atoll"
+              value={filter.atollId}
+              onChange={(event) => changeFilter({ ...filter, atollId: event.target.value })}
+              className="field w-full min-w-0 flex-[2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
+            >
+              <option value="">All atolls</option>
+              {atolls.map((atoll) => (
+                <option key={atoll.id} value={atoll.id}>
+                  {atoll.name} ({atoll.count})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex min-h-11 items-center justify-between gap-2 px-3 pb-2">
+          <p className="text-xs tabular-nums text-foam/80">{maldivesHourTitle(maldivesWall)}</p>
+          <div className="flex items-center gap-1">
             {filtered ? (
               <button
                 type="button"
@@ -207,29 +216,27 @@ export function CurrentOverlay({
                   changeFilter({ query: "", atollId: "" });
                   onSpotlight(null);
                 }}
-                className="button-quiet shrink-0 px-3 font-normal hover:bg-foam/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
+                className="min-h-11 rounded-full px-3 text-sm text-foam/80 hover:bg-foam/10 hover:text-foam focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
               >
                 Clear
               </button>
             ) : null}
+            <button
+              type="button"
+              className="min-h-11 rounded-full border border-incoming/50 px-4 text-sm font-semibold hover:bg-foam/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
+              aria-expanded={adding}
+              aria-controls={adding ? "add-site-form" : undefined}
+              onClick={() => onAddingChange(!adding)}
+            >
+              {adding ? "Close" : "+ Add site"}
+            </button>
           </div>
-          <label className="sr-only" htmlFor="site-atoll">
-            Atoll
-          </label>
-          <select
-            id="site-atoll"
-            value={filter.atollId}
-            onChange={(event) => changeFilter({ ...filter, atollId: event.target.value })}
-            className="field w-full min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
-          >
-            <option value="">All atolls (sites in view)</option>
-            {atolls.map((atoll) => (
-              <option key={atoll.id} value={atoll.id}>
-                {atoll.name} ({atoll.count})
-              </option>
-            ))}
-          </select>
         </div>
+        {adding ? (
+          <div className="px-3 pb-3">
+            <AddSiteForm point={draft} onAdded={onAdded} />
+          </div>
+        ) : null}
         <nav aria-label="Dive sites">
           <ul className="pb-2">
             {ranked.map((item) => (
@@ -312,17 +319,35 @@ export function hasForecast(
 
 function CurrentBits({ glance, age }: { glance: NowcastGlance; age: string | null }) {
   if (!hasForecast(glance)) {
-    return <span className="shrink-0 text-xs text-foam/70">unavailable</span>;
+    return <span className="shrink-0 text-xs text-foam/80">unavailable</span>;
   }
   const color = glance.color ?? undefined;
+  // Full-strength words: confidence is its own mark (the bars), never a fade, so the words stay readable.
   return (
-    <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs" style={{ opacity: glance.opacity }}>
+    <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs">
       <span className="font-medium" style={{ color }}>
         {glance.way}
       </span>
       <span style={{ color }}>{glance.label}</span>
-      <span>{glance.confidence}</span>
-      {age ? <span className="tabular-nums text-foam/70">{age}</span> : null}
+      <ConfidenceBars confidence={glance.confidence} />
+      {age ? <span className="tabular-nums text-foam/80">{age}</span> : null}
+    </span>
+  );
+}
+
+/** One, two or three short bars for low, medium and high confidence, as on the site page's forecast card. */
+export function ConfidenceBars({ confidence }: { confidence: "low" | "medium" | "high" }) {
+  const lit = confidence === "low" ? 1 : confidence === "medium" ? 2 : 3;
+  return (
+    <span className="flex items-end gap-[2px]" role="img" aria-label={`${confidence} confidence`} title={`${confidence} confidence`}>
+      {[0, 1, 2].map((bar) => (
+        <span
+          key={bar}
+          aria-hidden="true"
+          className={`w-[3px] rounded-full ${bar < lit ? "bg-foam" : "bg-foam/30"}`}
+          style={{ height: 5 + bar * 3 }}
+        />
+      ))}
     </span>
   );
 }

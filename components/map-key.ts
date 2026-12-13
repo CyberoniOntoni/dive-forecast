@@ -24,6 +24,7 @@ export const MAP_KEY_STYLE = `
 .dive-map.leaflet-container .leaflet-control-attribution:not(.dive-credit-open)>*{display:none}
 .dive-map.leaflet-container .leaflet-control-attribution:not(.dive-credit-open)::before{content:"";width:18px;height:18px;background:currentColor;color:var(--foam);-webkit-mask:url("data:image/svg+xml,${encodeURIComponent(INFO_ICON.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"'))}") center/contain no-repeat;mask:url("data:image/svg+xml,${encodeURIComponent(INFO_ICON.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"'))}") center/contain no-repeat}
 .dive-map-key{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.leaflet-top.leaflet-right:has(.leaflet-control-layers-expanded) .dive-map-key{visibility:hidden}
 .dive-map-key-button{box-sizing:content-box;width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:14px;border:1px solid color-mix(in srgb, var(--foam) 18%, transparent);background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);cursor:pointer}
 .dive-map-key-button[aria-expanded="true"]{background:var(--foam);color:var(--ink)}
 .dive-map-key-button:focus-visible{outline:2px solid var(--incoming);outline-offset:2px}

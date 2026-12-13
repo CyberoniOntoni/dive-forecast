@@ -126,7 +126,8 @@ export function HourSlider({
           </p>
           {bearing != null && !compass ? (
             <p className="copy">
-              {hour.direction === "incoming" ? "Into the atoll" : "Out of the atoll"}, toward {compassWord(bearing)}
+              {hour.direction === "incoming" ? "Into the atoll" : "Out of the atoll"}, toward{"\u00a0"}
+              {compassWord(bearing)}
             </p>
           ) : null}
           <p className={`mt-0.5 text-lg font-medium sm:text-xl ${strengthTone(hour.strength)}`}>{STRENGTH_LABEL[hour.strength]}</p>
@@ -143,6 +144,7 @@ export function HourSlider({
           <p className="meta">{flowNext.when}</p>
         </div>
       </div>
+      <DayTurns hours={hours} selected={selected} today={today} compass={compass} wordFor={wordFor} onPick={setIndex} />
       {seaState == null ? null : <SeaLine sea={sea} stale={seaStale} />}
       {bearing != null && bearingSource === "fallback" ? (
         <p className="mt-3 meta">
@@ -151,6 +153,12 @@ export function HourSlider({
       ) : null}
 
       <div className="mt-6">
+        {/* The picked hour, right over the chart and slider, so scrubbing shows the answer without scrolling up. */}
+        <p aria-hidden="true" className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+          <span className="font-medium text-foam/80">{hourWhen(hour.time, today)}</span>
+          <span className={`font-semibold ${tone}`}>{way}</span>
+          <span className={`font-medium ${strengthTone(hour.strength)}`}>{STRENGTH_LABEL[hour.strength]}</span>
+        </p>
         <WeekLegend up={wordFor("incoming")} down={wordFor("outgoing")} compass={compass} />
         <WeekStrip hours={hours} levels={levels} selected={selected} nowIndex={nowIndex} compass={compass} today={today} onPick={setIndex} />
         {seaByTime.size > 0 ? <SeaStrip hours={hours} seaByTime={seaByTime} selected={selected} nowIndex={nowIndex} /> : null}
@@ -510,6 +518,63 @@ export function nextFlowChange(hours: readonly HourForecast[], from: number): nu
   return null;
 }
 
+/** The hours on the picked day where the water turns: each is the first hour running the new way. */
+export function dayTurns(hours: readonly HourForecast[], selected: number): number[] {
+  const date = hours[selected]?.time.slice(0, 10);
+  if (date == null) return [];
+  const turns: number[] = [];
+  for (let index = 1; index < hours.length; index += 1) {
+    if (hours[index].time.slice(0, 10) !== date) continue;
+    if (hours[index].direction !== hours[index - 1].direction) turns.push(index);
+  }
+  return turns;
+}
+
+/** "Turns today": a chip per turn of the picked day; a tap moves the slider there. */
+function DayTurns({
+  hours,
+  selected,
+  today,
+  compass,
+  wordFor,
+  onPick,
+}: {
+  hours: readonly HourForecast[];
+  selected: number;
+  today: string;
+  compass: boolean;
+  wordFor: (direction: Direction) => string;
+  onPick: (index: number) => void;
+}) {
+  const turns = dayTurns(hours, selected);
+  const date = hours[selected].time.slice(0, 10);
+  const day = date === today ? "today" : `on ${shortDayName(date, today)}`;
+  return (
+    <div className="mt-3">
+      <p className="eyebrow !text-foam/70">Turns {day}</p>
+      {turns.length === 0 ? (
+        <p className="meta mt-1">No turn this day: it runs one way throughout.</p>
+      ) : (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+          {turns.map((index) => (
+            <li key={hours[index].time}>
+              <button
+                type="button"
+                onClick={() => onPick(index)}
+                aria-pressed={index === selected}
+                className={`min-h-9 rounded-full px-3 text-sm tabular-nums ring-1 ring-foam/15 hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${index === selected ? "bg-foam/15" : "bg-ink/40"}`}
+              >
+                <span className="text-foam/85">{clock(hours[index].time)}</span>{" "}
+                <span className={`font-semibold ${flowTone(hours[index], compass)}`}>{wordFor(hours[index].direction)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /**
  * The "Flow next" cell: the new strength, with the way only when it turns ("Strong", "Mild, outgoing", "Slack, running
  * SW"), and when ("at 20:00 · in 6 h", "Wed 7 at 02:00 · in 14 h"); "Holds" to the end when nothing changes.
@@ -752,8 +817,8 @@ function capitalized(words: string): string {
 }
 
 function arrowOpacity(confidence: Confidence): string {
-  if (confidence === "low") return "opacity-40";
-  if (confidence === "medium") return "opacity-75";
+  if (confidence === "low") return "opacity-70";
+  if (confidence === "medium") return "opacity-85";
   return "opacity-100";
 }
 

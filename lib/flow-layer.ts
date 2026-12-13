@@ -42,13 +42,14 @@ const MAX_STEP_S = 0.05;
 /**
  * Speed classes for drawing (knots, lower bound): slack and drifting, mild, strong, very strong. The edges sit between
  * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class. Very strong takes the
- * map's stop colour, as the pins do.
+ * map's stop colour, as the pins do. Each step changes hue or lightness as well as width, so the legend's four strokes
+ * (and the trails) can be told apart: grey slack, white mild, blue strong, red very strong.
  */
 export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; width: number; alpha: number }[] = [
-  { from: 0, label: "Slack", rgb: "214, 232, 238", width: 1, alpha: 0.38 },
-  { from: 0.4, label: "Mild", rgb: "238, 247, 249", width: 1.1, alpha: 0.55 },
-  { from: 1.2, label: "Strong", rgb: "168, 222, 240", width: 1.4, alpha: 0.7 },
-  { from: 2, label: "Very strong", rgb: "255, 160, 168", width: 1.7, alpha: 0.8 },
+  { from: 0, label: "Slack", rgb: "150, 182, 194", width: 1, alpha: 0.4 },
+  { from: 0.4, label: "Mild", rgb: "238, 247, 249", width: 1.2, alpha: 0.58 },
+  { from: 1.2, label: "Strong", rgb: "120, 200, 255", width: 1.6, alpha: 0.78 },
+  { from: 2, label: "Very strong", rgb: "255, 140, 152", width: 2, alpha: 0.88 },
 ];
 
 export function flowClass(knots: number): number {
@@ -518,7 +519,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
         swatch.style.background = `rgb(${item.rgb})`;
-        swatch.style.height = `${Math.max(2, Math.round(item.width + 0.5))}px`;
+        swatch.style.height = `${Math.max(2, Math.round(item.width * 1.5))}px`;
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);

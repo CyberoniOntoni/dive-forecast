@@ -31,6 +31,9 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <a href="#content" className="skip-link">
+          Skip to content
+        </a>
         <header className="chart-bar chart-bar-top flex print:hidden items-center justify-between gap-3">
           <MapPageLink
             href="/"
@@ -57,7 +60,9 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <Suspense fallback={null}>
           <ForecastIntro />
         </Suspense>
-        <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+        <div id="content" tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col focus:outline-none">
+          {children}
+        </div>
       </body>
     </html>
   );

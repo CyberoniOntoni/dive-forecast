@@ -199,6 +199,51 @@ body {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/*
+ * Every page but the map scrolls the page itself, not an inner box, so a phone's address bar can hide, a tap on the
+ * iPhone status bar goes to the top, and printing gets the whole page. The header stays stuck at the top. Browsers
+ * without :has() keep the older inner scroll, which works the same apart from those.
+ */
+@supports selector(:has(a)) {
+  body:not(:has(#map-page)) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  body:not(:has(#map-page)) > header {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+  }
+  body:not(:has(#map-page)) main {
+    overflow: visible;
+  }
+  /* Anchors (#report, #about) land below the stuck header. */
+  html:not(:has(#map-page)) {
+    scroll-padding-top: 4.5rem;
+  }
+}
+
+/* Hidden until a keyboard user tabs to it: then a pill at the top left. */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.5rem;
+  z-index: 3000;
+  transform: translateY(-200%);
+  border-radius: 999px;
+  background: var(--foam);
+  color: var(--ink);
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.skip-link:focus {
+  transform: none;
+  outline: 2px solid var(--incoming);
+  outline-offset: 2px;
+}
+
 .chart-bar {
   flex-shrink: 0;
   border-color: color-mix(in srgb, var(--foam) 18%, transparent);

@@ -15,22 +15,53 @@ export function Stat({ label, value, note = null }: { label: string; value: numb
 
 export type BadgeCard = { id: BadgeId; label: string; detail: string; earned: boolean };
 
-/** Badge cards: earned ones lit, the rest dimmed. */
+/**
+ * Badges: the earned ones as lit cards, then the rest folded under "N more to earn", so a new diver's page is not a long
+ * list of locked badges before the settings.
+ */
 export function BadgeGrid({ badges }: { badges: readonly BadgeCard[] }) {
+  const earned = badges.filter((badge) => badge.earned);
+  const locked = badges.filter((badge) => !badge.earned);
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {earned.length > 0 ? (
+        <BadgeList badges={earned} />
+      ) : (
+        <p className="copy">No badges earned yet.</p>
+      )}
+      {locked.length > 0 ? (
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-foam focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming [&::-webkit-details-marker]:hidden">
+            <span
+              aria-hidden="true"
+              className="inline-block h-2 w-2 rotate-45 border-t-2 border-r-2 border-current transition-transform group-open:rotate-135"
+            />
+            {locked.length} more to earn
+          </summary>
+          <div className="mt-2">
+            <BadgeList badges={locked} />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function BadgeList({ badges }: { badges: readonly BadgeCard[] }) {
   return (
     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {badges.map((badge) => (
         <li
           key={badge.id}
           className={`flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2 ${
-            badge.earned ? "border-incoming/60 bg-incoming/10" : "border-foam/15 opacity-60"
+            badge.earned ? "border-incoming/60 bg-incoming/10" : "border-foam/15"
           }`}
         >
-          <span aria-hidden="true" className="pt-0.5 text-base">
+          <span aria-hidden="true" className={`pt-0.5 text-base ${badge.earned ? "text-incoming" : "text-foam/60"}`}>
             {badge.earned ? "★" : "☆"}
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-medium text-foam">
+            <span className={`block text-sm font-medium ${badge.earned ? "text-foam" : "text-foam/85"}`}>
               {badge.label}
               <span className="sr-only">{badge.earned ? " (earned)" : " (not yet)"}</span>
             </span>

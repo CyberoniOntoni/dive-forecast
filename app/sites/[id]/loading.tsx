@@ -3,7 +3,7 @@ import { TideLine } from "@/components/TideLine";
 export default function Loading() {
   return (
     <main
-      className="mx-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8"
+      className="mx-auto flex min-h-0 w-full max-w-3xl lg:max-w-6xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8"
       aria-busy="true"
     >
       <p className="sr-only">Loading</p>

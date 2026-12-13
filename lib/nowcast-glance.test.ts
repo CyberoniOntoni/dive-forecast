@@ -114,14 +114,14 @@ describe("nowcastGlance heading trust", () => {
   it("marks a fallback heading as estimated in the spoken text", () => {
     const glance = nowcastGlance("Pin", { ...base, bearingSource: "fallback" }, true);
     expect(glance.estimatedHeading).toBe(true);
-    expect(glance.spoken).toBe("Pin, incoming, mild, medium, heading estimated");
+    expect(glance.spoken).toBe("Pin, incoming, mild, medium confidence, direction approximate");
   });
 
   it("leaves measured and rim-derived headings unmarked", () => {
     for (const bearingSource of ["override", "rim-derived", null, undefined] as const) {
       const glance = nowcastGlance("Pin", { ...base, bearingSource }, true);
       expect(glance.estimatedHeading).toBe(false);
-      expect(glance.spoken).toBe("Pin, incoming, mild, medium");
+      expect(glance.spoken).toBe("Pin, incoming, mild, medium confidence");
     }
   });
 

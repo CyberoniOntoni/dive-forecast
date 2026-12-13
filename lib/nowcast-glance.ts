@@ -92,9 +92,9 @@ export function hourGlance(
   const { way, spoken: spokenWay } = routeWay(route, hour.direction, along);
   const tone = glanceTone(route, along, hour.direction, hour.strength);
   const base = showStrength
-    ? `${name}, ${spokenWay}, ${label}, ${hour.confidence}`
-    : `${name}, ${spokenWay}, ${hour.confidence}`;
-  const spoken = estimatedHeading ? `${base}, heading estimated` : base;
+    ? `${name}, ${spokenWay}, ${label}, ${hour.confidence} confidence`
+    : `${name}, ${spokenWay}, ${hour.confidence} confidence`;
+  const spoken = estimatedHeading ? `${base}, direction approximate` : base;
   return {
     label,
     spoken,

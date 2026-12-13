@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { MapPageLink } from "@/components/MapPageLink";
-import { NavigateIcon, PlanIcon, TrophyIcon } from "@/components/site-ui";
+import { MapIcon, NavigateIcon, PlanIcon, TrophyIcon } from "@/components/site-ui";
 import { loadNavSite, NAV_SITE_EVENT, navigateHref, readNavigate } from "@/lib/navigate-tab";
 
 function onNavSite(changed: () => void): () => void {
@@ -16,8 +16,12 @@ function noSiteOnServer(): string | null {
   return null;
 }
 
+/**
+ * On a phone each tab stacks its mark over a short caption, so every tab says what it is; from 640 px they sit in one
+ * line, mark then word.
+ */
 const TAB_CLASS =
-  "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming";
+  "inline-flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-full px-2.5 text-[10px] leading-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming sm:flex-row sm:gap-1.5 sm:px-3.5 sm:text-sm sm:leading-5";
 const ON = "bg-foam text-ink shadow-sm";
 const OFF = "text-foam/80 hover:text-foam";
 
@@ -43,7 +47,8 @@ export function AppTabs() {
         aria-current={!navigating && pathname === "/" ? "page" : undefined}
         className={`${TAB_CLASS} ${navigating || pathname !== "/" ? OFF : ON}`}
       >
-        Map
+        <MapIcon size={16} />
+        <span>Map</span>
       </MapPageLink>
       <MapPageLink
         data-tab
@@ -52,30 +57,31 @@ export function AppTabs() {
         className={`${TAB_CLASS} ${navigating ? ON : OFF}`}
       >
         <NavigateIcon size={16} />
-        {/* Below 400 px four tabs and the account button need the room: the pointer alone stands for it. */}
-        <span className="max-[399px]:sr-only">Route</span>
+        <span>Route</span>
       </MapPageLink>
       <Link
         data-tab
         href="/plans"
         aria-current={plans ? "page" : undefined}
         title="Dive plans"
-        className={`${TAB_CLASS} ${plans ? ON : OFF} min-w-11 justify-center max-sm:px-2.5`}
+        className={`${TAB_CLASS} ${plans ? ON : OFF}`}
       >
         <PlanIcon size={16} />
-        {/* A phone has room for the mark only. */}
-        <span className="sr-only sm:not-sr-only">Plans</span>
+        <span>Plans</span>
       </Link>
       <Link
         data-tab
         href="/scoreboard"
         aria-current={scoreboard ? "page" : undefined}
         title="Scoreboard"
-        className={`${TAB_CLASS} ${scoreboard ? ON : OFF} min-w-11 justify-center max-sm:px-2.5`}
+        className={`${TAB_CLASS} ${scoreboard ? ON : OFF}`}
       >
         <TrophyIcon size={16} />
-        {/* A phone has room for the trophy only. */}
-        <span className="sr-only sm:not-sr-only">Scoreboard</span>
+        {/* "Scores" fits under the trophy on a phone; the full word from 640 px. */}
+        <span className="sm:hidden" aria-hidden="true">
+          Scores
+        </span>
+        <span className="max-sm:sr-only">Scoreboard</span>
       </Link>
     </nav>
   );

@@ -41,9 +41,9 @@ export default async function AccountPage() {
       <div className="flex flex-wrap gap-2">
         <Link
           href="/scoreboard"
-          className="button-quiet justify-center px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming max-sm:flex-1"
+          className="button-quiet justify-center px-4 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming max-sm:flex-1"
         >
-          See the scoreboard
+          Scoreboard
         </Link>
         <Link
           href="/plans"
@@ -60,16 +60,21 @@ export default async function AccountPage() {
         <BadgeGrid badges={account.badges} />
       </section>
 
-      <section className="flex min-w-0 flex-col gap-2 surface p-4 sm:p-5" aria-labelledby="points-heading">
-        <h2 id="points-heading" className="text-base font-semibold text-foam">
+      {/* Folded: the rules are for reference, and the settings below matter more once read. */}
+      <details className="group flex min-w-0 flex-col surface p-4 sm:p-5">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-base font-semibold text-foam focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming [&::-webkit-details-marker]:hidden">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2 w-2 rotate-45 border-t-2 border-r-2 border-current transition-transform group-open:rotate-135"
+          />
           How points work
-        </h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-foam/85">
+        </summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-foam/85">
           {pointsRuleLines().map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-      </section>
+      </details>
 
       <AboutForm about={account.about} userId={account.userId} />
       <AccountControls nickname={account.nickname} />

@@ -9,12 +9,22 @@ export function SiteName({ name, atoll }: { name: string; atoll: string | null |
   return (
     <span className="min-w-0 flex-1 truncate font-medium">
       {name}
-      {atoll ? <span className="font-normal text-foam/65"> · {atoll}</span> : null}
+      {atoll ? <span className="font-normal text-foam/80"> · {atoll}</span> : null}
     </span>
   );
 }
 
-/** The Navigate mark: a compass pointer. */
+/** The Map mark: a folded chart. */
+export function MapIcon({ size }: { size: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z" />
+      <path d="M9 4v14M15 6v14" />
+    </svg>
+  );
+}
+
+/** The Scoreboard mark: a trophy. */
 export function TrophyIcon({ size }: { size: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -24,6 +34,7 @@ export function TrophyIcon({ size }: { size: number }) {
   );
 }
 
+/** The Route mark: a compass pointer. */
 export function NavigateIcon({ size }: { size: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
