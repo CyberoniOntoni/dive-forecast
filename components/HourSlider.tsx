@@ -5,7 +5,7 @@ import { useId, useMemo, useState, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
-import { compassWord, confidenceOpacity, onCompass, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
+import { compassWord, confidenceOpacity, onCompass, webPinOpacity, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
 import type { BearingSource, Confidence, Direction, ForecastRoute, HourForecast, SeaBand, SeaStateHour, Strength } from "@/lib/types";
 
 const STRENGTH_LABEL: Record<Strength, string> = {
@@ -103,7 +103,8 @@ export function HourSlider({
   const wordFor = (direction: Direction) => capitalized(routeWay(forecastRoute, direction, alongHeadingDeg).way);
   const compass = onCompass(forecastRoute, alongHeadingDeg);
   const tone = compass ? "text-foam" : directionTone(hour.direction);
-  const quiet = arrowOpacity(hour.confidence);
+  // The same gentle fade as the map pins.
+  const quiet = webPinOpacity(hour.confidence);
   const way = wordFor(hour.direction);
   const change = nextFlowChange(hours, selected);
   const flowNext = flowNextText(change, hours, selected, today, wordFor);
@@ -423,7 +424,7 @@ function Dial({
   bearing: number;
   strength: Strength;
   tone: string;
-  quiet: string;
+  quiet: number;
   estimate: boolean;
   label: string;
 }) {
@@ -478,8 +479,8 @@ function Dial({
       </svg>
       <svg
         viewBox={dialViewBox(strength)}
-        className={`dial-arrow relative h-16 w-16 sm:h-20 sm:w-20 ${quiet}`}
-        style={{ transform: `rotate(${turn.angle}deg)` }}
+        className="dial-arrow relative h-16 w-16 sm:h-20 sm:w-20"
+        style={{ transform: `rotate(${turn.angle}deg)`, opacity: quiet }}
         role="img"
         aria-label={label}
       >
@@ -820,12 +821,6 @@ function strengthTone(strength: Strength): string {
 /** "Incoming", "Outgoing" or "Running NE". */
 function capitalized(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function arrowOpacity(confidence: Confidence): string {
-  if (confidence === "low") return "opacity-70";
-  if (confidence === "medium") return "opacity-85";
-  return "opacity-100";
 }
 
 /** "Today · 6 Oct 20:00", or "Thu · 8 Oct 18:00" past tomorrow, so the day matches the strip's labels. */

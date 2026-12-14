@@ -174,11 +174,14 @@ function mountDiveMap(
   });
   pins.addTo(map);
 
+  let stopGap: { center: ReturnType<LeafletMapType["getCenter"]>; zoom: number } | null = null;
   const reportView = () => {
     const bounds = map.getBounds();
     hooks.onView({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() });
-    // Kept for this tab, so "Back to map" (or the browser's back) opens the map where it was, and for the next visit.
+    // Kept for this tab, so "Back to map" (or the browser's back) opens the map where it was, and for the next visit;
+    // never the archipelago stand-in for an empty site list, which would keep later visits off FIRST_VIEW.
     const center = map.getCenter();
+    if (stopGap && map.getZoom() === stopGap.zoom && center.distanceTo(stopGap.center) < 1) return;
     saveStartView({ lat: center.lat, lon: center.lng, zoom: map.getZoom() });
   };
   map.on("zoomend", () => {
@@ -190,7 +193,10 @@ function mountDiveMap(
   const saved = loadStartView();
   if (saved) map.setView(L.latLng(saved.lat, saved.lon), saved.zoom);
   else if (siteGlances.length > 0) map.setView(L.latLng(FIRST_VIEW.lat, FIRST_VIEW.lon), FIRST_VIEW.zoom);
-  else frameArchipelago(L, map);
+  else {
+    frameArchipelago(L, map);
+    stopGap = { center: map.getCenter(), zoom: map.getZoom() };
+  }
   // Layers credit themselves once the map has a view, so this goes after them: the open credits start with the
   // imagery credit.
   const detachCredits = attachMapKey(map);
