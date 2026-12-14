@@ -28,7 +28,10 @@ export function InPageLink({
     element.scrollIntoView({ block: "start" });
     if (!element.hasAttribute("tabindex")) {
       element.setAttribute("tabindex", "-1");
-      element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+      // Off again on blur, or at the next press anywhere (a click inside the target would focus it, not blur it).
+      const drop = () => element.removeAttribute("tabindex");
+      element.addEventListener("blur", drop, { once: true });
+      document.addEventListener("pointerdown", drop, { once: true, capture: true });
     }
     element.focus({ preventScroll: true });
     // Null state: the app router then copies its own state onto the entry and takes the new URL as its own, so a later

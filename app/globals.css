@@ -205,9 +205,9 @@ body {
 /*
  * Every page but the map scrolls the page itself, not an inner box, so a phone's address bar can hide, a tap on the
  * iPhone status bar goes to the top, and printing gets the whole page. The header stays stuck at the top. Browsers
- * without :has() keep the older inner scroll, which works the same apart from those.
+ * without :has() or overflow: clip (iOS 15) keep the older inner scroll, which works the same apart from those.
  */
-@supports selector(:has(a)) {
+@supports selector(:has(a)) and (overflow: clip) {
   body:not(:has(#map-page)) {
     /* How far a page's own sticky bar sits from the top: below the stuck header (one 44 px row and padding, 57 px). */
     --page-top: 3.6rem;

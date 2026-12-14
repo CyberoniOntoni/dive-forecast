@@ -171,4 +171,9 @@ describe("dayTurns", () => {
   it("is empty on a day that runs one way", () => {
     expect(dayTurns(hours, 5)).toEqual([]);
   });
+
+  it("claims no turn across a missing hour", () => {
+    const gap = [hour("2026-10-07T12:00", "incoming"), hour("2026-10-07T14:00", "outgoing"), hour("2026-10-07T15:00", "incoming")];
+    expect(dayTurns(gap, 0)).toEqual([2]);
+  });
 });

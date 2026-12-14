@@ -87,8 +87,7 @@ export function parseMapView(raw: string | null | undefined): SavedMapView | nul
   }
 }
 
-/** The view saved in this tab, or null. Storage is a convenience: on any failure the map opens on FIRST_VIEW
- * (or the whole archipelago when no sites are loaded). */
+/** The view saved in the given storage (this tab's by default), or null when there is none or storage fails. */
 export function loadMapView(storage: SessionLike | undefined = tabStorage()): SavedMapView | null {
   try {
     return parseMapView(storage?.getItem(VIEW_KEY));

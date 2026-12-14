@@ -525,6 +525,8 @@ export function dayTurns(hours: readonly HourForecast[], selected: number): numb
   const turns: number[] = [];
   for (let index = 1; index < hours.length; index += 1) {
     if (hours[index].time.slice(0, 10) !== date) continue;
+    // Only between hours one apart: across a gap in the series the turn's hour is unknown, so no chip claims one.
+    if (hoursBetween(hours[index - 1].time, hours[index].time) !== 1) continue;
     if (hours[index].direction !== hours[index - 1].direction) turns.push(index);
   }
   return turns;
