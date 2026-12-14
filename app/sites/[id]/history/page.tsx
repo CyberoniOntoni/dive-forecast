@@ -37,7 +37,7 @@ export default async function SiteHistoryPage({ params }: { params: Promise<{ id
       </nav>
       <header className="rise-in flex min-w-0 flex-col gap-1">
         <p className="eyebrow">Site texts</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-foam">History of {history.siteName}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere text-foam">History of {history.siteName}</h1>
         <p className="text-sm text-foam/75">
           Divers write these texts together; a moderator reads every edit before it shows.
         </p>

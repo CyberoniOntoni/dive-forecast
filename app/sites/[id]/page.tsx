@@ -90,7 +90,7 @@ export default async function SitePage({
       </nav>
       <header className="rise-in flex min-w-0 flex-col">
         <p className="eyebrow">Current forecast</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-foam sm:text-3xl">{site.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere text-foam sm:text-3xl">{site.name}</h1>
         <SiteFacts site={site} />
       </header>
       {/* One column on a phone and tablet; from 1024 px the forecast on the left and what divers wrote on the right. */}

@@ -198,6 +198,8 @@ body {
   background-color: var(--ink);
   /* A little light from above, as at the surface. */
   background-image: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--foam) 7%, transparent), transparent 70%);
+  /* Once, at the top: a page that scrolls is taller than the one screen the glow is sized to, and must not tile it. */
+  background-repeat: no-repeat;
   color: var(--foam);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
@@ -213,7 +215,9 @@ body {
     --page-top: 3.6rem;
     height: auto;
     min-height: 100dvh;
-    overflow: visible;
+    /* Down the page; sideways, anything wider than a narrow phone is clipped as the old fixed body did. */
+    overflow-x: clip;
+    overflow-y: visible;
   }
   body:not(:has(#map-page)) > header {
     position: sticky;
