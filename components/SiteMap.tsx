@@ -190,7 +190,7 @@ function mountDiveMap(
   const saved = loadStartView();
   if (saved) map.setView(L.latLng(saved.lat, saved.lon), saved.zoom);
   else if (siteGlances.length > 0) map.setView(L.latLng(FIRST_VIEW.lat, FIRST_VIEW.lon), FIRST_VIEW.zoom);
-  else frameSites(L, map, siteGlances);
+  else frameArchipelago(L, map);
   // Layers credit themselves once the map has a view, so this goes after them: the open credits start with the
   // imagery credit.
   const detachCredits = attachMapKey(map);
@@ -258,14 +258,9 @@ function attachSpotlight(L: LeafletLib, map: LeafletMapType, item: SiteGlance): 
   };
 }
 
-function frameSites(L: LeafletLib, map: LeafletMapType, siteGlances: readonly SiteGlance[]) {
-  const points = siteGlances.map((item) => L.latLng(item.site.lat, item.site.lon));
-  if (points.length > 0) {
-    map.fitBounds(L.latLngBounds(points), framePadding());
-  } else {
-    // Archipelago frame when no sites are loaded. Not a dive site.
-    map.fitBounds(L.latLngBounds([L.latLng(-0.7, 72.6), L.latLng(7.1, 73.8)]));
-  }
+/** The whole archipelago, for a first visit when no sites are loaded (else the map opens on FIRST_VIEW). */
+function frameArchipelago(L: LeafletLib, map: LeafletMapType) {
+  map.fitBounds(L.latLngBounds([L.latLng(-0.7, 72.6), L.latLng(7.1, 73.8)]));
 }
 
 /** A numbered bubble for several pins; tapping it zooms in (the cluster group's default). */

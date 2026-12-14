@@ -10,8 +10,9 @@ function capital(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-/** The site's newest diver reports, each beside what the forecast said for that hour. The page leaves it out when there are none. */
+/** The site's newest diver reports, each beside what the forecast said for that hour. Nothing when there are none. */
 export function RecentReports({ rows }: { rows: readonly RecentReportRow[] }) {
+  if (rows.length === 0) return null;
   return (
     <section
       aria-labelledby="recent-reports-heading"

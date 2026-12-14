@@ -64,7 +64,7 @@ export default function AndroidBetaPage() {
           instructors, liveaboard crews and anyone diving in the Maldives soon would be ideal testers, but every Android
           user helps. It is free, with no ads.
         </p>
-        <InPageLink target="join" className={BUTTON}>
+        <InPageLink target="join" shareable className={BUTTON}>
           How to join
         </InPageLink>
       </header>

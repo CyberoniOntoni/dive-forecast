@@ -229,7 +229,13 @@ export function CurrentOverlay({
               aria-controls={adding ? "add-site-form" : undefined}
               onClick={() => onAddingChange(!adding)}
             >
-              {adding ? "Close" : "+ Add site"}
+              {adding ? (
+                "Close"
+              ) : (
+                <>
+                  <span aria-hidden="true">+ </span>Add site
+                </>
+              )}
             </button>
           </div>
         </div>

@@ -35,7 +35,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
         <p className="text-sm text-foam/75">
           {flags.length ? `${flags.length} open report${flags.length === 1 ? "" : "s"}, oldest first.` : "No open reports."}{" "}
           {edits.length ? (
-            <InPageLink target="site-edits" className="underline decoration-incoming underline-offset-4">
+            <InPageLink target="site-edits" shareable className="underline decoration-incoming underline-offset-4">
               {edits.length} site edit{edits.length === 1 ? "" : "s"} to review.
             </InPageLink>
           ) : (

@@ -88,7 +88,7 @@ export function parseMapView(raw: string | null | undefined): SavedMapView | nul
 }
 
 /** The view saved in this tab, or null. Storage is a convenience: on any failure the map opens on FIRST_VIEW
- * (or frames every site when there are none). */
+ * (or the whole archipelago when no sites are loaded). */
 export function loadMapView(storage: SessionLike | undefined = tabStorage()): SavedMapView | null {
   try {
     return parseMapView(storage?.getItem(VIEW_KEY));
@@ -101,7 +101,7 @@ export function saveMapView(view: SavedMapView, storage: SessionLike | undefined
   try {
     storage?.setItem(VIEW_KEY, JSON.stringify(view));
   } catch {
-    // Blocked or full storage: the map opens on FIRST_VIEW (or frames every site) next time.
+    // Blocked or full storage: the map opens on FIRST_VIEW (or the archipelago) next time.
   }
 }
 

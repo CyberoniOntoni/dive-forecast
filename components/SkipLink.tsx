@@ -12,10 +12,13 @@ export function InPageLink({
   target,
   className,
   children,
+  shareable = false,
 }: {
   target: string;
   className?: string;
   children: ReactNode;
+  /** Put `#target` in the address bar too (a plan day to send someone), replacing the entry so Back still works. */
+  shareable?: boolean;
 }) {
   const jump = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -28,6 +31,8 @@ export function InPageLink({
       element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
     }
     element.focus({ preventScroll: true });
+    // replaceState keeps the router's own state on the entry, which is what a plain hash link loses.
+    if (shareable) window.history.replaceState(window.history.state, "", `#${target}`);
   };
   return (
     <a href={`#${target}`} className={className} onClick={jump}>

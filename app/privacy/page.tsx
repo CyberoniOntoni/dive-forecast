@@ -13,7 +13,7 @@ export const metadata: Metadata = {
  * does: change it with any change to what is collected, sent or kept (lib/types.ts User, Report, Rating, Site,
  * DivePlan, PendingLogin; lib/accounts.ts deleteAccountRecords; lib/email.ts; the map layers' tile hosts).
  */
-const UPDATED = "13 December 2026";
+const UPDATED = "14 December 2026";
 /** Where privacy questions and deletion requests go. */
 const PRIVACY_EMAIL = "privacy@50bar.app";
 /** Help with the website or the app. */
@@ -119,7 +119,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong className="text-foam">On your device:</strong> the website keeps your sign-in in a cookie, your map
-          layers, where you last left the map, and whether you closed the app beta invitation or the forecast introduction in your browser&rsquo;s storage, and the list filter for the open tab only. The app keeps your sign-in token (never backed up
+          layers, where you last left the map, and whether you closed the app beta invitation or the forecast introduction in your browser&rsquo;s storage, and, for the open tab only, the list filter, whether the list is open and the boat route&rsquo;s last destination. The app keeps your sign-in token (never backed up
           or moved to another phone), a copy of forecasts and maps for offline use, and your settings. These stay on
           your device.
         </p>
@@ -227,7 +227,7 @@ export default function PrivacyPage() {
           Cloudflare keeps a 30-day restore history of the database, so deleted data can stay in that history until it
           is 30 days old. To ask for a copy of your data, or with any other privacy question, email{" "}
           <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>. To delete everything, see{" "}
-          <InPageLink target="delete">Deleting your account</InPageLink>.
+          <InPageLink target="delete" shareable>Deleting your account</InPageLink>.
         </p>
         <p>
           50Bar is for divers and is not meant for children under 13. If we learn a child under 13 has an account, we

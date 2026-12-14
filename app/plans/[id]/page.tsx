@@ -94,6 +94,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
               <InPageLink
                 key={day.date}
                 target={`day-${day.date}`}
+                shareable
                 className={`inline-flex min-h-11 shrink-0 flex-col justify-center rounded-xl px-3 text-left leading-tight ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${
                   isToday ? "bg-incoming/20 ring-incoming/50" : day.date < today ? "ring-foam/10 opacity-70" : "ring-foam/20"
                 }`}

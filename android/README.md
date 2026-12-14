@@ -14,8 +14,9 @@ What it does:
   Back from any of them goes to the map.
 
 - **Map**: every site as a badge (a dark disc ringed in its colour, 26 dp inside an atoll, smaller over the chain)
-  with an arrow pointing the way the water runs at the current Maldives hour, coloured and faded like the web pins
-  (incoming teal, outgoing amber, along a reef foam, very strong the stop colour; low confidence fainter). Each arrow
+  with an arrow pointing the way the water runs at the current Maldives hour, coloured like the web pins
+  (incoming teal, outgoing amber, along a reef foam, very strong the stop colour) and faded by the API's `glance.opacity`
+  (low confidence fainter; the web map fades its arrows more gently and shows confidence bars as well). Each arrow
   nudges along its heading, further the stronger it runs (not at slack), and a very strong site sends out a red ring;
   both hold still when the phone's animations are off. Satellite (Esri World Imagery) or OpenStreetMap base. Tap a
   badge to open the site. A floating search pill (the web's search: every word starts a word of the site's or atoll's

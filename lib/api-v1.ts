@@ -163,8 +163,8 @@ export type ApiAtoll = { id: string; name: string; bounds: ApiBounds | null };
 export type ApiSites = { apiVersion: number; atolls: ApiAtoll[]; sites: ApiSite[] };
 
 /**
- * How one site-hour reads on screen, made by lib/nowcast-glance.ts as the web map and site page make it, so the app
- * draws what it is given and a wording change ships with the server. Null wherever there is no arrow to draw.
+ * How one site-hour reads on screen, made by lib/nowcast-glance.ts as the web map and site page make it (the web map
+ * fades its arrows more gently than `opacity`, webPinOpacity), so the app draws what it is given and a wording change ships with the server. Null wherever there is no arrow to draw.
  */
 export type ApiGlance = {
   /** Degrees clockwise from north. */

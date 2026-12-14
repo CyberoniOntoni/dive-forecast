@@ -351,7 +351,19 @@ export function addMapLayers(
     if (choice.overlays[item.id]) layer.addTo(map);
   }
 
-  L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
+  const switcher = L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
+  // Leaflet closes the list only on mouse-out or a map click. For the keyboard: Escape closes it and puts focus back on
+  // its button, and tabbing out of it closes it, so the map key below it comes back up.
+  const switcherBox = switcher.getContainer();
+  switcherBox?.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !switcherBox.classList.contains("leaflet-control-layers-expanded")) return;
+    switcher.collapse();
+    switcherBox.querySelector<HTMLElement>(".leaflet-control-layers-toggle")?.focus();
+  });
+  // Only when focus moves to another element: a tap that focuses nothing (iPhone Safari on a checkbox) keeps it open.
+  switcherBox?.addEventListener("focusout", (event) => {
+    if (event.relatedTarget instanceof Node && !switcherBox.contains(event.relatedTarget)) switcher.collapse();
+  });
 
   // Leaflet adds layers only once the map has its first view, and removes them all when it is torn down. Both fire
   // the switcher's events, so listen only in between: from the first view (after the initial adds) until unload.
