@@ -353,19 +353,27 @@ export function addMapLayers(
 
   const switcher = L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
   // Leaflet closes the list only on mouse-out or a map click. For the keyboard: Escape closes it and puts focus back on
-  // its button, and tabbing out of it closes it, so the map key below it comes back up.
-  // Escape is heard on the document: opening the list hides its focused button, so focus may have dropped to the body.
+  // its button, and tabbing out of it closes it, so the map key below it comes back up. Pointer use is left to Leaflet:
+  // a press on a label can move focus to the map for a moment, which must not close the list under the finger.
   const switcherBox = switcher.getContainer();
+  // Escape is heard on the document: opening the list hides its focused button, so focus may have dropped to the body.
+  // Only while focus is in the list or nowhere, so Escape in the search box or a form keeps its own meaning.
   const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !switcherBox?.classList.contains("leaflet-control-layers-expanded")) return;
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (!switcherBox?.classList.contains("leaflet-control-layers-expanded")) return;
+    const focus = document.activeElement;
+    if (focus && focus !== document.body && !switcherBox.contains(focus)) return;
     switcher.collapse();
     switcherBox.querySelector<HTMLElement>(".leaflet-control-layers-toggle")?.focus();
   };
   document.addEventListener("keydown", closeOnEscape);
   map.on("unload", () => document.removeEventListener("keydown", closeOnEscape));
-  // Only when focus moves to another element: a tap that focuses nothing (iPhone Safari on a checkbox) keeps it open.
-  switcherBox?.addEventListener("focusout", (event) => {
-    if (event.relatedTarget instanceof Node && !switcherBox.contains(event.relatedTarget)) switcher.collapse();
+  switcherBox?.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    // After the browser has moved focus: closed only if it left the list.
+    window.setTimeout(() => {
+      if (!switcherBox.contains(document.activeElement)) switcher.collapse();
+    }, 0);
   });
 
   // Leaflet adds layers only once the map has its first view, and removes them all when it is torn down. Both fire

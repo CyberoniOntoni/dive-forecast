@@ -197,8 +197,8 @@ export function CurrentOverlay({
               onChange={(event) => changeFilter({ ...filter, atollId: event.target.value })}
               className="field w-full min-w-0 flex-[2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
             >
-              {/* A search spans every atoll; without one the list is the sites in view. */}
-              <option value="">{filter.query.trim() ? "All atolls" : "All in view"}</option>
+              {/* A search spans every atoll, and so does the list before the map reports its view; else it is the sites in view. */}
+              <option value="">{filter.query.trim() || view == null ? "All atolls" : "All in view"}</option>
               {atolls.map((atoll) => (
                 <option key={atoll.id} value={atoll.id}>
                   {atoll.name} ({atoll.count})
