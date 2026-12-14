@@ -565,7 +565,7 @@ function DayTurns({
               <button
                 type="button"
                 onClick={() => onPick(index)}
-                aria-pressed={index === selected}
+                aria-current={index === selected ? "true" : undefined}
                 className={`min-h-11 rounded-full px-3 text-sm tabular-nums ring-1 ring-foam/15 hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${index === selected ? "bg-foam/15" : "bg-ink/40"}`}
               >
                 <span className="text-foam/85">{clock(hours[index].time)}</span>{" "}

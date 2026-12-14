@@ -67,9 +67,10 @@ export function BetaInviteStrip() {
   // Only on the map and the account page: a site page, a plan or the scoreboard needs that line of a phone's screen more.
   if (view === "hidden" || !STRIP_PAGES.has(pathname)) return null;
 
-  // Padded to a 40 px tall hit area (the strip's height), so the strip's one action is easy to tap.
+  // Inline, so a narrow line's ellipsis cuts the link's words rather than hiding the link whole; the vertical padding
+  // makes the 40 px strip its tap area without changing the line.
   const link =
-    "-my-2.5 inline-block px-1 py-2.5 font-medium text-incoming underline decoration-incoming/50 underline-offset-2 hover:decoration-incoming focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming rounded-sm";
+    "py-2.5 font-medium text-incoming underline decoration-incoming/50 underline-offset-2 hover:decoration-incoming focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming rounded-sm";
   return (
     <aside
       aria-label="50Bar app beta"

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { InPageLink } from "@/components/SkipLink";
 import {
   BETA_EMAIL,
   PLAY_OPT_IN_URL,
@@ -63,9 +64,9 @@ export default function AndroidBetaPage() {
           instructors, liveaboard crews and anyone diving in the Maldives soon would be ideal testers, but every Android
           user helps. It is free, with no ads.
         </p>
-        <a href="#join" className={BUTTON}>
+        <InPageLink target="join" className={BUTTON}>
           How to join
-        </a>
+        </InPageLink>
       </header>
 
       <Section id="what" title="What it does">

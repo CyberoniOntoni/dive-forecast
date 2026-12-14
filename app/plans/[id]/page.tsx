@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { InPageLink } from "@/components/SkipLink";
 import { PlanDay } from "@/components/PlanDay";
 import { PlanShare } from "@/components/PlanShare";
 import { loadPlanView } from "@/lib/plan-view";
@@ -90,9 +91,9 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
             const dayWarned = warnedCount(day.stops);
             const isToday = day.date === today;
             return (
-              <a
+              <InPageLink
                 key={day.date}
-                href={`#day-${day.date}`}
+                target={`day-${day.date}`}
                 className={`inline-flex min-h-11 shrink-0 flex-col justify-center rounded-xl px-3 text-left leading-tight ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${
                   isToday ? "bg-incoming/20 ring-incoming/50" : day.date < today ? "ring-foam/10 opacity-70" : "ring-foam/20"
                 }`}
@@ -102,7 +103,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
                   {dayWarned > 0 ? <span aria-label={`${dayWarned} to check`} className="size-2 rounded-full bg-stop" /> : null}
                 </span>
                 <span className="text-sm font-semibold whitespace-nowrap text-foam">{isToday ? "Today" : dayLabel(day.date)}</span>
-              </a>
+              </InPageLink>
             );
           })}
         </nav>

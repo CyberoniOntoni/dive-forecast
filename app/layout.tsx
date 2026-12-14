@@ -59,7 +59,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <Suspense fallback={null}>
           <ForecastIntro />
         </Suspense>
-        <div id="content" tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col focus:outline-none">
+        <div id="content" className="flex min-h-0 w-full flex-1 flex-col focus:outline-none">
           {children}
         </div>
       </body>

@@ -495,7 +495,10 @@ const LeafletMap = dynamic(
         const points = siteGlances
           .filter(({ site }) => site.atollId === focus.atollId)
           .map(({ site }) => L.latLng(site.lat, site.lon));
-        if (points.length > 0) frameOn(map, L.latLngBounds(points));
+        // The atoll is picked in the open list, which covers the lower part of a phone's map: frame above it.
+        const sheet = document.querySelector<HTMLElement>('.now-sheet[data-open="true"]');
+        const cover = sheet ? Math.round(sheet.getBoundingClientRect().height) + 12 : undefined;
+        if (points.length > 0) frameOn(map, L.latLngBounds(points), undefined, false, cover);
         // Reframe only when a new atoll is picked, not when the forecast refreshes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [focus, mapEpoch]);
@@ -610,7 +613,7 @@ export function SiteMap({
           />
         ) : null}
         {/* The list holds two stops per site: a keyboard user can jump past all of them to the map. */}
-        <SkipLink target="site-map">Skip to the map</SkipLink>
+        {navigating ? null : <SkipLink target="site-map">Skip to the map</SkipLink>}
         {navigating ? null : (
           <CurrentOverlay
             siteGlances={siteGlances}
@@ -628,7 +631,7 @@ export function SiteMap({
           />
         )}
         {/* h-full: the page body is a 100dvh column. Without it the map collapses on a wide window. */}
-        <div id="site-map" tabIndex={-1} className="relative z-0 h-full min-h-0 min-w-0 flex-1 focus:outline-none">
+        <div id="site-map" className="relative z-0 h-full min-h-0 min-w-0 flex-1 focus:outline-none">
           <LeafletMap
             siteGlances={siteGlances}
             maldivesWall={maldivesWall}

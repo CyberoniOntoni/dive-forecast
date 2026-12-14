@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { InPageLink } from "@/components/SkipLink";
 
 export const metadata: Metadata = {
   title: "Privacy policy · 50Bar",
@@ -226,7 +227,7 @@ export default function PrivacyPage() {
           Cloudflare keeps a 30-day restore history of the database, so deleted data can stay in that history until it
           is 30 days old. To ask for a copy of your data, or with any other privacy question, email{" "}
           <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>. To delete everything, see{" "}
-          <a href="#delete">Deleting your account</a>.
+          <InPageLink target="delete">Deleting your account</InPageLink>.
         </p>
         <p>
           50Bar is for divers and is not meant for children under 13. If we learn a child under 13 has an account, we

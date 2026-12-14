@@ -10,6 +10,7 @@ import { TextDiff } from "@/components/TextDiff";
 import { readActivityFilter } from "@/lib/activity";
 import { listOpenFlags, listRecentActivity } from "@/lib/moderation-actions";
 import { listPendingEdits } from "@/lib/wiki-actions";
+import { InPageLink } from "@/components/SkipLink";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +35,9 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
         <p className="text-sm text-foam/75">
           {flags.length ? `${flags.length} open report${flags.length === 1 ? "" : "s"}, oldest first.` : "No open reports."}{" "}
           {edits.length ? (
-            <a href="#site-edits" className="underline decoration-incoming underline-offset-4">
+            <InPageLink target="site-edits" className="underline decoration-incoming underline-offset-4">
               {edits.length} site edit{edits.length === 1 ? "" : "s"} to review.
-            </a>
+            </InPageLink>
           ) : (
             "No site edits to review."
           )}{" "}
