@@ -248,7 +248,7 @@ function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
     <div className="mt-3 text-sm leading-6">
       <p className="text-foam/90">
         <span className="font-medium text-foam">Sea surface: </span>
-        <span className={sea.band === "rough" ? "font-semibold text-stop" : sea.band === "choppy" ? "font-semibold text-outgoing" : "text-foam"}>
+        <span className={sea.band === "rough" ? "font-semibold text-[var(--stop-text)]" : sea.band === "choppy" ? "font-semibold text-outgoing" : "text-foam"}>
           {SEA_LABEL[sea.band].toLowerCase()}
         </span>
         <span className="text-foam/80"> · {seaDetail(sea)}</span>
@@ -257,7 +257,7 @@ function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
       {/* Right under the current, so choppy water up top is not read as the current at depth, nor calm water as slack. */}
       <p className="meta">{SEA_SURFACE_NOTE}</p>
       {sea.againstCurrent ? (
-        <p className="font-medium text-stop">Swell runs into the outgoing current here: expect steep, breaking waves at the channel mouth.</p>
+        <p className="font-medium text-[var(--stop-text)]">Swell runs into the outgoing current here: expect steep, breaking waves at the channel mouth.</p>
       ) : null}
     </div>
   );
@@ -802,7 +802,7 @@ function dialViewBox(strength: Strength): string {
 
 /** The "Flow next" word's colour: very strong in red, else the way's colour, or foam where the way is a heading. */
 function flowTone(hour: HourForecast, compass: boolean): string {
-  if (hour.strength === "too_strong") return "text-stop";
+  if (hour.strength === "too_strong") return "text-[var(--stop-text)]";
   return compass ? "text-foam" : directionTone(hour.direction);
 }
 
@@ -812,7 +812,7 @@ function directionTone(direction: Direction): string {
 
 /** Very strong uses the shared stop token. Other bands stay foam. */
 function strengthTone(strength: Strength): string {
-  return strength === "too_strong" ? "text-stop" : "text-foam";
+  return strength === "too_strong" ? "text-[var(--stop-text)]" : "text-foam";
 }
 
 /** "Incoming", "Outgoing" or "Running NE". */

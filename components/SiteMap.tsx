@@ -497,7 +497,9 @@ const LeafletMap = dynamic(
           .map(({ site }) => L.latLng(site.lat, site.lon));
         // The atoll is picked in the open list, which covers the lower part of a phone's map: frame above it.
         const sheet = document.querySelector<HTMLElement>('.now-sheet[data-open="true"]');
-        const cover = sheet ? Math.round(sheet.getBoundingClientRect().height) + 12 : undefined;
+        // Only while it leaves room to frame in (not the tall add form, or a short landscape window): else the default.
+        const covered = sheet ? Math.round(sheet.getBoundingClientRect().height) + 12 : 0;
+        const cover = covered > 0 && map.getSize().y - 48 - covered >= 160 ? covered : undefined;
         if (points.length > 0) frameOn(map, L.latLngBounds(points), undefined, false, cover);
         // Reframe only when a new atoll is picked, not when the forecast refreshes.
         // eslint-disable-next-line react-hooks/exhaustive-deps

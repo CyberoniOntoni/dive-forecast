@@ -82,7 +82,7 @@ What it does:
   trails through each atoll near the view at the pins' hour, as the web's layer: `ui/map/FlowViewModel.kt` reads
   `GET /api/v1/flow` and `/flow/shapes/{wayId}` and builds each atoll's raster off the main thread with
   `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), and `ui/map/FlowOverlay.kt`
-  steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes, particle count and
+  steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes, though not yet its Dec 2026 stroke colours, particle count and
   on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen, or
   with the app in the background, it draws, fetches and builds nothing. A new field or new arrows build again only
   the atolls they change, nearest the middle of the view first, and outline shapes are kept on the phone a day, as
