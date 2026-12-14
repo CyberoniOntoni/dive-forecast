@@ -50,7 +50,7 @@ export function ModerationActions(
             type="button"
             disabled={pending}
             onClick={() => act("ban")}
-            className={fromReport ? `${solid} bg-stop` : "button-quiet px-3 text-sm text-stop disabled:opacity-50"}
+            className={fromReport ? `${solid} bg-stop` : "button-quiet px-3 text-sm text-[var(--stop-text)] disabled:opacity-50"}
           >
             {confirm === "ban" ? "Tap again to ban and remove all their posts" : "Ban diver"}
           </button>

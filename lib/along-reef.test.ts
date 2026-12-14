@@ -201,7 +201,7 @@ describe("along-reef glance", () => {
     expect(glance("incoming").arrowBearing).toBe(0);
     expect(glance("incoming").way).toBe("running N");
     expect(glance("outgoing").arrowBearing).toBe(180);
-    expect(glance("outgoing").spoken).toBe("Wall, running S along the reef, mild, low");
+    expect(glance("outgoing").spoken).toBe("Wall, running S along the reef, mild, low confidence");
     expect(glance("incoming").color).toBe("var(--foam)");
     expect(glance("incoming", "too_strong").color).toBe("var(--stop)");
   });

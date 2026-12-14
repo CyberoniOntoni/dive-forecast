@@ -75,7 +75,7 @@ export default async function DiverPage({ params }: { params: Promise<{ id: stri
           <h2 id="badges-heading" className="text-base font-semibold text-foam">
             Badges
           </h2>
-          <BadgeGrid badges={diver.badges} />
+          <BadgeGrid badges={diver.badges} own={diver.isMe} />
         </section>
       ) : null}
     </main>

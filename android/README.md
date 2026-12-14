@@ -14,8 +14,9 @@ What it does:
   Back from any of them goes to the map.
 
 - **Map**: every site as a badge (a dark disc ringed in its colour, 26 dp inside an atoll, smaller over the chain)
-  with an arrow pointing the way the water runs at the current Maldives hour, coloured and faded like the web pins
-  (incoming teal, outgoing amber, along a reef foam, very strong the stop colour; low confidence fainter). Each arrow
+  with an arrow pointing the way the water runs at the current Maldives hour, coloured like the web pins
+  (incoming teal, outgoing amber, along a reef foam, very strong the stop colour) and faded by the API's `glance.opacity`
+  (low confidence fainter; the web map fades its arrows more gently and shows confidence bars as well). Each arrow
   nudges along its heading, further the stronger it runs (not at slack), and a very strong site sends out a red ring;
   both hold still when the phone's animations are off. Satellite (Esri World Imagery) or OpenStreetMap base. Tap a
   badge to open the site. A floating search pill (the web's search: every word starts a word of the site's or atoll's
@@ -82,7 +83,7 @@ What it does:
   trails through each atoll near the view at the pins' hour, as the web's layer: `ui/map/FlowViewModel.kt` reads
   `GET /api/v1/flow` and `/flow/shapes/{wayId}` and builds each atoll's raster off the main thread with
   `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), and `ui/map/FlowOverlay.kt`
-  steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes, particle count and
+  steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes (not yet its Dec 2026 stroke colours), particle count and
   on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen, or
   with the app in the background, it draws, fetches and builds nothing. A new field or new arrows build again only
   the atolls they change, nearest the middle of the view first, and outline shapes are kept on the phone a day, as

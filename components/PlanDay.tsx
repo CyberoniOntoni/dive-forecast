@@ -124,7 +124,7 @@ export function PlanDay({
 
 const BADGE_TONES = {
   incoming: "bg-incoming/20 text-incoming ring-incoming/40",
-  stop: "bg-stop/15 text-stop ring-stop/40",
+  stop: "bg-stop/15 text-[var(--stop-text)] ring-stop/40",
   quiet: "bg-foam/10 text-foam/70 ring-foam/20",
 } as const;
 
@@ -154,7 +154,7 @@ function LegLine({
       </svg>
       <span className={`min-w-0 ${loading && !leg ? "animate-pulse" : ""}`}>
         {words?.leaveBy ? (
-          <span className={`block font-semibold ${words.tight ? "text-stop" : "text-foam"}`}>
+          <span className={`block font-semibold ${words.tight ? "text-[var(--stop-text)]" : "text-foam"}`}>
             {words.leaveBy}
             {words.tightNote ? <span className="font-normal"> · {words.tightNote}</span> : null}
           </span>
@@ -194,14 +194,14 @@ function StopCard({ stop, number }: { stop: PlanStopView; number: number }) {
         </div>
         <Outlook stop={stop} />
         {stop.note ? (
-          <p className="whitespace-pre-line border-l-2 border-foam/25 pl-3 text-sm leading-6 text-foam/90">{stop.note}</p>
+          <p className="whitespace-pre-line wrap-anywhere border-l-2 border-foam/25 pl-3 text-sm leading-6 text-foam/90">{stop.note}</p>
         ) : null}
         {stop.howToDive ? (
           <details className="group text-sm text-foam/85">
             <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-foam/75 marker:content-none">
               <span aria-hidden="true" className="transition-transform group-open:rotate-90">›</span> How to dive it
             </summary>
-            <p className="whitespace-pre-line leading-6">{stop.howToDive}</p>
+            <p className="whitespace-pre-line wrap-anywhere leading-6">{stop.howToDive}</p>
           </details>
         ) : null}
         {stop.reportHref ? (
@@ -246,11 +246,11 @@ function Outlook({ stop }: { stop: PlanStopView }) {
           ) : null}
           {stop.way}
         </span>
-        <span className={`${PILL} font-medium ${strong ? "bg-stop/20 text-stop" : "bg-foam/10 text-foam"}`}>
+        <span className={`${PILL} font-medium ${strong ? "bg-stop/20 text-[var(--stop-text)]" : "bg-foam/10 text-foam"}`}>
           {strengthWords(hour.strength)}
         </span>
         {sea ? (
-          <span className={`${PILL} ${sea.band === "rough" ? "bg-stop/20 text-stop" : "bg-foam/10 text-foam/85"}`}>
+          <span className={`${PILL} ${sea.band === "rough" ? "bg-stop/20 text-[var(--stop-text)]" : "bg-foam/10 text-foam/85"}`}>
             {seaWords(sea.band, sea.feltM)}
           </span>
         ) : null}
@@ -259,7 +259,7 @@ function Outlook({ stop }: { stop: PlanStopView }) {
       {warnings.length > 0 ? (
         <div role="note" className="flex min-w-0 flex-col gap-1 rounded-xl bg-stop/10 px-3 py-2 ring-1 ring-stop/30">
           {warnings.map((warning) => (
-            <p key={warning.kind} className="flex items-start gap-2 text-sm font-semibold text-stop">
+            <p key={warning.kind} className="flex items-start gap-2 text-sm font-semibold text-[var(--stop-text)]">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" className="mt-0.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 3l10 18H2zM12 10v5M12 18h.01" />
               </svg>

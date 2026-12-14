@@ -5,7 +5,7 @@ import { useId, useMemo, useState, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
-import { compassWord, confidenceOpacity, onCompass, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
+import { compassWord, confidenceOpacity, onCompass, webPinOpacity, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
 import type { BearingSource, Confidence, Direction, ForecastRoute, HourForecast, SeaBand, SeaStateHour, Strength } from "@/lib/types";
 
 const STRENGTH_LABEL: Record<Strength, string> = {
@@ -103,7 +103,8 @@ export function HourSlider({
   const wordFor = (direction: Direction) => capitalized(routeWay(forecastRoute, direction, alongHeadingDeg).way);
   const compass = onCompass(forecastRoute, alongHeadingDeg);
   const tone = compass ? "text-foam" : directionTone(hour.direction);
-  const quiet = arrowOpacity(hour.confidence);
+  // The same gentle fade as the map pins.
+  const quiet = webPinOpacity(hour.confidence);
   const way = wordFor(hour.direction);
   const change = nextFlowChange(hours, selected);
   const flowNext = flowNextText(change, hours, selected, today, wordFor);
@@ -126,7 +127,8 @@ export function HourSlider({
           </p>
           {bearing != null && !compass ? (
             <p className="copy">
-              {hour.direction === "incoming" ? "Into the atoll" : "Out of the atoll"}, toward {compassWord(bearing)}
+              {hour.direction === "incoming" ? "Into the atoll" : "Out of the atoll"}, toward{"\u00a0"}
+              {compassWord(bearing)}
             </p>
           ) : null}
           <p className={`mt-0.5 text-lg font-medium sm:text-xl ${strengthTone(hour.strength)}`}>{STRENGTH_LABEL[hour.strength]}</p>
@@ -143,6 +145,7 @@ export function HourSlider({
           <p className="meta">{flowNext.when}</p>
         </div>
       </div>
+      <DayTurns hours={hours} selected={selected} today={today} compass={compass} wordFor={wordFor} onPick={setIndex} />
       {seaState == null ? null : <SeaLine sea={sea} stale={seaStale} />}
       {bearing != null && bearingSource === "fallback" ? (
         <p className="mt-3 meta">
@@ -151,6 +154,12 @@ export function HourSlider({
       ) : null}
 
       <div className="mt-6">
+        {/* The picked hour, right over the chart and slider, so scrubbing shows the answer without scrolling up. */}
+        <p aria-hidden="true" className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+          <span className="font-medium text-foam/80">{hourWhen(hour.time, today)}</span>
+          <span className={`font-semibold ${tone}`}>{way}</span>
+          <span className={`font-medium ${strengthTone(hour.strength)}`}>{STRENGTH_LABEL[hour.strength]}</span>
+        </p>
         <WeekLegend up={wordFor("incoming")} down={wordFor("outgoing")} compass={compass} />
         <WeekStrip hours={hours} levels={levels} selected={selected} nowIndex={nowIndex} compass={compass} today={today} onPick={setIndex} />
         {seaByTime.size > 0 ? <SeaStrip hours={hours} seaByTime={seaByTime} selected={selected} nowIndex={nowIndex} /> : null}
@@ -240,7 +249,7 @@ function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
     <div className="mt-3 text-sm leading-6">
       <p className="text-foam/90">
         <span className="font-medium text-foam">Sea surface: </span>
-        <span className={sea.band === "rough" ? "font-semibold text-stop" : sea.band === "choppy" ? "font-semibold text-outgoing" : "text-foam"}>
+        <span className={sea.band === "rough" ? "font-semibold text-[var(--stop-text)]" : sea.band === "choppy" ? "font-semibold text-outgoing" : "text-foam"}>
           {SEA_LABEL[sea.band].toLowerCase()}
         </span>
         <span className="text-foam/80"> · {seaDetail(sea)}</span>
@@ -249,7 +258,7 @@ function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
       {/* Right under the current, so choppy water up top is not read as the current at depth, nor calm water as slack. */}
       <p className="meta">{SEA_SURFACE_NOTE}</p>
       {sea.againstCurrent ? (
-        <p className="font-medium text-stop">Swell runs into the outgoing current here: expect steep, breaking waves at the channel mouth.</p>
+        <p className="font-medium text-[var(--stop-text)]">Swell runs into the outgoing current here: expect steep, breaking waves at the channel mouth.</p>
       ) : null}
     </div>
   );
@@ -415,7 +424,7 @@ function Dial({
   bearing: number;
   strength: Strength;
   tone: string;
-  quiet: string;
+  quiet: number;
   estimate: boolean;
   label: string;
 }) {
@@ -470,8 +479,8 @@ function Dial({
       </svg>
       <svg
         viewBox={dialViewBox(strength)}
-        className={`dial-arrow relative h-16 w-16 sm:h-20 sm:w-20 ${quiet}`}
-        style={{ transform: `rotate(${turn.angle}deg)` }}
+        className="dial-arrow relative h-16 w-16 sm:h-20 sm:w-20"
+        style={{ transform: `rotate(${turn.angle}deg)`, opacity: quiet }}
         role="img"
         aria-label={label}
       >
@@ -508,6 +517,69 @@ export function nextFlowChange(hours: readonly HourForecast[], from: number): nu
     if (hours[index].direction !== start.direction || hours[index].strength !== start.strength) return index;
   }
   return null;
+}
+
+/** The hours on the picked day where the water turns: each is the first hour running the new way. */
+export function dayTurns(hours: readonly HourForecast[], selected: number): number[] {
+  const date = hours[selected]?.time.slice(0, 10);
+  if (date == null) return [];
+  const turns: number[] = [];
+  for (let index = 1; index < hours.length; index += 1) {
+    if (hours[index].time.slice(0, 10) !== date) continue;
+    // Only between hours one apart: across a gap in the series the turn's hour is unknown, so no chip claims one.
+    if (hoursBetween(hours[index - 1].time, hours[index].time) !== 1) continue;
+    if (hours[index].direction !== hours[index - 1].direction) turns.push(index);
+  }
+  return turns;
+}
+
+/** "Turns today": a chip per turn of the picked day; a tap moves the slider there. */
+function DayTurns({
+  hours,
+  selected,
+  today,
+  compass,
+  wordFor,
+  onPick,
+}: {
+  hours: readonly HourForecast[];
+  selected: number;
+  today: string;
+  compass: boolean;
+  wordFor: (direction: Direction) => string;
+  onPick: (index: number) => void;
+}) {
+  const turns = dayTurns(hours, selected);
+  const date = hours[selected].time.slice(0, 10);
+  // The week's first and last days are partly outside the series: no turn there says nothing about the rest of the day.
+  const partDay = hours.filter((item) => item.time.slice(0, 10) === date).length < 24;
+  const day = date === today ? "today" : `on ${shortDayName(date, today)}`;
+  return (
+    <div className="mt-3">
+      <p className="eyebrow !text-foam/70">Turns {day}</p>
+      {turns.length === 0 ? (
+        <p className="meta mt-1">
+          {partDay ? "No turn in the hours the forecast covers this day." : "No turn this day: it runs one way throughout."}
+        </p>
+      ) : (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+          {turns.map((index) => (
+            <li key={hours[index].time}>
+              <button
+                type="button"
+                onClick={() => onPick(index)}
+                aria-current={index === selected ? "true" : undefined}
+                className={`min-h-11 rounded-full px-3 text-sm tabular-nums ring-1 ring-foam/15 hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${index === selected ? "bg-foam/15" : "bg-ink/40"}`}
+              >
+                <span className="text-foam/85">{clock(hours[index].time)}</span>{" "}
+                <span className={`font-semibold ${flowTone(hours[index], compass)}`}>{wordFor(hours[index].direction)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -733,7 +805,7 @@ function dialViewBox(strength: Strength): string {
 
 /** The "Flow next" word's colour: very strong in red, else the way's colour, or foam where the way is a heading. */
 function flowTone(hour: HourForecast, compass: boolean): string {
-  if (hour.strength === "too_strong") return "text-stop";
+  if (hour.strength === "too_strong") return "text-[var(--stop-text)]";
   return compass ? "text-foam" : directionTone(hour.direction);
 }
 
@@ -743,18 +815,12 @@ function directionTone(direction: Direction): string {
 
 /** Very strong uses the shared stop token. Other bands stay foam. */
 function strengthTone(strength: Strength): string {
-  return strength === "too_strong" ? "text-stop" : "text-foam";
+  return strength === "too_strong" ? "text-[var(--stop-text)]" : "text-foam";
 }
 
 /** "Incoming", "Outgoing" or "Running NE". */
 function capitalized(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function arrowOpacity(confidence: Confidence): string {
-  if (confidence === "low") return "opacity-40";
-  if (confidence === "medium") return "opacity-75";
-  return "opacity-100";
 }
 
 /** "Today · 6 Oct 20:00", or "Thu · 8 Oct 18:00" past tomorrow, so the day matches the strip's labels. */

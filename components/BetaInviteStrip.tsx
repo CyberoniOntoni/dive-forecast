@@ -44,6 +44,9 @@ function viewOnServer(): View {
 
 let closedHere = false;
 
+/** The pages that show the invite. /android itself never does. */
+const STRIP_PAGES = new Set(["/", "/account"]);
+
 function close() {
   closedHere = true;
   try {
@@ -61,17 +64,20 @@ function close() {
 export function BetaInviteStrip() {
   const pathname = usePathname();
   const view = useSyncExternalStore(subscribe, () => (closedHere ? "hidden" : viewInBrowser()), viewOnServer);
-  if (view === "hidden" || pathname === "/android") return null;
+  // Only on the map and the account page: a site page, a plan or the scoreboard needs that line of a phone's screen more.
+  if (view === "hidden" || !STRIP_PAGES.has(pathname)) return null;
 
+  // Inline, so a narrow line's ellipsis cuts the link's words rather than hiding the link whole; the vertical padding
+  // makes the 40 px strip its tap area without changing the line.
   const link =
-    "font-medium text-incoming underline decoration-incoming/50 underline-offset-2 hover:decoration-incoming focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming rounded-sm";
+    "py-2.5 font-medium text-incoming underline decoration-incoming/50 underline-offset-2 hover:decoration-incoming focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming rounded-sm";
   return (
     <aside
       aria-label="50Bar app beta"
       className="chart-bar flex min-h-10 shrink-0 items-center gap-2 border-b py-0 pr-1 text-sm print:hidden"
     >
       <PhoneIcon />
-      <p className="m-0 min-w-0 flex-1 truncate">
+      <p className="m-0 min-w-0 flex-1 truncate py-2.5">
         {/* Below 640 px (a phone held upright) there is room for about 36 characters beside the close button, so the short
             words go there; wider screens, iPads and phones on their side included, get the full line. */}
         {view === "ios" ? (

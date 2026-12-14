@@ -19,8 +19,9 @@ import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
 import { addMapLayers } from "@/lib/map-layers";
-import { loadMapView, saveMapView, spotlightZoom, type MapView } from "@/lib/map-view";
-import { nowcastGlance, type NowcastGlance } from "@/lib/nowcast-glance";
+import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
+import { nowcastGlance, webPinOpacity, type NowcastGlance } from "@/lib/nowcast-glance";
+import { SkipLink } from "@/components/SkipLink";
 import { pointDestinationId } from "@/lib/point-destination";
 import type { SiteNowcast } from "@/lib/nowcast";
 import type { Site, Strength } from "@/lib/types";
@@ -102,7 +103,7 @@ function arrowFields(glance: NowcastGlance): ArrowFields | null {
   return {
     bearing: glance.arrowBearing,
     strength: glance.strength ?? "mild",
-    opacity: glance.opacity,
+    opacity: webPinOpacity(glance.confidence),
     label: glance.label,
     color: glance.color,
     estimated: glance.estimatedHeading,
@@ -124,7 +125,9 @@ function strengthBadge(strength: string): string {
 function arrowPin(spoken: string, arrow: ArrowFields, strengthMark: string): string {
   const length = ARROW_LENGTH[arrow.strength];
   const half = ARROW_WIDTH / 2;
-  return `<div style="width:${PIN_SIZE}px;height:${PIN_SIZE}px;position:relative;opacity:${arrow.opacity}" aria-label="${spoken}"><div style="position:absolute;left:50%;top:50%;width:${ARROW_WIDTH}px;height:${length}px;margin-left:-${half}px;margin-top:-${length}px;transform:rotate(${arrow.bearing}deg);transform-origin:${half}px ${length}px;color:${arrow.color}"><svg width="${ARROW_WIDTH}" height="${length}" viewBox="0 0 ${ARROW_WIDTH} ${length}" overflow="visible" aria-hidden="true">${arrowSvgBody(arrow.strength, arrow.estimated)}</svg></div><span style="position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:999px;background:${arrow.color};box-shadow:0 0 0 2px var(--ink)"></span>${strengthMark}</div>`;
+  // A dark disc under the dot and a dark halo round the arrow keep the pin readable over satellite imagery and the
+  // flow particles. Confidence softens only the arrow, never the disc, so a low-confidence pin is still easy to find.
+  return `<div style="width:${PIN_SIZE}px;height:${PIN_SIZE}px;position:relative" aria-label="${spoken}"><span style="position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:999px;background:rgba(6,34,46,0.82);box-shadow:0 0 0 1.5px ${arrow.color},0 1px 6px rgba(0,0,0,0.45)"></span><div style="position:absolute;left:50%;top:50%;width:${ARROW_WIDTH}px;height:${length}px;margin-left:-${half}px;margin-top:-${length}px;transform:rotate(${arrow.bearing}deg);transform-origin:${half}px ${length}px;color:${arrow.color};opacity:${arrow.opacity};filter:drop-shadow(0 0 1.5px rgba(6,34,46,0.95))"><svg width="${ARROW_WIDTH}" height="${length}" viewBox="0 0 ${ARROW_WIDTH} ${length}" overflow="visible" aria-hidden="true">${arrowSvgBody(arrow.strength, arrow.estimated)}</svg></div><span style="position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:999px;background:${arrow.color}"></span>${strengthMark}</div>`;
 }
 
 /** `phoneBottom`: how much of a phone map's bottom edge a panel covers (the closed site sheet by default). */
@@ -171,21 +174,29 @@ function mountDiveMap(
   });
   pins.addTo(map);
 
+  let stopGap: { center: ReturnType<LeafletMapType["getCenter"]>; zoom: number } | null = null;
   const reportView = () => {
     const bounds = map.getBounds();
     hooks.onView({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() });
-    // Kept for this tab, so "Back to map" (or the browser's back) opens the map where it was.
+    // Kept for this tab, so "Back to map" (or the browser's back) opens the map where it was, and for the next visit;
+    // never the archipelago stand-in for an empty site list, which would keep later visits off FIRST_VIEW.
     const center = map.getCenter();
-    saveMapView({ lat: center.lat, lon: center.lng, zoom: map.getZoom() });
+    if (stopGap && map.getZoom() === stopGap.zoom && center.distanceTo(stopGap.center) < 1) return;
+    saveStartView({ lat: center.lat, lon: center.lng, zoom: map.getZoom() });
   };
   map.on("zoomend", () => {
     hooks.onZoom(map.getZoom());
   });
   map.on("moveend", reportView);
 
-  const saved = loadMapView();
+  // Where this tab or the last visit left the map; a first visit opens round Malé with arrows showing.
+  const saved = loadStartView();
   if (saved) map.setView(L.latLng(saved.lat, saved.lon), saved.zoom);
-  else frameSites(L, map, siteGlances);
+  else if (siteGlances.length > 0) map.setView(L.latLng(FIRST_VIEW.lat, FIRST_VIEW.lon), FIRST_VIEW.zoom);
+  else {
+    frameArchipelago(L, map);
+    stopGap = { center: map.getCenter(), zoom: map.getZoom() };
+  }
   // Layers credit themselves once the map has a view, so this goes after them: the open credits start with the
   // imagery credit.
   const detachCredits = attachMapKey(map);
@@ -253,14 +264,9 @@ function attachSpotlight(L: LeafletLib, map: LeafletMapType, item: SiteGlance): 
   };
 }
 
-function frameSites(L: LeafletLib, map: LeafletMapType, siteGlances: readonly SiteGlance[]) {
-  const points = siteGlances.map((item) => L.latLng(item.site.lat, item.site.lon));
-  if (points.length > 0) {
-    map.fitBounds(L.latLngBounds(points), framePadding());
-  } else {
-    // Archipelago frame when no sites are loaded. Not a dive site.
-    map.fitBounds(L.latLngBounds([L.latLng(-0.7, 72.6), L.latLng(7.1, 73.8)]));
-  }
+/** The whole archipelago, for a first visit when no sites are loaded (else the map opens on FIRST_VIEW). */
+function frameArchipelago(L: LeafletLib, map: LeafletMapType) {
+  map.fitBounds(L.latLngBounds([L.latLng(-0.7, 72.6), L.latLng(7.1, 73.8)]));
 }
 
 /** A numbered bubble for several pins; tapping it zooms in (the cluster group's default). */
@@ -490,7 +496,12 @@ const LeafletMap = dynamic(
         const points = siteGlances
           .filter(({ site }) => site.atollId === focus.atollId)
           .map(({ site }) => L.latLng(site.lat, site.lon));
-        if (points.length > 0) frameOn(map, L.latLngBounds(points));
+        // The atoll is picked in the open list, which covers the lower part of a phone's map: frame above it.
+        const sheet = document.querySelector<HTMLElement>('.now-sheet[data-open="true"]');
+        // Only while it leaves room to frame in (not the tall add form, or a short landscape window): else the default.
+        const covered = sheet ? Math.round(sheet.getBoundingClientRect().height) + 12 : 0;
+        const cover = covered > 0 && map.getSize().y - 48 - covered >= 160 ? covered : undefined;
+        if (points.length > 0) frameOn(map, L.latLngBounds(points), undefined, false, cover);
         // Reframe only when a new atoll is picked, not when the forecast refreshes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [focus, mapEpoch]);
@@ -604,6 +615,8 @@ export function SiteMap({
             onHeight={setNavCover}
           />
         ) : null}
+        {/* The list holds two stops per site: a keyboard user can jump past all of them to the map. */}
+        {navigating ? null : <SkipLink target="site-map">Skip to the map</SkipLink>}
         {navigating ? null : (
           <CurrentOverlay
             siteGlances={siteGlances}
@@ -621,7 +634,7 @@ export function SiteMap({
           />
         )}
         {/* h-full: the page body is a 100dvh column. Without it the map collapses on a wide window. */}
-        <div className="relative z-0 h-full min-h-0 min-w-0 flex-1">
+        <div id="site-map" className="relative z-0 h-full min-h-0 min-w-0 flex-1 focus:outline-none">
           <LeafletMap
             siteGlances={siteGlances}
             maldivesWall={maldivesWall}

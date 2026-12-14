@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath, arrowSvgBody } from "./arrow-shape";
-import { loadMapView, loadSheetOpen, parseMapView, saveMapView, saveSheetOpen } from "./map-view";
+import { loadMapView, loadSheetOpen, loadStartView, parseMapView, saveMapView, saveSheetOpen, saveStartView } from "./map-view";
 import { recentReportRows } from "./recent-reports";
 import { STRENGTHS, type Report } from "./types";
 
@@ -149,6 +149,19 @@ describe("saved map view", () => {
     expect(loadSheetOpen(storage)).toBe(false);
     saveSheetOpen(true, storage);
     expect(loadSheetOpen(storage)).toBe(true);
+  });
+
+  it("opens a new tab where the last visit left the map, and prefers this tab's own view", () => {
+    const visit = memoryStorage();
+    saveStartView({ lat: 3.9, lon: 72.9, zoom: 11 }, memoryStorage(), visit);
+    // A new tab has nothing of its own: the last visit's view.
+    expect(loadStartView(memoryStorage(), visit)).toEqual({ lat: 3.9, lon: 72.9, zoom: 11 });
+    const tab = memoryStorage();
+    saveMapView({ lat: 4.2, lon: 73.5, zoom: 12 }, tab);
+    expect(loadStartView(tab, visit)).toEqual({ lat: 4.2, lon: 73.5, zoom: 12 });
+    // A first visit has neither, so the map uses its first view.
+    expect(loadStartView(memoryStorage(), memoryStorage())).toBeNull();
+    expect(loadStartView(blocked, blocked)).toBeNull();
   });
 
   it("ignores a damaged or impossible view", () => {

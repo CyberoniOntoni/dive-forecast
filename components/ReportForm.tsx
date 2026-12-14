@@ -124,9 +124,6 @@ export function ReportForm({
           Report the current
         </h2>
       </div>
-      <Link href="/scoreboard" className="inline-link text-sm">
-        Scoreboard
-      </Link>
     </div>
   );
 
@@ -136,7 +133,11 @@ export function ReportForm({
         {heading}
         <p className="copy">
           Sign in with your email to report what the current did on your dive. Reports sharpen the forecast for
-          everyone, and earn points on the scoreboard.
+          everyone, and earn points on the{" "}
+          <Link href="/scoreboard" className="inline-link">
+            scoreboard
+          </Link>
+          .
         </p>
         <Link
           // The dive time a plan handed over comes back after signing in too.

@@ -37,12 +37,19 @@ export default async function SiteHistoryPage({ params }: { params: Promise<{ id
       </nav>
       <header className="rise-in flex min-w-0 flex-col gap-1">
         <p className="eyebrow">Site texts</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-foam">History of {history.siteName}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere text-foam">History of {history.siteName}</h1>
         <p className="text-sm text-foam/75">
-          Divers write these texts together; a moderator reads every edit before it shows.{" "}
-          {history.revisions.length === 0 ? "No edits yet." : null}
+          Divers write these texts together; a moderator reads every edit before it shows.
         </p>
       </header>
+      {history.revisions.length === 0 ? (
+        <section className="flex min-w-0 flex-col gap-2 surface p-4 sm:p-5">
+          <h2 className="card-title">No edits yet</h2>
+          <p className="copy">
+            When a diver&apos;s change to the site&apos;s texts is approved, it shows here with what changed.
+          </p>
+        </section>
+      ) : null}
       {history.revisions.map((revision) => (
         <article key={revision.id} className="flex min-w-0 flex-col gap-3 surface p-4 sm:p-5">
           <p className="text-sm text-foam">

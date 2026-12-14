@@ -351,7 +351,33 @@ export function addMapLayers(
     if (choice.overlays[item.id]) layer.addTo(map);
   }
 
-  L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
+  const switcher = L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
+  // Leaflet closes the list only on mouse-out or a map click. For the keyboard: Escape closes it and puts focus back on
+  // its button, and tabbing out of it closes it, so the map key below it comes back up. Pointer use is left to Leaflet:
+  // a press on a label can move focus to the map for a moment, which must not close the list under the finger.
+  const switcherBox = switcher.getContainer();
+  // Escape is heard on the document: opening the list hides its focused button, so focus may have dropped to the body.
+  // Only while focus is in the list or nowhere, so Escape in the search box or a form keeps its own meaning.
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (!switcherBox?.classList.contains("leaflet-control-layers-expanded")) return;
+    const focus = document.activeElement;
+    if (focus && focus !== document.body && !switcherBox.contains(focus)) return;
+    switcher.collapse();
+    switcherBox.querySelector<HTMLElement>(".leaflet-control-layers-toggle")?.focus();
+  };
+  document.addEventListener("keydown", closeOnEscape);
+  map.on("unload", () => document.removeEventListener("keydown", closeOnEscape));
+  // Tab is heard on the document too (focus may be on the body after opening): after the browser has moved focus, the
+  // list closes only if focus left it.
+  const closeOnTabOut = (event: KeyboardEvent) => {
+    if (event.key !== "Tab" || !switcherBox?.classList.contains("leaflet-control-layers-expanded")) return;
+    window.setTimeout(() => {
+      if (!switcherBox.contains(document.activeElement)) switcher.collapse();
+    }, 0);
+  };
+  document.addEventListener("keydown", closeOnTabOut);
+  map.on("unload", () => document.removeEventListener("keydown", closeOnTabOut));
 
   // Leaflet adds layers only once the map has its first view, and removes them all when it is torn down. Both fire
   // the switcher's events, so listen only in between: from the first view (after the initial adds) until unload.

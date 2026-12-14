@@ -1,5 +1,6 @@
 /**
- * The map's view and what the map page keeps per browser tab (where it was, whether the list is open). The Navigate
+ * The map's view and what the map page keeps per browser tab (where it was, whether the list is open), plus the last
+ * view in this browser for the next visit. The Navigate
  * tab's address and saved destination are in navigate-tab.ts.
  */
 
@@ -18,7 +19,10 @@ export function siteCountLabel(inViewCount: number, total: number): string {
   return `${inViewCount} of ${total} ${noun} in view`;
 }
 
-/** Where the map was, so coming back from a site page opens it there again. Per tab: a new visit frames every site. */
+/**
+ * Where the map was, so coming back from a site page opens it there again. Kept for the tab, and for the browser too, so
+ * a later visit opens where the diver last looked; a first visit opens on the Malé area (FIRST_VIEW).
+ */
 export type SavedMapView = { lat: number; lon: number; zoom: number };
 
 const VIEW_KEY = "dive-current:map-view";
@@ -35,6 +39,40 @@ export function tabStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"
   }
 }
 
+/** The browser's localStorage, kept between visits; undefined where it is missing or blocked. */
+export function visitStorage(): Pick<Storage, "getItem" | "setItem"> | undefined {
+  try {
+    return typeof window === "undefined" ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A first visit's view: round Malé at the zoom where pins stop clustering, so the map opens on arrows rather than on
+ * numbered bubbles over the whole country. It takes in the south of North Malé and Vaadhoo Kandu, where most visiting
+ * divers start; zooming out shows every atoll.
+ */
+export const FIRST_VIEW: SavedMapView = { lat: 4.12, lon: 73.47, zoom: 11 };
+
+/** This tab's view, else the last one in this browser, else null (the caller then uses FIRST_VIEW). */
+export function loadStartView(
+  tab: SessionLike | undefined = tabStorage(),
+  visit: SessionLike | undefined = visitStorage(),
+): SavedMapView | null {
+  return loadMapView(tab) ?? loadMapView(visit);
+}
+
+/** Saves the view for this tab and for later visits. */
+export function saveStartView(
+  view: SavedMapView,
+  tab: SessionLike | undefined = tabStorage(),
+  visit: SessionLike | undefined = visitStorage(),
+): void {
+  saveMapView(view, tab);
+  saveMapView(view, visit);
+}
+
 export function parseMapView(raw: string | null | undefined): SavedMapView | null {
   if (!raw) return null;
   try {
@@ -49,7 +87,7 @@ export function parseMapView(raw: string | null | undefined): SavedMapView | nul
   }
 }
 
-/** The view saved in this tab, or null. Storage is a convenience: any failure just frames every site. */
+/** The view saved in the given storage (this tab's by default), or null when there is none or storage fails. */
 export function loadMapView(storage: SessionLike | undefined = tabStorage()): SavedMapView | null {
   try {
     return parseMapView(storage?.getItem(VIEW_KEY));
@@ -62,7 +100,7 @@ export function saveMapView(view: SavedMapView, storage: SessionLike | undefined
   try {
     storage?.setItem(VIEW_KEY, JSON.stringify(view));
   } catch {
-    // Blocked or full storage: the map frames every site next time.
+    // Blocked or full storage: the map opens on FIRST_VIEW (or the archipelago) next time.
   }
 }
 

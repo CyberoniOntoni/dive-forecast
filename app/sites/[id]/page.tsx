@@ -67,7 +67,7 @@ export default async function SitePage({
   const maldivesWall = toMaldivesWall(new Date().toISOString());
 
   return (
-    <main className="mx-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8">
+    <main className="mx-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8 lg:max-w-6xl">
       {/* One row on a phone, so the forecast starts higher up the screen. */}
       <nav aria-label="Site" className="flex min-w-0 flex-wrap gap-2">
         <Link
@@ -90,62 +90,70 @@ export default async function SitePage({
       </nav>
       <header className="rise-in flex min-w-0 flex-col">
         <p className="eyebrow">Current forecast</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-foam sm:text-3xl">{site.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere text-foam sm:text-3xl">{site.name}</h1>
         <SiteFacts site={site} />
       </header>
-      <HourSlider
-        key={`forecast-${site.id}`}
-        hours={forecast.hours}
-        unavailable={forecast.unavailable}
-        stale={forecast.stale}
-        inwardBearingDeg={forecast.inwardBearingDeg}
-        outgoingBearingDeg={forecast.outgoingBearingDeg ?? null}
-        forecastRoute={forecast.forecastRoute}
-        alongHeadingDeg={forecast.alongHeadingDeg}
-        bearingSource={forecast.bearingSource}
-        unseeded={site.atollId === UNSEEDED_ATOLL_ID}
-        notice={forecast.notice}
-        siteNote={forecast.siteNote}
-        fetchedAt={fetchedStamp(forecast.fetchedAt)}
-        maldivesWall={maldivesWall}
-        initialIndex={startingIndex(forecast.hours, maldivesWall)}
-        seaState={forecast.seaState}
-        seaStale={forecast.seaStale}
-      />
-      {wiki ? <SiteWiki key={`wiki-${site.id}`} initial={wiki} siteName={site.name} /> : null}
-      <SiteAbout
-        site={site}
-        adderNickname={adderNickname}
-        isAdder={session != null && site.sourceUrl === "user" && site.addedBy === session.userId}
-        signedIn={session != null}
-        blockedAdder={site.addedBy != null && blocked.some((diver) => diver.userId === site.addedBy)}
-      />
-      <RecentReports rows={recent} />
-      <div className="flex min-w-0 flex-col gap-4">
-        <ReportForm
-          key={`report-${site.id}`}
-          siteId={site.id}
-          forecastRoute={forecast.forecastRoute}
-          alongHeadingDeg={forecast.alongHeadingDeg}
-          zone={zone}
-          defaultTime={currentWallHour(zone)}
-          diveTime={diveAt}
-          nickname={session?.nickname ?? null}
-          // Forecast hours are Maldives wall time; offer the one-tap report only where the site's clock is the same, and
-          // only to a signed-in diver (the form is all the page sends otherwise).
-          forecast={
-            session != null && zone.id === MALDIVES_TIME.id
-              ? forecast.hours.map(({ time, direction, strength }) => ({ time, direction, strength }))
-              : []
-          }
-        />
-        <SiteReviews
-          key={`reviews-${site.id}`}
-          siteId={site.id}
-          siteName={site.name}
-          initial={reviews}
-          signedIn={session != null}
-        />
+      {/* One column on a phone and tablet; from 1024 px the forecast on the left and what divers wrote on the right. */}
+      <div className="flex min-w-0 flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
+          <HourSlider
+            key={`forecast-${site.id}`}
+            hours={forecast.hours}
+            unavailable={forecast.unavailable}
+            stale={forecast.stale}
+            inwardBearingDeg={forecast.inwardBearingDeg}
+            outgoingBearingDeg={forecast.outgoingBearingDeg ?? null}
+            forecastRoute={forecast.forecastRoute}
+            alongHeadingDeg={forecast.alongHeadingDeg}
+            bearingSource={forecast.bearingSource}
+            unseeded={site.atollId === UNSEEDED_ATOLL_ID}
+            notice={forecast.notice}
+            siteNote={forecast.siteNote}
+            fetchedAt={fetchedStamp(forecast.fetchedAt)}
+            maldivesWall={maldivesWall}
+            initialIndex={startingIndex(forecast.hours, maldivesWall)}
+            seaState={forecast.seaState}
+            seaStale={forecast.seaStale}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">
+          {wiki ? <SiteWiki key={`wiki-${site.id}`} initial={wiki} siteName={site.name} /> : null}
+          <SiteAbout
+            site={site}
+            adderNickname={adderNickname}
+            isAdder={session != null && site.sourceUrl === "user" && site.addedBy === session.userId}
+            signedIn={session != null}
+            blockedAdder={site.addedBy != null && blocked.some((diver) => diver.userId === site.addedBy)}
+          />
+          {/* An empty list says nothing the report card below does not; it shows once there is a report. */}
+          {recent.length > 0 ? <RecentReports rows={recent} /> : null}
+          <div className="flex min-w-0 flex-col gap-4">
+            <ReportForm
+              key={`report-${site.id}`}
+              siteId={site.id}
+              forecastRoute={forecast.forecastRoute}
+              alongHeadingDeg={forecast.alongHeadingDeg}
+              zone={zone}
+              defaultTime={currentWallHour(zone)}
+              diveTime={diveAt}
+              nickname={session?.nickname ?? null}
+              // Forecast hours are Maldives wall time; offer the one-tap report only where the site's clock is the same, and
+              // only to a signed-in diver (the form is all the page sends otherwise).
+              forecast={
+                session != null && zone.id === MALDIVES_TIME.id
+                  ? forecast.hours.map(({ time, direction, strength }) => ({ time, direction, strength }))
+                  : []
+              }
+            />
+            <SiteReviews
+              key={`reviews-${site.id}`}
+              siteId={site.id}
+              siteName={site.name}
+              initial={reviews}
+              signedIn={session != null}
+            />
+          </div>
+        </div>
       </div>
       <Attribution />
     </main>

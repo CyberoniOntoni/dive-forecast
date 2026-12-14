@@ -70,7 +70,7 @@ export function RevertButton({ editId }: { editId: string }) {
         type="button"
         disabled={pending}
         onClick={() => run("revert", true, () => revertSiteEdit(editId))}
-        className="button-quiet self-start px-3 text-sm text-stop disabled:opacity-50"
+        className="button-quiet self-start px-3 text-sm text-[var(--stop-text)] disabled:opacity-50"
       >
         {confirm === "revert" ? "Tap again to take it back" : "Take back this edit"}
       </button>

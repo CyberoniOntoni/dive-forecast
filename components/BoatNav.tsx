@@ -200,7 +200,7 @@ export function BoatNav({ site, onDraw, onChange }: { site: NavSite; onDraw: (dr
       </div>
 
       {unsupported || gps.status === "error" ? (
-        <p role="alert" className="mt-2 rounded-xl bg-stop/15 px-3 py-2 text-sm text-stop">
+        <p role="alert" className="mt-2 rounded-xl bg-stop/15 px-3 py-2 text-sm text-[var(--stop-text)]">
           {unsupported ?? (gps.status === "error" ? gps.message : null)}
         </p>
       ) : !boat ? (

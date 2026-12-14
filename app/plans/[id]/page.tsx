@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { InPageLink } from "@/components/SkipLink";
 import { PlanDay } from "@/components/PlanDay";
 import { PlanShare } from "@/components/PlanShare";
 import { loadPlanView } from "@/lib/plan-view";
@@ -36,7 +37,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       <header className="flex min-w-0 flex-col gap-3 pt-5 sm:pt-8">
         <div className="flex min-w-0 flex-col gap-1">
           <p className="eyebrow">Dive plan · {plan.span}</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-balance text-foam sm:text-3xl">{plan.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-balance wrap-anywhere text-foam sm:text-3xl">{plan.title}</h1>
           <p className="text-sm text-foam/70">
             {plan.ownerNickname ? (
               <>
@@ -55,7 +56,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           </p>
         </div>
         {plan.notes ? (
-          <p className="whitespace-pre-line rounded-2xl bg-foam/[0.06] px-4 py-3 text-base leading-7 text-foam/90 ring-1 ring-foam/10">
+          <p className="whitespace-pre-line wrap-anywhere rounded-2xl bg-foam/[0.06] px-4 py-3 text-base leading-7 text-foam/90 ring-1 ring-foam/10">
             {plan.notes}
           </p>
         ) : null}
@@ -73,7 +74,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           ) : null}
         </PlanShare>
         {warned > 0 ? (
-          <p className="text-sm text-stop">
+          <p className="text-sm text-[var(--stop-text)]">
             {warned === 1 ? "1 dive lands" : `${warned} dives land`} on a very strong, wrong-way or rough slot: look for the red
             notes below.
           </p>
@@ -84,15 +85,16 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         // One tap to any day of a long trip; stays at the top while the days scroll by.
         <nav
           aria-label="Days"
-          className="sticky top-0 z-10 -mx-4 flex shrink-0 gap-1.5 overflow-x-auto bg-[color-mix(in_srgb,var(--ink)_88%,transparent)] px-4 py-2 backdrop-blur-md [scrollbar-width:none] print:hidden sm:-mx-8 sm:px-8"
+          className="sticky top-[var(--page-top,0px)] z-10 -mx-4 flex shrink-0 gap-1.5 overflow-x-auto bg-[color-mix(in_srgb,var(--ink)_88%,transparent)] px-4 py-2 backdrop-blur-md [scrollbar-width:none] print:hidden sm:-mx-8 sm:px-8"
         >
           {plan.days.map((day, index) => {
             const dayWarned = warnedCount(day.stops);
             const isToday = day.date === today;
             return (
-              <a
+              <InPageLink
                 key={day.date}
-                href={`#day-${day.date}`}
+                target={`day-${day.date}`}
+                shareable
                 className={`inline-flex min-h-11 shrink-0 flex-col justify-center rounded-xl px-3 text-left leading-tight ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming ${
                   isToday ? "bg-incoming/20 ring-incoming/50" : day.date < today ? "ring-foam/10 opacity-70" : "ring-foam/20"
                 }`}
@@ -102,7 +104,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
                   {dayWarned > 0 ? <span aria-label={`${dayWarned} to check`} className="size-2 rounded-full bg-stop" /> : null}
                 </span>
                 <span className="text-sm font-semibold whitespace-nowrap text-foam">{isToday ? "Today" : dayLabel(day.date)}</span>
-              </a>
+              </InPageLink>
             );
           })}
         </nav>

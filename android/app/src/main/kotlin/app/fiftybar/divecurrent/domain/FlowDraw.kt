@@ -19,8 +19,10 @@ object FlowDraw {
   data class SpeedClass(val fromKnots: Double, val label: String, val rgb: Int, val widthDp: Float, val alpha: Float)
 
   /**
-   * Slack and drifting, mild, strong, very strong (lib/flow-layer.ts FLOW_CLASSES). The edges sit between the band
-   * speeds ([KNOTS]), so a channel's jet draws in its band's class; very strong takes the map's stop colour.
+   * Slack and drifting, mild, strong, very strong (lib/flow-layer.ts FLOW_CLASSES: same edges; the web moved to grey,
+   * white, blue and red strokes in Dec 2026 and this still has the earlier pale colours until the app follows). The
+   * edges sit between the band speeds ([KNOTS]), so a channel's jet draws in its band's class; very strong takes the
+   * map's stop colour.
    */
   val CLASSES: List<SpeedClass> =
     listOf(

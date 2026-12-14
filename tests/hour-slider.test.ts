@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STRIP_HEIGHT, clampHourIndex, flowNextText, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
+import { STRIP_HEIGHT, clampHourIndex, dayTurns, flowNextText, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
 import type { HourForecast } from "@/lib/types";
 
 describe("clampHourIndex", () => {
@@ -143,5 +143,37 @@ describe("tide and dial helpers", () => {
     expect(d.startsWith("M0,50 C")).toBe(true);
     expect(d.match(/C/g)).toHaveLength(2);
     expect(d.endsWith(" 2,50")).toBe(true);
+  });
+});
+
+describe("dayTurns", () => {
+  const hour = (time: string, direction: HourForecast["direction"]): HourForecast => ({
+    time,
+    direction,
+    strength: "mild",
+    confidence: "low",
+    levelM: 0,
+  });
+  const hours = [
+    hour("2026-10-06T22:00", "outgoing"),
+    hour("2026-10-06T23:00", "incoming"),
+    hour("2026-10-07T00:00", "outgoing"),
+    hour("2026-10-07T01:00", "outgoing"),
+    hour("2026-10-07T02:00", "incoming"),
+    hour("2026-10-08T00:00", "incoming"),
+  ];
+
+  it("lists only the picked day's turns, counting one at midnight against the hour before", () => {
+    expect(dayTurns(hours, 3)).toEqual([2, 4]);
+    expect(dayTurns(hours, 0)).toEqual([1]);
+  });
+
+  it("is empty on a day that runs one way", () => {
+    expect(dayTurns(hours, 5)).toEqual([]);
+  });
+
+  it("claims no turn across a missing hour", () => {
+    const gap = [hour("2026-10-07T12:00", "incoming"), hour("2026-10-07T14:00", "outgoing"), hour("2026-10-07T15:00", "incoming")];
+    expect(dayTurns(gap, 0)).toEqual([2]);
   });
 });

@@ -97,7 +97,7 @@ export function ModerationActivity({ view, filter }: { view: ActivityView; filte
                 item.summary
               )}
             </p>
-            {item.text ? <p className="text-sm whitespace-pre-line text-foam/80 italic">“{item.text}”</p> : null}
+            {item.text ? <p className="text-sm whitespace-pre-line wrap-anywhere text-foam/80 italic">“{item.text}”</p> : null}
             <ModerationPhotos urls={item.photos} alt={`${KIND_LABELS[item.kind]} photo`} />
             <ModerationActions target={item.removable} banTarget={item.banTarget} />
             {item.report ? (
