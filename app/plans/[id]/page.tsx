@@ -74,7 +74,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           ) : null}
         </PlanShare>
         {warned > 0 ? (
-          <p className="text-sm text-stop">
+          <p className="text-sm text-[var(--stop-text)]">
             {warned === 1 ? "1 dive lands" : `${warned} dives land`} on a very strong, wrong-way or rough slot: look for the red
             notes below.
           </p>

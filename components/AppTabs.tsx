@@ -77,11 +77,9 @@ export function AppTabs() {
         className={`${TAB_CLASS} ${scoreboard ? ON : OFF}`}
       >
         <TrophyIcon size={16} />
-        {/* "Scores" fits under the trophy on a phone; the full word from 640 px. */}
-        <span className="sm:hidden" aria-hidden="true">
-          Scores
-        </span>
-        <span className="max-sm:sr-only">Scoreboard</span>
+        {/* "Scores" fits under the trophy on a phone; the full word from 640 px. Each is the name only where it shows. */}
+        <span className="sm:hidden">Scores</span>
+        <span className="max-sm:hidden">Scoreboard</span>
       </Link>
     </nav>
   );

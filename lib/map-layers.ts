@@ -354,12 +354,15 @@ export function addMapLayers(
   const switcher = L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
   // Leaflet closes the list only on mouse-out or a map click. For the keyboard: Escape closes it and puts focus back on
   // its button, and tabbing out of it closes it, so the map key below it comes back up.
+  // Escape is heard on the document: opening the list hides its focused button, so focus may have dropped to the body.
   const switcherBox = switcher.getContainer();
-  switcherBox?.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !switcherBox.classList.contains("leaflet-control-layers-expanded")) return;
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !switcherBox?.classList.contains("leaflet-control-layers-expanded")) return;
     switcher.collapse();
     switcherBox.querySelector<HTMLElement>(".leaflet-control-layers-toggle")?.focus();
-  });
+  };
+  document.addEventListener("keydown", closeOnEscape);
+  map.on("unload", () => document.removeEventListener("keydown", closeOnEscape));
   // Only when focus moves to another element: a tap that focuses nothing (iPhone Safari on a checkbox) keeps it open.
   switcherBox?.addEventListener("focusout", (event) => {
     if (event.relatedTarget instanceof Node && !switcherBox.contains(event.relatedTarget)) switcher.collapse();

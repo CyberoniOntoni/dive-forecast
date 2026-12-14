@@ -31,8 +31,9 @@ export function InPageLink({
       element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
     }
     element.focus({ preventScroll: true });
-    // replaceState keeps the router's own state on the entry, which is what a plain hash link loses.
-    if (shareable) window.history.replaceState(window.history.state, "", `#${target}`);
+    // Null state: the app router then copies its own state onto the entry and takes the new URL as its own, so a later
+    // refresh keeps the hash (a plain hash link leaves the entry with no router state at all).
+    if (shareable) window.history.replaceState(null, "", `#${target}`);
   };
   return (
     <a href={`#${target}`} className={className} onClick={jump}>

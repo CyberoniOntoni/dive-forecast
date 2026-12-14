@@ -318,7 +318,7 @@ export function PlanEditor({
       {/* Stays at the foot of the screen while a long plan scrolls, so saving is always one tap away. */}
       <div className="sticky bottom-0 z-10 -mx-4 flex shrink-0 flex-col gap-2 border-t border-foam/15 bg-[color-mix(in_srgb,var(--ink)_92%,transparent)] px-4 py-3 backdrop-blur-md sm:-mx-8 sm:px-8">
         {error ? (
-          <p role="alert" className="text-sm font-medium text-stop">
+          <p role="alert" className="text-sm font-medium text-[var(--stop-text)]">
             {error}
           </p>
         ) : null}
@@ -333,7 +333,7 @@ export function PlanEditor({
           {plan ? (
             confirmDelete ? (
               <>
-                <button type="button" className={`${QUIET} border-stop text-stop`} disabled={saving} onClick={() => void remove()}>
+                <button type="button" className={`${QUIET} border-stop text-[var(--stop-text)]`} disabled={saving} onClick={() => void remove()}>
                   Yes, delete this plan
                 </button>
                 <button type="button" className={QUIET} onClick={() => setConfirmDelete(false)}>
