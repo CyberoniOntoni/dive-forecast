@@ -1,11 +1,13 @@
 package app.fiftybar.divecurrent.domain
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NetworkBackTest {
   @Test
   fun `tries at most three times while the load keeps failing`() = runTest {
