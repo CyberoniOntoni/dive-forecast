@@ -44,6 +44,8 @@ import app.fiftybar.divecurrent.domain.depthLabel
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import app.fiftybar.divecurrent.ui.theme.Eyebrow
 import coil3.compose.AsyncImage
+import androidx.compose.runtime.key
+import app.fiftybar.divecurrent.ui.components.rememberOnline
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -121,25 +123,30 @@ private fun SatelliteBackdrop(lat: Double, lon: Double, modifier: Modifier) {
     val heightPx = constraints.maxHeight
     fun edgeX(t: Int) = (widthPx / 2f + tilePx * (t - fx).toFloat()).roundToInt()
     fun edgeY(t: Int) = (heightPx / 2f + tilePx * (t - fy).toFloat()).roundToInt()
-    for (dx in -cols..cols) {
-      for (dy in -rows..rows) {
-        val tx = x0 + dx
-        val ty = y0 + dy
-        val left = edgeX(tx)
-        val top = edgeY(ty)
-        val w = edgeX(tx + 1) - left
-        val h = edgeY(ty + 1) - top
-        if (left > widthPx || top > heightPx || left + w < 0 || top + h < 0) continue
-        AsyncImage(
-          model = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$ty/$tx",
-          contentDescription = null,
-          contentScale = ContentScale.FillBounds,
-          modifier =
-            Modifier.layout { measurable, _ ->
-              val placeable = measurable.measure(Constraints.fixed(w, h))
-              layout(w, h) { placeable.place(left, top) }
-            },
-        )
+    // Tiles that failed offline ask again when the phone is back online (a failed load is not retried by itself, so the
+    // header stayed blank under a page that had reloaded).
+    val online = rememberOnline()
+    key(online) {
+      for (dx in -cols..cols) {
+        for (dy in -rows..rows) {
+          val tx = x0 + dx
+          val ty = y0 + dy
+          val left = edgeX(tx)
+          val top = edgeY(ty)
+          val w = edgeX(tx + 1) - left
+          val h = edgeY(ty + 1) - top
+          if (left > widthPx || top > heightPx || left + w < 0 || top + h < 0) continue
+          AsyncImage(
+            model = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$ty/$tx",
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier =
+              Modifier.layout { measurable, _ ->
+                val placeable = measurable.measure(Constraints.fixed(w, h))
+                layout(w, h) { placeable.place(left, top) }
+              },
+          )
+        }
       }
     }
   }

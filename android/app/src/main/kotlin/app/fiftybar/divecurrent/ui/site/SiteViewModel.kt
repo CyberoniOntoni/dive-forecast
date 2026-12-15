@@ -15,7 +15,9 @@ import app.fiftybar.divecurrent.data.api.Strength
 import app.fiftybar.divecurrent.data.session.Session
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.ReportTime
+import app.fiftybar.divecurrent.domain.retryAfterNetworkBack
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +75,10 @@ class SiteViewModel(
   val state: StateFlow<SiteUiState> = _state.asStateFlow()
   val session: StateFlow<Session?> = account.sessions.session
 
+  // Declared before init, which starts the first load: an initializer after it would reset what that load set.
+  private var networkBack: Job? = null
+  private var refreshJob: Job? = null
+
   init {
     viewModelScope.launch {
       repository.cachedSite(siteId)?.let { site -> _state.update { it.copy(site = site) } }
@@ -109,7 +115,28 @@ class SiteViewModel(
   fun selectNow() =
     _state.update { s -> s.copy(selected = MaldivesTime.currentIndex(s.forecast?.hours?.map { it.time }.orEmpty())) }
 
+  /**
+   * The phone is back online (rememberOnline): while the page shows an offline copy or a failed load, load again, at
+   * once and twice more while it keeps failing (retryAfterNetworkBack, as the map). Before, the page kept saying
+   * "No connection" until Refresh was tapped.
+   */
+  fun onNetworkBack() {
+    networkBack?.cancel()
+    networkBack =
+      viewModelScope.launch {
+        retryAfterNetworkBack(stillFailing = { _state.value.let { it.error != null && !it.notFound } }) {
+          // A load already running (the page's first, or a Refresh tap) is waited for rather than skipped, so a slow
+          // one that fails still leaves this try's wait to count from its end.
+          (refreshJob?.takeIf { it.isActive } ?: startRefresh()).join()
+        }
+      }
+  }
+
   fun refresh() {
+    startRefresh()
+  }
+
+  private fun startRefresh(): Job =
     viewModelScope.launch {
       _state.update { it.copy(loading = true) }
       // The site and its forecast load side by side; a failed site load keeps whatever copy is showing.
@@ -127,8 +154,7 @@ class SiteViewModel(
         val notFound = e is ApiException.Server && e.code == "not_found"
         _state.update { it.copy(loading = false, error = e.message, notFound = notFound) }
       }
-    }
-  }
+    }.also { refreshJob = it }
 
   fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours) }
 
