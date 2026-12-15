@@ -15,9 +15,9 @@ import app.fiftybar.divecurrent.data.api.Strength
 import app.fiftybar.divecurrent.data.session.Session
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.ReportTime
+import app.fiftybar.divecurrent.domain.retryAfterNetworkBack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -115,23 +115,24 @@ class SiteViewModel(
 
   /**
    * The phone is back online (rememberOnline): while the page shows an offline copy or a failed load, load again, at
-   * once and twice more while it keeps failing (the map's MapViewModel.onNetworkBack). Before, the page kept saying
+   * once and twice more while it keeps failing (retryAfterNetworkBack, as the map). Before, the page kept saying
    * "No connection" until Refresh was tapped.
    */
   fun onNetworkBack() {
     networkBack?.cancel()
     networkBack =
       viewModelScope.launch {
-        for (wait in NETWORK_BACK_TRIES_MS) {
-          delay(wait)
-          val s = _state.value
-          if (s.error == null || s.notFound) return@launch
-          if (!s.loading) refresh()
+        retryAfterNetworkBack(stillFailing = { _state.value.let { it.error != null && !it.notFound } }) {
+          if (!_state.value.loading) startRefresh().join()
         }
       }
   }
 
   fun refresh() {
+    startRefresh()
+  }
+
+  private fun startRefresh(): Job =
     viewModelScope.launch {
       _state.update { it.copy(loading = true) }
       // The site and its forecast load side by side; a failed site load keeps whatever copy is showing.
@@ -150,7 +151,6 @@ class SiteViewModel(
         _state.update { it.copy(loading = false, error = e.message, notFound = notFound) }
       }
     }
-  }
 
   fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours) }
 
@@ -222,6 +222,3 @@ class SiteViewModel(
     )
   }
 }
-
-/** Tries after the network comes back: at once, then twice more while the load keeps failing (as the map's). */
-private val NETWORK_BACK_TRIES_MS = listOf(0L, 4_000L, 15_000L)

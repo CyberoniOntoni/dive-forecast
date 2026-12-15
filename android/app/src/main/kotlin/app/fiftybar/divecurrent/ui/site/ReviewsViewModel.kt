@@ -12,6 +12,7 @@ import app.fiftybar.divecurrent.data.api.ApiReviews
 import app.fiftybar.divecurrent.data.api.FlagBody
 import app.fiftybar.divecurrent.data.session.Session
 import kotlinx.coroutines.Job
+import app.fiftybar.divecurrent.domain.retryAfterNetworkBack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +56,24 @@ class ReviewsViewModel(
   }
 
   fun photoUrl(path: String): String = repository.photoUrl(path)
+
+  private var networkBack: Job? = null
+
+  /**
+   * The phone is back online: while the card failed to load, read it again, at once and twice more while it keeps
+   * failing (retryAfterNetworkBack), each try waiting for the last to end. It retries on its own rather than with the
+   * forecast above, which could load while this read was still running and then failed.
+   */
+  fun onNetworkBack() {
+    networkBack?.cancel()
+    networkBack =
+      viewModelScope.launch {
+        retryAfterNetworkBack(stillFailing = { _state.value.error != null }) {
+          load()
+          loadJob?.join()
+        }
+      }
+  }
 
   fun load() {
     loadJob?.cancel()

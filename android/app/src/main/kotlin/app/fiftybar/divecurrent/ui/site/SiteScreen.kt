@@ -393,9 +393,10 @@ fun SiteScreen(
           if (!state.notFound) {
             val reviews: ReviewsViewModel = viewModel(key = "reviews/$siteId") { ReviewsViewModel(siteId, repository, account) }
             val reviewsState by reviews.state.collectAsStateWithLifecycle()
-            // Back online, Refresh tapped, or the forecast above loaded again (so the network works now, also when the first
-            // try right after the network came back was too early): a card that failed to load reads again.
-            LaunchedEffect(online, refreshes, state.error == null) { if (online && reviewsState.error != null && !reviewsState.loading) reviews.load() }
+            // Back online: a card that failed to load reads again by itself (it kept "No connection" before).
+            LaunchedEffect(online) { if (online) reviews.onNetworkBack() }
+            // Refresh tapped: a card that failed reads again too.
+            LaunchedEffect(refreshes) { if (refreshes > 0 && reviewsState.error != null && !reviewsState.loading) reviews.load() }
             ReviewsCard(reviewsState, signedIn = session != null, viewModel = reviews, onSignIn = onSignIn)
           }
           Spacer(Modifier.height(24.dp))
