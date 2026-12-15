@@ -65,7 +65,7 @@ class ReviewsViewModel(
         val card = account.reviews(siteId)
         _state.update {
           if (writes != before) it.copy(loading = false)
-          else it.copy(card = card, loading = false, draft = card.mine?.review.orEmpty())
+          else it.copy(card = card, loading = false, error = null, draft = card.mine?.review.orEmpty())
         }
       } catch (e: ApiException) {
         _state.update { it.copy(loading = false, error = if (it.card == null) e.message else null) }
