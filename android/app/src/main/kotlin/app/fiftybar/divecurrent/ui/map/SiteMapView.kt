@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -209,6 +210,9 @@ fun SiteMapView(
   var style by remember { mutableStateOf<Style?>(null) }
   // Where the map settled, for the coordinate grid.
   var view by remember { mutableStateOf<MapViewBox?>(null) }
+  // Where the camera last settled (lat, lon, zoom), kept across a rotation or font-size change, which rebuild the
+  // activity: without it the map went back to START while the atoll chip still named the atoll in view.
+  var lastCamera by rememberSaveable { mutableStateOf<DoubleArray?>(null) }
 
   DisposableEffect(lifecycle, mapView) {
     val observer = LifecycleEventObserver { _, event ->
@@ -222,7 +226,9 @@ fun SiteMapView(
     }
     lifecycle.addObserver(observer)
     mapView.getMapAsync { m ->
-      m.cameraPosition = START
+      m.cameraPosition =
+        lastCamera?.takeIf { it.size == 3 }?.let { CameraPosition.Builder().target(LatLng(it[0], it[1])).zoom(it[2]).build() }
+          ?: START
       m.uiSettings.isRotateGesturesEnabled = false
       m.uiSettings.isTiltGesturesEnabled = false
       // The credits are in the map key's panel (MapKey.kt), as on the web's phone layout: no logo or (i) on the map.
@@ -241,6 +247,7 @@ fun SiteMapView(
         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gestureStart()
       }
       m.addOnCameraIdleListener {
+        m.cameraPosition.target?.let { lastCamera = doubleArrayOf(it.latitude, it.longitude, m.cameraPosition.zoom) }
         val box = viewBox(m)
         view = box
         viewChanged(box)

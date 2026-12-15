@@ -16,6 +16,8 @@ import app.fiftybar.divecurrent.data.session.Session
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.ReportTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -109,6 +111,26 @@ class SiteViewModel(
   fun selectNow() =
     _state.update { s -> s.copy(selected = MaldivesTime.currentIndex(s.forecast?.hours?.map { it.time }.orEmpty())) }
 
+  private var networkBack: Job? = null
+
+  /**
+   * The phone is back online (rememberOnline): while the page shows an offline copy or a failed load, load again, at
+   * once and twice more while it keeps failing (the map's MapViewModel.onNetworkBack). Before, the page kept saying
+   * "No connection" until Refresh was tapped.
+   */
+  fun onNetworkBack() {
+    networkBack?.cancel()
+    networkBack =
+      viewModelScope.launch {
+        for (wait in NETWORK_BACK_TRIES_MS) {
+          delay(wait)
+          val s = _state.value
+          if (s.error == null || s.notFound) return@launch
+          if (!s.loading) refresh()
+        }
+      }
+  }
+
   fun refresh() {
     viewModelScope.launch {
       _state.update { it.copy(loading = true) }
@@ -200,3 +222,6 @@ class SiteViewModel(
     )
   }
 }
+
+/** Tries after the network comes back: at once, then twice more while the load keeps failing (as the map's). */
+private val NETWORK_BACK_TRIES_MS = listOf(0L, 4_000L, 15_000L)

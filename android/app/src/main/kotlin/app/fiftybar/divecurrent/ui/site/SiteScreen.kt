@@ -41,6 +41,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import app.fiftybar.divecurrent.ui.components.TabIcons
 import app.fiftybar.divecurrent.ui.components.rememberReducedMotion
+import app.fiftybar.divecurrent.ui.components.rememberOnline
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -57,6 +58,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -146,6 +150,10 @@ fun SiteScreen(
   val viewModel: SiteViewModel = viewModel(key = "site/$siteId/${reportAt.orEmpty()}") { SiteViewModel(siteId, repository, account, reportAt) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val session by viewModel.session.collectAsStateWithLifecycle()
+  val online = rememberOnline()
+  LaunchedEffect(online) { if (online) viewModel.onNetworkBack() }
+  // Each Refresh tap, so the reviews card below reads again too when it failed.
+  var refreshes by rememberSaveable { mutableStateOf(0) }
   // Opened from a plan's "Report the current": the sheet opens once, when the forecast has loaded under it.
   var reportOpen by rememberSaveable { mutableStateOf(false) }
   var reportAutoOpened by rememberSaveable { mutableStateOf(false) }
@@ -223,27 +231,33 @@ fun SiteScreen(
             .graphicsLayer { translationY = (pull.offset - pull.threshold * PULL_STRETCH).coerceAtLeast(0f) }
             .background(colors.ink)
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+            // Both buttons as tall as the taller one when a label wraps.
+            .height(IntrinsicSize.Min),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Button(
             onClick = { reportOpen = true },
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.incoming, contentColor = colors.ink),
-            modifier = Modifier.weight(1f).height(56.dp),
+            // At a large font size the label wraps to two lines: the button grows rather than cutting it off.
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
           ) {
             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text("  Report current", style = MaterialTheme.typography.titleMedium)
+            Text("  Report current", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
           }
           Button(
             onClick = { onNavigate(site) },
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.reef, contentColor = colors.foam),
             border = BorderStroke(1.dp, colors.edge),
-            modifier = Modifier.weight(1f).height(56.dp),
+            // At a large font size the label wraps to two lines: the button grows rather than cutting it off.
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
           ) {
             Icon(TabIcons.heading, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text("  Boat route", style = MaterialTheme.typography.titleMedium)
+            Text("  Boat route", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
           }
         }
       }
@@ -377,6 +391,8 @@ fun SiteScreen(
           if (!state.notFound) {
             val reviews: ReviewsViewModel = viewModel(key = "reviews/$siteId") { ReviewsViewModel(siteId, repository, account) }
             val reviewsState by reviews.state.collectAsStateWithLifecycle()
+            // Back online or Refresh tapped: a card that failed to load reads again (it kept "No connection" before).
+            LaunchedEffect(online, refreshes) { if (online && reviewsState.error != null && !reviewsState.loading) reviews.load() }
             ReviewsCard(reviewsState, signedIn = session != null, viewModel = reviews, onSignIn = onSignIn)
           }
           Spacer(Modifier.height(24.dp))
@@ -390,7 +406,8 @@ fun SiteScreen(
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 72.dp, end = 120.dp),
+            // Clear of the three round buttons on the right (3 x 44 dp, two 8 dp gaps, 12 dp edge).
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 72.dp, end = 172.dp),
           )
         }
       }
@@ -405,7 +422,7 @@ fun SiteScreen(
           RoundButton(onClick = { onShowOnMap(site) }) { Icon(TabIcons.of(Tab.Now), "Show on the map", Modifier.size(22.dp)) }
           Spacer(Modifier.width(8.dp))
         }
-        RoundButton(onClick = viewModel::refresh) { Icon(Icons.Filled.Refresh, "Refresh the forecast") }
+        RoundButton(onClick = { refreshes++; viewModel.refresh() }) { Icon(Icons.Filled.Refresh, "Refresh the forecast") }
         Spacer(Modifier.width(8.dp))
         RoundButton(
           onClick = {

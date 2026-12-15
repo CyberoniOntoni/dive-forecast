@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -477,11 +478,12 @@ private fun DayChips(week: WeekView, day: Int, onDay: (Int) -> Unit) {
       val on = d == day
       val today = week.nowIndex in week.dayRange(d)
       Column(
-        Modifier.width(52.dp)
+        // At least 52 dp, wider at a large font size so "Today" is not cut (the row scrolls).
+        Modifier.widthIn(min = 52.dp)
           .clip(RoundedCornerShape(12.dp))
           .background(if (on) colors.foam else Color.Transparent)
           .selectable(selected = on, role = Role.Tab) { onDay(d) }
-          .padding(vertical = 7.dp),
+          .padding(horizontal = 6.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
