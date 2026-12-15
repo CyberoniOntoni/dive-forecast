@@ -245,7 +245,8 @@ fun SiteScreen(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
           ) {
             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text("  Report current", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Spacer(Modifier.width(8.dp))
+            Text("Report current", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
           }
           Button(
             onClick = { onNavigate(site) },
@@ -257,7 +258,8 @@ fun SiteScreen(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
           ) {
             Icon(TabIcons.heading, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text("  Boat route", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Spacer(Modifier.width(8.dp))
+            Text("Boat route", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
           }
         }
       }
@@ -391,8 +393,9 @@ fun SiteScreen(
           if (!state.notFound) {
             val reviews: ReviewsViewModel = viewModel(key = "reviews/$siteId") { ReviewsViewModel(siteId, repository, account) }
             val reviewsState by reviews.state.collectAsStateWithLifecycle()
-            // Back online or Refresh tapped: a card that failed to load reads again (it kept "No connection" before).
-            LaunchedEffect(online, refreshes) { if (online && reviewsState.error != null && !reviewsState.loading) reviews.load() }
+            // Back online, Refresh tapped, or the forecast above loaded again (so the network works now, also when the first
+            // try right after the network came back was too early): a card that failed to load reads again.
+            LaunchedEffect(online, refreshes, state.error == null) { if (online && reviewsState.error != null && !reviewsState.loading) reviews.load() }
             ReviewsCard(reviewsState, signedIn = session != null, viewModel = reviews, onSignIn = onSignIn)
           }
           Spacer(Modifier.height(24.dp))
