@@ -72,12 +72,15 @@
   "overrides": {
     "node-domexception": "npm:@nolyfill/domexception@^1.0.28",
     "@node-minify/core": {
-      "glob": "^14.0.3"
+      "glob": "^14.0.6"
     },
     "eslint": "$eslint",
     "@opennextjs/cloudflare": {
-      "glob": "^14.0.3"
+      "glob": "^14.0.6"
     },
-    "minimatch@^10.0.0": "^11.0.4"
+    "minimatch@^10.0.0": "^11.0.8",
+    "@node-minify/terser": {
+      "terser": "^5.51.3"
+    }
   }
 }
