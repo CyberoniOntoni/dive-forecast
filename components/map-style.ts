@@ -59,4 +59,6 @@ ${MAP_KEY_STYLE}
 .dive-cluster-icon{background:transparent;border:none}
 .dive-cluster{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:var(--glass);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--foam);border:2px solid color-mix(in srgb, var(--incoming) 70%, transparent);box-shadow:0 1px 4px rgba(0,0,0,.45);font:600 15px/1 var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}
 .dive-grid-label{color:#fff;font:600 11px/16px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif;text-shadow:0 0 3px #000,0 0 2px #000;white-space:nowrap;pointer-events:none}
+.dive-place-label{display:flex;align-items:center;justify-content:center;text-align:center;color:#eadfc4;font:italic 500 12px/18px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif;letter-spacing:.02em;text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000;white-space:nowrap;pointer-events:none}
+.dive-place-atoll{color:#bfe3f7;font-style:normal;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
 `;

@@ -1,6 +1,7 @@
 package app.fiftybar.divecurrent.data
 
 import app.fiftybar.divecurrent.domain.AtlasIndex
+import app.fiftybar.divecurrent.domain.PlaceNamesFile
 import app.fiftybar.divecurrent.data.api.ApiBoatRoute
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.ApiForecast
@@ -161,6 +162,12 @@ class DataRepository(
   /** An atoll's outline and islands; the map keeps them in memory once fetched (ShelterViewModel). */
   suspend fun shelterShapes(wayId: String): ApiShelterShapes = api.shelterShapes(wayId)
 
+  /** The map's island and atoll names: kept like the forecast, so they show offline. */
+  suspend fun placeNames(): PlaceNamesFile = placeNamesLoaded().value
+
+  /** The names file, saying whether it came from the phone's copy (no signal), so the map can ask again later. */
+  suspend fun placeNamesLoaded(): Loaded<PlaceNamesFile> = load(Keys.PLACE_NAMES, PlaceNamesFile.serializer()) { api.placeNamesText() }
+
   /** An Atlas overlay's tile list: kept like the forecast, so reef shapes draw offline. */
   suspend fun atlasIndex(folder: String): AtlasIndex =
     load(Keys.atlas(folder, "index.json"), AtlasIndex.serializer()) { api.atlasIndexText(folder) }.value
@@ -280,6 +287,8 @@ class DataRepository(
     fun reports(id: String) = "reports-public/$id"
 
     fun atlas(folder: String, file: String) = "atlas/$folder/$file"
+
+    const val PLACE_NAMES = "place-names"
 
     fun flowShapes(wayId: String) = "flow-shapes/$wayId"
   }

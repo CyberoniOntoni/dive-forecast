@@ -7,6 +7,7 @@ import {
   type AtlasTile,
   type AtlasTileEntry,
 } from "./atlas-overlays";
+import { placeNamesLayer } from "./place-names-layer";
 import { flowLayer, type FlowArrows, type FlowLayer, type FlowSource } from "./flow-layer";
 import { shelterLayer, type ShelterLayer, type ShelterSource } from "./shelter-layer";
 
@@ -24,7 +25,8 @@ export type OverlayId =
   | "reefOutline"
   | "shelter"
   | "flow"
-  | "grid";
+  | "grid"
+  | "names";
 
 export type LayerChoice = { base: BaseId; overlays: Record<OverlayId, boolean> };
 
@@ -42,6 +44,7 @@ export const OVERLAYS: readonly { id: OverlayId; label: string; defaultOn: boole
   { id: "shelter", label: "Sheltered water", defaultOn: false },
   { id: "flow", label: "Current flow", defaultOn: true },
   { id: "grid", label: "Coordinate grid", defaultOn: true },
+  { id: "names", label: "Place names", defaultOn: true },
 ];
 
 export const DEFAULT_LAYER_CHOICE: LayerChoice = {
@@ -321,6 +324,8 @@ function overlayLayer(L: LeafletLib, id: OverlayId, map: LeafletMap, shelter: Sh
       return flow.layer;
     case "grid":
       return coordinateGrid(L, map);
+    case "names":
+      return placeNamesLayer(L, map);
   }
 }
 

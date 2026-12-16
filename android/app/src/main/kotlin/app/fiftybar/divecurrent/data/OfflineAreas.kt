@@ -162,6 +162,17 @@ class OfflineAreas(
         val index = tryOrNull { repository.atlasIndex(overlay.folder).tiles }.orEmpty()
         AtlasTiles.inView(index, box.south, box.west, box.north, box.east).map { overlay.folder to it }
       }
+    // The map's island and atoll names, so they show at sea too: one file for every atoll, left out of the area's keys
+    // (removing the last area keeps it, as the map itself fetched it). A copy that is still missing is said below,
+    // unless the server has no such file (404), which saving again would not change.
+    val namesOnServer =
+      try {
+        repository.placeNames()
+        true
+      } catch (e: ApiException) {
+        !(e is ApiException.Server && e.code == "not_found")
+      }
+    val namesMissing = namesOnServer && !repository.hasCopy(Keys.PLACE_NAMES)
     val total = sites.size + atlas.size
     val done = AtomicInteger(0)
     val missed = AtomicInteger(0)
@@ -205,10 +216,14 @@ class OfflineAreas(
       (siteJobs + tileJobs).awaitAll()
     }
     if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(if (full.get()) NO_ROOM else NO_SIGNAL)
-    if (missedTiles.get() > 0 && !quiet) {
-      _errors.update {
-        it + (atollId to "${missedTiles.get()} of ${atlas.size} reef map tiles were not saved (no signal, or the phone's storage full): save again to fill them in.")
-      }
+    val notSaved =
+      listOfNotNull(
+        "${missedTiles.get()} of ${atlas.size} reef map tiles".takeIf { missedTiles.get() > 0 },
+        "the map's place names".takeIf { namesMissing },
+      )
+    if (notSaved.isNotEmpty() && !quiet) {
+      val what = notSaved.joinToString(" and ").replaceFirstChar { it.uppercase() }
+      _errors.update { it + (atollId to "$what were not saved (no signal, or the phone's storage full): save again to fill them in.") }
     }
     val keys =
       sites.flatMap { listOf(Keys.site(it.id), Keys.forecast(it.id), Keys.reports(it.id)) } +

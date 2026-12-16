@@ -1,6 +1,7 @@
 package app.fiftybar.divecurrent.data.api
 
 import app.fiftybar.divecurrent.domain.AtlasIndex
+import app.fiftybar.divecurrent.domain.PlaceNamesFile
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -230,6 +231,10 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
   /** The same as its text, to keep a copy of. Checked to read as an index, so a broken body is never kept. */
   suspend fun atlasIndexText(folder: String): String =
     fetch(Request.Builder().url(url(listOf("overlays", folder, "index.json"))).get()).also { decode<AtlasIndex>(it) }
+
+  /** The map's place names, a static file on the server (public/overlays/place-names.json), as text to keep a copy of. */
+  suspend fun placeNamesText(): String =
+    fetch(Request.Builder().url(url(listOf("overlays", "place-names.json"))).get()).also { decode<PlaceNamesFile>(it) }
 
   /** One Atlas tile, as its JSON text (domain/AtlasOverlay.kt reads it). */
   suspend fun atlasTile(folder: String, file: String): String = fetch(Request.Builder().url(url(listOf("overlays", folder, file))).get())

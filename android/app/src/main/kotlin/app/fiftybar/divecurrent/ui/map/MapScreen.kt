@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
+import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.Strength
 import app.fiftybar.divecurrent.domain.strengthWord
 import app.fiftybar.divecurrent.domain.NowCounts
@@ -88,6 +89,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -114,6 +116,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fiftybar.divecurrent.domain.LatLon
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.NewSite
+import app.fiftybar.divecurrent.domain.PlaceLabel
+import app.fiftybar.divecurrent.domain.PlaceNames
 import app.fiftybar.divecurrent.domain.PointDestination
 import app.fiftybar.divecurrent.domain.SiteSearch
 import app.fiftybar.divecurrent.domain.ageLabel
@@ -180,6 +184,26 @@ fun MapScreen(
     }
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
+  // The island and atoll names, read once the overlay is on. Without signal the phone's copy shows meanwhile (or none),
+  // and the server is asked again every so often while the overlay stays on, so a newer file comes once the phone has
+  // signal; a server without the file (404) is not asked again until the overlay is switched on again.
+  var placeNames by remember { mutableStateOf<List<PlaceLabel>>(emptyList()) }
+  LaunchedEffect(layers.names) {
+    while (layers.names) {
+      try {
+        val loaded = repository.placeNamesLoaded()
+        placeNames = PlaceNames.labels(loaded.value)
+        if (!loaded.fromCache) break
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: ApiException) {
+        if (e is ApiException.Server && e.code == "not_found") break
+      } catch (_: Exception) {
+        // An unreadable copy on the phone (a damaged cache file): tried again like no signal, never a crash.
+      }
+      delay(PLACE_NAMES_RETRY_MS)
+    }
+  }
   var layersOpen by remember { mutableStateOf(false) }
   // The map key's panel (legends and credits), folded until the "i" button opens it; closed again each time the map opens.
   var keyOpen by remember { mutableStateOf(false) }
@@ -343,6 +367,7 @@ fun MapScreen(
         onTap = shelter::tap,
         atlas = atlasState.shapes,
         focus = focus,
+        placeNames = if (layers.names) placeNames else emptyList(),
         // Under the list the map is hidden: its arrows hold still rather than animate unseen.
         reducedMotion = reducedMotion || listShown || covered,
         highlight = peekSite?.siteId ?: highlight,
@@ -363,7 +388,13 @@ fun MapScreen(
       ) {
         MapKeyButton(open = keyOpen, onClick = { keyOpen = !keyOpen })
         if (keyOpen) {
-          MapKeyPanel(layers = layers, imagery = savedImageryBoxes().isNotEmpty(), atlasZoomedOut = atlasState.zoomedOut, flow = flowState)
+          MapKeyPanel(
+            layers = layers,
+            imagery = savedImageryBoxes().isNotEmpty(),
+            atlasZoomedOut = atlasState.zoomedOut,
+            flow = flowState,
+            islandNames = placeNames.any { !it.atoll },
+          )
         }
         if (layers.shelter) {
           ShelterLegend(
@@ -973,3 +1004,6 @@ private val SITE_ZOOM = CLUSTER_UNTIL_ZOOM.toDouble()
 
 /** How often the map checks that the Maldives hour it shows is still the current one. */
 private const val HOUR_CHECK_MS = 60_000L
+
+/** How long the map waits between tries for the place names while it has only the phone's copy of them, or none. */
+private const val PLACE_NAMES_RETRY_MS = 30_000L

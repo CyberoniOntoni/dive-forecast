@@ -30,6 +30,7 @@ class OfflineAreasTest {
   private lateinit var dir: File
   private lateinit var repository: DataRepository
   private var online = true
+  @Volatile private var namesFile = true
   private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
 
   @Before
@@ -47,6 +48,8 @@ class OfflineAreasTest {
               path.endsWith("/reports") -> """{ "apiVersion": 1, "siteId": "x", "reports": [] }"""
               path.startsWith("/api/v1/sites/") -> """{ "id": "x", "name": "X", "atollId": "north-male", "lat": 4.2, "lon": 73.4 }"""
               path.endsWith("/index.json") -> INDEX
+              path == "/overlays/place-names.json" && !namesFile -> return MockResponse().setResponseCode(404)
+              path == "/overlays/place-names.json" -> """{ "atolls": [{ "name": "North Male Atoll", "lat": 4.43, "lon": 73.5 }], "islands": [] }"""
               path.startsWith("/overlays/") -> "[]"
               else -> return MockResponse().setResponseCode(404)
             }
@@ -174,6 +177,8 @@ class OfflineAreasTest {
     assertEquals(listOf("kuda-haa", "banana-reef"), area.siteIds)
     assertEquals(0, area.missedSites)
     assertNotNull(dao.rows["forecast/kuda-haa"])
+    // The map's place names too, for every atoll.
+    assertNotNull(dao.rows["place-names"])
     // Only the tile inside the atoll's box, not the one far south.
     assertNotNull(dao.rows["atlas/reef-outline/4.00_73.25.json"])
     assertFalse(dao.rows.containsKey("atlas/reef-outline/-0.50_73.25.json"))
@@ -187,6 +192,19 @@ class OfflineAreasTest {
     withTimeout(10_000) { offline.areas.first { it.isEmpty() } }
     assertFalse(dao.rows.containsKey("forecast/kuda-haa"))
     assertFalse(dao.rows.containsKey("atlas/reef-outline/4.00_73.25.json"))
+    // Not the place names: the map keeps using them.
+    assertTrue(dao.rows.containsKey("place-names"))
+  }
+
+  @Test
+  fun `says nothing of place names the server has no file for`() = runBlocking {
+    namesFile = false
+    val offline = areas()
+    offline.save("north-male")
+    withTimeout(10_000) { offline.areas.first { it.isNotEmpty() } }
+    assertFalse(dao.rows.containsKey("place-names"))
+    // Saving again would not bring the file, so the atoll's line asks for nothing.
+    assertFalse(offline.errors.value.containsKey("north-male"))
   }
 
   @Test

@@ -21,12 +21,13 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("layer choice", () => {
-  it("starts on satellite with seamarks, the current flow and the coordinate grid on", () => {
+  it("starts on satellite with seamarks, the current flow, the coordinate grid and place names on", () => {
     expect(DEFAULT_LAYER_CHOICE.base).toBe("satellite");
     expect(Object.entries(DEFAULT_LAYER_CHOICE.overlays).filter(([, on]) => on)).toEqual([
       ["seamarks", true],
       ["flow", true],
       ["grid", true],
+      ["names", true],
     ]);
   });
 
@@ -42,6 +43,7 @@ describe("layer choice", () => {
         shelter: true,
         flow: false,
         grid: true,
+        names: false,
       },
     };
     saveLayerChoice(choice, storage);
@@ -58,6 +60,9 @@ describe("layer choice", () => {
     const mixed = parseLayerChoice(JSON.stringify({ base: "moon", overlays: { grid: true, seamarks: "yes", radar: true } }));
     expect(mixed.base).toBe("satellite");
     expect(mixed.overlays).toEqual({ ...DEFAULT_LAYER_CHOICE.overlays, grid: true });
+    // A choice saved before place names existed shows them, as the default.
+    const older = parseLayerChoice(JSON.stringify({ base: "street", overlays: { grid: false } }));
+    expect(older.overlays.names).toBe(true);
   });
 
   it("keeps working when storage throws or is missing", () => {
