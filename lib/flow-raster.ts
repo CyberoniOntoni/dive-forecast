@@ -582,11 +582,14 @@ export function buildFlowRaster(
   addFans(raster, channels, frame);
   applyBlend(raster, jetBlend(raster, channels, frame));
   if (reefTops) {
-    // The reef tops become walls, but for each channel's own gate and the passage through the reef along its axis.
-    cutPassages(raster, reefTops, channels, frame);
+    // The reef tops become walls, but for the passage through the reef along each channel's axis. The fan's and jet's
+    // gate cells are the water in the mouth, not the reef beside it: a gap measured wider than its water, or two rows
+    // for one opening, would open the reef shoulders and the water would run over them (Baa's west rim by Fares).
+    const passage = cutPassages(raster, reefTops, channels, frame);
     for (let cell = 0; cell < rows * columns; cell += 1) {
-      if (!reefTops[cell] || raster.gate[cell]) continue;
+      if (!reefTops[cell] || passage[cell]) continue;
       raster.kind[cell] = KIND_LAND;
+      raster.gate[cell] = 0;
       raster.vEast[cell] = 0;
       raster.vNorth[cell] = 0;
     }
@@ -842,9 +845,12 @@ const PASSAGE_POOL_KM = 0.4;
  * PASSAGE_START_KM (or half the gap's width) of open water, then opens every reef cell until it is through to open
  * water again (a pool of up to PASSAGE_POOL_KM with reef beyond does not end it) or meets an island, at most
  * PASSAGE_MAX_KM of reef. Both ways, so a gap is as open on the ebb as on the flood, and a reef flat bridging
- * it, however thick, does not shut it.
+ * it, however thick, does not shut it. Only where reef shuts the middle line, though: a gap whose middle is open
+ * water both ways is open, and the reef its other lines meet is its banks, left standing (a gap measured wider than
+ * its water would otherwise bore through the reef beside it). Returns the cells opened, which also become gates.
  */
-function cutPassages(raster: FlowRaster, reefTops: Uint8Array, channels: readonly FlowChannel[], frame: Frame): void {
+function cutPassages(raster: FlowRaster, reefTops: Uint8Array, channels: readonly FlowChannel[], frame: Frame): Uint8Array {
+  const passage = new Uint8Array(raster.rows * raster.columns);
   const stepKm = CELL_KM / 2;
   for (const site of channels) {
     if (!inRaster(raster, site)) continue;
@@ -854,34 +860,45 @@ function cutPassages(raster: FlowRaster, reefTops: Uint8Array, channels: readonl
     const hn = Math.cos(radians);
     const lanes = Math.ceil(half / stepKm);
     const startKm = Math.max(PASSAGE_START_KM, half);
+    /** The reef cells one line opens, one way: none when it runs on open water past startKm. */
+    const laneCells = (across: number, way: number): number[] => {
+      const cells: number[] = [];
+      let inReef = false;
+      let reefKm = 0;
+      let waterKm = 0;
+      for (let along = 0; along <= startKm + PASSAGE_MAX_KM; along += stepKm) {
+        const east = way * along * he + across * hn;
+        const north = way * along * hn - across * he;
+        const cell = cellAt(raster, site.lat + north / KM_PER_DEG_LAT, site.lon + east / frame.kmLon);
+        if (cell < 0 || raster.kind[cell] === KIND_LAND) break;
+        if (reefTops[cell]) {
+          inReef = true;
+          waterKm = 0;
+          cells.push(cell);
+          reefKm += stepKm;
+          if (reefKm > PASSAGE_MAX_KM) break;
+        } else if (inReef) {
+          // Through to open water, unless it is a pool with more reef beyond.
+          waterKm += stepKm;
+          if (waterKm > PASSAGE_POOL_KM) break;
+        } else if (along > startKm) {
+          break;
+        }
+      }
+      return cells;
+    };
+    if (laneCells(0, 1).length === 0 && laneCells(0, -1).length === 0) continue;
     for (let lane = -lanes; lane <= lanes; lane += 1) {
       const across = Math.max(-half, Math.min(half, lane * stepKm));
       for (const way of [1, -1]) {
-        let inReef = false;
-        let reefKm = 0;
-        let waterKm = 0;
-        for (let along = 0; along <= startKm + PASSAGE_MAX_KM; along += stepKm) {
-          const east = way * along * he + across * hn;
-          const north = way * along * hn - across * he;
-          const cell = cellAt(raster, site.lat + north / KM_PER_DEG_LAT, site.lon + east / frame.kmLon);
-          if (cell < 0 || raster.kind[cell] === KIND_LAND) break;
-          if (reefTops[cell]) {
-            inReef = true;
-            waterKm = 0;
-            raster.gate[cell] = 1;
-            reefKm += stepKm;
-            if (reefKm > PASSAGE_MAX_KM) break;
-          } else if (inReef) {
-            // Through to open water, unless it is a pool with more reef beyond.
-            waterKm += stepKm;
-            if (waterKm > PASSAGE_POOL_KM) break;
-          } else if (along > startKm) {
-            break;
-          }
+        for (const cell of laneCells(across, way)) {
+          passage[cell] = 1;
+          raster.gate[cell] = 1;
         }
       }
     }
   }
+  return passage;
 }
 
 /**

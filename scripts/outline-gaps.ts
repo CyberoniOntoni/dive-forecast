@@ -27,6 +27,14 @@ const SAME_KM = 0.3;
  * walked gap replaces it.
  */
 const SILL_SHARE = 0.5;
+/**
+ * A crest-walk mouth and a walked gap whose spans overlap by more than this are one opening measured twice, km: the
+ * narrower stands for it (the tighter measure of the water between the reef on either side) and the other is left out,
+ * kept aside under overlapped. Two rows on one opening drew two gates, sometimes running opposite ways, and the wider
+ * one's gate reached over the reef beside it (Baa's west rim by Fares, North Ari's west rim by Himandhoo, Dec 2026).
+ * Less than this is two openings side by side, their measures touching across the reef between them.
+ */
+const OVERLAP_KM = 0.3;
 /** Channel sites this near a mouth, or within half its width, are in it, km (as scripts/atoll-openings.ts MATCH_KM). */
 const MATCH_KM = 0.8;
 /**
@@ -44,7 +52,7 @@ const OFF_RIM_KM = 1.5;
 const HAND_GAP_RIM_KM = 1;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas.";
 
 type Mouth = { lat: number; lon: number; widthM: number };
 type Row = Record<string, unknown> & Mouth & { wayId: string; atollIds: string[]; sites: string[]; fromOutline?: boolean; handTraced?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
@@ -70,7 +78,7 @@ function main(): void {
       return island.north > outline.south - 0.05 && island.south < outline.north + 0.05 && island.east > outline.west - 0.05 && island.west < outline.east + 0.05;
     });
   };
-  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; onIslands?: Row[]; offRim?: Row[]; onReefTop?: Row[]; [key: string]: unknown };
+  const file = JSON.parse(fs.readFileSync(OUT, "utf8")) as { openings: Row[]; unseen?: string[]; tracedOver?: Row[]; sillsReplaced?: Row[]; overlapped?: Row[]; onIslands?: Row[]; offRim?: Row[]; onReefTop?: Row[]; [key: string]: unknown };
   // A crest-walk mouth with a hand-traced reef across it was a hole in the Atlas (cloud), not a gap: dropped, and kept
   // aside under tracedOver; a rerun of atoll-openings brings it back, and this script drops it again.
   const tracedFile = path.join(ROOT, "data", "sources", "hand-traced-reefs.json");
@@ -87,6 +95,7 @@ function main(): void {
     ...file.openings.filter((row) => !row.fromOutline && !row.handTraced),
     ...(file.tracedOver ?? []),
     ...(file.sillsReplaced ?? []),
+    ...(file.overlapped ?? []),
     ...(file.onIslands ?? []),
     ...(file.offRim ?? []),
     ...(file.onReefTop ?? []),
@@ -163,6 +172,9 @@ function main(): void {
   }
   const added: Row[] = [];
   const sillsReplaced = new Set<Row>();
+  const overlapped = new Set<Row>();
+  /** Each walked gap with the crest-walk mouths overlapping it (OVERLAP_KM). */
+  const sameOpening = new Map<Row, Row[]>();
   for (const [wayId, ring] of Object.entries(outlines).sort(([a], [b]) => a.localeCompare(b))) {
     const atollIds = atollsOf.get(wayId);
     if (!atollIds) continue;
@@ -181,13 +193,51 @@ function main(): void {
           (row.reefFlatBridges === true && row.widthM < SILL_SHARE * gap.widthM),
       );
       if (near.length > sills.length) continue;
+      // A crest-walk mouth whose span overlaps this one's is the same opening: the narrower of the two stands for it.
+      const same = walked.filter(
+        (row) =>
+          row.wayId === wayId &&
+          row.reefFlatBridges !== true &&
+          !sills.includes(row) &&
+          reef.km(row.lat, row.lon, gap.lat, gap.lon) < (gap.widthM + row.widthM) / 2000 - OVERLAP_KM,
+      );
       for (const row of sills) sillsReplaced.add(row);
       const sites = catalog.sites
         .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && reef.km(site.lat, site.lon, gap.lat, gap.lon) <= Math.max(MATCH_KM, gap.widthM / 2000))
         .map((site) => site.id);
       // A replaced sill's sites go with the gap that replaces it.
       for (const id of sills.flatMap((row) => row.sites)) if (!sites.includes(id)) sites.push(id);
-      added.push({ atollIds, wayId, lat: round5(gap.lat), lon: round5(gap.lon), widthM: Math.round(gap.widthM), alongM: Math.round(gap.alongM), reefFlatBridges: false, sites, fromOutline: true });
+      const row: Row = { atollIds, wayId, lat: round5(gap.lat), lon: round5(gap.lon), widthM: Math.round(gap.widthM), alongM: Math.round(gap.alongM), reefFlatBridges: false, sites, fromOutline: true };
+      added.push(row);
+      if (same.length > 0) sameOpening.set(row, same);
+    }
+  }
+  // One opening measured twice: narrowest first, each row stands unless one already standing overlaps it, so a wide
+  // row between two narrower ones goes and both of those stay.
+  const overlapsOf = new Map<Row, Row[]>();
+  for (const [row, same] of sameOpening) {
+    overlapsOf.set(row, same);
+    for (const mouth of same) overlapsOf.set(mouth, [...(overlapsOf.get(mouth) ?? []), row]);
+  }
+  const standing = new Set<Row>();
+  const left = new Set<Row>();
+  for (const row of [...overlapsOf.keys()].sort((a, b) => a.widthM - b.widthM)) {
+    if (overlapsOf.get(row)!.some((other) => standing.has(other))) left.add(row);
+    else standing.add(row);
+  }
+  for (const row of left) {
+    if (row.fromOutline) {
+      added.splice(added.indexOf(row), 1);
+    } else {
+      overlapped.add(row);
+      // Its sites go with the narrower walked gap that stands for it when they lie in that one too (as the crest walk
+      // matches them); the rest go to unseen and keep their own gates.
+      const by = overlapsOf.get(row)!.filter((other) => standing.has(other)).sort((a, b) => a.widthM - b.widthM)[0];
+      const km = new ReefIndex(by.lat);
+      for (const id of row.sites) {
+        const site = siteAt.get(id);
+        if (site && !by.sites.includes(id) && km.km(site.lat, site.lon, by.lat, by.lon) <= Math.max(MATCH_KM, by.widthM / 2000)) by.sites.push(id);
+      }
     }
   }
   // Cuts measured by hand on imagery that both walks miss (too narrow for the outline walk, a sliver in the Atlas).
@@ -207,7 +257,7 @@ function main(): void {
     if (kmToRing(gap.lat, gap.lon, ring) > HAND_GAP_RIM_KM) throw new Error(`hand-traced-gaps.json: gap at ${gap.lat}, ${gap.lon} is over ${HAND_GAP_RIM_KM} km from its outline`);
     const km = new ReefIndex(ring[0][0]);
     // An open gap already there stands for it; a reef-flat sill or a replaced mouth does not (the cut is the way through).
-    const open = [...walked.filter((row) => !sillsReplaced.has(row) && row.reefFlatBridges !== true), ...added];
+    const open = [...walked.filter((row) => !sillsReplaced.has(row) && !overlapped.has(row) && row.reefFlatBridges !== true), ...added];
     const already = open.find((row) => row.wayId === gap.wayId && km.km(row.lat, row.lon, gap.lat, gap.lon) < row.widthM / 2000 + SAME_KM);
     if (already) {
       console.log(`hand-traced gap at ${gap.lat}, ${gap.lon} left out: the gap at ${already.lat}, ${already.lon} stands for it`);
@@ -219,7 +269,7 @@ function main(): void {
     added.push({ atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites, handTraced: true });
     handAdded += 1;
   }
-  const kept = walked.filter((row) => !sillsReplaced.has(row));
+  const kept = walked.filter((row) => !sillsReplaced.has(row) && !overlapped.has(row));
   const matched = new Set([...kept, ...added].flatMap((row) => row.sites));
   // From the catalog, as the crest walk lists it, so a gap a rerun no longer finds puts its sites back.
   const unseen = catalog.sites
@@ -227,6 +277,7 @@ function main(): void {
     .map((site) => site.id);
   const cutReplaced = [...sillsReplaced].filter((row) => row.trimmedFrom != null).length;
   if (sillsReplaced.size > 0) console.log(`${sillsReplaced.size - cutReplaced} reef-flat sills and ${cutReplaced} mouths cut beside islands replaced by the walked gap they lie in`);
+  if (overlapped.size > 0) console.log(`${overlapped.size} crest-walk mouths overlapping a narrower walked gap on the same opening replaced by it`);
   if (offRim.length > 0) console.log(`${offRim.length} crest-walk mouths inside the lagoon, their nearer end over ${OFF_RIM_KM} km inside the outline, dropped`);
   if (trimmed + onIslands.length > 0) console.log(`${trimmed} crest-walk mouths cut to the open water beside an island, ${onIslands.length} on islands dropped`);
   if (onReefTop.length > 0) console.log(`${onReefTop.length} crest-walk mouths mostly on a reef top dropped`);
@@ -238,7 +289,7 @@ function main(): void {
   }
   // The crest walk's note, then this script's (an older wording of it replaced).
   const note = typeof file.note === "string" ? `${file.note.replace(/ fromOutline marks .*$/, "")} ${OUTLINE_NOTE}` : file.note;
-  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], onIslands, offRim, onReefTop }, null, 2)}\n`);
+  fs.writeFileSync(OUT, `${JSON.stringify({ ...file, note, openings: [...kept, ...added], unseen, tracedOver, sillsReplaced: [...sillsReplaced], overlapped: [...overlapped], onIslands, offRim, onReefTop }, null, 2)}\n`);
 }
 
 /** Whether a point lies inside a closed outline. */

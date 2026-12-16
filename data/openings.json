@@ -2,7 +2,7 @@
   "source": "Allen Coral Atlas reef crest, walked around each atoll by bearing from the rim centre",
   "minM": 100,
   "maxM": 3000,
-  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas.",
+  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas.",
   "openings": [
     {
       "atollIds": [
@@ -1384,18 +1384,6 @@
         "dhaalu"
       ],
       "wayId": "671807127",
-      "lat": 2.92004,
-      "lon": 72.85146,
-      "widthM": 2562,
-      "alongM": 1292,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "dhaalu"
-      ],
-      "wayId": "671807127",
       "lat": 2.87001,
       "lon": 72.84242,
       "widthM": 2180,
@@ -2319,18 +2307,6 @@
         "south-male"
       ],
       "wayId": "671807056",
-      "lat": 3.89072,
-      "lon": 73.36388,
-      "widthM": 2815,
-      "alongM": 2238,
-      "reefFlatBridges": false,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "south-male"
-      ],
-      "wayId": "671807056",
       "lat": 3.8914,
       "lon": 73.46828,
       "widthM": 923,
@@ -2421,26 +2397,6 @@
         "dhandhoo-channel"
       ],
       "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
-      "lat": 0.64807,
-      "lon": 73.43709,
-      "widthM": 1373,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true,
-      "trimmedFrom": {
-        "lat": 0.64732,
-        "lon": 73.43734,
-        "widthM": 1548,
-        "sites": [],
-        "alongM": 1023
-      }
     },
     {
       "atollIds": [
@@ -2631,20 +2587,6 @@
       "widthM": 2457,
       "alongM": 2189,
       "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
-      "lat": 0.7883,
-      "lon": 73.23592,
-      "widthM": 1735,
-      "alongM": 517,
-      "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true
     },
@@ -4198,20 +4140,6 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.0665,
-      "lon": 72.71469,
-      "widthM": 2720,
-      "alongM": 223,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
       "lat": 3.8156,
       "lon": 72.70606,
       "widthM": 248,
@@ -4246,22 +4174,6 @@
       "alongM": 205,
       "reefFlatBridges": true,
       "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
-      "lat": 3.58545,
-      "lon": 72.71943,
-      "widthM": 2910,
-      "alongM": 582,
-      "reefFlatBridges": false,
-      "sites": [
-        "madivaru-manta-reef"
-      ],
       "fromTiles": true
     },
     {
@@ -5651,19 +5563,6 @@
       "lon": 72.84007,
       "widthM": 1853,
       "alongM": 1625,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "baa"
-      ],
-      "wayId": "671807030",
-      "lat": 5.22439,
-      "lon": 72.85043,
-      "widthM": 2382,
-      "alongM": 2125,
       "reefFlatBridges": false,
       "sites": [],
       "fromOutline": true
@@ -10460,6 +10359,7 @@
     "fushifaru-kandu",
     "fushifaru-giri",
     "maamigili-kandu",
+    "madivaru-manta-reef",
     "moofushi-kandu",
     "maaddoo-corner",
     "maaddoo-giri",
@@ -14799,6 +14699,96 @@
       "alongM": 1006,
       "reefFlatBridges": false,
       "sites": [],
+      "fromTiles": true
+    }
+  ],
+  "overlapped": [
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
+      "lat": 0.64807,
+      "lon": 73.43709,
+      "widthM": 1373,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true,
+      "trimmedFrom": {
+        "lat": 0.64732,
+        "lon": 73.43734,
+        "widthM": 1548,
+        "sites": [],
+        "alongM": 1023
+      }
+    },
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
+      "lat": 0.7883,
+      "lon": 73.23592,
+      "widthM": 1735,
+      "alongM": 517,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "dhaalu"
+      ],
+      "wayId": "671807127",
+      "lat": 2.92004,
+      "lon": 72.85146,
+      "widthM": 2562,
+      "alongM": 1292,
+      "reefFlatBridges": false,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.0665,
+      "lon": 72.71469,
+      "widthM": 2720,
+      "alongM": 223,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "south-male"
+      ],
+      "wayId": "671807056",
+      "lat": 3.89072,
+      "lon": 73.36388,
+      "widthM": 2815,
+      "alongM": 2238,
+      "reefFlatBridges": false,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.58545,
+      "lon": 72.71943,
+      "widthM": 2910,
+      "alongM": 582,
+      "reefFlatBridges": false,
+      "sites": [
+        "madivaru-manta-reef"
+      ],
       "fromTiles": true
     }
   ]
