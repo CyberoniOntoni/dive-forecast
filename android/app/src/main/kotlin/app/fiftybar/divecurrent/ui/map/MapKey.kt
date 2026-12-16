@@ -84,7 +84,14 @@ private fun InfoGlyph(color: Color, size: Dp) {
 
 /** The key's panel: each legend that is on, then the credits for what the map shows. */
 @Composable
-fun MapKeyPanel(layers: MapLayers, imagery: Boolean, atlasZoomedOut: Set<AtlasOverlay>, flow: FlowUiState, modifier: Modifier = Modifier) {
+fun MapKeyPanel(
+  layers: MapLayers,
+  imagery: Boolean,
+  atlasZoomedOut: Set<AtlasOverlay>,
+  flow: FlowUiState,
+  modifier: Modifier = Modifier,
+  islandNames: Boolean = false,
+) {
   val colors = CurrentTheme.colors
   Surface(modifier.widthIn(max = 280.dp), shape = RoundedCornerShape(14.dp), color = colors.glass, contentColor = colors.foam) {
     Column(
@@ -113,7 +120,7 @@ fun MapKeyPanel(layers: MapLayers, imagery: Boolean, atlasZoomedOut: Set<AtlasOv
         Text(if (creditsOpen) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
       }
       if (creditsOpen) {
-        Text(layers.credits(imagery).joinToString(". "), style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.85f))
+        Text(layers.credits(imagery, islandNames).joinToString(". "), style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.85f))
       }
     }
   }

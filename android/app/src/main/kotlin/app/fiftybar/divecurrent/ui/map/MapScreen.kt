@@ -382,7 +382,13 @@ fun MapScreen(
       ) {
         MapKeyButton(open = keyOpen, onClick = { keyOpen = !keyOpen })
         if (keyOpen) {
-          MapKeyPanel(layers = layers, imagery = savedImageryBoxes().isNotEmpty(), atlasZoomedOut = atlasState.zoomedOut, flow = flowState)
+          MapKeyPanel(
+            layers = layers,
+            imagery = savedImageryBoxes().isNotEmpty(),
+            atlasZoomedOut = atlasState.zoomedOut,
+            flow = flowState,
+            islandNames = placeNames.any { !it.atoll },
+          )
         }
         if (layers.shelter) {
           ShelterLegend(

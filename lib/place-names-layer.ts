@@ -12,7 +12,7 @@ import {
 
 type LeafletLib = typeof import("leaflet");
 
-/** The credit while the names show (the atoll names are the catalog's own, on OSM outlines). */
+/** The credit while the names file holds island names (the atoll names are the catalog's own). */
 export const PLACE_NAMES_CREDIT = 'Island names &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 /**
@@ -35,7 +35,15 @@ function escapeText(text: string): string {
  * biggest first, and a name that would touch one already placed is left out, so they never pile up.
  */
 export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
-  const group = L.layerGroup([], { attribution: PLACE_NAMES_CREDIT });
+  const group = L.layerGroup();
+  // OpenStreetMap is credited only while its island names are in the file, not for the catalog's atoll names alone.
+  let credited = false;
+  const credit = (on: boolean) => {
+    if (on === credited) return;
+    credited = on;
+    if (on) map.attributionControl?.addAttribution(PLACE_NAMES_CREDIT);
+    else map.attributionControl?.removeAttribution(PLACE_NAMES_CREDIT);
+  };
   let names: Promise<PlaceNames | null> | null = null;
   // The server has no names file (404): not asked again until the overlay is switched off and on, as the app does.
   let missing = false;
@@ -58,6 +66,7 @@ export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
     if (!map.hasLayer(group) || missing) return;
     const body = await load();
     if (!body || !map.hasLayer(group)) return;
+    credit(body.islands.some((island) => island.name.trim() !== ""));
     const size = map.getSize();
     const wanted = namesAtZoom(body, map.getZoom());
     const shown = placeLabels(
@@ -96,6 +105,7 @@ export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
   group.on("remove", () => {
     map.off("moveend", redraw);
     group.clearLayers();
+    credit(false);
   });
   return group;
 }
