@@ -224,20 +224,26 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
   // Each name with the shape it was measured on (its outline, else the land polygon round its point), to tell one island
   // named twice from two islands of one name.
-  const found: { island: IslandName; rings: Ring[]; land: Land | null }[] = [];
+  // outerHa ranks one island named twice: a multipolygon less its lagoon against a plain way round the same shore.
+  const found: { island: IslandName; rings: Ring[]; land: Land | null; outerHa: number; holes: number }[] = [];
   for (const element of elements) {
     const name = pickName(element.tags);
     if (!name) continue;
     let point: [number, number] | null = null;
     let areaHa = 0;
+    let outerHa = 0;
+    let holeCount = 0;
     const rings = element.members ? outerRings(element.members) : [closedRing(element.geometry)].filter((ring): ring is [number, number][] => ring !== null);
     if (rings.length > 0) {
       const holes = element.members ? innerRings(element.members) : [];
       const sized = rings.map((ring) => ({ ring, areaHa: ringAreaHa(ring) })).sort((a, b) => b.areaHa - a.areaHa);
       const biggest = sized[0].ring;
       point = labelPoint(biggest, holes.filter((hole) => hole.some(([lat, lon]) => pointInRing(lat, lon, biggest as RimRing))));
-      const outer = sized.reduce((sum, { areaHa }) => sum + areaHa, 0);
-      areaHa = Math.max(0, outer - holes.reduce((sum, hole) => sum + ringAreaHa(hole), 0));
+      outerHa = sized.reduce((sum, { areaHa }) => sum + areaHa, 0);
+      // Only holes inside an outer ring: a stray inner member (bad data) takes nothing off.
+      const lagoons = holes.filter((hole) => rings.some((ring) => hole.some(([lat, lon]) => pointInRing(lat, lon, ring as RimRing))));
+      holeCount = lagoons.length;
+      areaHa = Math.max(0, outerHa - lagoons.reduce((sum, hole) => sum + ringAreaHa(hole), 0));
     } else if (element.geometry && element.geometry.length > 0) {
       point = [mean(element.geometry.map((p) => p.lat)), mean(element.geometry.map((p) => p.lon))];
     } else if (element.lat != null && element.lon != null) {
@@ -249,16 +255,22 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
     }
     if (!point) continue;
     const around = rings.length === 0 ? landAround(point, land) : null;
-    if (rings.length === 0) areaHa = around?.areaHa ?? 0;
+    if (rings.length === 0) areaHa = outerHa = around?.areaHa ?? 0;
     // The zoom from the area as written, so the two never disagree in the file.
     const writtenHa = round(areaHa, 2);
     found.push({
       island: { name, lat: round(point[0], 5), lon: round(point[1], 5), areaHa: writtenHa, minZoom: islandMinZoom(writtenHa) },
       rings,
       land: around,
+      outerHa,
+      holes: holeCount,
     });
   }
-  found.sort((a, b) => b.island.areaHa - a.island.areaHa || a.island.name.localeCompare(b.island.name));
+  // Biggest first, by the shore's size; of one shore mapped twice, the entry that knows its lagoon wins.
+  found.sort(
+    (a, b) =>
+      b.outerHa - a.outerHa || b.holes - a.holes || b.island.areaHa - a.island.areaHa || a.island.name.localeCompare(b.island.name),
+  );
   const kept: typeof found = [];
   for (const entry of found) {
     const key = entry.island.name.toLowerCase();
@@ -273,17 +285,20 @@ const SAME_ISLAND_KM = 0.3;
 
 /**
  * Whether two entries of one name are the same island mapped twice (a point and an outline, or a way and a
- * multipolygon): one's point is on, or within 300 m of, the other's outline or the land polygon round the other's
- * point, or the two points are within 300 m. Two islets of one name on one reef, farther apart, stay two.
+ * multipolygon): one's point is inside the other's outline; or, where one of them is only a point, that point is
+ * within 300 m of the other's outline or of the land polygon round the other's point, or of the other's point. Two
+ * outlined islets of one name stay two however close. Two islets of one name on one reef, farther apart, stay two.
  */
-function sameIsland(
-  a: { island: IslandName; rings: Ring[]; land: Land | null },
-  b: { island: IslandName; rings: Ring[]; land: Land | null },
-): boolean {
+type Entry = { island: IslandName; rings: Ring[]; land: Land | null };
+
+function sameIsland(a: Entry, b: Entry): boolean {
+  const inside = (point: IslandName, rings: readonly Ring[]) => rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing));
+  if (inside(a.island, b.rings) || inside(b.island, a.rings)) return true;
+  if (a.rings.length > 0 && b.rings.length > 0) return false;
   // On or near a ring: inside it, or within 300 m of its edge (a point on the beach just off the outline).
   const near = (point: IslandName, rings: readonly Ring[]) =>
     rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing) || edgeKm(point.lat, point.lon, ring) < SAME_ISLAND_KM);
-  const landOf = (entry: typeof a) => (entry.land ? [entry.land.ring] : []);
+  const landOf = (entry: Entry) => (entry.land ? [entry.land.ring] : []);
   if (near(a.island, [...b.rings, ...landOf(b)]) || near(b.island, [...a.rings, ...landOf(a)])) return true;
   return distanceKm(a.island, b.island) < SAME_ISLAND_KM;
 }

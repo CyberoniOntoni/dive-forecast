@@ -171,6 +171,49 @@ describe("island names", () => {
     expect(pointInRing(island.lat, island.lon, lagoon)).toBe(false);
   });
 
+  it("keeps the lagoon-aware entry of an island mapped as a way and as a multipolygon", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    const outer = square(4, 73, 0.01);
+    const lagoon = square(4.002, 73.002, 0.006);
+    const members = [
+      { type: "way", role: "outer", geometry: points(outer) },
+      { type: "way", role: "inner", geometry: points(lagoon) },
+    ];
+    const names = islandNames(
+      [
+        { type: "way", id: 1, geometry: points(outer), tags: { name: "Ring" } },
+        { type: "relation", id: 2, members, tags: { name: "Ring" } },
+      ],
+      [],
+    );
+    expect(names).toHaveLength(1);
+    expect(pointInRing(names[0].lat, names[0].lon, lagoon)).toBe(false);
+    expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
+  });
+
+  it("takes nothing off for an inner ring outside the island", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    const outer = square(4, 73, 0.003);
+    const members = [
+      { type: "way", role: "outer", geometry: points(outer) },
+      { type: "way", role: "inner", geometry: points(square(4.01, 73.01, 0.002)) },
+    ];
+    const [island] = islandNames([{ type: "relation", id: 1, members, tags: { name: "Stray" } }], []);
+    expect(island.areaHa).toBeCloseTo(ringAreaHa(outer), 0);
+  });
+
+  it("keeps two outlined islets of one name across a narrow channel", () => {
+    const ring = (west: number) => square(4, west, 0.002).map(([lat, lon]) => ({ lat, lon }));
+    const names = islandNames(
+      [
+        { type: "way", id: 1, geometry: ring(73), tags: { name: "Finolhu" } },
+        { type: "way", id: 2, geometry: ring(73.0035), tags: { name: "Finolhu" } }, // 150 m of water between them
+      ],
+      [],
+    );
+    expect(names).toHaveLength(2);
+  });
+
   it("counts a point just off an outline as the same island", () => {
     const names = islandNames(
       [

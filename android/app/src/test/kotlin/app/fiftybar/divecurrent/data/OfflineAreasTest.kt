@@ -48,7 +48,8 @@ class OfflineAreasTest {
               path.endsWith("/reports") -> """{ "apiVersion": 1, "siteId": "x", "reports": [] }"""
               path.startsWith("/api/v1/sites/") -> """{ "id": "x", "name": "X", "atollId": "north-male", "lat": 4.2, "lon": 73.4 }"""
               path.endsWith("/index.json") -> INDEX
-              path == "/overlays/place-names.json" && namesFile -> """{ "atolls": [{ "name": "North Male Atoll", "lat": 4.43, "lon": 73.5 }], "islands": [] }"""
+              path == "/overlays/place-names.json" && !namesFile -> return MockResponse().setResponseCode(404)
+              path == "/overlays/place-names.json" -> """{ "atolls": [{ "name": "North Male Atoll", "lat": 4.43, "lon": 73.5 }], "islands": [] }"""
               path.startsWith("/overlays/") -> "[]"
               else -> return MockResponse().setResponseCode(404)
             }
