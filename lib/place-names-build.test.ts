@@ -197,7 +197,7 @@ describe("island names", () => {
     const outer: [number, number][] = [[4, 73], [4.004, 72.999], [4.011, 73.002], [4.012, 73.009], [4.006, 73.013], [4.001, 73.008], [4, 73]];
     const rotated: [number, number][] = [...outer.slice(3, -1), ...outer.slice(0, 3), outer[3]];
     const lagoon = square(4.004, 73.003, 0.004);
-    const relation = {
+    const relation: OverpassElement = {
       type: "relation",
       id: 2,
       members: [
@@ -206,9 +206,9 @@ describe("island names", () => {
       ],
       tags: { name: "Ring" },
     };
-    const way = { type: "way", id: 1, geometry: points(rotated), tags: { name: "Ring" } };
+    const way: OverpassElement = { type: "way", id: 1, geometry: points(rotated), tags: { name: "Ring" } };
     // A third island of about the same size must not change which twin is kept, whatever the order.
-    const other = { type: "way", id: 3, geometry: points(outer.map(([lat, lon]) => [lat + 0.1, lon] as [number, number])), tags: { name: "Other" } };
+    const other: OverpassElement = { type: "way", id: 3, geometry: points(outer.map(([lat, lon]) => [lat + 0.1, lon] as [number, number])), tags: { name: "Other" } };
     for (const elements of [[way, relation], [relation, way], [way, other, relation], [other, relation, way], [relation, other, way]]) {
       const names = islandNames(elements, []).filter((island) => island.name === "Ring");
       expect(names).toHaveLength(1);
