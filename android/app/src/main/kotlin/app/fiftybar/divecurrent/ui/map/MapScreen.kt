@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
+import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.Strength
 import app.fiftybar.divecurrent.domain.strengthWord
 import app.fiftybar.divecurrent.domain.NowCounts
@@ -114,6 +115,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fiftybar.divecurrent.domain.LatLon
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.NewSite
+import app.fiftybar.divecurrent.domain.PlaceLabel
+import app.fiftybar.divecurrent.domain.PlaceNames
 import app.fiftybar.divecurrent.domain.PointDestination
 import app.fiftybar.divecurrent.domain.SiteSearch
 import app.fiftybar.divecurrent.domain.ageLabel
@@ -180,6 +183,18 @@ fun MapScreen(
     }
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
+  // The island and atoll names, read once the overlay is on (from the phone's copy without signal); tried again each
+  // time it is switched on until they come.
+  var placeNames by remember { mutableStateOf<List<PlaceLabel>>(emptyList()) }
+  LaunchedEffect(layers.names) {
+    if (!layers.names || placeNames.isNotEmpty()) return@LaunchedEffect
+    placeNames =
+      try {
+        PlaceNames.labels(repository.placeNames())
+      } catch (_: ApiException) {
+        emptyList()
+      }
+  }
   var layersOpen by remember { mutableStateOf(false) }
   // The map key's panel (legends and credits), folded until the "i" button opens it; closed again each time the map opens.
   var keyOpen by remember { mutableStateOf(false) }
@@ -343,6 +358,7 @@ fun MapScreen(
         onTap = shelter::tap,
         atlas = atlasState.shapes,
         focus = focus,
+        placeNames = if (layers.names) placeNames else emptyList(),
         // Under the list the map is hidden: its arrows hold still rather than animate unseen.
         reducedMotion = reducedMotion || listShown || covered,
         highlight = peekSite?.siteId ?: highlight,

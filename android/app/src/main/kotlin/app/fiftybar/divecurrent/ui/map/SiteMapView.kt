@@ -34,6 +34,8 @@ import app.fiftybar.divecurrent.data.api.GlanceTone
 import app.fiftybar.divecurrent.domain.AtlasOverlay
 import app.fiftybar.divecurrent.domain.CoordinateGrid
 import app.fiftybar.divecurrent.domain.FlowRaster
+import app.fiftybar.divecurrent.domain.PlaceLabel
+import app.fiftybar.divecurrent.domain.PlaceNames
 import app.fiftybar.divecurrent.ui.theme.CurrentColors
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -44,6 +46,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.expressions.Expression.all
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.geometryType
 import org.maplibre.android.style.expressions.Expression.get
@@ -96,7 +99,12 @@ import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textOptional
+import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
+import org.maplibre.android.style.layers.PropertyFactory.textLetterSpacing
+import org.maplibre.android.style.layers.PropertyFactory.textMaxWidth
+import org.maplibre.android.style.layers.PropertyFactory.textPadding
 import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.layers.PropertyFactory.textTransform
 import org.maplibre.android.style.layers.PropertyFactory.rasterFadeDuration
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
 import org.maplibre.android.style.layers.PropertyFactory.rasterResampling
@@ -175,6 +183,8 @@ fun SiteMapView(
   atlas: Map<AtlasOverlay, FeatureCollection> = emptyMap(),
   /** A box to frame, as when an atoll is picked; each new [MapFocus.count] moves the map once. */
   focus: MapFocus? = null,
+  /** The island and atoll names to draw (PlaceNames.labels); empty draws none. */
+  placeNames: List<PlaceLabel> = emptyList(),
   /** The phone's animations are off: the arrows hold still and very strong sites keep a steady ring. */
   reducedMotion: Boolean = false,
   /** A site to ring in foam, as when the site page sent the diver here to see where it is. */
@@ -309,6 +319,11 @@ fun SiteMapView(
   LaunchedEffect(style, rows) {
     val s = style ?: return@LaunchedEffect
     s.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features(rows))
+  }
+
+  LaunchedEffect(style, placeNames) {
+    val s = style ?: return@LaunchedEffect
+    s.getSourceAs<GeoJsonSource>(PLACE_NAMES)?.setGeoJson(placeFeatures(placeNames))
   }
 
   // The ring has its own source, outside the clustering, so it still marks the site when the site is inside a bubble.
@@ -545,6 +560,7 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
       )
       .withFilter(eq(geometryType(), literal("Point")))
   )
+  addPlaceNameLayers(style, colors)
   style.addSource(
     GeoJsonSource(
       SOURCE,
@@ -711,6 +727,68 @@ private const val SEAMARKS = "seamarks"
 private const val GRID = "grid"
 private const val GRID_LINES = "grid-lines"
 private const val GRID_LABELS = "grid-labels"
+private const val PLACE_NAMES = "place-names"
+private const val PLACE_ATOLLS = "place-names-atolls"
+
+/** Atoll names: light blue capitals, as the web's .dive-place-atoll. */
+private val ATOLL_NAME_COLOR = Color.rgb(0xE0, 0xF2, 0xFE)
+
+/**
+ * The "Place names" overlay, over the grid and under the pins (the web draws them under the pins too): atoll names up
+ * to the zoom island names start, island names from their own zoom on, one layer per zoom step. MapLibre leaves out a
+ * name that would touch another; the layers higher up, and the bigger islands within one (their rank), are placed
+ * first, and the site names, above them all, win over both.
+ */
+private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
+  style.addSource(GeoJsonSource(PLACE_NAMES, FeatureCollection.fromFeatures(emptyList())))
+  for (from in PlaceNames.islandZooms.reversed()) {
+    style.addLayer(
+      SymbolLayer("place-names-islands-${from.toInt()}", PLACE_NAMES)
+        .withProperties(
+          textField(get("name")),
+          textFont(arrayOf(LABEL_FONT)),
+          textSize(12f),
+          textColor(Color.WHITE),
+          textHaloColor(colors.ink.toArgb()),
+          textHaloWidth(1.4f),
+          textMaxWidth(8f),
+          textPadding(4f),
+          symbolSortKey(get("rank")),
+        )
+        .withFilter(all(eq(get("atoll"), literal(false)), eq(get("minZoom"), literal(from))))
+        .apply { minZoom = from.toFloat() }
+    )
+  }
+  style.addLayer(
+    SymbolLayer(PLACE_ATOLLS, PLACE_NAMES)
+      .withProperties(
+        textField(get("name")),
+        textFont(arrayOf(LABEL_FONT)),
+        textSize(12f),
+        textColor(ATOLL_NAME_COLOR),
+        textHaloColor(colors.ink.toArgb()),
+        textHaloWidth(1.4f),
+        textTransform(Property.TEXT_TRANSFORM_UPPERCASE),
+        textLetterSpacing(0.08f),
+        textMaxWidth(10f),
+        textPadding(4f),
+      )
+      .withFilter(eq(get("atoll"), literal(true)))
+      .apply { maxZoom = PlaceNames.mapZoom(PlaceNames.ISLAND_NAMES_FROM_ZOOM).toFloat() }
+  )
+}
+
+private fun placeFeatures(labels: List<PlaceLabel>): FeatureCollection =
+  FeatureCollection.fromFeatures(
+    labels.map { label ->
+      Feature.fromGeometry(Point.fromLngLat(label.lon, label.lat)).apply {
+        addStringProperty("name", label.name)
+        addBooleanProperty("atoll", label.atoll)
+        addNumberProperty("minZoom", label.minZoom)
+        addNumberProperty("rank", label.rank)
+      }
+    }
+  )
 
 /** The base map's source and layer id in [styleJson]. */
 internal const val BASE = "base"

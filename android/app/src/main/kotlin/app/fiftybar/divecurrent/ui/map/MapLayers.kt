@@ -11,8 +11,8 @@ enum class BaseMap(val label: String) {
 }
 
 /**
- * The web map's overlays (lib/map-layers.ts OVERLAYS), in its menu order. The current flow and the coordinate grid start
- * on, over the satellite base (the web also starts seamarks on; on a phone they crowd the badges). [key] is the web's id and the
+ * The web map's overlays (lib/map-layers.ts OVERLAYS), in its menu order. The current flow, the coordinate grid and the
+ * place names start on, over the satellite base (the web also starts seamarks on; on a phone they crowd the badges). [key] is the web's id and the
  * saved preference's name.
  */
 enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean, val atlas: AtlasOverlay? = null) {
@@ -23,6 +23,7 @@ enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean
   Shelter("shelter", "Sheltered water", false),
   Flow("flow", "Current flow", true),
   Grid("grid", "Coordinate grid", true),
+  Names("names", "Place names", true),
 }
 
 /** The map layers a diver can switch, as the web map's layer menu: one base, and overlays on or off each. */
@@ -39,13 +40,17 @@ data class MapLayers(
   val flow: Boolean
     get() = MapOverlay.Flow in overlays
 
+  val names: Boolean
+    get() = MapOverlay.Names in overlays
+
   /** The Atlas overlays switched on. */
   val atlas: Set<AtlasOverlay>
     get() = overlays.mapNotNull { it.atlas }.toSet()
 
   /**
    * The map and data credits for what is on, as the web's attribution control lists them: the base, our Sentinel-2
-   * imagery where saved atolls put it under the satellite base, seamarks, the Atlas, then the forecast's own data.
+   * imagery where saved atolls put it under the satellite base, seamarks, the Atlas, the island names, then the forecast's
+   * own data.
    */
   fun credits(imagery: Boolean = false): List<String> =
     listOfNotNull(
@@ -57,6 +62,7 @@ data class MapLayers(
       SENTINEL2_CREDIT.takeIf { imagery && base == BaseMap.Satellite },
       SEAMARKS_CREDIT.takeIf { MapOverlay.Seamarks in overlays },
       AtlasOverlay.CREDIT.takeIf { atlas.isNotEmpty() },
+      PLACE_NAMES_CREDIT.takeIf { names },
       DATA_CREDIT,
     )
 
@@ -66,6 +72,8 @@ data class MapLayers(
 internal const val SATELLITE_CREDIT = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
 internal const val STREET_CREDIT = "© OpenStreetMap contributors"
 internal const val SEAMARKS_CREDIT = "© OpenSeaMap contributors"
+/** The web's PLACE_NAMES_CREDIT (lib/place-names-layer.ts); the atoll names are the catalog's own. */
+internal const val PLACE_NAMES_CREDIT = "Island names © OpenStreetMap contributors"
 internal const val SENTINEL2_CREDIT = "Contains modified Copernicus Sentinel data 2023–2026"
 
 /** The web's DATA_CREDIT_HTML (components/Attribution.tsx) as plain text. */

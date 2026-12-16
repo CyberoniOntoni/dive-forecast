@@ -15,6 +15,9 @@ class MapLayersTest {
     val street = MapLayers(base = BaseMap.Street, overlays = setOf(MapOverlay.Seamarks, MapOverlay.ReefZones, MapOverlay.BottomTypes))
     assertEquals(listOf(STREET_CREDIT, SEAMARKS_CREDIT, AtlasOverlay.CREDIT, DATA_CREDIT), street.credits(imagery = true))
     assertEquals(listOf(DATA_CREDIT), MapLayers(base = BaseMap.None, overlays = emptySet()).credits())
+    // Island names from OpenStreetMap, credited while they show (on by default).
+    assertEquals(listOf(SATELLITE_CREDIT, PLACE_NAMES_CREDIT, DATA_CREDIT), MapLayers(overlays = setOf(MapOverlay.Names)).credits())
+    assertEquals(true, MapLayers().names)
   }
 
   @Test

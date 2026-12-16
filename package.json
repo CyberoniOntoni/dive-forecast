@@ -29,6 +29,7 @@
     "site-types": "tsx scripts/site-types.ts",
     "import-dive-guide": "tsx scripts/import-dive-guide.ts",
     "atlas-overlays": "tsx scripts/atlas-overlays.ts",
+    "place-names": "tsx scripts/place-names.ts",
     "wave-exposure": "tsx scripts/wave-exposure.ts",
     "islands": "tsx scripts/islands.ts",
     "shoals": "tsx scripts/shoals.ts",
