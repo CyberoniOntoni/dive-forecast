@@ -274,6 +274,30 @@ describe("island names", () => {
     expect(names).toHaveLength(2);
   });
 
+  it("keeps a big island's outline over a smaller lagoon-aware pair inside it", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    const big = square(4, 73, 0.02);
+    const small = square(4.005, 73.005, 0.008);
+    const names = islandNames(
+      [
+        { type: "way", id: 1, geometry: points(big), tags: { name: "A" } },
+        {
+          type: "relation",
+          id: 2,
+          members: [
+            { type: "way", role: "outer", geometry: points(small) },
+            { type: "way", role: "inner", geometry: points(square(4.007, 73.007, 0.004)) },
+          ],
+          tags: { name: "A" },
+        },
+        { type: "way", id: 3, geometry: points(square(4.005, 73.005, 0.00801)), tags: { name: "A" } },
+      ],
+      [],
+    );
+    expect(names).toHaveLength(1);
+    expect(names[0].areaHa).toBeCloseTo(ringAreaHa(big), 0);
+  });
+
   it("takes nothing off for an inner ring outside the island", () => {
     const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
     const outer = square(4, 73, 0.003);

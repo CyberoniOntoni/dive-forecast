@@ -89,6 +89,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -193,8 +194,12 @@ fun MapScreen(
         val loaded = repository.placeNamesLoaded()
         placeNames = PlaceNames.labels(loaded.value)
         if (!loaded.fromCache) break
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: ApiException) {
         if (e is ApiException.Server && e.code == "not_found") break
+      } catch (_: Exception) {
+        // An unreadable copy on the phone (a damaged cache file): tried again like no signal, never a crash.
       }
       delay(PLACE_NAMES_RETRY_MS)
     }

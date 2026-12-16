@@ -226,7 +226,7 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
  * a point, or on an outline that does not close, takes its area from the land polygon round it (none: 0 ha, so it shows
  * only zoomed in; the land data marks no lagoons, so a ring island named only by a point counts its lagoon in). Where
  * one island is named twice (a point and an outline, or a way and a multipolygon), an outline is kept over a point and
- * the bigger outline over a smaller one, unless an outline tracing the same shore as another (within 0.5%) knows its
+ * the bigger outline over a smaller one, unless another tracing of the biggest outline's shore (within 0.5%) knows its
  * lagoon: then that one.
  */
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
@@ -284,17 +284,15 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
     else groups.push([entry]);
   }
   // Of each group an outline wins over a point (a point's land, from other data, may be traced bigger and knows no
-  // lagoon). Of the outlines the biggest is kept, unless one tracing the same shore as another outline (two tracings
-  // differ a little) knows lagoons the others leave out: then the one that knows most.
+  // lagoon). Of the outlines the biggest is kept, unless another tracing of its shore (two tracings differ a little)
+  // knows lagoons it leaves out: then the one that knows most.
   const sameShore = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(a, b);
   return groups.map((group) => {
     const outlines = group.filter((entry) => entry.rings.length > 0);
     if (outlines.length === 0) return group[0].island;
     let best = outlines[0];
-    for (const entry of outlines) {
-      const traced = outlines.some((other) => other !== entry && sameShore(entry.outerHa, other.outerHa));
-      if (entry.holes > best.holes && traced) best = entry;
-    }
+    // Only a tracing of the biggest outline's own shore can take its place: a smaller island inside it never does.
+    for (const entry of outlines) if (entry.holes > best.holes && sameShore(entry.outerHa, outlines[0].outerHa)) best = entry;
     return best.island;
   });
 }
