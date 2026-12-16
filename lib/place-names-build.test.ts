@@ -207,8 +207,10 @@ describe("island names", () => {
       tags: { name: "Ring" },
     };
     const way = { type: "way", id: 1, geometry: points(rotated), tags: { name: "Ring" } };
-    for (const elements of [[way, relation], [relation, way]]) {
-      const names = islandNames(elements, []);
+    // A third island of about the same size must not change which twin is kept, whatever the order.
+    const other = { type: "way", id: 3, geometry: points(outer.map(([lat, lon]) => [lat + 0.1, lon] as [number, number])), tags: { name: "Other" } };
+    for (const elements of [[way, relation], [relation, way], [way, other, relation], [other, relation, way], [relation, other, way]]) {
+      const names = islandNames(elements, []).filter((island) => island.name === "Ring");
       expect(names).toHaveLength(1);
       expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
     }

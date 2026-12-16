@@ -220,10 +220,11 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
 /**
  * Island names from OpenStreetMap (place=island or islet, with a name), each at a point on the island with its area.
  * The English name is used where OSM has one, else the name, and only when the map's font can draw it. An outline (a
- * closed way, or a multipolygon's outer rings joined up, less its inner ones) gives both; a name given as a point, or on an outline that does
- * not close, takes its area from the land polygon round it (none: 0 ha, so it shows only zoomed in). Where one island is
- * named twice (a point and an outline, or a way and a multipolygon), the entry with the bigger shore is kept, and of
- * two shores the same size (within 0.5%) the one that knows its lagoon.
+ * closed way, or a multipolygon's outer rings joined up, less the inner rings inside them) gives both; a name given as
+ * a point, or on an outline that does not close, takes its area from the land polygon round it (none: 0 ha, so it shows
+ * only zoomed in; the land data marks no lagoons, so a ring island named only by a point counts its lagoon in). Where
+ * one island is named twice (a point and an outline, or a way and a multipolygon), the entry with the bigger shore is
+ * kept, and of two shores the same size (within 0.5%) the one that knows its lagoon.
  */
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
   // Each name with the shape it was measured on (its outline, else the land polygon round its point), to tell one island
@@ -270,22 +271,16 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
       holes: holeCount,
     });
   }
-  // Biggest first, by the shore's size; of one shore mapped twice (two tracings differ a little), the entry that knows its
-  // lagoon wins.
+  // Biggest shore first, so of one island named twice the bigger entry is met first and kept...
+  found.sort((a, b) => b.outerHa - a.outerHa || b.island.areaHa - a.island.areaHa || a.island.name.localeCompare(b.island.name));
+  // ...unless its twin traces the same shore (two tracings differ a little) and knows the lagoon it leaves out.
   const sameShore = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(a, b);
-  found.sort(
-    (a, b) =>
-      (sameShore(a.outerHa, b.outerHa) ? 0 : b.outerHa - a.outerHa) ||
-      b.holes - a.holes ||
-      b.outerHa - a.outerHa ||
-      b.island.areaHa - a.island.areaHa ||
-      a.island.name.localeCompare(b.island.name),
-  );
   const kept: typeof found = [];
   for (const entry of found) {
     const key = entry.island.name.toLowerCase();
-    const twin = kept.some((other) => other.island.name.toLowerCase() === key && sameIsland(other, entry));
-    if (!twin) kept.push(entry);
+    const twin = kept.findIndex((other) => other.island.name.toLowerCase() === key && sameIsland(other, entry));
+    if (twin < 0) kept.push(entry);
+    else if (entry.holes > kept[twin].holes && sameShore(entry.outerHa, kept[twin].outerHa)) kept[twin] = entry;
   }
   return kept.map((entry) => entry.island);
 }
