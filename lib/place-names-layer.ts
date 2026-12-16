@@ -33,11 +33,12 @@ export function labelLines(name: AtollName | IslandName): string[] {
 }
 
 /**
- * A label's box on screen, a little generous so names keep apart: the island names at 12 px, the atoll names at 12 px
- * in capitals spaced out (components/map-style.ts .dive-place-label), 18 px a line.
+ * A label's box on screen, a little generous so names keep apart: the island names at 12 px in sand-coloured italics,
+ * the atoll names at 12 px in blue capitals spaced out (components/map-style.ts .dive-place-label), 18 px a line. Both
+ * are styled apart from the dive sites' white names, so a place name is never taken for a site.
  */
 export function labelSize(name: AtollName | IslandName): LabelSize {
-  const perChar = isAtollName(name) ? 9.2 : 6.9;
+  const perChar = isAtollName(name) ? 9.7 : 7.2;
   const lines = labelLines(name);
   const longest = Math.max(...lines.map((line) => line.length));
   return { width: Math.ceil(longest * perChar) + 8, height: 18 * lines.length };

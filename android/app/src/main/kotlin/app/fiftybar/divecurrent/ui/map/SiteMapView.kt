@@ -732,10 +732,13 @@ private const val PLACE_NAMES = "place-names"
 private const val PLACE_ATOLLS = "place-names-atolls"
 
 /**
- * Atoll names: light blue capitals, as the web's .dive-place-atoll. A plain number, not Color.rgb: this file's constants
- * are set up in the JVM unit tests (StyleJsonTest), where Android's Color has no body.
+ * Atoll names: blue capitals, as the web's .dive-place-atoll; island names sand-coloured, as the web's .dive-place-label
+ * (the web also sets them in italics, which the map font has none of). Both stay apart from the sites' foam-white names,
+ * so a place name is never taken for a site. Plain numbers, not Color.rgb: this file's constants are set up in the JVM
+ * unit tests (StyleJsonTest), where Android's Color has no body.
  */
-private val ATOLL_NAME_COLOR = 0xFFE0F2FE.toInt()
+private val ATOLL_NAME_COLOR = 0xFFBFE3F7.toInt()
+private val ISLAND_NAME_COLOR = 0xFFEADFC4.toInt()
 
 /**
  * The "Place names" overlay, over the grid and under the pins (the web draws them under the pins too): atoll names up
@@ -752,9 +755,10 @@ private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
           textField(get("name")),
           textFont(arrayOf(LABEL_FONT)),
           textSize(12f),
-          textColor(Color.WHITE),
+          textColor(ISLAND_NAME_COLOR),
           textHaloColor(colors.ink.toArgb()),
           textHaloWidth(1.4f),
+          textLetterSpacing(0.02f),
           textMaxWidth(8f),
           textPadding(4f),
           symbolSortKey(get("rank")),
@@ -773,7 +777,7 @@ private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
         textHaloColor(colors.ink.toArgb()),
         textHaloWidth(1.4f),
         textTransform(Property.TEXT_TRANSFORM_UPPERCASE),
-        textLetterSpacing(0.08f),
+        textLetterSpacing(0.12f),
         textMaxWidth(10f),
         textPadding(4f),
         symbolSortKey(get("rank")),
