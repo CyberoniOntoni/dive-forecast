@@ -34,7 +34,10 @@ export function ringCentroid(ring: Ring): [number, number] | null {
 /** Area of a closed ring in hectares. */
 export function ringAreaHa(ring: Ring): number {
   if (ring.length < 4) return 0;
-  const kmPerLon = KM_PER_DEG_LON * Math.cos((ring[0][0] * Math.PI) / 180);
+  // Scaled at the ring's mean latitude (its corners, not the closing repeat), so where the ring starts changes nothing.
+  const corners = ring.slice(0, -1);
+  const midLat = corners.reduce((sum, [lat]) => sum + lat, 0) / corners.length;
+  const kmPerLon = KM_PER_DEG_LON * Math.cos((midLat * Math.PI) / 180);
   let twice = 0;
   for (let index = 0; index + 1 < ring.length; index += 1) {
     const [lat0, lon0] = ring[index];
@@ -219,7 +222,8 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
  * The English name is used where OSM has one, else the name, and only when the map's font can draw it. An outline (a
  * closed way, or a multipolygon's outer rings joined up, less its inner ones) gives both; a name given as a point, or on an outline that does
  * not close, takes its area from the land polygon round it (none: 0 ha, so it shows only zoomed in). Where one island is
- * named twice (a point and an outline), the bigger entry is kept.
+ * named twice (a point and an outline, or a way and a multipolygon), the entry with the bigger shore is kept, and of
+ * two shores the same size (within 0.5%) the one that knows its lagoon.
  */
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
   // Each name with the shape it was measured on (its outline, else the land polygon round its point), to tell one island
@@ -266,10 +270,16 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
       holes: holeCount,
     });
   }
-  // Biggest first, by the shore's size; of one shore mapped twice, the entry that knows its lagoon wins.
+  // Biggest first, by the shore's size; of one shore mapped twice (two tracings differ a little), the entry that knows its
+  // lagoon wins.
+  const sameShore = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(a, b);
   found.sort(
     (a, b) =>
-      b.outerHa - a.outerHa || b.holes - a.holes || b.island.areaHa - a.island.areaHa || a.island.name.localeCompare(b.island.name),
+      (sameShore(a.outerHa, b.outerHa) ? 0 : b.outerHa - a.outerHa) ||
+      b.holes - a.holes ||
+      b.outerHa - a.outerHa ||
+      b.island.areaHa - a.island.areaHa ||
+      a.island.name.localeCompare(b.island.name),
   );
   const kept: typeof found = [];
   for (const entry of found) {
@@ -280,26 +290,26 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
   return kept.map((entry) => entry.island);
 }
 
-/** Two entries of one name this close are one island mapped twice, whatever their shapes say (a point on the beach). */
+/** A name with no shape this close to another of its name is the same island (a point put on the beach). */
 const SAME_ISLAND_KM = 0.3;
+
+type Entry = { island: IslandName; rings: Ring[]; land: Land | null };
 
 /**
  * Whether two entries of one name are the same island mapped twice (a point and an outline, or a way and a
- * multipolygon): one's point is inside the other's outline; or, where one of them is only a point, that point is
- * within 300 m of the other's outline or of the land polygon round the other's point, or of the other's point. Two
- * outlined islets of one name stay two however close. Two islets of one name on one reef, farther apart, stay two.
+ * multipolygon). Each entry's shape is its outline, else the land polygon round its point. One's point inside the
+ * other's shape is one island; two shapes are otherwise two islands however close (islets across a channel). Only a
+ * point with no shape at all (in the water, or off the land data) is matched by nearness: within 300 m of the other's
+ * shape or point (a name put on the beach just off the outline).
  */
-type Entry = { island: IslandName; rings: Ring[]; land: Land | null };
-
 function sameIsland(a: Entry, b: Entry): boolean {
+  const shape = (entry: Entry): readonly Ring[] => (entry.rings.length > 0 ? entry.rings : entry.land ? [entry.land.ring] : []);
   const inside = (point: IslandName, rings: readonly Ring[]) => rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing));
-  if (inside(a.island, b.rings) || inside(b.island, a.rings)) return true;
-  if (a.rings.length > 0 && b.rings.length > 0) return false;
-  // On or near a ring: inside it, or within 300 m of its edge (a point on the beach just off the outline).
-  const near = (point: IslandName, rings: readonly Ring[]) =>
-    rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing) || edgeKm(point.lat, point.lon, ring) < SAME_ISLAND_KM);
-  const landOf = (entry: Entry) => (entry.land ? [entry.land.ring] : []);
-  if (near(a.island, [...b.rings, ...landOf(b)]) || near(b.island, [...a.rings, ...landOf(a)])) return true;
+  const [shapeA, shapeB] = [shape(a), shape(b)];
+  if (inside(a.island, shapeB) || inside(b.island, shapeA)) return true;
+  if (shapeA.length > 0 && shapeB.length > 0) return false;
+  const near = (point: IslandName, rings: readonly Ring[]) => rings.some((ring) => edgeKm(point.lat, point.lon, ring) < SAME_ISLAND_KM);
+  if (near(a.island, shapeB) || near(b.island, shapeA)) return true;
   return distanceKm(a.island, b.island) < SAME_ISLAND_KM;
 }
 

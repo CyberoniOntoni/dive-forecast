@@ -191,6 +191,45 @@ describe("island names", () => {
     expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
   });
 
+  it("keeps the lagoon-aware entry when the way starts its ring elsewhere", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    // An irregular shore, so where the ring starts could change its size by a hair.
+    const outer: [number, number][] = [[4, 73], [4.004, 72.999], [4.011, 73.002], [4.012, 73.009], [4.006, 73.013], [4.001, 73.008], [4, 73]];
+    const rotated: [number, number][] = [...outer.slice(3, -1), ...outer.slice(0, 3), outer[3]];
+    const lagoon = square(4.004, 73.003, 0.004);
+    const relation = {
+      type: "relation",
+      id: 2,
+      members: [
+        { type: "way", role: "outer", geometry: points(outer) },
+        { type: "way", role: "inner", geometry: points(lagoon) },
+      ],
+      tags: { name: "Ring" },
+    };
+    const way = { type: "way", id: 1, geometry: points(rotated), tags: { name: "Ring" } };
+    for (const elements of [[way, relation], [relation, way]]) {
+      const names = islandNames(elements, []);
+      expect(names).toHaveLength(1);
+      expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
+    }
+    expect(ringAreaHa(rotated)).toBeCloseTo(ringAreaHa(outer), 6);
+  });
+
+  it("keeps two islets named by points on their own land across a narrow channel", () => {
+    const land = [73, 73.0035].map((west) => {
+      const ring = square(4, west, 0.002);
+      return { areaHa: ringAreaHa(ring), ring, box: ringBox(ring) };
+    });
+    const names = islandNames(
+      [
+        { type: "node", id: 1, lat: 4.001, lon: 73.001, tags: { name: "Finolhu" } },
+        { type: "node", id: 2, lat: 4.001, lon: 73.0045, tags: { name: "Finolhu" } },
+      ],
+      land,
+    );
+    expect(names).toHaveLength(2);
+  });
+
   it("takes nothing off for an inner ring outside the island", () => {
     const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
     const outer = square(4, 73, 0.003);
