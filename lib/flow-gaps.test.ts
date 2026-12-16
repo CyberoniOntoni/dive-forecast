@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ringSamples, type AtollRing } from "./atoll-ring";
-import { blendHours, gapFlows, reefFlows } from "./flow-gaps";
+import { blendHours, gapFlows, gapPushBearing, reefFlows } from "./flow-gaps";
 import type { ReefOpening } from "./openings";
 import type { RimRing } from "./rim";
 import type { MarineHour, Site } from "./types";
@@ -146,5 +146,24 @@ describe("reefFlows", () => {
     const east = (list: typeof north) => list.find((point) => point.lat === Math.round(samples[eastIndex].on.lat * 1e5) / 1e5)!;
     expect(east(north).knots).toBeGreaterThan(0);
     expect(east(south).knots).toBeLessThan(0);
+  });
+});
+
+describe("gapPushBearing", () => {
+  const gap = (lat: number, lon: number, inward: number) => ({ opening: { lat, lon }, inward });
+
+  it("leans a gap's push bearing toward its neighbours, nearer ones more", () => {
+    const own = gap(5.287, 73.128, 193);
+    const near = gap(5.303, 73.104, 233);
+    const far = gap(5.274, 73.159, 206);
+    const shared = gapPushBearing(own.opening, own.inward, [own, near, far]);
+    expect(shared).toBeGreaterThan(195);
+    expect(shared).toBeLessThan(213);
+  });
+
+  it("keeps its own bearing with no neighbour in reach, and ignores gaps facing the other way", () => {
+    const own = gap(4, 73, 90);
+    expect(gapPushBearing(own.opening, own.inward, [own, gap(4.2, 73, 120)])).toBeCloseTo(90, 6);
+    expect(gapPushBearing(own.opening, own.inward, [own, gap(4.005, 73, 270)])).toBeCloseTo(90, 6);
   });
 });

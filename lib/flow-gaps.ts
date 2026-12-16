@@ -8,6 +8,7 @@
 import type { AtollRing } from "./atoll-ring";
 import { alongReefHours, forecastHours } from "./forecast";
 import { FLOW_KNOTS, type FlowGap, type FlowReef } from "./flow-wire";
+import { pushedOnSharedBearing } from "./load-site";
 import type { ReefOpening } from "./openings";
 import { KM_PER_DEG_LAT, KM_PER_DEG_LON, rimInwardBearing, type RimRing } from "./rim";
 import type { MarineHour, Site } from "./types";
@@ -16,6 +17,18 @@ import type { MarineHour, Site } from "./types";
 export const GAP_SITE_KM = 0.6;
 /** How far from the outline a gap's inward normal is looked for, km. */
 const NORMAL_REACH_KM = 1.5;
+/**
+ * Neighbouring gaps share the bearing the ocean current's push is projected on: each gap's is the mean of its own
+ * inward bearing and those of the gaps within GAP_PUSH_REACH_KM, weighted by a Gaussian of their distance (σ
+ * GAP_PUSH_SIGMA_KM), counting only gaps facing within GAP_PUSH_MAX_TURN_DEG of it (not the far side of a passage).
+ * With the monsoon current running almost along the rim, a few tens of degrees between two gaps' bearings alone turned
+ * one in and the next out all day, and the map drew a loop between them (Landaa Giraavaru and Kamadhoo, Baa, Dec
+ * 2026). Each gap keeps its own bearing for its heading and the tide. Display only: the forecast's own pins share
+ * theirs within 1.5 km (sharedPushBearing in lib/load-site.ts).
+ */
+export const GAP_PUSH_SIGMA_KM = 2;
+export const GAP_PUSH_REACH_KM = 5;
+export const GAP_PUSH_MAX_TURN_DEG = 90;
 
 const round = (value: number, places: number) => {
   const scale = 10 ** places;
@@ -90,6 +103,7 @@ export function gapFlows(
 ): FlowGap[] {
   const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
   const sills: ReefOpening[] = [];
+  const facing: { opening: ReefOpening; inward: number }[] = [];
   for (const opening of openings) {
     // A gap a reef flat bridges is a shallow sill, not a channel: the reef tops there wall it like the rest of the rim.
     if (opening.reefFlatBridges) {
@@ -97,9 +111,12 @@ export function gapFlows(
       continue;
     }
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
-    if (inward == null) continue;
-    const hours = seriesNear(opening, ring);
-    if (!hours) continue;
+    if (inward != null) facing.push({ opening, inward });
+  }
+  for (const { opening, inward } of facing) {
+    const series = seriesNear(opening, ring);
+    if (!series) continue;
+    const hours = pushedOnSharedBearing(series, inward, gapPushBearing(opening, inward, facing));
     const hour = forecastHours({ hours, inwardBearingDeg: inward, ringLevel: head ? ring.level : undefined }).find(
       (item) => item.time === time,
     );
@@ -129,6 +146,30 @@ export function gapFlows(
   }
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
+}
+
+/** A gap's push bearing: the Gaussian-weighted mean of its own inward bearing and its neighbours' (GAP_PUSH_SIGMA_KM). */
+export function gapPushBearing(
+  at: { lat: number; lon: number },
+  inward: number,
+  gaps: readonly { opening: { lat: number; lon: number }; inward: number }[],
+): number {
+  let east = 0;
+  let north = 0;
+  for (const other of gaps) {
+    const km = kmBetween(at, other.opening);
+    if (km > GAP_PUSH_REACH_KM) continue;
+    if (Math.abs(((other.inward - inward + 540) % 360) - 180) > GAP_PUSH_MAX_TURN_DEG) continue;
+    const weight = Math.exp(-(km * km) / (2 * GAP_PUSH_SIGMA_KM * GAP_PUSH_SIGMA_KM));
+    east += weight * Math.sin((other.inward * Math.PI) / 180);
+    north += weight * Math.cos((other.inward * Math.PI) / 180);
+  }
+  // The gap itself is in the list (distance 0, weight 1); called with a list without it, it still counts once.
+  if (!gaps.some((other) => other.opening === at)) {
+    east += Math.sin((inward * Math.PI) / 180);
+    north += Math.cos((inward * Math.PI) / 180);
+  }
+  return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }
 
 /**
