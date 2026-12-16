@@ -163,7 +163,10 @@ class DataRepository(
   suspend fun shelterShapes(wayId: String): ApiShelterShapes = api.shelterShapes(wayId)
 
   /** The map's island and atoll names: kept like the forecast, so they show offline. */
-  suspend fun placeNames(): PlaceNamesFile = load(Keys.PLACE_NAMES, PlaceNamesFile.serializer()) { api.placeNamesText() }.value
+  suspend fun placeNames(): PlaceNamesFile = placeNamesLoaded().value
+
+  /** The names file, saying whether it came from the phone's copy (no signal), so the map can ask again later. */
+  suspend fun placeNamesLoaded(): Loaded<PlaceNamesFile> = load(Keys.PLACE_NAMES, PlaceNamesFile.serializer()) { api.placeNamesText() }
 
   /** An Atlas overlay's tile list: kept like the forecast, so reef shapes draw offline. */
   suspend fun atlasIndex(folder: String): AtlasIndex =

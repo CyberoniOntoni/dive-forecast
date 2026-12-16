@@ -160,7 +160,8 @@ export function atollNames(
       let point: [number, number] | null = null;
       let areaHa = 0;
       if (outline) {
-        const part = bands ? clipRingToBand(outline, bands[index].south, bands[index].north) : outline;
+        const band = bands ? bands[index] : { south: -Infinity, north: Infinity };
+        const part = band ? clipRingToBand(outline, band.south, band.north) : [];
         point = part.length >= 4 ? labelPoint(part) : null;
         if (point) areaHa = ringAreaHa(part);
       }
@@ -178,18 +179,19 @@ export function atollNames(
 /**
  * Latitude bands for atolls sharing an outline, from each one's site latitudes (in the group's order): sorted north to
  * south, each boundary halfway between the neighbours' nearest sites (or their means where they overlap). An atoll
- * with no sites gets no band of its own (an empty one), so it falls back to no point.
+ * with no sites gets no band (null), so it has no part of the outline and no point.
  */
-function latitudeBands(siteLats: readonly number[][]): { south: number; north: number }[] {
+function latitudeBands(siteLats: readonly number[][]): ({ south: number; north: number } | null)[] {
   const order = siteLats
     .map((lats, index) => ({ index, lats }))
     .filter(({ lats }) => lats.length > 0)
     .sort((a, b) => mean(b.lats) - mean(a.lats));
-  const bands = siteLats.map(() => ({ south: 0, north: 0 }));
+  const bands: ({ south: number; north: number } | null)[] = siteLats.map(() => null);
   order.forEach(({ index }, rank) => {
-    bands[index] = { south: -Infinity, north: Infinity };
-    if (rank > 0) bands[index].north = boundary(order[rank - 1].lats, order[rank].lats);
-    if (rank + 1 < order.length) bands[index].south = boundary(order[rank].lats, order[rank + 1].lats);
+    bands[index] = {
+      north: rank > 0 ? boundary(order[rank - 1].lats, order[rank].lats) : Infinity,
+      south: rank + 1 < order.length ? boundary(order[rank].lats, order[rank + 1].lats) : -Infinity,
+    };
   });
   return bands;
 }

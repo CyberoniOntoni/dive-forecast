@@ -85,6 +85,19 @@ describe("atoll names", () => {
     const halves = (names[0].areaHa ?? 0) + (names[1].areaHa ?? 0);
     expect(Math.abs(halves / ringAreaHa(square(3, 72.7, 1)) - 1)).toBeLessThan(0.01);
   });
+
+  it("leaves out an atoll with no sites on a shared outline across the equator", () => {
+    const outlines = new Map([["1", square(-0.3, 73, 0.8)]]);
+    const names = atollNames(
+      [
+        { id: "a", name: "Gaafu Alifu Atoll", rimSourceUrl: "https://www.openstreetmap.org/way/1" },
+        { id: "b", name: "Empty Atoll", rimSourceUrl: "https://www.openstreetmap.org/way/1" },
+      ],
+      outlines,
+      [{ atollId: "a", lat: 0.3, lon: 73.3 }],
+    );
+    expect(names.map((name) => name.name)).toEqual(["Gaafu Alifu Atoll"]);
+  });
 });
 
 describe("island names", () => {
