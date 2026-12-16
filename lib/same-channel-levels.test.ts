@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameChannelLevels } from "./load-site";
+import { channelGroup, sameChannelLevels } from "./load-site";
 import type { MarineHour } from "./types";
 
 const hours = (levels: (number | null)[], start = 0): MarineHour[] =>
@@ -42,5 +42,21 @@ describe("sameChannelLevels", () => {
     const own = { pin: { id: "b" }, hours: hours([0.5, 0.6, 0.7]), fetchedAt: 1 };
     const newer = { pin: { id: "a" }, hours: hours([0.9, null, 0.8]), fetchedAt: 2 };
     expect(sameChannelLevels(own, [newer]).map((hour) => hour.seaLevelM)).toEqual([0.9, 0.6, 0.8]);
+  });
+});
+
+describe("channelGroup", () => {
+  it("strings pins along one channel together, each within reach of the next, but not round a turn or past a gap", () => {
+    const at = (km: number, deg: number) => ({ pin: { lat: 4 + km / 111.32, lon: 73 }, deg });
+    const site = { lat: 4, lon: 73 };
+    // 1.2 km steps north: the far one is 2.4 km from the site, out of its own reach, but linked through the middle one.
+    const middle = at(1.2, 90);
+    const far = at(2.4, 95);
+    const turned = at(-1, 150);
+    const apart = at(4.5, 90);
+    const group = channelGroup(site, 90, [far, turned, middle, apart]);
+    expect([...group]).toEqual(expect.arrayContaining([middle.pin, far.pin]));
+    expect(group.has(turned.pin)).toBe(false);
+    expect(group.has(apart.pin)).toBe(false);
   });
 });

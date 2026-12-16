@@ -585,11 +585,34 @@ async function sharedDriftHours(
   const shares = driftShares(site, loaded.map((item) => item.pin));
   const samples: DriftSample[] = loaded.map((item, index) => ({ point: item.point, hours: item.hours, share: shares.lenders[index] }));
   const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
+  const channel = channelGroup(site, bearing, lenders);
   const levelled = sameChannelLevels(
     { pin: site, hours: smoothed, fetchedAt },
-    loaded.filter((item) => sameChannel(site, bearing, item.pin, lenders.find((lender) => lender.pin === item.pin)!.deg)),
+    loaded.filter((item) => channel.has(item.pin)),
   );
   return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+}
+
+/**
+ * The lenders in the site's own channel: linked to it by sameChannel steps, through each other too, so pins strung
+ * along one channel (each within reach of the next but not of the far end) all pick from one set and read one tide.
+ */
+export function channelGroup(
+  site: Pick<Site, "lat" | "lon">,
+  bearing: number,
+  lenders: readonly { pin: Pick<Site, "lat" | "lon">; deg: number }[],
+): Set<Pick<Site, "lat" | "lon">> {
+  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [{ pin: site, deg: bearing }];
+  const group = new Set<Pick<Site, "lat" | "lon">>();
+  for (let index = 0; index < members.length; index += 1) {
+    const { pin, deg } = members[index];
+    for (const lender of lenders) {
+      if (group.has(lender.pin) || !sameChannel(pin, deg, lender.pin, lender.deg)) continue;
+      group.add(lender.pin);
+      members.push(lender);
+    }
+  }
+  return group;
 }
 
 /** Whether a lender is in the site's own channel: within PUSH_SHARE_KM of its pin, facing within PUSH_SHARE_MAX_TURN_DEG. */
