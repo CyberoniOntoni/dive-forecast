@@ -1,19 +1,27 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { PLAY_STORE_URL } from "@/lib/android-app";
 
 /**
  * localStorage key: once closed, the strip stays closed in this browser. /android stays reachable from /account. Named on
- * /privacy (On your device).
+ * /privacy (On your device). A new key, not the beta invite's "android-beta-invite-closed": a diver who closed the call
+ * for testers sees once that the app is out.
  */
-const DISMISSED_KEY = "android-beta-invite-closed";
-const CHANGED_EVENT = "android-beta-invite-changed";
+const DISMISSED_KEY = "android-app-invite-closed";
+const CHANGED_EVENT = "android-app-invite-changed";
+/** The closed-test invite's old key: cleared on the next visit so the browser keeps nothing /privacy doesn't name. */
+const OLD_BETA_KEY = "android-beta-invite-closed";
 
 type View = "hidden" | "android" | "ios";
 
 function subscribe(changed: () => void): () => void {
+  try {
+    window.localStorage.removeItem(OLD_BETA_KEY);
+  } catch {
+    // Storage blocked: nothing was kept either.
+  }
   window.addEventListener(CHANGED_EVENT, changed);
   window.addEventListener("storage", changed);
   return () => {
@@ -58,10 +66,10 @@ function close() {
 }
 
 /**
- * One thin line under the header inviting visitors to the Android closed test, with the iPhone app as coming soon. It
- * costs the map a line on a phone, so it closes for good with one tap.
+ * One thin line under the header pointing visitors to the Android app on Google Play, with the iPhone app as coming
+ * soon. It costs the map a line on a phone, so it closes for good with one tap.
  */
-export function BetaInviteStrip() {
+export function AppInviteStrip() {
   const pathname = usePathname();
   const view = useSyncExternalStore(subscribe, () => (closedHere ? "hidden" : viewInBrowser()), viewOnServer);
   // Only on the map and the account page: a site page, a plan or the scoreboard needs that line of a phone's screen more.
@@ -73,7 +81,7 @@ export function BetaInviteStrip() {
     "py-2.5 font-medium text-incoming underline decoration-incoming/50 underline-offset-2 hover:decoration-incoming focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming rounded-sm";
   return (
     <aside
-      aria-label="50Bar app beta"
+      aria-label="50Bar app"
       className="chart-bar flex min-h-10 shrink-0 items-center gap-2 border-b py-0 pr-1 text-sm print:hidden"
     >
       <PhoneIcon />
@@ -86,21 +94,21 @@ export function BetaInviteStrip() {
               <span className="sm:hidden">iPhone app coming soon.</span>
               <span className="max-sm:hidden">The 50Bar iPhone app is coming soon.</span>
             </span>{" "}
-            <Link href="/android" className={link}>
-              <span className="sm:hidden">Android beta</span>
-              <span className="max-sm:hidden">On Android? Join the beta</span>
-            </Link>
+            <a href={PLAY_STORE_URL} className={link} target="_blank" rel="noopener noreferrer">
+              <span className="sm:hidden">Android app</span>
+              <span className="max-sm:hidden">On Android? Get it on Google Play</span>
+            </a>
           </>
         ) : (
           <>
             <span className="text-foam">
-              <span className="sm:hidden">50Bar Android beta is open.</span>
-              <span className="max-sm:hidden">The 50Bar Android app is in beta.</span>
+              <span className="sm:hidden">50Bar for Android is out.</span>
+              <span className="max-sm:hidden">The 50Bar Android app is out.</span>
             </span>{" "}
-            <Link href="/android" className={link}>
-              <span className="sm:hidden">Join</span>
-              <span className="max-sm:hidden">Join the test</span>
-            </Link>
+            <a href={PLAY_STORE_URL} className={link} target="_blank" rel="noopener noreferrer">
+              <span className="sm:hidden">Get it</span>
+              <span className="max-sm:hidden">Get it on Google Play</span>
+            </a>
             <span className="text-foam/65 max-sm:hidden"> · iPhone app coming soon</span>
           </>
         )}
@@ -108,7 +116,7 @@ export function BetaInviteStrip() {
       <button
         type="button"
         onClick={close}
-        aria-label="Close the app beta invitation"
+        aria-label="Close the app invitation"
         title="Close"
         className="grid size-10 shrink-0 place-items-center rounded-full text-foam/70 hover:text-foam focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-incoming"
       >
