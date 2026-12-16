@@ -15,13 +15,32 @@ type LeafletLib = typeof import("leaflet");
 /** The credit while the names file holds island names (the atoll names are the catalog's own). */
 export const PLACE_NAMES_CREDIT = 'Island names &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
+/** Atoll names longer than this are drawn on two lines, as the app wraps them, so they fit on a phone. */
+const ATOLL_LINE_CHARS = 16;
+
+/**
+ * The lines a label is drawn on: one, or for a long atoll name two, split at the space nearest its middle ("Thiladhunmathi
+ * and" / "Miladhunmadulu").
+ */
+export function labelLines(name: AtollName | IslandName): string[] {
+  const text = name.name;
+  if (!isAtollName(name) || text.length <= ATOLL_LINE_CHARS) return [text];
+  let split = -1;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === " " && (split < 0 || Math.abs(index - text.length / 2) < Math.abs(split - text.length / 2))) split = index;
+  }
+  return split < 0 ? [text] : [text.slice(0, split), text.slice(split + 1)];
+}
+
 /**
  * A label's box on screen, a little generous so names keep apart: the island names at 12 px, the atoll names at 12 px
- * in capitals spaced out (components/map-style.ts .dive-place-label).
+ * in capitals spaced out (components/map-style.ts .dive-place-label), 18 px a line.
  */
 export function labelSize(name: AtollName | IslandName): LabelSize {
   const perChar = isAtollName(name) ? 9.2 : 6.9;
-  return { width: Math.ceil(name.name.length * perChar) + 8, height: 18 };
+  const lines = labelLines(name);
+  const longest = Math.max(...lines.map((line) => line.length));
+  return { width: Math.ceil(longest * perChar) + 8, height: 18 * lines.length };
 }
 
 function escapeText(text: string): string {
@@ -84,7 +103,8 @@ export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
         L.marker([name.lat, name.lon], {
           icon: L.divIcon({
             className: atoll ? "dive-place-label dive-place-atoll" : "dive-place-label",
-            html: escapeText(name.name),
+            // One span, so the label's flex box centres the lines as one block.
+            html: `<span>${labelLines(name).map(escapeText).join("<br>")}</span>`,
             iconSize: [width, height],
             iconAnchor: [width / 2, height / 2],
           }),

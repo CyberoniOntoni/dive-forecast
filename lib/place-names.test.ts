@@ -9,7 +9,7 @@ import {
   placeLabels,
   type PlaceNames,
 } from "./place-names";
-import { labelSize } from "./place-names-layer";
+import { labelLines, labelSize } from "./place-names-layer";
 
 const names: PlaceNames = {
   attribution: "test",
@@ -94,6 +94,17 @@ describe("place names", () => {
     const atoll = labelSize({ name: "Baa Atoll", lat: 0, lon: 0 });
     const island = labelSize({ name: "Baa Atoll", lat: 0, lon: 0, areaHa: 1, minZoom: 13 });
     expect(atoll.width).toBeGreaterThan(island.width);
+  });
+
+  it("draws a long atoll name on two lines, so it fits on a phone", () => {
+    const long = { name: "Thiladhunmathi and Miladhunmadulu", lat: 0, lon: 0 };
+    expect(labelLines(long)).toEqual(["Thiladhunmathi and", "Miladhunmadulu"]);
+    const size = labelSize(long);
+    expect(size.height).toBe(36);
+    expect(size.width).toBeLessThan(200);
+    expect(labelLines({ name: "Baa Atoll", lat: 0, lon: 0 })).toEqual(["Baa Atoll"]);
+    // Island names stay on one line.
+    expect(labelLines({ ...long, areaHa: 1, minZoom: 13 })).toHaveLength(1);
   });
 
   it("ships a names file the overlay can read", () => {
