@@ -37,4 +37,10 @@ describe("sameChannelLevels", () => {
     const newer = { pin: { id: "a" }, hours: hours([0.9, 0.8], 1), fetchedAt: 2 };
     expect(sameChannelLevels(own, [newer]).map((hour) => hour.seaLevelM)).toEqual([0.5, 0.9, 0.8]);
   });
+
+  it("keeps the pin's own level where the chosen series has none (null)", () => {
+    const own = { pin: { id: "b" }, hours: hours([0.5, 0.6, 0.7]), fetchedAt: 1 };
+    const newer = { pin: { id: "a" }, hours: hours([0.9, null, 0.8]), fetchedAt: 2 };
+    expect(sameChannelLevels(own, [newer]).map((hour) => hour.seaLevelM)).toEqual([0.9, 0.6, 0.8]);
+  });
 });

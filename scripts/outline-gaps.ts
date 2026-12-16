@@ -252,6 +252,9 @@ function main(): void {
     }
   }
   for (const sills of sillsOf.values()) for (const row of sills) sillsReplaced.add(row);
+  // A mouth a standing gap replaces as a sill is listed there only: under overlapped too it would come back twice on a
+  // rerun.
+  for (const row of sillsReplaced) overlapped.delete(row);
   // Cuts measured by hand on imagery that both walks miss (too narrow for the outline walk, a sliver in the Atlas).
   const handFile = path.join(ROOT, "data", "sources", "hand-traced-gaps.json");
   const handGaps = fs.existsSync(handFile)

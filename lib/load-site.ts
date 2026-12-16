@@ -617,7 +617,8 @@ export function sameChannelLevels(
   const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
   return own.hours.map((hour) => {
     const shared = level.get(hour.time);
-    return shared === undefined ? hour : { ...hour, seaLevelM: shared };
+    // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
+    return shared == null ? hour : { ...hour, seaLevelM: shared };
   });
 }
 
