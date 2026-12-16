@@ -17,6 +17,11 @@ const OLD_BETA_KEY = "android-beta-invite-closed";
 type View = "hidden" | "android" | "ios";
 
 function subscribe(changed: () => void): () => void {
+  try {
+    window.localStorage.removeItem(OLD_BETA_KEY);
+  } catch {
+    // Storage blocked: nothing was kept either.
+  }
   window.addEventListener(CHANGED_EVENT, changed);
   window.addEventListener("storage", changed);
   return () => {
@@ -31,14 +36,8 @@ function isIos(): boolean {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
-let oldKeyCleared = false;
-
 function viewInBrowser(): View {
   try {
-    if (!oldKeyCleared) {
-      oldKeyCleared = true;
-      window.localStorage.removeItem(OLD_BETA_KEY);
-    }
     if (window.localStorage.getItem(DISMISSED_KEY)) return "hidden";
   } catch {
     // Storage blocked: show it; closing then lasts for this page only.
