@@ -49,8 +49,9 @@ data class MapLayers(
 
   /**
    * The map and data credits for what is on, as the web's attribution control lists them: the base, our Sentinel-2
-   * imagery where saved atolls put it under the satellite base, seamarks, the Atlas, the island names (only once the names
-   * file holds some: the atoll names are the catalog's own), then the forecast's own data.
+   * imagery where saved atolls put it under the satellite base, seamarks, the Atlas, the forecast's own data, then the
+   * island names (only once the names file holds some: the atoll names are the catalog's own), which the web adds last,
+   * once the file has loaded.
    */
   fun credits(imagery: Boolean = false, islandNames: Boolean = false): List<String> =
     listOfNotNull(
@@ -62,8 +63,8 @@ data class MapLayers(
       SENTINEL2_CREDIT.takeIf { imagery && base == BaseMap.Satellite },
       SEAMARKS_CREDIT.takeIf { MapOverlay.Seamarks in overlays },
       AtlasOverlay.CREDIT.takeIf { atlas.isNotEmpty() },
-      PLACE_NAMES_CREDIT.takeIf { names && islandNames },
       DATA_CREDIT,
+      PLACE_NAMES_CREDIT.takeIf { names && islandNames },
     )
 
   fun toggled(overlay: MapOverlay): MapLayers = copy(overlays = if (overlay in overlays) overlays - overlay else overlays + overlay)

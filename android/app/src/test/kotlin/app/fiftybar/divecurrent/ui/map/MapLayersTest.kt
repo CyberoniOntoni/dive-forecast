@@ -19,7 +19,7 @@ class MapLayersTest {
     val names = MapLayers(overlays = setOf(MapOverlay.Names))
     // OpenStreetMap only once the file has island names: the atoll names alone are the catalog's.
     assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), names.credits())
-    assertEquals(listOf(SATELLITE_CREDIT, PLACE_NAMES_CREDIT, DATA_CREDIT), names.credits(islandNames = true))
+    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT, PLACE_NAMES_CREDIT), names.credits(islandNames = true))
     assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), MapLayers(overlays = emptySet()).credits(islandNames = true))
     assertEquals(true, MapLayers().names)
   }

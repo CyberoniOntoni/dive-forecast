@@ -37,6 +37,7 @@ function escapeText(text: string): string {
 export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
   const group = L.layerGroup();
   // OpenStreetMap is credited only while its island names are in the file, not for the catalog's atoll names alone.
+  // Added once the file loads, so it lists after the data credit (Android's MapLayers.credits keeps the same order).
   let credited = false;
   const credit = (on: boolean) => {
     if (on === credited) return;
