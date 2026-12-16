@@ -217,6 +217,32 @@ describe("island names", () => {
     expect(ringAreaHa(rotated)).toBeCloseTo(ringAreaHa(outer), 6);
   });
 
+  it("keeps the lagoon-aware entry when a point on slightly bigger land names the island too", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    const outer = square(4, 73, 0.01);
+    const lagoon = square(4.002, 73.002, 0.006);
+    const landRing = square(3.99997, 72.99997, 0.01006); // the land data's tracing, a little over 0.5% bigger
+    const land = [{ areaHa: ringAreaHa(landRing), ring: landRing, box: ringBox(landRing) }];
+    const relation: OverpassElement = {
+      type: "relation",
+      id: 2,
+      members: [
+        { type: "way", role: "outer", geometry: points(outer) },
+        { type: "way", role: "inner", geometry: points(lagoon) },
+      ],
+      tags: { name: "X" },
+    };
+    const elements: OverpassElement[] = [
+      { type: "node", id: 3, lat: 4.001, lon: 73.001, tags: { name: "X" } },
+      { type: "way", id: 1, geometry: points(square(4, 73, 0.010025)), tags: { name: "X" } },
+      relation,
+    ];
+    expect(ringAreaHa(landRing) - ringAreaHa(outer)).toBeGreaterThan(0.005 * ringAreaHa(landRing));
+    const names = islandNames(elements, land);
+    expect(names).toHaveLength(1);
+    expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
+  });
+
   it("keeps two islets named by points on their own land across a narrow channel", () => {
     const land = [73, 73.0035].map((west) => {
       const ring = square(4, west, 0.002);

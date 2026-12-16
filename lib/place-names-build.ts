@@ -224,7 +224,8 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
  * a point, or on an outline that does not close, takes its area from the land polygon round it (none: 0 ha, so it shows
  * only zoomed in; the land data marks no lagoons, so a ring island named only by a point counts its lagoon in). Where
  * one island is named twice (a point and an outline, or a way and a multipolygon), the entry with the bigger shore is
- * kept, and of two shores the same size (within 0.5%) the one that knows its lagoon.
+ * kept, unless an entry tracing the same shore (within 0.5% of it or of another outline of the island) knows its
+ * lagoon: then that one.
  */
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
   // Each name with the shape it was measured on (its outline, else the land polygon round its point), to tell one island
@@ -271,18 +272,26 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
       holes: holeCount,
     });
   }
-  // Biggest shore first, so of one island named twice the bigger entry is met first and kept...
+  // Biggest shore first, so each island's group of entries starts with its biggest; its later twins join that group.
   found.sort((a, b) => b.outerHa - a.outerHa || b.island.areaHa - a.island.areaHa || a.island.name.localeCompare(b.island.name));
-  // ...unless its twin traces the same shore (two tracings differ a little) and knows the lagoon it leaves out.
-  const sameShore = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(a, b);
-  const kept: typeof found = [];
+  const groups: (typeof found)[] = [];
   for (const entry of found) {
     const key = entry.island.name.toLowerCase();
-    const twin = kept.findIndex((other) => other.island.name.toLowerCase() === key && sameIsland(other, entry));
-    if (twin < 0) kept.push(entry);
-    else if (entry.holes > kept[twin].holes && sameShore(entry.outerHa, kept[twin].outerHa)) kept[twin] = entry;
+    const group = groups.find(([first]) => first.island.name.toLowerCase() === key && sameIsland(first, entry));
+    if (group) group.push(entry);
+    else groups.push([entry]);
   }
-  return kept.map((entry) => entry.island);
+  // Of each group the biggest is kept, unless an entry tracing the same shore as the biggest or as another outline in the
+  // group (two tracings differ a little) knows lagoons the others leave out: then the one that knows most.
+  const sameShore = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(a, b);
+  return groups.map((group) => {
+    const traced = (entry: (typeof found)[number]) =>
+      sameShore(entry.outerHa, group[0].outerHa) ||
+      group.some((other) => other !== entry && other.rings.length > 0 && sameShore(entry.outerHa, other.outerHa));
+    let best = group[0];
+    for (const entry of group) if (entry.holes > best.holes && traced(entry)) best = entry;
+    return best.island;
+  });
 }
 
 /** A name with no shape this close to another of its name is the same island (a point put on the beach). */
