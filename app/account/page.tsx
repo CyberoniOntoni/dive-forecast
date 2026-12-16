@@ -113,7 +113,7 @@ export default async function AccountPage() {
         </a>
         {" · "}
         <Link href="/android" className="underline decoration-foam/40 underline-offset-4 hover:text-foam">
-          Android app beta
+          Android app
         </Link>
         {account.moderator ? (
           <>

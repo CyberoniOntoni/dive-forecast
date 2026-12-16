@@ -119,7 +119,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong className="text-foam">On your device:</strong> the website keeps your sign-in in a cookie, your map
-          layers, where you last left the map, and whether you closed the app beta invitation or the forecast introduction in your browser&rsquo;s storage, and, for the open tab only, the list filter, whether the list is open and the boat route&rsquo;s last destination. The app keeps your sign-in token (never backed up
+          layers, where you last left the map, and whether you closed the app invitation or the forecast introduction in your browser&rsquo;s storage, and, for the open tab only, the list filter, whether the list is open and the boat route&rsquo;s last destination. The app keeps your sign-in token (never backed up
           or moved to another phone), a copy of forecasts and maps for offline use, and your settings. These stay on
           your device.
         </p>
