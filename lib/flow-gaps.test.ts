@@ -142,6 +142,16 @@ describe("gapFlows", () => {
     }
   });
 
+  it("heads a gap holding a channel site the way that site's forecast runs", () => {
+    const series = week(0, 0);
+    const site = { id: "east-pass", lat: 4.002, lon: 73.601 } as Site;
+    for (const hour of series.slice(24, 72)) {
+      const [gap] = gapFlows([EAST_GAP], RIM, ring(series), [site], hour.time, true, new Map([["east-pass", -0.5]]));
+      expect(gap.siteIds).toEqual(["east-pass"]);
+      expect(gap.headingDeg).toBe(90);
+    }
+  });
+
   it("does not take the way of a channel round a corner, facing another side", () => {
     const series = week(0, 0);
     const time = series[40].time;

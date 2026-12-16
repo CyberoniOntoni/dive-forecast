@@ -180,7 +180,8 @@ function followChannels(
   const items = flows.flatMap(({ opening, gap }) => {
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
     if (inward == null) return [];
-    const own = gap.siteIds.length > 0 ? channelFlow.get(gap.siteIds[0]) : undefined;
+    // A gap holding channel sites runs the first one's forecast that has one (as the map draws it: flow-layer).
+    const own = gap.siteIds.map((id) => channelFlow.get(id)).find((flow) => flow != null && flow !== 0);
     let incoming = own ? own > 0 : Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
     let fixed = gap.siteIds.length > 0;
     if (!fixed) {
@@ -209,8 +210,8 @@ function followChannels(
       if (vote !== 0) item.incoming = vote > 0;
     });
   }
+  // A pinned gap's heading is drawn only where its site has no arrow on the map; it then runs that site's way too.
   for (const item of items) {
-    if (item.gap.siteIds.length > 0) continue;
     item.gap.headingDeg = Math.round(item.incoming ? item.inward : (item.inward + 180) % 360);
   }
 }
