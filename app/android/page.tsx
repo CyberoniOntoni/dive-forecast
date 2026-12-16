@@ -57,7 +57,8 @@ export default function AndroidAppPage() {
 
       <Section id="reports" title="Why your dive reports matter most">
         <p>
-          The best way to find out how accurate the forecast really is, and to make it better, is with real dives. After a dive, open the site in the app or here on 50bar.app and report what the current
+          The best way to find out how accurate the forecast really is, and to make it better, is with real dives.
+          After a dive, open the site in the app or here on 50bar.app and report what the current
           actually was: its strength and direction.
         </p>
         <p>
