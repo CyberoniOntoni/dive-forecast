@@ -175,6 +175,8 @@ function main(): void {
   const overlapped = new Set<Row>();
   /** Each walked gap with the crest-walk mouths overlapping it (OVERLAP_KM). */
   const sameOpening = new Map<Row, Row[]>();
+  /** Each walked gap with the sills and cut mouths it replaces, replaced only once it stands. */
+  const sillsOf = new Map<Row, Row[]>();
   for (const [wayId, ring] of Object.entries(outlines).sort(([a], [b]) => a.localeCompare(b))) {
     const atollIds = atollsOf.get(wayId);
     if (!atollIds) continue;
@@ -201,7 +203,6 @@ function main(): void {
           !sills.includes(row) &&
           reef.km(row.lat, row.lon, gap.lat, gap.lon) < (gap.widthM + row.widthM) / 2000 - OVERLAP_KM,
       );
-      for (const row of sills) sillsReplaced.add(row);
       const sites = catalog.sites
         .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && reef.km(site.lat, site.lon, gap.lat, gap.lon) <= Math.max(MATCH_KM, gap.widthM / 2000))
         .map((site) => site.id);
@@ -209,6 +210,7 @@ function main(): void {
       for (const id of sills.flatMap((row) => row.sites)) if (!sites.includes(id)) sites.push(id);
       const row: Row = { atollIds, wayId, lat: round5(gap.lat), lon: round5(gap.lon), widthM: Math.round(gap.widthM), alongM: Math.round(gap.alongM), reefFlatBridges: false, sites, fromOutline: true };
       added.push(row);
+      if (sills.length > 0) sillsOf.set(row, sills);
       if (same.length > 0) sameOpening.set(row, same);
     }
   }
@@ -227,7 +229,16 @@ function main(): void {
   }
   for (const row of left) {
     if (row.fromOutline) {
+      // Its sills stay; its sites go with the crest-walk mouth that stands for it when they lie in that one too.
       added.splice(added.indexOf(row), 1);
+      sillsOf.delete(row);
+      for (const mouth of overlapsOf.get(row)!.filter((other) => standing.has(other))) {
+        const km = new ReefIndex(mouth.lat);
+        for (const id of row.sites) {
+          const site = siteAt.get(id);
+          if (site && !mouth.sites.includes(id) && km.km(site.lat, site.lon, mouth.lat, mouth.lon) <= Math.max(MATCH_KM, mouth.widthM / 2000)) mouth.sites.push(id);
+        }
+      }
     } else {
       overlapped.add(row);
       // Its sites go with the narrower walked gap that stands for it when they lie in that one too (as the crest walk
@@ -240,6 +251,7 @@ function main(): void {
       }
     }
   }
+  for (const sills of sillsOf.values()) for (const row of sills) sillsReplaced.add(row);
   // Cuts measured by hand on imagery that both walks miss (too narrow for the outline walk, a sliver in the Atlas).
   const handFile = path.join(ROOT, "data", "sources", "hand-traced-gaps.json");
   const handGaps = fs.existsSync(handFile)
