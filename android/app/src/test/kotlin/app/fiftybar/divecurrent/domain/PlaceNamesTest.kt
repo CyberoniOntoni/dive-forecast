@@ -35,4 +35,18 @@ class PlaceNamesTest {
     assertTrue(islands.getValue("Malé").rank < islands.getValue("Sandbank").rank)
     assertEquals(listOf(10.0, 11.0, 12.0), PlaceNames.islandZooms)
   }
+
+  @Test
+  fun `atoll names stay at every zoom while the file has no island names, bigger atolls ranked first`() {
+    val atollsOnly =
+      ApiJson.decodeFromString(
+        PlaceNamesFile.serializer(),
+        """{"attribution":"test","atolls":[{"name":"Small","lat":4,"lon":73,"areaHa":10},{"name":"Big","lat":3,"lon":73,"areaHa":1000}],"islands":[]}""",
+      )
+    val labels = PlaceNames.labels(atollsOnly)
+    assertEquals(PlaceNames.MAX_ZOOM, PlaceNames.atollsUntil(labels), 0.0)
+    assertTrue(labels.all { it.maxZoom == PlaceNames.MAX_ZOOM })
+    assertTrue(labels.single { it.name == "Big" }.rank < labels.single { it.name == "Small" }.rank)
+    assertEquals(10.0, PlaceNames.atollsUntil(PlaceNames.labels(file)), 0.0)
+  }
 }

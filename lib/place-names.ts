@@ -6,7 +6,8 @@
 
 export const PLACE_NAMES_PATH = "/overlays/place-names.json";
 
-export type AtollName = { name: string; lat: number; lon: number };
+/** `areaHa` is the atoll's (or its part of a shared outline's) size, so the bigger atoll's name wins where two collide. */
+export type AtollName = { name: string; lat: number; lon: number; areaHa?: number };
 
 /** `minZoom` is the web map's (Leaflet) zoom from which the name shows; the app's MapLibre zoom is one less. */
 export type IslandName = { name: string; lat: number; lon: number; areaHa: number; minZoom: number };
@@ -28,24 +29,31 @@ export function islandMinZoom(areaHa: number): number {
 }
 
 /**
- * Whether every character is in the glyph ranges the Android map's font serves (public/map-fonts: Latin-1, Latin
- * Extended-A, and dashes and quotes), so a name never shows with holes. Names in Thaana script are left out this way.
+ * Whether every character is one the Android map's font draws (public/map-fonts: printable Latin-1, Latin Extended-A,
+ * and the dashes and quotes of General Punctuation), so a name never shows with holes. Control characters and names in
+ * Thaana script are left out this way.
  */
 export function drawableName(name: string): boolean {
   if (!name.trim()) return false;
   for (const char of name) {
     const code = char.codePointAt(0) ?? 0;
-    if (code < 0x20) return false;
-    if (code <= 0x1ff) continue;
-    if (code >= 0x2000 && code <= 0x20ff) continue;
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0)) return false;
+    if (code <= 0x17f) continue;
+    if (code >= 0x2010 && code <= 0x2027) continue;
     return false;
   }
   return true;
 }
 
-/** The names a map at `zoom` shows, biggest first (the order the label placement keeps them in when they collide). */
+/**
+ * The names a map at `zoom` shows, biggest first (the order the label placement keeps them in when they collide). A file
+ * with no island names (one made with `--atolls-only` before any island run) keeps the atoll names at every zoom, so
+ * zooming in never empties the map of names.
+ */
 export function namesAtZoom(names: Pick<PlaceNames, "atolls" | "islands">, zoom: number): (AtollName | IslandName)[] {
-  if (zoom < ISLAND_NAMES_FROM_ZOOM) return names.atolls;
+  if (zoom < ISLAND_NAMES_FROM_ZOOM || names.islands.length === 0) {
+    return [...names.atolls].sort((a, b) => (b.areaHa ?? 0) - (a.areaHa ?? 0));
+  }
   return names.islands.filter((island) => island.minZoom <= zoom).sort((a, b) => b.areaHa - a.areaHa);
 }
 

@@ -323,6 +323,7 @@ fun SiteMapView(
 
   LaunchedEffect(style, placeNames) {
     val s = style ?: return@LaunchedEffect
+    s.getLayer(PLACE_ATOLLS)?.maxZoom = PlaceNames.atollsUntil(placeNames).toFloat()
     s.getSourceAs<GeoJsonSource>(PLACE_NAMES)?.setGeoJson(placeFeatures(placeNames))
   }
 
@@ -738,9 +739,9 @@ private val ATOLL_NAME_COLOR = 0xFFE0F2FE.toInt()
 
 /**
  * The "Place names" overlay, over the grid and under the pins (the web draws them under the pins too): atoll names up
- * to the zoom island names start, island names from their own zoom on, one layer per zoom step. MapLibre leaves out a
- * name that would touch another; the layers higher up, and the bigger islands within one (their rank), are placed
- * first, and the site names, above them all, win over both.
+ * to the zoom island names start (or all the way in, with no island names: the names' data sets it), island names from
+ * their own zoom on, one layer per zoom step. MapLibre leaves out a name that would touch another; the layers higher up,
+ * and the bigger names within one (their rank), are placed first, and the site names, above them all, win over both.
  */
 private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
   style.addSource(GeoJsonSource(PLACE_NAMES, FeatureCollection.fromFeatures(emptyList())))
@@ -775,6 +776,7 @@ private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
         textLetterSpacing(0.08f),
         textMaxWidth(10f),
         textPadding(4f),
+        symbolSortKey(get("rank")),
       )
       .withFilter(eq(get("atoll"), literal(true)))
       .apply { maxZoom = PlaceNames.mapZoom(PlaceNames.ISLAND_NAMES_FROM_ZOOM).toFloat() }

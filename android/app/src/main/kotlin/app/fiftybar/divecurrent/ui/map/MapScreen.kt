@@ -183,17 +183,18 @@ fun MapScreen(
     }
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
-  // The island and atoll names, read once the overlay is on (from the phone's copy without signal); tried again each
-  // time it is switched on until they come.
+  // The island and atoll names, read once the overlay is on (from the phone's copy without signal). With neither, tried
+  // again every so often while the overlay stays on, so they come once the phone has signal.
   var placeNames by remember { mutableStateOf<List<PlaceLabel>>(emptyList()) }
   LaunchedEffect(layers.names) {
-    if (!layers.names || placeNames.isNotEmpty()) return@LaunchedEffect
-    placeNames =
+    while (layers.names && placeNames.isEmpty()) {
       try {
-        PlaceNames.labels(repository.placeNames())
+        placeNames = PlaceNames.labels(repository.placeNames())
+        break
       } catch (_: ApiException) {
-        emptyList()
+        delay(PLACE_NAMES_RETRY_MS)
       }
+    }
   }
   var layersOpen by remember { mutableStateOf(false) }
   // The map key's panel (legends and credits), folded until the "i" button opens it; closed again each time the map opens.
@@ -989,3 +990,6 @@ private val SITE_ZOOM = CLUSTER_UNTIL_ZOOM.toDouble()
 
 /** How often the map checks that the Maldives hour it shows is still the current one. */
 private const val HOUR_CHECK_MS = 60_000L
+
+/** How long the map waits before asking for the place names again, after no signal and no copy. */
+private const val PLACE_NAMES_RETRY_MS = 30_000L

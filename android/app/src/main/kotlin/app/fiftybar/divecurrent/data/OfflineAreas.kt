@@ -162,6 +162,9 @@ class OfflineAreas(
         val index = tryOrNull { repository.atlasIndex(overlay.folder).tiles }.orEmpty()
         AtlasTiles.inView(index, box.south, box.west, box.north, box.east).map { overlay.folder to it }
       }
+    // The map's island and atoll names, so they show at sea too. One file for every atoll, kept like the Atlas index
+    // but left out of [keys]: removing one area must not take the names from the others.
+    tryOrNull { repository.placeNames() }
     val total = sites.size + atlas.size
     val done = AtomicInteger(0)
     val missed = AtomicInteger(0)

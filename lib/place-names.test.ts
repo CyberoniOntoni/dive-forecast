@@ -39,12 +39,25 @@ describe("place names", () => {
     expect(isAtollName(names.islands[0])).toBe(false);
   });
 
+  it("keeps the atoll names at every zoom while the file has no island names, biggest first", () => {
+    const atolls = [
+      { name: "Small", lat: 4, lon: 73, areaHa: 10 },
+      { name: "Big", lat: 3, lon: 73, areaHa: 1000 },
+    ];
+    expect(namesAtZoom({ atolls, islands: [] }, 8).map((name) => name.name)).toEqual(["Big", "Small"]);
+    expect(namesAtZoom({ atolls, islands: [] }, 14).map((name) => name.name)).toEqual(["Big", "Small"]);
+    expect(namesAtZoom({ atolls, islands: names.islands }, 14).every((name) => !isAtollName(name))).toBe(true);
+  });
+
   it("keeps only names the app's map font can draw", () => {
     expect(drawableName("Malé")).toBe(true);
     expect(drawableName("Kuda–Bandos")).toBe(true);
     expect(drawableName("މާލެ")).toBe(false);
     expect(drawableName("  ")).toBe(false);
     expect(drawableName("a\nb")).toBe(false);
+    expect(drawableName("a\u0085b")).toBe(false); // a control character past ASCII
+    expect(drawableName("\u01c0")).toBe(false); // Latin Extended-B, past the font
+    expect(drawableName("Kuda\u200bBandos")).toBe(false); // a zero-width space
   });
 
   it("lays labels out in order, leaving out ones that touch a kept label or the screen's edge", () => {

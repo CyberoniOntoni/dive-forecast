@@ -22,10 +22,10 @@ const OVERPASS = process.env.OVERPASS_URL ?? "https://overpass-api.de/api/interp
 const BBOX = "-1.0,72.4,7.3,74.0";
 const QUERY = `[out:json][timeout:180][bbox:${BBOX}];
 nwr["place"~"^(island|islet)$"]["name"]->.named;
-way.named;
+(way.named; relation.named;);
 out tags geom;
-(node.named; relation.named;);
-out tags center;`;
+node.named;
+out;`;
 
 const ATTRIBUTION =
   "Island names (c) OpenStreetMap contributors, ODbL (place=island and islet, from the Overpass API). Atoll names from the app's catalog, placed on OpenStreetMap atoll outlines. Regenerate with npm run place-names.";
@@ -41,7 +41,8 @@ async function main(): Promise<void> {
   const rimFile = readJson<{ rims: Record<string, [number, number][]>; flowRims?: Record<string, [number, number][]> }>(
     path.join(ROOT, "data", "rims.json"),
   );
-  const outlines = new Map(Object.entries({ ...rimFile.rims, ...(rimFile.flowRims ?? {}) }));
+  // The atoll's own rim before a flow-only shape with the same way id, as lib/rim.ts reads them.
+  const outlines = new Map(Object.entries({ ...(rimFile.flowRims ?? {}), ...rimFile.rims }));
   const atolls = atollNames(catalog.atolls, outlines, catalog.sites);
 
   let islands: PlaceNames["islands"];

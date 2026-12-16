@@ -118,9 +118,10 @@ export function clipRingToBand(ring: Ring, south: number, north: number): [numbe
 type SitePoint = { atollId: string; lat: number; lon: number };
 
 /**
- * One name per catalog atoll, in its lagoon. Atolls that share one outline (North and South Ari, the two halves of
- * Huvadhoo) split it at the latitude between their sites, and each name goes in its own part. An atoll with no outline
- * gets the middle of its sites; one with neither is left out.
+ * One name per catalog atoll, in its lagoon, with the size of its outline (the bigger name wins where two collide).
+ * Atolls that share one outline (North and South Ari, the two halves of Huvadhoo) split it at the latitude between
+ * their sites, and each name goes in its own part, sized by that part. An atoll with no outline gets the middle of its
+ * sites and no size; one with neither is left out.
  */
 export function atollNames(
   atolls: readonly Pick<Atoll, "id" | "name" | "rimSourceUrl">[],
@@ -139,16 +140,18 @@ export function atollNames(
     const bands = outline && group.length > 1 ? latitudeBands(group.map((atoll) => sitesOf(atoll.id).map((site) => site.lat))) : null;
     group.forEach((atoll, index) => {
       let point: [number, number] | null = null;
+      let areaHa = 0;
       if (outline) {
         const part = bands ? clipRingToBand(outline, bands[index].south, bands[index].north) : outline;
         point = part.length >= 4 ? labelPoint(part) : null;
+        if (point) areaHa = ringAreaHa(part);
       }
       if (!point) {
         const own = sitesOf(atoll.id);
         if (own.length === 0) return;
         point = [mean(own.map((site) => site.lat)), mean(own.map((site) => site.lon))];
       }
-      names.push({ name: mapAtollName(atoll.name), lat: round(point[0], 4), lon: round(point[1], 4) });
+      names.push({ name: mapAtollName(atoll.name), lat: round(point[0], 4), lon: round(point[1], 4), areaHa: Math.round(areaHa) });
     });
   }
   return names.sort((a, b) => b.lat - a.lat);
@@ -186,7 +189,10 @@ export type OverpassElement = {
   lat?: number;
   lon?: number;
   center?: { lat: number; lon: number };
+  bounds?: { minlat: number; minlon: number; maxlat: number; maxlon: number };
   geometry?: { lat: number; lon: number }[];
+  /** A relation's members, with their own geometry (`out geom`). */
+  members?: { type: string; role: string; geometry?: { lat: number; lon: number }[] }[];
   tags?: Record<string, string>;
 };
 
@@ -195,9 +201,10 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
 
 /**
  * Island names from OpenStreetMap (place=island or islet, with a name), each at a point on the island with its area.
- * The English name is used where OSM has one, else the name, and only when the map's font can draw it. A name given as
- * a point, or on an outline that does not close, takes its area from the land polygon round it (none: 0 ha, so it shows
- * only zoomed in). Where one island is named twice (a point and an outline), the bigger entry within 2 km is kept.
+ * The English name is used where OSM has one, else the name, and only when the map's font can draw it. An outline (a
+ * closed way, or a multipolygon's outer rings joined up) gives both; a name given as a point, or on an outline that does
+ * not close, takes its area from the land polygon round it (none: 0 ha, so it shows only zoomed in). Where one island is
+ * named twice (a point and an outline), the bigger entry within 2 km is kept.
  */
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
   const found: IslandName[] = [];
@@ -206,19 +213,22 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
     if (!name) continue;
     let point: [number, number] | null = null;
     let areaHa = 0;
-    const ring = closedRing(element.geometry);
-    if (ring) {
-      point = labelPoint(ring);
-      areaHa = ringAreaHa(ring);
+    const rings = element.members ? outerRings(element.members) : [closedRing(element.geometry)].filter((ring): ring is [number, number][] => ring !== null);
+    if (rings.length > 0) {
+      const sized = rings.map((ring) => ({ ring, areaHa: ringAreaHa(ring) })).sort((a, b) => b.areaHa - a.areaHa);
+      point = labelPoint(sized[0].ring);
+      areaHa = sized.reduce((sum, { areaHa }) => sum + areaHa, 0);
     } else if (element.geometry && element.geometry.length > 0) {
       point = [mean(element.geometry.map((p) => p.lat)), mean(element.geometry.map((p) => p.lon))];
     } else if (element.lat != null && element.lon != null) {
       point = [element.lat, element.lon];
     } else if (element.center) {
       point = [element.center.lat, element.center.lon];
+    } else if (element.bounds) {
+      point = [(element.bounds.minlat + element.bounds.maxlat) / 2, (element.bounds.minlon + element.bounds.maxlon) / 2];
     }
     if (!point) continue;
-    if (!ring) areaHa = landAround(point, land)?.areaHa ?? 0;
+    if (rings.length === 0) areaHa = landAround(point, land)?.areaHa ?? 0;
     found.push({ name, lat: round(point[0], 5), lon: round(point[1], 5), areaHa: round(areaHa, 2), minZoom: islandMinZoom(areaHa) });
   }
   found.sort((a, b) => b.areaHa - a.areaHa || a.name.localeCompare(b.name));
@@ -246,6 +256,33 @@ function closedRing(geometry: OverpassElement["geometry"]): [number, number][] |
   const last = geometry[geometry.length - 1];
   if (first.lat !== last.lat || first.lon !== last.lon) return null;
   return geometry.map((p) => [p.lat, p.lon]);
+}
+
+/**
+ * A multipolygon's outer rings: the outer ways joined end to end where they meet (OSM splits long coastlines into
+ * several ways), keeping each piece that closes.
+ */
+export function outerRings(members: NonNullable<OverpassElement["members"]>): [number, number][][] {
+  const open = members
+    .filter((member) => member.type === "way" && member.role !== "inner" && (member.geometry?.length ?? 0) >= 2)
+    .map((member) => member.geometry!.map((p): [number, number] => [p.lat, p.lon]));
+  const same = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
+  const rings: [number, number][][] = [];
+  while (open.length > 0) {
+    let line = open.shift()!;
+    for (;;) {
+      if (line.length >= 4 && same(line[0], line[line.length - 1])) {
+        rings.push(line);
+        break;
+      }
+      const end = line[line.length - 1];
+      const next = open.findIndex((other) => same(other[0], end) || same(other[other.length - 1], end));
+      if (next < 0) break; // never closes: left out
+      const [other] = open.splice(next, 1);
+      line = [...line, ...(same(other[0], end) ? other : [...other].reverse()).slice(1)];
+    }
+  }
+  return rings;
 }
 
 function landAround([lat, lon]: [number, number], land: readonly Land[]): Land | null {

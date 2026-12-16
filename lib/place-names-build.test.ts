@@ -6,6 +6,7 @@ import {
   islandNames,
   labelPoint,
   mapAtollName,
+  outerRings,
   ringAreaHa,
   type Land,
   type OverpassElement,
@@ -76,7 +77,11 @@ describe("atoll names", () => {
     expect(names.map((name) => name.name)).toEqual(["North Ari Atoll", "South Ari Atoll", "Lone Atoll"]);
     expect(names[0].lat).toBeGreaterThan(3.5); // the split is halfway between 3.7 and 3.3
     expect(names[1].lat).toBeLessThan(3.5);
-    expect(names[2]).toEqual({ name: "Lone Atoll", lat: 1.5, lon: 73.1 }); // no outline: the sites' middle
+    expect(names[2]).toEqual({ name: "Lone Atoll", lat: 1.5, lon: 73.1, areaHa: 0 }); // no outline: the sites' middle
+    // Each part of the shared outline is sized on its own: here two halves of the square.
+    expect(names[0].areaHa).toBeGreaterThan(0);
+    const halves = (names[0].areaHa ?? 0) + (names[1].areaHa ?? 0);
+    expect(Math.abs(halves / ringAreaHa(square(3, 72.7, 1)) - 1)).toBeLessThan(0.01);
   });
 });
 
@@ -103,6 +108,50 @@ describe("island names", () => {
     expect(names[0].areaHa).toBe(194);
     expect(names[1].areaHa).toBeGreaterThan(10);
     expect(names[2].areaHa).toBe(0);
+  });
+
+  it("joins a multipolygon's outer ways into rings, leaving out the inner ones and any that never close", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    const ring = square(0, 0, 1);
+    const rings = outerRings([
+      { type: "way", role: "outer", geometry: points(ring.slice(0, 3)) },
+      { type: "way", role: "outer", geometry: points(ring.slice(2).reverse()) }, // drawn the other way round
+      { type: "way", role: "inner", geometry: points(square(0.2, 0.2, 0.2)) },
+      { type: "way", role: "outer", geometry: points([[5, 5], [5, 6]]) },
+      { type: "node", role: "label", geometry: points([[0.5, 0.5]]) },
+    ]);
+    expect(rings).toHaveLength(1);
+    expect(ringAreaHa(rings[0])).toBeCloseTo(ringAreaHa(ring));
+  });
+
+  it("sizes and places an island mapped as a multipolygon from its outline, not its box's middle", () => {
+    // A ring island round a lagoon: its box's middle is in the water.
+    const outer: [number, number][] = [
+      [4, 73],
+      [4, 73.01],
+      [4.01, 73.01],
+      [4.01, 73.009],
+      [4.001, 73.009],
+      [4.001, 73.001],
+      [4.01, 73.001],
+      [4.01, 73],
+      [4, 73],
+    ];
+    const [island] = islandNames(
+      [
+        {
+          type: "relation",
+          id: 7,
+          bounds: { minlat: 4, minlon: 73, maxlat: 4.01, maxlon: 73.01 },
+          members: [{ type: "way", role: "outer", geometry: outer.map(([lat, lon]) => ({ lat, lon })) }],
+          tags: { name: "Ring Island" },
+        },
+      ],
+      [],
+    );
+    expect(island.areaHa).toBeCloseTo(ringAreaHa(outer), 1);
+    expect(island.areaHa).toBeGreaterThan(10);
+    expect(island.lat < 4.001 || island.lon < 73.001 || island.lon > 73.009).toBe(true); // on the land, not the lagoon
   });
 
   it("keeps two islands of one name when they are far apart", () => {
