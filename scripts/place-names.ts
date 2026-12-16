@@ -68,8 +68,13 @@ async function overpass(): Promise<OverpassElement[]> {
     body: new URLSearchParams({ data: QUERY }),
   });
   if (!response.ok) throw new Error(`Overpass answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
-  const answer = (await response.json()) as { elements?: OverpassElement[] };
-  return answer.elements ?? [];
+  const answer = (await response.json()) as { elements?: OverpassElement[]; remark?: string };
+  // A timeout or out-of-memory comes back as 200 with a remark and no or some of the elements: never write that over
+  // the names already there.
+  if (answer.remark) throw new Error(`Overpass did not finish: ${answer.remark.slice(0, 300)}; the names file is unchanged`);
+  const elements = answer.elements ?? [];
+  if (elements.length === 0) throw new Error("Overpass found no named islands; the names file is unchanged");
+  return elements;
 }
 
 function readJson<T>(file: string): T {

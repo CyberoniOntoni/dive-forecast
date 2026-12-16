@@ -45,20 +45,28 @@ export function ringAreaHa(ring: Ring): number {
 }
 
 /**
- * A point inside the ring to hang its name on: its middle when that is inside, else (a crescent, a bent island) the
- * inside point of a 40 by 40 grid farthest from the ring's edge, or of a 200 by 200 grid for a shape too thin for the
- * first (a long sandbar running across its box). Failing both, a point on the ring's own edge, never the water beside it.
+ * A point inside the ring (and outside its holes: a lake, a lagoon mapped as one) to hang its name on: its middle when
+ * that is inside, else (a crescent, a bent island) the inside point of a 40 by 40 grid farthest from any edge, or of a
+ * 200 by 200 grid for a shape too thin for the first (a long sandbar running across its box). Failing both, a point on
+ * the ring's own edge, never the water beside it.
  */
-export function labelPoint(ring: Ring): [number, number] | null {
+export function labelPoint(ring: Ring, holes: readonly Ring[] = []): [number, number] | null {
+  const inside = (lat: number, lon: number) =>
+    pointInRing(lat, lon, ring as RimRing) && !holes.some((hole) => pointInRing(lat, lon, hole as RimRing));
   const middle = ringCentroid(ring);
-  if (middle && pointInRing(middle[0], middle[1], ring as RimRing)) return middle;
-  const inside = farthestInside(ring, 40) ?? farthestInside(ring, 200);
-  if (inside) return inside;
+  if (middle && inside(middle[0], middle[1])) return middle;
+  const best = farthestInside(ring, [ring, ...holes], inside, 40) ?? farthestInside(ring, [ring, ...holes], inside, 200);
+  if (best) return best;
   if (ring.length < 2) return middle;
   return [(ring[0][0] + ring[1][0]) / 2, (ring[0][1] + ring[1][1]) / 2];
 }
 
-function farthestInside(ring: Ring, steps: number): [number, number] | null {
+function farthestInside(
+  ring: Ring,
+  edges: readonly Ring[],
+  inside: (lat: number, lon: number) => boolean,
+  steps: number,
+): [number, number] | null {
   const box = ringBox(ring);
   let best: [number, number] | null = null;
   let bestKm = -1;
@@ -66,8 +74,8 @@ function farthestInside(ring: Ring, steps: number): [number, number] | null {
     for (let j = 1; j < steps; j += 1) {
       const lat = box.south + ((box.north - box.south) * i) / steps;
       const lon = box.west + ((box.east - box.west) * j) / steps;
-      if (!pointInRing(lat, lon, ring as RimRing)) continue;
-      const km = edgeKm(lat, lon, ring);
+      if (!inside(lat, lon)) continue;
+      const km = Math.min(...edges.map((edge) => edgeKm(lat, lon, edge)));
       if (km > bestKm) {
         bestKm = km;
         best = [lat, lon];
@@ -209,7 +217,7 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
 /**
  * Island names from OpenStreetMap (place=island or islet, with a name), each at a point on the island with its area.
  * The English name is used where OSM has one, else the name, and only when the map's font can draw it. An outline (a
- * closed way, or a multipolygon's outer rings joined up) gives both; a name given as a point, or on an outline that does
+ * closed way, or a multipolygon's outer rings joined up, less its inner ones) gives both; a name given as a point, or on an outline that does
  * not close, takes its area from the land polygon round it (none: 0 ha, so it shows only zoomed in). Where one island is
  * named twice (a point and an outline), the bigger entry is kept.
  */
@@ -224,9 +232,12 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
     let areaHa = 0;
     const rings = element.members ? outerRings(element.members) : [closedRing(element.geometry)].filter((ring): ring is [number, number][] => ring !== null);
     if (rings.length > 0) {
+      const holes = element.members ? innerRings(element.members) : [];
       const sized = rings.map((ring) => ({ ring, areaHa: ringAreaHa(ring) })).sort((a, b) => b.areaHa - a.areaHa);
-      point = labelPoint(sized[0].ring);
-      areaHa = sized.reduce((sum, { areaHa }) => sum + areaHa, 0);
+      const biggest = sized[0].ring;
+      point = labelPoint(biggest, holes.filter((hole) => hole.some(([lat, lon]) => pointInRing(lat, lon, biggest as RimRing))));
+      const outer = sized.reduce((sum, { areaHa }) => sum + areaHa, 0);
+      areaHa = Math.max(0, outer - holes.reduce((sum, hole) => sum + ringAreaHa(hole), 0));
     } else if (element.geometry && element.geometry.length > 0) {
       point = [mean(element.geometry.map((p) => p.lat)), mean(element.geometry.map((p) => p.lon))];
     } else if (element.lat != null && element.lon != null) {
@@ -239,8 +250,10 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
     if (!point) continue;
     const around = rings.length === 0 ? landAround(point, land) : null;
     if (rings.length === 0) areaHa = around?.areaHa ?? 0;
+    // The zoom from the area as written, so the two never disagree in the file.
+    const writtenHa = round(areaHa, 2);
     found.push({
-      island: { name, lat: round(point[0], 5), lon: round(point[1], 5), areaHa: round(areaHa, 2), minZoom: islandMinZoom(areaHa) },
+      island: { name, lat: round(point[0], 5), lon: round(point[1], 5), areaHa: writtenHa, minZoom: islandMinZoom(writtenHa) },
       rings,
       land: around,
     });
@@ -255,20 +268,24 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
   return kept.map((entry) => entry.island);
 }
 
+/** Two entries of one name this close are one island mapped twice, whatever their shapes say (a point on the beach). */
+const SAME_ISLAND_KM = 0.3;
+
 /**
  * Whether two entries of one name are the same island mapped twice (a point and an outline, or a way and a
- * multipolygon): one's point is on the other's outline, or both points are on the same piece of land. Two points with
- * no land under either count as one only within 300 m. Two islets of one name on one reef stay two.
+ * multipolygon): one's point is on, or within 300 m of, the other's outline or the land polygon round the other's
+ * point, or the two points are within 300 m. Two islets of one name on one reef, farther apart, stay two.
  */
 function sameIsland(
   a: { island: IslandName; rings: Ring[]; land: Land | null },
   b: { island: IslandName; rings: Ring[]; land: Land | null },
 ): boolean {
-  const on = (point: IslandName, rings: Ring[]) => rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing));
-  if (on(a.island, b.rings) || on(b.island, a.rings)) return true;
-  if (a.rings.length > 0 || b.rings.length > 0) return false;
-  if (a.land && a.land === b.land) return true;
-  return !a.land && !b.land && distanceKm(a.island, b.island) < 0.3;
+  // On or near a ring: inside it, or within 300 m of its edge (a point on the beach just off the outline).
+  const near = (point: IslandName, rings: readonly Ring[]) =>
+    rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing) || edgeKm(point.lat, point.lon, ring) < SAME_ISLAND_KM);
+  const landOf = (entry: typeof a) => (entry.land ? [entry.land.ring] : []);
+  if (near(a.island, [...b.rings, ...landOf(b)]) || near(b.island, [...a.rings, ...landOf(a)])) return true;
+  return distanceKm(a.island, b.island) < SAME_ISLAND_KM;
 }
 
 function pickName(tags: Record<string, string> | undefined): string | null {
@@ -288,13 +305,24 @@ function closedRing(geometry: OverpassElement["geometry"]): [number, number][] |
   return geometry.map((p) => [p.lat, p.lon]);
 }
 
+type Members = NonNullable<OverpassElement["members"]>;
+
 /**
  * A multipolygon's outer rings: the outer ways joined end to end where they meet (OSM splits long coastlines into
  * several ways), keeping each piece that closes.
  */
-export function outerRings(members: NonNullable<OverpassElement["members"]>): [number, number][][] {
+export function outerRings(members: Members): [number, number][][] {
+  return joinRings(members.filter((member) => member.role !== "inner"));
+}
+
+/** A multipolygon's holes (a lake, a lagoon mapped as one), joined up as [outerRings] does. */
+export function innerRings(members: Members): [number, number][][] {
+  return joinRings(members.filter((member) => member.role === "inner"));
+}
+
+function joinRings(members: Members): [number, number][][] {
   const open = members
-    .filter((member) => member.type === "way" && member.role !== "inner" && (member.geometry?.length ?? 0) >= 2)
+    .filter((member) => member.type === "way" && (member.geometry?.length ?? 0) >= 2)
     .map((member) => member.geometry!.map((p): [number, number] => [p.lat, p.lon]));
   const same = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
   const rings: [number, number][][] = [];

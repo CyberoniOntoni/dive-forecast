@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { islandMinZoom } from "./place-names";
 import { pointInRing, ringBox } from "./rim";
 import {
   atollNames,
   clipRingToBand,
+  innerRings,
   islandNames,
   labelPoint,
   mapAtollName,
@@ -152,6 +154,38 @@ describe("island names", () => {
     expect(island.areaHa).toBeCloseTo(ringAreaHa(outer), 1);
     expect(island.areaHa).toBeGreaterThan(10);
     expect(island.lat < 4.001 || island.lon < 73.001 || island.lon > 73.009).toBe(true); // on the land, not the lagoon
+  });
+
+  it("leaves a multipolygon's lagoon out of its size and its name's place", () => {
+    const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
+    const outer = square(4, 73, 0.01);
+    const lagoon = square(4.002, 73.002, 0.006);
+    const members = [
+      { type: "way", role: "outer", geometry: points(outer) },
+      { type: "way", role: "inner", geometry: points(lagoon) },
+    ];
+    expect(innerRings(members)).toHaveLength(1);
+    const [island] = islandNames([{ type: "relation", id: 8, members, tags: { name: "Lagoon Island" } }], []);
+    expect(island.areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
+    expect(pointInRing(island.lat, island.lon, outer)).toBe(true);
+    expect(pointInRing(island.lat, island.lon, lagoon)).toBe(false);
+  });
+
+  it("counts a point just off an outline as the same island", () => {
+    const names = islandNames(
+      [
+        { type: "way", id: 1, geometry: maafushi.map(([lat, lon]) => ({ lat, lon })), tags: { name: "Maafushi" } },
+        { type: "node", id: 2, lat: 3.9449, lon: 73.4856, tags: { name: "Maafushi" } }, // on the beach, 60 m off the outline
+      ],
+      [],
+    );
+    expect(names).toHaveLength(1);
+  });
+
+  it("writes an island's zoom from its area as written", () => {
+    const ring = square(4, 73, 0.0089922).map(([lat, lon]) => ({ lat, lon })); // just under 100 ha
+    const [island] = islandNames([{ type: "way", id: 1, geometry: ring, tags: { name: "Edge" } }], []);
+    expect(island.minZoom).toBe(islandMinZoom(island.areaHa));
   });
 
   it("keeps a thin sandbar's name on it", () => {

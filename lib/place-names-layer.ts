@@ -30,16 +30,22 @@ function escapeText(text: string): string {
 
 /**
  * The "Place names" overlay: atoll names zoomed out, island names zoomed in (lib/place-names.ts), drawn under the pins.
- * The names file is fetched once, when the overlay first shows. On every move the names in view are laid out again,
+ * The names file is fetched once, when the overlay first shows (again on the next move after a failure, but not after a
+ * 404 until the overlay is switched on again). On every move the names in view are laid out again,
  * biggest first, and a name that would touch one already placed is left out, so they never pile up.
  */
 export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
   const group = L.layerGroup([], { attribution: PLACE_NAMES_CREDIT });
   let names: Promise<PlaceNames | null> | null = null;
+  // The server has no names file (404): not asked again until the overlay is switched off and on, as the app does.
+  let missing = false;
 
   const load = () => {
     names ??= fetch(PLACE_NAMES_PATH)
-      .then((response) => (response.ok ? (response.json() as Promise<PlaceNames>) : null))
+      .then((response) => {
+        if (response.status === 404) missing = true;
+        return response.ok ? (response.json() as Promise<PlaceNames>) : null;
+      })
       .catch(() => null)
       .then((body) => {
         if (!body) names = null; // try again on the next move
@@ -49,7 +55,7 @@ export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
   };
 
   const draw = async () => {
-    if (!map.hasLayer(group)) return;
+    if (!map.hasLayer(group) || missing) return;
     const body = await load();
     if (!body || !map.hasLayer(group)) return;
     const size = map.getSize();
@@ -83,6 +89,7 @@ export function placeNamesLayer(L: LeafletLib, map: LeafletMap): LayerGroup {
 
   const redraw = () => void draw();
   group.on("add", () => {
+    missing = false;
     map.on("moveend", redraw);
     redraw();
   });

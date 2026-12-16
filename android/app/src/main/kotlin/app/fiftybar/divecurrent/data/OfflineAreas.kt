@@ -163,9 +163,16 @@ class OfflineAreas(
         AtlasTiles.inView(index, box.south, box.west, box.north, box.east).map { overlay.folder to it }
       }
     // The map's island and atoll names, so they show at sea too: one file for every atoll, left out of the area's keys
-    // (removing the last area keeps it, as the map itself fetched it). A copy that is still missing is said below.
-    tryOrNull { repository.placeNames() }
-    val namesMissing = !repository.hasCopy(Keys.PLACE_NAMES)
+    // (removing the last area keeps it, as the map itself fetched it). A copy that is still missing is said below,
+    // unless the server has no such file (404), which saving again would not change.
+    val namesOnServer =
+      try {
+        repository.placeNames()
+        true
+      } catch (e: ApiException) {
+        !(e is ApiException.Server && e.code == "not_found")
+      }
+    val namesMissing = namesOnServer && !repository.hasCopy(Keys.PLACE_NAMES)
     val total = sites.size + atlas.size
     val done = AtomicInteger(0)
     val missed = AtomicInteger(0)
