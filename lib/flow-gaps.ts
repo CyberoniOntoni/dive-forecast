@@ -15,6 +15,13 @@ import type { MarineHour, Site } from "./types";
 
 /** A catalog channel site this close to a gap is that gap: its forecast and reports speak for the whole gap, km. */
 export const GAP_SITE_KM = 0.6;
+/**
+ * Reach between an unpinned gap's edge and a catalog channel, or another gap's edge, on the same side of the rim that
+ * settles its way, km: on the map neighbouring gaps running opposite read as a mistake (followChannels).
+ */
+export const GAP_FOLLOW_KM = 1.5;
+/** "The same side of the rim": the gap's and the channel's inward normals at most this far apart, degrees. */
+const GAP_FOLLOW_MAX_TURN_DEG = 60;
 /** How far from the outline a gap's inward normal is looked for, km. */
 const NORMAL_REACH_KM = 1.5;
 /**
@@ -100,6 +107,7 @@ export function gapFlows(
   channelSites: readonly Site[],
   time: string,
   head = true,
+  channelFlow?: ReadonlyMap<string, number>,
 ): FlowGap[] {
   const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
   const sills: ReefOpening[] = [];
@@ -144,8 +152,67 @@ export function gapFlows(
     if (best && edgeKm(site, best.opening) > 0 && sills.some((sill) => edgeKm(site, sill) <= 0)) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
   }
+  if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
+}
+
+/**
+ * Settles the way of each gap with no channel site of its own, so neighbours on one stretch of rim do not run
+ * opposite on the map. Neighbours: on the same side of the rim (normals within GAP_FOLLOW_MAX_TURN_DEG) and within
+ * GAP_FOLLOW_KM edge to edge or twice that centre to centre. The nearest catalog channel within GAP_FOLLOW_KM of the
+ * gap's edge on that side sets its way (`channelFlow`: the channel's net flow this hour, positive in, as on its own
+ * page). With none, it takes the way its neighbours and itself hold, each weighted by width times speed (a gap holding
+ * a channel site by that site's way), over a few passes so a run of gaps settles together. Speeds stay their own.
+ */
+function followChannels(
+  flows: readonly { opening: ReefOpening; gap: FlowGap }[],
+  rim: RimRing,
+  channelSites: readonly Site[],
+  channelFlow: ReadonlyMap<string, number>,
+): void {
+  const sameSide = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180) <= GAP_FOLLOW_MAX_TURN_DEG;
+  const channels = channelSites.flatMap((site) => {
+    const flow = channelFlow.get(site.id);
+    const inward = flow ? rimInwardBearing(site, rim, NORMAL_REACH_KM) : null;
+    return flow && inward != null ? [{ site, flow, inward }] : [];
+  });
+  const items = flows.flatMap(({ opening, gap }) => {
+    const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
+    if (inward == null) return [];
+    const own = gap.siteIds.length > 0 ? channelFlow.get(gap.siteIds[0]) : undefined;
+    let incoming = own ? own > 0 : Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
+    let fixed = gap.siteIds.length > 0;
+    if (!fixed) {
+      let bestKm = GAP_FOLLOW_KM;
+      for (const channel of channels) {
+        const km = kmBetween(channel.site, opening) - opening.widthM / 2000;
+        if (km > bestKm || !sameSide(channel.inward, inward)) continue;
+        bestKm = km;
+        incoming = channel.flow > 0;
+        fixed = true;
+      }
+    }
+    return [{ opening, gap, inward, incoming, fixed, weight: Math.max(gap.knots, 0.01) * opening.widthM }];
+  });
+  const neighbours = items.map((item) =>
+    items.filter((other) => {
+      const centreKm = kmBetween(other.opening, item.opening);
+      const edgeKm = centreKm - (other.opening.widthM + item.opening.widthM) / 2000;
+      return sameSide(other.inward, item.inward) && (edgeKm <= GAP_FOLLOW_KM || centreKm <= 2 * GAP_FOLLOW_KM);
+    }),
+  );
+  for (let pass = 0; pass < 3; pass += 1) {
+    items.forEach((item, index) => {
+      if (item.fixed) return;
+      const vote = neighbours[index].reduce((sum, other) => sum + (other.incoming ? other.weight : -other.weight), 0);
+      if (vote !== 0) item.incoming = vote > 0;
+    });
+  }
+  for (const item of items) {
+    if (item.gap.siteIds.length > 0) continue;
+    item.gap.headingDeg = Math.round(item.incoming ? item.inward : (item.inward + 180) % 360);
+  }
 }
 
 /** A gap's push bearing: the Gaussian-weighted mean of its own inward bearing and its neighbours' (GAP_PUSH_SIGMA_KM). */

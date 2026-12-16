@@ -128,6 +128,45 @@ describe("gapFlows", () => {
     expect(flows(lagged, true)).not.toEqual(flows(lagged, false));
   });
 
+  it("turns an unpinned gap to the way of a channel pin near it on the same side of the rim", () => {
+    const series = week(0, 0);
+    const times = series.slice(24, 72).map((hour) => hour.time);
+    // 1 km north of the east gap: past GAP_SITE_KM of its edge, so not in it, but within GAP_FOLLOW_KM.
+    const pin = { id: "pin", lat: 4.0 + 1 / 110.57, lon: 73.6 } as Site;
+    for (const time of times) {
+      const [gapIn] = gapFlows([EAST_GAP], RIM, ring(series), [pin], time, true, new Map([["pin", 0.5]]));
+      const [gapOut] = gapFlows([EAST_GAP], RIM, ring(series), [pin], time, true, new Map([["pin", -0.5]]));
+      expect(gapIn.siteIds).toEqual([]);
+      expect(gapIn.headingDeg).toBe(270);
+      expect(gapOut.headingDeg).toBe(90);
+    }
+  });
+
+  it("does not take the way of a channel round a corner, facing another side", () => {
+    const series = week(0, 0);
+    const time = series[40].time;
+    // A gap near the north-east corner and a pin on the north rim 1 km from it: inward normals 90 degrees apart.
+    const gap = { ...EAST_GAP, lat: 4.09 };
+    const pin = { id: "pin", lat: 4.1, lon: 73.6 - 0.9 / 111 } as Site;
+    const [own] = gapFlows([gap], RIM, ring(series), [pin], time);
+    for (const flow of [0.5, -0.5]) {
+      expect(gapFlows([gap], RIM, ring(series), [pin], time, true, new Map([["pin", flow]]))[0].headingDeg).toBe(own.headingDeg);
+    }
+  });
+
+  it("turns an unpinned gap with no channel near it to the way its wider neighbour runs", () => {
+    const series = week(0, 0);
+    const time = series.slice(24, 72).find((hour) => gapFlows([EAST_GAP], RIM, ring(series), [], hour.time)[0]?.headingDeg === 270)!.time;
+    // A 2 km gap 2.5 km north holding a pin at its far side: 3.2 km from the narrow gap's edge, out of its reach.
+    const wide = { ...EAST_GAP, lat: 4.0 + 2.5 / 110.57, widthM: 2000 };
+    const pin = { id: "pin", lat: 4.0 + 3.4 / 110.57, lon: 73.6 } as Site;
+    const [narrow, held] = gapFlows([EAST_GAP, wide], RIM, ring(series), [pin], time, true, new Map([["pin", -0.5]]));
+    expect(held.siteIds).toEqual(["pin"]);
+    expect(narrow.headingDeg).toBe(90);
+    // Without the channel flows nothing is settled: the narrow gap floods as its own model says.
+    expect(gapFlows([EAST_GAP, wide], RIM, ring(series), [pin], time)[0].headingDeg).toBe(270);
+  });
+
   it("leaves out a gap with no series near it", () => {
     const samples = ringSamples(RIM);
     const empty: AtollRing = { samples, series: samples.map(() => null), level: [] };

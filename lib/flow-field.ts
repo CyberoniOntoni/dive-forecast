@@ -158,6 +158,12 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
   const lagoon = sources.length > 0 ? lagoonFlowGrid(lagoonGrid(rim, wayId), sources, time) : null;
   if (!lagoon && ocean.length === 0) return null;
   const channelIds = new Set(roles.flatMap((role) => role.channels.map((channel) => channel.id)));
+  // Each channel's net flow this hour, as on its own page (the lagoon's channel openings run the site's own model).
+  const channelFlow = new Map<string, number>();
+  for (const source of sources) {
+    const flow = source.siteId != null ? source.flow.get(time) : undefined;
+    if (flow != null) channelFlow.set(source.siteId!, flow);
+  }
   const gaps = gapFlows(
     readOpenings().filter((opening) => opening.wayId === wayId),
     rim,
@@ -165,6 +171,7 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
     sites.filter((site) => channelIds.has(site.id)),
     time,
     !first.flowOnly,
+    channelFlow,
   );
   return {
     wayId,
