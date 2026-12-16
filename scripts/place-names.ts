@@ -23,7 +23,7 @@ const BBOX = "-1.0,72.4,7.3,74.0";
 const QUERY = `[out:json][timeout:180][bbox:${BBOX}];
 nwr["place"~"^(island|islet)$"]["name"]->.named;
 (way.named; relation.named;);
-out tags geom;
+out geom;
 node.named;
 out;`;
 

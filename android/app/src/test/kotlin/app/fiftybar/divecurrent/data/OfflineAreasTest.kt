@@ -47,6 +47,7 @@ class OfflineAreasTest {
               path.endsWith("/reports") -> """{ "apiVersion": 1, "siteId": "x", "reports": [] }"""
               path.startsWith("/api/v1/sites/") -> """{ "id": "x", "name": "X", "atollId": "north-male", "lat": 4.2, "lon": 73.4 }"""
               path.endsWith("/index.json") -> INDEX
+              path == "/overlays/place-names.json" -> """{ "atolls": [{ "name": "North Male Atoll", "lat": 4.43, "lon": 73.5 }], "islands": [] }"""
               path.startsWith("/overlays/") -> "[]"
               else -> return MockResponse().setResponseCode(404)
             }
@@ -174,6 +175,8 @@ class OfflineAreasTest {
     assertEquals(listOf("kuda-haa", "banana-reef"), area.siteIds)
     assertEquals(0, area.missedSites)
     assertNotNull(dao.rows["forecast/kuda-haa"])
+    // The map's place names too, for every atoll.
+    assertNotNull(dao.rows["place-names"])
     // Only the tile inside the atoll's box, not the one far south.
     assertNotNull(dao.rows["atlas/reef-outline/4.00_73.25.json"])
     assertFalse(dao.rows.containsKey("atlas/reef-outline/-0.50_73.25.json"))
@@ -187,6 +190,8 @@ class OfflineAreasTest {
     withTimeout(10_000) { offline.areas.first { it.isEmpty() } }
     assertFalse(dao.rows.containsKey("forecast/kuda-haa"))
     assertFalse(dao.rows.containsKey("atlas/reef-outline/4.00_73.25.json"))
+    // Not the place names: the map keeps using them.
+    assertTrue(dao.rows.containsKey("place-names"))
   }
 
   @Test

@@ -425,6 +425,26 @@ The app's map has every web map layer. The Allen Coral Atlas overlays (reef outl
 same static tiles the web map does, `/overlays/<folder>/index.json` and its tiles (lib/atlas-overlays.ts), which are
 files on the server rather than API endpoints; seamarks come straight from OpenSeaMap's tiles, as on the web. The "Sheltered water" and "Current flow" layers need the endpoints below.
 
+### `GET /overlays/place-names.json` (static file)
+
+The "Place names" layer's names, written by `npm run place-names` (`lib/place-names.ts`; the app reads it in
+`domain/PlaceNames.kt` and keeps a copy for offline):
+
+```json
+{
+  "attribution": "Island names (c) OpenStreetMap contributors, ODbL ...",
+  "atolls": [{ "name": "North Male Atoll", "lat": 4.4326, "lon": 73.4989, "areaHa": 154983 }],
+  "islands": [{ "name": "Maafushi", "lat": 3.9425, "lon": 73.4904, "areaHa": 30.7, "minZoom": 12 }]
+}
+```
+
+- `atolls[].areaHa` is the atoll's outline size; the bigger name wins where two collide. Optional (0).
+- `islands[].minZoom` is the web map's (Leaflet) zoom the name shows from, 11 to 13 by `areaHa`; the app's MapLibre
+  zoom is one less. Atoll names show below web zoom 11, island names from it; with no island names in the file the
+  atoll names show at every zoom.
+- New fields may be added; an app must ignore ones it does not know. Renaming or dropping a field, or changing a
+  field's meaning, breaks installed apps: add a new field instead.
+
 ### `GET /api/v1/shelter?south=<deg>&west=<deg>&north=<deg>&east=<deg>[&time=YYYY-MM-DDTHH:00]`
 
 The "Sheltered water" layer for a map view: each atoll's lagoon and the sea a few km round it, shaded by the felt wave

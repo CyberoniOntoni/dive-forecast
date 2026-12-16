@@ -47,6 +47,18 @@ describe("place names", () => {
     expect(namesAtZoom({ atolls, islands: [] }, 8).map((name) => name.name)).toEqual(["Big", "Small"]);
     expect(namesAtZoom({ atolls, islands: [] }, 14).map((name) => name.name)).toEqual(["Big", "Small"]);
     expect(namesAtZoom({ atolls, islands: names.islands }, 14).every((name) => !isAtollName(name))).toBe(true);
+    // Islands with only blank names count as none, as on Android.
+    const blank = [{ name: " ", lat: 4, lon: 73, areaHa: 500, minZoom: 11 }];
+    expect(namesAtZoom({ atolls, islands: blank }, 14).map((name) => name.name)).toEqual(["Big", "Small"]);
+  });
+
+  it("keeps an island's zoom to the three steps, as the Android app does", () => {
+    const islands = [
+      { name: "Early", lat: 4, lon: 73, areaHa: 1, minZoom: 3 },
+      { name: "Late", lat: 4, lon: 73, areaHa: 1, minZoom: 15 },
+    ];
+    expect(namesAtZoom({ atolls: [], islands }, 11).map((name) => name.name)).toEqual(["Early"]);
+    expect(namesAtZoom({ atolls: [], islands }, 13).map((name) => name.name)).toEqual(["Early", "Late"]);
   });
 
   it("keeps only names the app's map font can draw", () => {
@@ -58,6 +70,8 @@ describe("place names", () => {
     expect(drawableName("a\u0085b")).toBe(false); // a control character past ASCII
     expect(drawableName("\u01c0")).toBe(false); // Latin Extended-B, past the font
     expect(drawableName("Kuda\u200bBandos")).toBe(false); // a zero-width space
+    expect(drawableName("Kuda\u2011Bandos")).toBe(false); // a hyphen the font has no glyph for
+    expect(drawableName("Kuda\u2013Bandos \u2019s")).toBe(true); // an en dash and a quote it has
   });
 
   it("lays labels out in order, leaving out ones that touch a kept label or the screen's edge", () => {

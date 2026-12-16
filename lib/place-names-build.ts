@@ -46,13 +46,20 @@ export function ringAreaHa(ring: Ring): number {
 
 /**
  * A point inside the ring to hang its name on: its middle when that is inside, else (a crescent, a bent island) the
- * inside point of a 40 by 40 grid farthest from the ring's edge.
+ * inside point of a 40 by 40 grid farthest from the ring's edge, or of a 200 by 200 grid for a shape too thin for the
+ * first (a long sandbar running across its box). Failing both, a point on the ring's own edge, never the water beside it.
  */
 export function labelPoint(ring: Ring): [number, number] | null {
   const middle = ringCentroid(ring);
   if (middle && pointInRing(middle[0], middle[1], ring as RimRing)) return middle;
+  const inside = farthestInside(ring, 40) ?? farthestInside(ring, 200);
+  if (inside) return inside;
+  if (ring.length < 2) return middle;
+  return [(ring[0][0] + ring[1][0]) / 2, (ring[0][1] + ring[1][1]) / 2];
+}
+
+function farthestInside(ring: Ring, steps: number): [number, number] | null {
   const box = ringBox(ring);
-  const steps = 40;
   let best: [number, number] | null = null;
   let bestKm = -1;
   for (let i = 1; i < steps; i += 1) {
@@ -67,7 +74,7 @@ export function labelPoint(ring: Ring): [number, number] | null {
       }
     }
   }
-  return best ?? middle;
+  return best;
 }
 
 function edgeKm(lat: number, lon: number, ring: Ring): number {
@@ -204,10 +211,12 @@ export type Land = { areaHa: number; ring: Ring; box: RingBox };
  * The English name is used where OSM has one, else the name, and only when the map's font can draw it. An outline (a
  * closed way, or a multipolygon's outer rings joined up) gives both; a name given as a point, or on an outline that does
  * not close, takes its area from the land polygon round it (none: 0 ha, so it shows only zoomed in). Where one island is
- * named twice (a point and an outline), the bigger entry within 2 km is kept.
+ * named twice (a point and an outline), the bigger entry is kept.
  */
 export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
-  const found: IslandName[] = [];
+  // Each name with the shape it was measured on (its outline, else the land polygon round its point), to tell one island
+  // named twice from two islands of one name.
+  const found: { island: IslandName; rings: Ring[]; land: Land | null }[] = [];
   for (const element of elements) {
     const name = pickName(element.tags);
     if (!name) continue;
@@ -228,17 +237,38 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
       point = [(element.bounds.minlat + element.bounds.maxlat) / 2, (element.bounds.minlon + element.bounds.maxlon) / 2];
     }
     if (!point) continue;
-    if (rings.length === 0) areaHa = landAround(point, land)?.areaHa ?? 0;
-    found.push({ name, lat: round(point[0], 5), lon: round(point[1], 5), areaHa: round(areaHa, 2), minZoom: islandMinZoom(areaHa) });
+    const around = rings.length === 0 ? landAround(point, land) : null;
+    if (rings.length === 0) areaHa = around?.areaHa ?? 0;
+    found.push({
+      island: { name, lat: round(point[0], 5), lon: round(point[1], 5), areaHa: round(areaHa, 2), minZoom: islandMinZoom(areaHa) },
+      rings,
+      land: around,
+    });
   }
-  found.sort((a, b) => b.areaHa - a.areaHa || a.name.localeCompare(b.name));
-  const kept: IslandName[] = [];
-  for (const island of found) {
-    const key = island.name.toLowerCase();
-    const twin = kept.some((other) => other.name.toLowerCase() === key && distanceKm(other, island) < 2);
-    if (!twin) kept.push(island);
+  found.sort((a, b) => b.island.areaHa - a.island.areaHa || a.island.name.localeCompare(b.island.name));
+  const kept: typeof found = [];
+  for (const entry of found) {
+    const key = entry.island.name.toLowerCase();
+    const twin = kept.some((other) => other.island.name.toLowerCase() === key && sameIsland(other, entry));
+    if (!twin) kept.push(entry);
   }
-  return kept;
+  return kept.map((entry) => entry.island);
+}
+
+/**
+ * Whether two entries of one name are the same island mapped twice (a point and an outline, or a way and a
+ * multipolygon): one's point is on the other's outline, or both points are on the same piece of land. Two points with
+ * no land under either count as one only within 300 m. Two islets of one name on one reef stay two.
+ */
+function sameIsland(
+  a: { island: IslandName; rings: Ring[]; land: Land | null },
+  b: { island: IslandName; rings: Ring[]; land: Land | null },
+): boolean {
+  const on = (point: IslandName, rings: Ring[]) => rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing));
+  if (on(a.island, b.rings) || on(b.island, a.rings)) return true;
+  if (a.rings.length > 0 || b.rings.length > 0) return false;
+  if (a.land && a.land === b.land) return true;
+  return !a.land && !b.land && distanceKm(a.island, b.island) < 0.3;
 }
 
 function pickName(tags: Record<string, string> | undefined): string | null {

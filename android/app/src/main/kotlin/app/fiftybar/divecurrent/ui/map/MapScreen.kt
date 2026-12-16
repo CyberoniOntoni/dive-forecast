@@ -184,14 +184,16 @@ fun MapScreen(
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
   // The island and atoll names, read once the overlay is on (from the phone's copy without signal). With neither, tried
-  // again every so often while the overlay stays on, so they come once the phone has signal.
+  // again every so often while the overlay stays on, so they come once the phone has signal; a server without the file
+  // (404) is not asked again until the overlay is switched on again.
   var placeNames by remember { mutableStateOf<List<PlaceLabel>>(emptyList()) }
   LaunchedEffect(layers.names) {
     while (layers.names && placeNames.isEmpty()) {
       try {
         placeNames = PlaceNames.labels(repository.placeNames())
         break
-      } catch (_: ApiException) {
+      } catch (e: ApiException) {
+        if (e is ApiException.Server && e.code == "not_found") break
         delay(PLACE_NAMES_RETRY_MS)
       }
     }

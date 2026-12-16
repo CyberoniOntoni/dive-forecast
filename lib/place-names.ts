@@ -29,18 +29,28 @@ export function islandMinZoom(areaHa: number): number {
 }
 
 /**
- * Whether every character is one the Android map's font draws (public/map-fonts: printable Latin-1, Latin Extended-A,
- * and the dashes and quotes of General Punctuation), so a name never shows with holes. Control characters and names in
- * Thaana script are left out this way.
+ * The characters the Android map's font has a glyph for (public/map-fonts/open-sans-semibold, read from its .pbf files):
+ * printable ASCII, Latin-1 and Latin Extended-A, and the dashes, quotes, bullets and ellipsis of General Punctuation.
+ * Of its few other glyphs, none is one a name needs.
+ */
+const DRAWABLE: readonly (readonly [number, number])[] = [
+  [0x20, 0x7e],
+  [0xa0, 0x17f],
+  [0x2013, 0x2015],
+  [0x2017, 0x201e],
+  [0x2020, 0x2022],
+  [0x2026, 0x2026],
+];
+
+/**
+ * Whether every character is one the Android map's font draws, so a name never shows with holes. Control characters,
+ * hyphens the font lacks (U+2010, U+2011) and names in Thaana script are left out this way.
  */
 export function drawableName(name: string): boolean {
   if (!name.trim()) return false;
   for (const char of name) {
     const code = char.codePointAt(0) ?? 0;
-    if (code < 0x20 || (code >= 0x7f && code < 0xa0)) return false;
-    if (code <= 0x17f) continue;
-    if (code >= 0x2010 && code <= 0x2027) continue;
-    return false;
+    if (!DRAWABLE.some(([low, high]) => code >= low && code <= high)) return false;
   }
   return true;
 }
@@ -48,13 +58,19 @@ export function drawableName(name: string): boolean {
 /**
  * The names a map at `zoom` shows, biggest first (the order the label placement keeps them in when they collide). A file
  * with no island names (one made with `--atolls-only` before any island run) keeps the atoll names at every zoom, so
- * zooming in never empties the map of names.
+ * zooming in never empties the map of names. Blank names are left out, as the Android app does.
  */
 export function namesAtZoom(names: Pick<PlaceNames, "atolls" | "islands">, zoom: number): (AtollName | IslandName)[] {
-  if (zoom < ISLAND_NAMES_FROM_ZOOM || names.islands.length === 0) {
-    return [...names.atolls].sort((a, b) => (b.areaHa ?? 0) - (a.areaHa ?? 0));
+  const islands = names.islands.filter((island) => island.name.trim());
+  if (zoom < ISLAND_NAMES_FROM_ZOOM || islands.length === 0) {
+    return names.atolls.filter((atoll) => atoll.name.trim()).sort((a, b) => (b.areaHa ?? 0) - (a.areaHa ?? 0));
   }
-  return names.islands.filter((island) => island.minZoom <= zoom).sort((a, b) => b.areaHa - a.areaHa);
+  return islands.filter((island) => islandShownFrom(island) <= zoom).sort((a, b) => b.areaHa - a.areaHa);
+}
+
+/** The zoom an island name shows from: the file's, kept to the three steps (the Android app keeps it the same way). */
+export function islandShownFrom(island: Pick<IslandName, "minZoom">): number {
+  return Math.min(Math.max(island.minZoom, ISLAND_NAMES_FROM_ZOOM), ISLAND_NAMES_FROM_ZOOM + 2);
 }
 
 export function isAtollName(name: AtollName | IslandName): name is AtollName {

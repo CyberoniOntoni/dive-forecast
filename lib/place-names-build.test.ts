@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ringBox } from "./rim";
+import { pointInRing, ringBox } from "./rim";
 import {
   atollNames,
   clipRingToBand,
@@ -152,6 +152,33 @@ describe("island names", () => {
     expect(island.areaHa).toBeCloseTo(ringAreaHa(outer), 1);
     expect(island.areaHa).toBeGreaterThan(10);
     expect(island.lat < 4.001 || island.lon < 73.001 || island.lon > 73.009).toBe(true); // on the land, not the lagoon
+  });
+
+  it("keeps a thin sandbar's name on it", () => {
+    // A bent sliver about 3 km long: its middle is in the water and a 40 by 40 grid has no point on it.
+    const bar: [number, number][] = [
+      [4, 73],
+      [4.0137, 73.0071],
+      [4.0021, 73.0193],
+      [4.00209, 73.0193],
+      [4.01369, 73.0071],
+      [3.99999, 73],
+      [4, 73],
+    ];
+    const [lat, lon] = labelPoint(bar) ?? [NaN, NaN];
+    expect(pointInRing(lat, lon, bar)).toBe(true);
+  });
+
+  it("keeps two outlined islets of one name on one reef, 1.5 km apart", () => {
+    const ring = (west: number) => square(4, west, 0.002).map(([lat, lon]) => ({ lat, lon }));
+    const names = islandNames(
+      [
+        { type: "way", id: 1, geometry: ring(73), tags: { name: "Bodufinolhu" } },
+        { type: "way", id: 2, geometry: ring(73.0135), tags: { name: "Bodufinolhu" } },
+      ],
+      [],
+    );
+    expect(names).toHaveLength(2);
   });
 
   it("keeps two islands of one name when they are far apart", () => {
