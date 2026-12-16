@@ -327,6 +327,17 @@ describe("reef tops as the walls", () => {
     expect(raster.kind[cellAt(raster, 4.0, 73.5928)]).toBe(KIND_LAND);
   });
 
+  it("leaves the reef beside a gap measured wider than its water standing", () => {
+    // Open water from 3.996 to 4.004 N (0.9 km), but the gap listed 2 km wide: the reef either side is its banks.
+    const banks = [reefTop(3.9, 73.598, 3.996, 73.602), reefTop(4.004, 73.598, 4.1, 73.602)];
+    const wide = { ...EAST_PASS, widthKm: 2 };
+    for (const headingDeg of [270, 90]) {
+      const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: banks }, [{ ...wide, headingDeg }]);
+      expect(raster.kind[cellAt(raster, 4.0, 73.6)]).not.toBe(KIND_LAND);
+      for (const lat of [3.994, 3.992, 4.006, 4.008]) expect(raster.kind[cellAt(raster, lat, 73.6)], `${headingDeg} at ${lat}`).toBe(KIND_LAND);
+    }
+  });
+
   it("stops a diagonal step between two reef cells that touch only at their corners", () => {
     // Reef drawn corner to corner: (0,2), (1,1), (2,0) on a 3 × 3 raster; the step (0,1) → (1,2) passes between.
     const kind = new Uint8Array(9).fill(KIND_SEA);

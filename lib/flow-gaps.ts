@@ -8,14 +8,34 @@
 import type { AtollRing } from "./atoll-ring";
 import { alongReefHours, forecastHours } from "./forecast";
 import { FLOW_KNOTS, type FlowGap, type FlowReef } from "./flow-wire";
+import { pushedOnSharedBearing } from "./load-site";
 import type { ReefOpening } from "./openings";
 import { KM_PER_DEG_LAT, KM_PER_DEG_LON, rimInwardBearing, type RimRing } from "./rim";
 import type { MarineHour, Site } from "./types";
 
 /** A catalog channel site this close to a gap is that gap: its forecast and reports speak for the whole gap, km. */
 export const GAP_SITE_KM = 0.6;
+/**
+ * Reach between an unpinned gap's edge and a catalog channel, or another gap's edge, on the same side of the rim that
+ * settles its way, km: on the map neighbouring gaps running opposite read as a mistake (followChannels).
+ */
+export const GAP_FOLLOW_KM = 1.5;
+/** "The same side of the rim": the gap's and the channel's inward normals at most this far apart, degrees. */
+const GAP_FOLLOW_MAX_TURN_DEG = 60;
 /** How far from the outline a gap's inward normal is looked for, km. */
 const NORMAL_REACH_KM = 1.5;
+/**
+ * Neighbouring gaps share the bearing the ocean current's push is projected on: each gap's is the mean of its own
+ * inward bearing and those of the gaps within GAP_PUSH_REACH_KM, weighted by a Gaussian of their distance (σ
+ * GAP_PUSH_SIGMA_KM), counting only gaps facing within GAP_PUSH_MAX_TURN_DEG of it (not the far side of a passage).
+ * With the monsoon current running almost along the rim, a few tens of degrees between two gaps' bearings alone turned
+ * one in and the next out all day, and the map drew a loop between them (Landaa Giraavaru and Kamadhoo, Baa, Dec
+ * 2026). Each gap keeps its own bearing for its heading and the tide. Display only: the forecast's own pins share
+ * theirs within 1.5 km (sharedPushBearing in lib/load-site.ts).
+ */
+export const GAP_PUSH_SIGMA_KM = 2;
+export const GAP_PUSH_REACH_KM = 5;
+export const GAP_PUSH_MAX_TURN_DEG = 90;
 
 const round = (value: number, places: number) => {
   const scale = 10 ** places;
@@ -87,9 +107,11 @@ export function gapFlows(
   channelSites: readonly Site[],
   time: string,
   head = true,
+  channelFlow?: ReadonlyMap<string, number>,
 ): FlowGap[] {
   const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
   const sills: ReefOpening[] = [];
+  const facing: { opening: ReefOpening; inward: number }[] = [];
   for (const opening of openings) {
     // A gap a reef flat bridges is a shallow sill, not a channel: the reef tops there wall it like the rest of the rim.
     if (opening.reefFlatBridges) {
@@ -97,9 +119,12 @@ export function gapFlows(
       continue;
     }
     const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
-    if (inward == null) continue;
-    const hours = seriesNear(opening, ring);
-    if (!hours) continue;
+    if (inward != null) facing.push({ opening, inward });
+  }
+  for (const { opening, inward } of facing) {
+    const series = seriesNear(opening, ring);
+    if (!series) continue;
+    const hours = pushedOnSharedBearing(series, inward, gapPushBearing(opening, inward, facing));
     const hour = forecastHours({ hours, inwardBearingDeg: inward, ringLevel: head ? ring.level : undefined }).find(
       (item) => item.time === time,
     );
@@ -127,8 +152,92 @@ export function gapFlows(
     if (best && edgeKm(site, best.opening) > 0 && sills.some((sill) => edgeKm(site, sill) <= 0)) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
   }
+  if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
+}
+
+/**
+ * Settles the way of each gap with no channel site of its own, so neighbours on one stretch of rim do not run
+ * opposite on the map. Neighbours: on the same side of the rim (normals within GAP_FOLLOW_MAX_TURN_DEG) and within
+ * GAP_FOLLOW_KM edge to edge or twice that centre to centre. The nearest catalog channel within GAP_FOLLOW_KM of the
+ * gap's edge on that side sets its way (`channelFlow`: the channel's net flow this hour, positive in, as on its own
+ * page). With none, it takes the way its neighbours and itself hold, each weighted by width times speed (a gap holding
+ * a channel site by that site's way), over a few passes so a run of gaps settles together. Speeds stay their own.
+ */
+function followChannels(
+  flows: readonly { opening: ReefOpening; gap: FlowGap }[],
+  rim: RimRing,
+  channelSites: readonly Site[],
+  channelFlow: ReadonlyMap<string, number>,
+): void {
+  const sameSide = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180) <= GAP_FOLLOW_MAX_TURN_DEG;
+  const channels = channelSites.flatMap((site) => {
+    const flow = channelFlow.get(site.id);
+    const inward = flow ? rimInwardBearing(site, rim, NORMAL_REACH_KM) : null;
+    return flow && inward != null ? [{ site, flow, inward }] : [];
+  });
+  const items = flows.flatMap(({ opening, gap }) => {
+    const inward = rimInwardBearing(opening, rim, NORMAL_REACH_KM);
+    if (inward == null) return [];
+    // A gap holding channel sites runs the first one's forecast that has one (as the map draws it: flow-layer).
+    const own = gap.siteIds.map((id) => channelFlow.get(id)).find((flow) => flow != null && flow !== 0);
+    let incoming = own ? own > 0 : Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
+    let fixed = gap.siteIds.length > 0;
+    if (!fixed) {
+      let bestKm = GAP_FOLLOW_KM;
+      for (const channel of channels) {
+        const km = kmBetween(channel.site, opening) - opening.widthM / 2000;
+        if (km > bestKm || !sameSide(channel.inward, inward)) continue;
+        bestKm = km;
+        incoming = channel.flow > 0;
+        fixed = true;
+      }
+    }
+    return [{ opening, gap, inward, incoming, fixed, weight: Math.max(gap.knots, 0.01) * opening.widthM }];
+  });
+  const neighbours = items.map((item) =>
+    items.filter((other) => {
+      const centreKm = kmBetween(other.opening, item.opening);
+      const edgeKm = centreKm - (other.opening.widthM + item.opening.widthM) / 2000;
+      return sameSide(other.inward, item.inward) && (edgeKm <= GAP_FOLLOW_KM || centreKm <= 2 * GAP_FOLLOW_KM);
+    }),
+  );
+  for (let pass = 0; pass < 3; pass += 1) {
+    items.forEach((item, index) => {
+      if (item.fixed) return;
+      const vote = neighbours[index].reduce((sum, other) => sum + (other.incoming ? other.weight : -other.weight), 0);
+      if (vote !== 0) item.incoming = vote > 0;
+    });
+  }
+  // A pinned gap's heading is drawn only where its site has no arrow on the map; it then runs that site's way too.
+  for (const item of items) {
+    item.gap.headingDeg = Math.round(item.incoming ? item.inward : (item.inward + 180) % 360);
+  }
+}
+
+/** A gap's push bearing: the Gaussian-weighted mean of its own inward bearing and its neighbours' (GAP_PUSH_SIGMA_KM). */
+export function gapPushBearing(
+  at: { lat: number; lon: number },
+  inward: number,
+  gaps: readonly { opening: { lat: number; lon: number }; inward: number }[],
+): number {
+  let east = 0;
+  let north = 0;
+  for (const other of gaps) {
+    const km = kmBetween(at, other.opening);
+    if (km > GAP_PUSH_REACH_KM) continue;
+    if (Math.abs(((other.inward - inward + 540) % 360) - 180) > GAP_PUSH_MAX_TURN_DEG) continue;
+    const weight = Math.exp(-(km * km) / (2 * GAP_PUSH_SIGMA_KM * GAP_PUSH_SIGMA_KM));
+    east += weight * Math.sin((other.inward * Math.PI) / 180);
+    north += weight * Math.cos((other.inward * Math.PI) / 180);
+  }
+  // The gap itself is in the list (distance 0, weight 1); called with a list without it, it still counts once.
+  if (!gaps.some((other) => other.opening === at)) {
+    east += Math.sin((inward * Math.PI) / 180);
+    north += Math.cos((inward * Math.PI) / 180);
+  }
+  return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }
 
 /**

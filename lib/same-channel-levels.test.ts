@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { channelGroup, sameChannelLevels } from "./load-site";
+import type { MarineHour } from "./types";
+
+const hours = (levels: (number | null)[], start = 0): MarineHour[] =>
+  levels.map((seaLevelM, index) => ({
+    time: `2026-12-16T${String(start + index).padStart(2, "0")}:00`,
+    seaLevelM,
+    currentVelocityMs: 0.2 + index / 100,
+    currentDirectionDeg: 270,
+  }));
+
+describe("sameChannelLevels", () => {
+  it("gives every pin of one channel the sea level of the series fetched last", () => {
+    const thila = { pin: { id: "himandhoo-thila" }, hours: hours([0.1, 0.2, 0.3]), fetchedAt: 3000 };
+    const kandu = { pin: { id: "himendhoo-dhekunu-kandu" }, hours: hours([0.12, 0.18, 0.31]), fetchedAt: 1000 };
+    const enmas = { pin: { id: "enmas-thila" }, hours: hours([0.11, 0.19, 0.29]), fetchedAt: 2000 };
+    const fromKandu = sameChannelLevels(kandu, [thila, enmas]);
+    const fromEnmas = sameChannelLevels(enmas, [thila, kandu]);
+    expect(fromKandu.map((hour) => hour.seaLevelM)).toEqual([0.1, 0.2, 0.3]);
+    expect(fromEnmas.map((hour) => hour.seaLevelM)).toEqual([0.1, 0.2, 0.3]);
+    // The current stays each pin's own.
+    expect(fromKandu.map((hour) => hour.currentVelocityMs)).toEqual(kandu.hours.map((hour) => hour.currentVelocityMs));
+    // The newest keeps its own series.
+    expect(sameChannelLevels(thila, [kandu, enmas])).toBe(thila.hours);
+  });
+
+  it("breaks a tie by pin id, so both pins pick the same series", () => {
+    const a = { pin: { id: "a" }, hours: hours([1, 2]), fetchedAt: 5 };
+    const b = { pin: { id: "b" }, hours: hours([3, 4]), fetchedAt: 5 };
+    expect(sameChannelLevels(b, [a]).map((hour) => hour.seaLevelM)).toEqual([1, 2]);
+    expect(sameChannelLevels(a, [b])).toBe(a.hours);
+  });
+
+  it("keeps the pin's own level at an hour the chosen series lacks", () => {
+    const own = { pin: { id: "b" }, hours: hours([0.5, 0.6, 0.7]), fetchedAt: 1 };
+    const newer = { pin: { id: "a" }, hours: hours([0.9, 0.8], 1), fetchedAt: 2 };
+    expect(sameChannelLevels(own, [newer]).map((hour) => hour.seaLevelM)).toEqual([0.5, 0.9, 0.8]);
+  });
+
+  it("keeps the pin's own level where the chosen series has none (null)", () => {
+    const own = { pin: { id: "b" }, hours: hours([0.5, 0.6, 0.7]), fetchedAt: 1 };
+    const newer = { pin: { id: "a" }, hours: hours([0.9, null, 0.8]), fetchedAt: 2 };
+    expect(sameChannelLevels(own, [newer]).map((hour) => hour.seaLevelM)).toEqual([0.9, 0.6, 0.8]);
+  });
+});
+
+describe("channelGroup", () => {
+  it("strings pins along one channel together, each within reach of the next, but not round a turn or past a gap", () => {
+    const at = (km: number, deg: number) => ({ pin: { lat: 4 + km / 111.32, lon: 73 }, deg });
+    const site = { lat: 4, lon: 73 };
+    // 1.2 km steps north: the far one is 2.4 km from the site, out of its own reach, but linked through the middle one.
+    const middle = at(1.2, 90);
+    const far = at(2.4, 95);
+    const turned = at(-1, 150);
+    const apart = at(4.5, 90);
+    const group = channelGroup(site, 90, [far, turned, middle, apart]);
+    expect([...group]).toEqual(expect.arrayContaining([middle.pin, far.pin]));
+    expect(group.has(turned.pin)).toBe(false);
+    expect(group.has(apart.pin)).toBe(false);
+  });
+});

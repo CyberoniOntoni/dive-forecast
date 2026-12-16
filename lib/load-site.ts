@@ -171,7 +171,7 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
         }
         // The same shared drift the channel's own forecast uses (checkedMarine).
         if (marine.fromFallback) return { channel, hours: marine.hours, deg };
-        const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, options);
+        const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, options);
         if (shared.pending) pending = true;
         return { channel, hours: shared.hours, deg };
       }),
@@ -313,7 +313,7 @@ async function checkedMarine(
   if (!marine.ok) return { ok: false, bearing, bearingSource };
   // Shared only when the hours are from the site's own seaward point: the lenders are weighed by distance from it.
   const hours = crossesRim(site, mates) && !marine.fromFallback
-    ? (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, options)).hours
+    ? (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, marine.fetchedAt, options)).hours
     : marine.hours;
 
   return {
@@ -562,6 +562,7 @@ async function sharedDriftHours(
   atoll: Atoll,
   bearing: number,
   hours: MarineHour[],
+  fetchedAt: number,
   options: FetchOptions,
 ): Promise<{ hours: MarineHour[]; pending: boolean }> {
   const own = samplePoint(site, bearing);
@@ -575,7 +576,7 @@ async function sharedDriftHours(
       // A lender whose last fetch failed is not waited on again (skipFailed): during an Open-Meteo outage a page would
       // otherwise sit through one timeout per uncached lender.
       const marine = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true });
-      if (lendsDrift(marine)) return { pin, point, hours: marine.hours };
+      if (lendsDrift(marine)) return { pin, point, hours: marine.hours, fetchedAt: marine.fetchedAt };
       if (!marine.ok && marine.pending) pending = true;
       return null;
     }),
@@ -584,7 +585,64 @@ async function sharedDriftHours(
   const shares = driftShares(site, loaded.map((item) => item.pin));
   const samples: DriftSample[] = loaded.map((item, index) => ({ point: item.point, hours: item.hours, share: shares.lenders[index] }));
   const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
-  return { hours: pushedOnSharedBearing(smoothed, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+  const channel = channelGroup(site, bearing, lenders);
+  const levelled = sameChannelLevels(
+    { pin: site, hours: smoothed, fetchedAt },
+    loaded.filter((item) => channel.has(item.pin)),
+  );
+  return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+}
+
+/**
+ * The lenders in the site's own channel: linked to it by sameChannel steps, through each other too, so pins strung
+ * along one channel (each within reach of the next but not of the far end) all pick from one set and read one tide.
+ */
+export function channelGroup(
+  site: Pick<Site, "lat" | "lon">,
+  bearing: number,
+  lenders: readonly { pin: Pick<Site, "lat" | "lon">; deg: number }[],
+): Set<Pick<Site, "lat" | "lon">> {
+  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [{ pin: site, deg: bearing }];
+  const group = new Set<Pick<Site, "lat" | "lon">>();
+  for (let index = 0; index < members.length; index += 1) {
+    const { pin, deg } = members[index];
+    for (const lender of lenders) {
+      if (group.has(lender.pin) || !sameChannel(pin, deg, lender.pin, lender.deg)) continue;
+      group.add(lender.pin);
+      members.push(lender);
+    }
+  }
+  return group;
+}
+
+/** Whether a lender is in the site's own channel: within PUSH_SHARE_KM of its pin, facing within PUSH_SHARE_MAX_TURN_DEG. */
+function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick<Site, "lat" | "lon">, deg: number): boolean {
+  return distanceKm(pin, site) <= PUSH_SHARE_KM && Math.abs(((deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG;
+}
+
+/**
+ * The site's hours with the sea level of its channel: of its own series and those of the catalog channels in the same
+ * channel (sameChannel) that loaded, the one fetched last (the newest Open-Meteo run; the pin id breaks a tie), so
+ * every pin of one channel reads one tide. Each pin's series is refreshed on its own clock, and two runs of the ocean
+ * model a few hours apart move the turn of the tide by up to an hour: three pins in one channel then turned an hour
+ * apart, one outgoing while the others were incoming (Himandhoo, North Ari, Dec 2026). An hour the chosen series lacks
+ * keeps the site's own level; the current is untouched.
+ */
+export function sameChannelLevels(
+  own: { pin: Pick<Site, "id">; hours: MarineHour[]; fetchedAt: number },
+  mates: readonly { pin: Pick<Site, "id">; hours: readonly MarineHour[]; fetchedAt: number }[],
+): MarineHour[] {
+  let chosen: { pin: Pick<Site, "id">; hours: readonly MarineHour[]; fetchedAt: number } = own;
+  for (const mate of mates) {
+    if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
+  }
+  if (chosen === own) return own.hours;
+  const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
+  return own.hours.map((hour) => {
+    const shared = level.get(hour.time);
+    // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
+    return shared == null ? hour : { ...hour, seaLevelM: shared };
+  });
 }
 
 /** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */

@@ -619,10 +619,12 @@ object FlowField {
     addFans(raster, channels, frame)
     applyBlend(raster, jetBlend(raster, channels, frame))
     if (reefTops != null) {
-      cutPassages(raster, reefTops, channels, frame)
+      // Only the passages open the reef: the fan's and jet's gate cells are the water in the mouth, not its banks.
+      val passage = cutPassages(raster, reefTops, channels, frame)
       for (cell in 0 until rows * columns) {
-        if (reefTops[cell].toInt() == 0 || raster.gate[cell].toInt() != 0) continue
+        if (reefTops[cell].toInt() == 0 || passage[cell].toInt() != 0) continue
         raster.kind[cell] = KIND_LAND
+        raster.gate[cell] = 0
         raster.vEast[cell] = 0f
         raster.vNorth[cell] = 0f
       }
@@ -780,7 +782,13 @@ object FlowField {
     return false
   }
 
-  private fun cutPassages(raster: FlowRaster, reefTops: ByteArray, channels: List<FlowChannel>, frame: Frame) {
+  /**
+   * Opens each channel's passage through the reef tops (as lib/flow-raster.ts cutPassages), only where reef shuts the
+   * middle line: a gap whose middle is open water both ways is open, and the reef its other lines meet is its banks.
+   * Returns the cells opened, which also become gates.
+   */
+  private fun cutPassages(raster: FlowRaster, reefTops: ByteArray, channels: List<FlowChannel>, frame: Frame): ByteArray {
+    val passage = ByteArray(raster.rows * raster.columns)
     val stepKm = CELL_KM / 2
     for (site in channels) {
       if (!inRaster(raster, site.lat, site.lon)) continue
@@ -790,35 +798,45 @@ object FlowField {
       val hn = cos(radians)
       val lanes = ceil(half / stepKm).toInt()
       val startKm = max(PASSAGE_START_KM, half)
+      fun laneCells(across: Double, way: Int): List<Int> {
+        val cells = ArrayList<Int>()
+        var inReef = false
+        var reefKm = 0.0
+        var waterKm = 0.0
+        var along = 0.0
+        while (along <= startKm + PASSAGE_MAX_KM) {
+          val east = way * along * he + across * hn
+          val north = way * along * hn - across * he
+          val cell = cellAt(raster, site.lat + north / KM_PER_DEG_LAT, site.lon + east / frame.kmLon)
+          if (cell < 0 || raster.kind[cell] == KIND_LAND) break
+          if (reefTops[cell].toInt() != 0) {
+            inReef = true
+            waterKm = 0.0
+            cells.add(cell)
+            reefKm += stepKm
+            if (reefKm > PASSAGE_MAX_KM) break
+          } else if (inReef) {
+            waterKm += stepKm
+            if (waterKm > PASSAGE_POOL_KM) break
+          } else if (along > startKm) {
+            break
+          }
+          along += stepKm
+        }
+        return cells
+      }
+      if (laneCells(0.0, 1).isEmpty() && laneCells(0.0, -1).isEmpty()) continue
       for (lane in -lanes..lanes) {
         val across = max(-half, min(half, lane * stepKm))
         for (way in intArrayOf(1, -1)) {
-          var inReef = false
-          var reefKm = 0.0
-          var waterKm = 0.0
-          var along = 0.0
-          while (along <= startKm + PASSAGE_MAX_KM) {
-            val east = way * along * he + across * hn
-            val north = way * along * hn - across * he
-            val cell = cellAt(raster, site.lat + north / KM_PER_DEG_LAT, site.lon + east / frame.kmLon)
-            if (cell < 0 || raster.kind[cell] == KIND_LAND) break
-            if (reefTops[cell].toInt() != 0) {
-              inReef = true
-              waterKm = 0.0
-              raster.gate[cell] = 1
-              reefKm += stepKm
-              if (reefKm > PASSAGE_MAX_KM) break
-            } else if (inReef) {
-              waterKm += stepKm
-              if (waterKm > PASSAGE_POOL_KM) break
-            } else if (along > startKm) {
-              break
-            }
-            along += stepKm
+          for (cell in laneCells(across, way)) {
+            passage[cell] = 1
+            raster.gate[cell] = 1
           }
         }
       }
     }
+    return passage
   }
 
   private fun lagoonScale(raster: FlowRaster, lagoon: Lagoon, channels: List<FlowChannel>, frame: Frame): Double {
