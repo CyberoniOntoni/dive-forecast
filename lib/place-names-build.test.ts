@@ -221,7 +221,7 @@ describe("island names", () => {
     const points = (ring: [number, number][]) => ring.map(([lat, lon]) => ({ lat, lon }));
     const outer = square(4, 73, 0.01);
     const lagoon = square(4.002, 73.002, 0.006);
-    const landRing = square(3.99997, 72.99997, 0.01006); // the land data's tracing, a little over 0.5% bigger
+    const landRing = square(3.99997, 72.99997, 0.01006); // the land data's tracing, about 1.2% bigger
     const land = [{ areaHa: ringAreaHa(landRing), ring: landRing, box: ringBox(landRing) }];
     const relation: OverpassElement = {
       type: "relation",
@@ -234,13 +234,16 @@ describe("island names", () => {
     };
     const elements: OverpassElement[] = [
       { type: "node", id: 3, lat: 4.001, lon: 73.001, tags: { name: "X" } },
-      { type: "way", id: 1, geometry: points(square(4, 73, 0.010025)), tags: { name: "X" } },
+      { type: "way", id: 1, geometry: points(square(4, 73, 0.010025)), tags: { name: "X" } }, // about 0.5% bigger
       relation,
     ];
     expect(ringAreaHa(landRing) - ringAreaHa(outer)).toBeGreaterThan(0.005 * ringAreaHa(landRing));
-    const names = islandNames(elements, land);
-    expect(names).toHaveLength(1);
-    expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
+    // With the way and without it: the point's bigger land never wins over the outlines.
+    for (const named of [elements, [elements[0], relation]]) {
+      const names = islandNames(named, land);
+      expect(names).toHaveLength(1);
+      expect(names[0].areaHa).toBeCloseTo(ringAreaHa(outer) - ringAreaHa(lagoon), 0);
+    }
   });
 
   it("keeps two islets named by points on their own land across a narrow channel", () => {
