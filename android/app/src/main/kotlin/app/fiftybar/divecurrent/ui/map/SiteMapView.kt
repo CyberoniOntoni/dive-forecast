@@ -730,8 +730,11 @@ private const val GRID_LABELS = "grid-labels"
 private const val PLACE_NAMES = "place-names"
 private const val PLACE_ATOLLS = "place-names-atolls"
 
-/** Atoll names: light blue capitals, as the web's .dive-place-atoll. */
-private val ATOLL_NAME_COLOR = Color.rgb(0xE0, 0xF2, 0xFE)
+/**
+ * Atoll names: light blue capitals, as the web's .dive-place-atoll. A plain number, not Color.rgb: this file's constants
+ * are set up in the JVM unit tests (StyleJsonTest), where Android's Color has no body.
+ */
+private val ATOLL_NAME_COLOR = 0xFFE0F2FE.toInt()
 
 /**
  * The "Place names" overlay, over the grid and under the pins (the web draws them under the pins too): atoll names up
