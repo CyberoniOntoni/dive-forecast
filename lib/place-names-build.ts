@@ -139,7 +139,7 @@ type SitePoint = { atollId: string; lat: number; lon: number };
  * One name per catalog atoll, in its lagoon, with the size of its outline (the bigger name wins where two collide).
  * Atolls that share one outline (North and South Ari, the two halves of Huvadhoo) split it at the latitude between
  * their sites, and each name goes in its own part, sized by that part. An atoll with no outline gets the middle of its
- * sites and no size; one with neither is left out.
+ * sites and no size; one with neither is left out, and so is one with no sites on a shared outline (it gets no part).
  */
 export function atollNames(
   atolls: readonly Pick<Atoll, "id" | "name" | "rimSourceUrl">[],

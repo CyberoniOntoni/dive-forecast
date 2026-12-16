@@ -1000,5 +1000,5 @@ private val SITE_ZOOM = CLUSTER_UNTIL_ZOOM.toDouble()
 /** How often the map checks that the Maldives hour it shows is still the current one. */
 private const val HOUR_CHECK_MS = 60_000L
 
-/** How long the map waits before asking for the place names again, after no signal and no copy. */
+/** How long the map waits between tries for the place names while it has only the phone's copy of them, or none. */
 private const val PLACE_NAMES_RETRY_MS = 30_000L
