@@ -494,7 +494,8 @@ async function reportTide(site: Site, time: string, options: FetchOptions = {}):
 }
 
 /**
- * The long past window, refreshed first when its copy is past the TTL. Nothing warms it, so a cached copy can be days
+ * The long past window, refreshed first when its copy is due (a newer SMOC run or a new Maldives day, or past the TTL
+ * while the run is unknown). Nothing warms it, so a cached copy can be days
  * old and end before the dive; served as it is (refreshed only behind the response), the late report would save no
  * tide, the case this window is for.
  */

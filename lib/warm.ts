@@ -4,6 +4,7 @@ import { toMaldivesWall } from "./forecast";
 import { buildFlowField } from "./flow-field-cache";
 import { buildMapNowcasts } from "./nowcast-cache";
 import { clearLagoonMemo } from "./load-site";
+import { checkModelRun } from "./model-runs";
 import { ready } from "./ready";
 import { rimForAtoll } from "./rim";
 import { loadOffshore } from "./sea-state";
@@ -12,9 +13,10 @@ import { sameText } from "./session-token";
 import { WARM_HEADER } from "./warm-path";
 
 /**
- * Series at least this old are refreshed by the warm-up. The cron runs hourly, so a series just under this at one run
- * is at most 5.5 hours old at the next: still inside the 6-hour TTL (lib/marine.ts), so a visitor finds R2 fresh and
- * never starts the refresh.
+ * Series at least this old are refreshed by the warm-up when their model's newest run is not known (and wind, on no
+ * fixed run, always). The cron runs hourly, so a series just under this at one run is at most 5.5 hours old at the
+ * next: still inside the 6-hour TTL (lib/marine.ts). SMOC and MFWAM series are refreshed once per model run and per
+ * Maldives day instead (pointFetcher's isDue), however old.
  */
 export const WARM_REFRESH_MS = 4.5 * 60 * 60 * 1000;
 /** A run from this minute of the hour builds the next hour's map (the cron runs at :50); earlier, this hour's. */
@@ -53,6 +55,9 @@ export async function warmCaches(now = Date.now()): Promise<WarmResult> {
       : wall;
   clearRingMemo();
   clearLagoonMemo();
+  // Learn each marine model's newest run first, however slow its metadata is: a point load waits only briefly for it,
+  // and past that refreshes by age, which here would fetch hundreds of series that hold the newest run already.
+  await Promise.all([checkModelRun("meteofrance_currents"), checkModelRun("meteofrance_wave")]);
   const { saved } = await buildMapNowcasts(sites, atolls, target, options);
   // The flow animation's field for the same hour, from the series and lagoon openings the map build just loaded. A
   // failure here does not fail the run: the map builds its own field on the first visit.

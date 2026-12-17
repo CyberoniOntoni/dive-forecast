@@ -44,8 +44,10 @@ describe("fetchWaves", () => {
     const first = await fetchWaves(4.25, 73.75);
     const second = await fetchWaves(4.25, 73.75);
     expect(first.ok && second.ok).toBe(true);
-    expect(stub).toHaveBeenCalledTimes(1);
-    expect(String((stub.mock.calls[0] as unknown[])[0])).toContain("swell_wave_height");
+    // A page also reads MFWAM's metadata behind its response; one series request in all.
+    const series = stub.mock.calls.map((call) => String((call as unknown[])[0])).filter((url) => !url.includes("/static/meta.json"));
+    expect(series).toHaveLength(1);
+    expect(series[0]).toContain("swell_wave_height");
   });
 
   it("is pending, not failed, on a first fetch it does not wait for", async () => {

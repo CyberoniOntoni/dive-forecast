@@ -1,4 +1,11 @@
-import { fetchOpenMeteoJson, marineSeriesStale, pointFetcher, type FetchOptions, type PointFetch } from "./marine";
+import {
+  fetchOpenMeteoJson,
+  marineSeriesStale,
+  pointFetcher,
+  type FetchOptions,
+  type PointFetch,
+  type RequestedSeries,
+} from "./marine";
 
 const WIND_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
 
@@ -22,7 +29,7 @@ export async function fetchWind(lat: number, lon: number, options: FetchOptions 
   return fetched.ok ? { ...fetched, stale: fetched.stale || marineSeriesStale(fetched.hours) } : fetched;
 }
 
-async function requestWind(lat: number, lon: number): Promise<WindHour[] | null> {
+async function requestWind(lat: number, lon: number): Promise<RequestedSeries<WindHour> | null> {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
@@ -34,7 +41,9 @@ async function requestWind(lat: number, lon: number): Promise<WindHour[] | null>
     forecast_days: "7",
   });
   const body = await fetchOpenMeteoJson(`${WIND_ENDPOINT}?${params.toString()}`, "Wind");
-  return body == null ? null : windHoursFromApi(body);
+  const hours = body == null ? null : windHoursFromApi(body);
+  // No run and no cell: the forecast API's best match blends several weather models, each on its own schedule.
+  return hours && { hours };
 }
 
 /** Open-Meteo's hourly wind columns as hours, leaving out hours with no speed or direction. Null on an error body. */
