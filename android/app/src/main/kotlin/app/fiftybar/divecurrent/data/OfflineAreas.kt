@@ -86,12 +86,15 @@ class OfflineAreas(
     }
   }
 
-  /** Forgets the atoll and drops the copies no other saved atoll holds. Stops a save that is running for it. */
-  fun remove(atollId: String) {
+  /**
+   * Forgets the atoll and drops the copies no other saved atoll holds. Stops a save that is running for it. Returns the
+   * removal, which finishes in the background.
+   */
+  fun remove(atollId: String): Job {
     val running = synchronized(jobs) { jobs.remove(atollId)?.also { it.cancel() } }
     // Under the atoll's lock, taken in the order asked: a save tapped again while this removal runs waits for it,
     // rather than being undone by it halfway.
-    scope.launch(start = CoroutineStart.UNDISPATCHED) { lockFor(atollId).withLock {
+    return scope.launch(start = CoroutineStart.UNDISPATCHED) { lockFor(atollId).withLock {
       read.await()
       // Let a stopped save finish stopping first: MapLibre may still be creating its region, which would be left behind.
       running?.join()
