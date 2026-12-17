@@ -270,12 +270,30 @@ export function pointFetcher<T>(source: PointSource<T>) {
   }
 
   /**
-   * Past the age at which the series is marked stale: a missed run for a source on a known model run, else
-   * SERIES_STALE_MS (refreshed by age, so twelve hours old means its refreshes have been failing).
+   * Past the age at which the series is marked stale: a missed run for a source on a model run, whether or not this
+   * isolate knows the run now (so every isolate marks a series alike), else SERIES_STALE_MS.
    */
   function seriesOld(series: { fetchedAt: number }): boolean {
-    const runKnown = source.run != null && latestRunReadyAt(source.run.model) != null;
-    return Date.now() - series.fetchedAt > (runKnown ? source.run!.staleAfterMs : SERIES_STALE_MS);
+    return Date.now() - series.fetchedAt > (source.run?.staleAfterMs ?? SERIES_STALE_MS);
+  }
+
+  /**
+   * Whether a page should refresh the series behind its response: one the warm-up should have refreshed by now (due by
+   * a newer run or a new day for over WARM_UP_GRACE_MS), or past the TTL while the source has no known run.
+   */
+  function overdue(series: { fetchedAt: number }, now = Date.now()): boolean {
+    const dueAt = runDueAt(series);
+    return dueAt == null ? now - series.fetchedAt > CACHE_TTL_MS : now - dueAt > WARM_UP_GRACE_MS;
+  }
+
+  /**
+   * The behind-the-response refresh of a copy a page judged overdue. A source on a model run first learns the run (it
+   * may wait here: no one does), since judged by age, as an isolate that does not know the run yet must, almost every
+   * series looks overdue: a series is kept a whole run, up to a day.
+   */
+  async function refreshOverdue(lat: number, lon: number, copy: { fetchedAt: number }): Promise<void> {
+    if (source.run) await checkModelRun(source.run.model);
+    if (overdue(copy)) await revalidate(lat, lon, CACHE_TTL_MS);
   }
 
   /** Whether R2 was read for the point in this request, or by this isolate in the last R2_RECHECK_MS. */
@@ -457,8 +475,9 @@ export function pointFetcher<T>(source: PointSource<T>) {
     const inFlight = cellFetchesInFlight();
     const running = inFlight.get(cell);
     // The shared answer is this point's only if it came from the cell it was grouped under: a point whose grid cell has
-    // moved (Open-Meteo's sea mask or grid changed) would otherwise be given, and learn, a neighbour's cell.
-    if (running) return running.then((series) => (series && series.cell !== cell ? ask() : series && borrow(series)));
+    // moved (Open-Meteo's sea mask or grid changed) would otherwise be given, and learn, a neighbour's cell. A failed
+    // shared request is not this point's failure either: it asks for itself.
+    if (running) return running.then((series) => (series && series.cell === cell ? borrow(series) : ask()));
     const request = ask().finally(() => inFlight.delete(cell));
     inFlight.set(cell, request);
     return request;
@@ -493,13 +512,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
         return { ok: true, hours: latest.hours, fetchedAt: latest.fetchedAt, stale: seriesOld(latest) };
       }
       const checkedLately = Date.now() - (lastRevalidated.get(name) ?? 0) < REVALIDATE_EVERY_MS;
-      // Behind the response, once a minute per point and isolate: a series past the TTL while its run is unknown, or one
-      // the warm-up should have refreshed by now (due by a newer run or a new day for over WARM_UP_GRACE_MS).
-      const dueAt = runDueAt(cached);
-      const overdue = dueAt == null ? Date.now() - cached.fetchedAt > CACHE_TTL_MS : Date.now() - dueAt > WARM_UP_GRACE_MS;
-      if (overdue && !checkedLately) {
+      // Behind the response, once a minute per point and isolate, for a copy the warm-up should have refreshed (overdue).
+      if (overdue(cached) && !checkedLately) {
         lastRevalidated.set(name, Date.now());
-        runInBackground(revalidate(lat, lon, CACHE_TTL_MS));
+        runInBackground(refreshOverdue(lat, lon, cached));
       }
       return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: seriesOld(cached) };
     }
@@ -670,6 +686,9 @@ function marineQuery(lat: number, lon: number, past = false): string {
     latitude: String(lat),
     longitude: String(lon),
     hourly: "sea_level_height_msl,ocean_current_velocity,ocean_current_direction",
+    // SMOC by name, not best match: the series is refreshed on SMOC's runs, and points share a request by the grid cell
+    // the response names, so every value and the cell must be SMOC's.
+    models: "meteofrance_currents",
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     past_days: "1",

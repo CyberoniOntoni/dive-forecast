@@ -130,11 +130,31 @@ describe("refresh per SMOC run", () => {
     expect(await fetchMarine(4.7, 73.7)).toMatchObject({ ok: true, stale: true });
   });
 
-  it("marks a series stale by age while the run is unknown, as a series refreshed by age", async () => {
+  it("marks a series stale by a missed run while the run is unknown too, so every isolate marks it alike", async () => {
     await cachePoint(4.65, 73.65, NOW - 20 * HOUR);
     openMeteo({ runReadyAt: null });
     const { fetchMarine } = await import("./marine");
-    expect(await fetchMarine(4.65, 73.65)).toMatchObject({ ok: true, stale: true });
+    expect(await fetchMarine(4.65, 73.65)).toMatchObject({ ok: true, stale: false });
+  });
+
+  it("learns the run before a page's refresh behind the response, so a series holding the newest run is not fetched", async () => {
+    // 13:00 Maldives time; fetched at 06:00, after the run ready at 05:00: ten hours by age, current by its run.
+    await cachePoint(4.66, 73.66, NOW - 7 * HOUR);
+    const series = openMeteo({ runReadyAt: NOW - 8 * HOUR });
+    const { fetchMarine } = await import("./marine");
+    const { latestRunReadyAt } = await import("./model-runs");
+    // This isolate does not know the run yet, so the page judges the copy by age and starts a refresh behind it.
+    expect(await fetchMarine(4.66, 73.66)).toMatchObject({ ok: true, fetchedAt: NOW - 7 * HOUR });
+    await vi.waitFor(() => expect(latestRunReadyAt("meteofrance_currents")).toBe(NOW - 8 * HOUR));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(series).toHaveLength(0);
+  });
+
+  it("asks for SMOC by name", async () => {
+    const series = openMeteo({});
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.67, 73.67);
+    expect(new URL(series[0]).searchParams.get("models")).toBe("meteofrance_currents");
   });
 
   it("forgets a run learnt over an hour ago, and goes back to refreshing by age", async () => {
@@ -217,6 +237,35 @@ describe("one request per grid cell", () => {
     await fetchMarine(4.14, 73.14, WARM);
     expect(series.map((url) => new URL(url).searchParams.get("latitude"))).toEqual(["4.13", "4.13", "4.14"]);
     expect((await cachedFile(4.14, 73.14)).cellCheckedAt).toBe(NOW - 5.5 * HOUR + 7 * 24 * HOUR);
+  });
+
+  it("has a point that joined a failed shared request ask for itself", async () => {
+    await cachePoint(4.15, 73.15, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    await cachePoint(4.16, 73.16, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: unknown) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("meta.json")) return new Response("missing", { status: 404 });
+        asked.push(url.searchParams.get("latitude")!);
+        // The first point's request fails; the second point's own one works.
+        if (url.searchParams.get("latitude") === "4.15") return new Response("busy", { status: 503 });
+        return new Response(
+          JSON.stringify({
+            ...CELL,
+            hourly_units: { ocean_current_velocity: "m/s" },
+            hourly: { time: ["2026-12-17T13:00"], sea_level_height_msl: [0.5], ocean_current_velocity: [0.3], ocean_current_direction: [80] },
+          }),
+        );
+      }),
+    );
+    const { fetchMarine } = await import("./marine");
+    const [first, second] = await Promise.all([fetchMarine(4.15, 73.15, WARM), fetchMarine(4.16, 73.16, WARM)]);
+    // (A failed request is tried again, so the first point may ask more than once.)
+    expect(asked.filter((latitude) => latitude === "4.16")).toHaveLength(1);
+    expect(first).toMatchObject({ ok: true, fetchedAt: NOW - 5.5 * HOUR });
+    expect(second).toMatchObject({ ok: true, fetchedAt: NOW });
   });
 
   it("never shares across points when a response names no cell", async () => {

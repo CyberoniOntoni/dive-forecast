@@ -21,8 +21,11 @@ const CHECK_EVERY_MS = 10 * 60 * 1000;
  */
 const RUN_KNOWN_FOR_MS = 60 * 60 * 1000;
 
-/** What this isolate last learnt per model: plain values, shared across requests (promises stay per request). */
-const known = new Map<MarineModel, { checkedAt: number; readyAt: number | null }>();
+/**
+ * What this isolate last learnt per model: plain values, shared across requests (promises stay per request). checkedAt
+ * is the last read, good or failed (it spaces the reads out); learntAt the last good one (it says how far to trust it).
+ */
+const known = new Map<MarineModel, { checkedAt: number; learntAt: number; readyAt: number | null }>();
 /** Per request on a worker (perRequest): one metadata fetch in flight per model. */
 const checksInFlight = inFlightPerRequest<number | null>();
 /** Per request on a worker: when each model's wait (checkModelRunWithin) runs out, so a request waits once in all. */
@@ -34,28 +37,36 @@ const waitDeadlines = perRequest(() => new Map<MarineModel, number>());
  */
 export function latestRunReadyAt(model: MarineModel, now = Date.now()): number | null {
   const last = known.get(model);
-  return last && now - last.checkedAt < RUN_KNOWN_FOR_MS ? last.readyAt : null;
+  return last && now - last.learntAt < RUN_KNOWN_FOR_MS ? last.readyAt : null;
 }
 
 /**
  * Asks Open-Meteo which run of the model is newest, at most once per CHECK_EVERY_MS per isolate (sooner answers come
- * from memory), and returns when it was ready, or null when the metadata could not be read: callers then fall back to
- * refreshing by age. A failed read is remembered too, so a metadata outage costs one call per ten minutes.
+ * from memory), and returns when it was ready, as latestRunReadyAt does: null once the metadata has gone unread for
+ * RUN_KNOWN_FOR_MS, and callers then fall back to refreshing by age. A failed read is remembered too, so a metadata
+ * outage costs one call per ten minutes.
  */
 export function checkModelRun(model: MarineModel, now = Date.now()): Promise<number | null> {
   const last = known.get(model);
-  if (last && now - last.checkedAt < CHECK_EVERY_MS) return Promise.resolve(last.readyAt);
+  if (last && now - last.checkedAt < CHECK_EVERY_MS) return Promise.resolve(latestRunReadyAt(model, now));
   const inFlight = checksInFlight();
   const running = inFlight.get(model);
   if (running) return running;
   const check = fetchOpenMeteoJson(modelMetaUrl(model), "Model metadata")
     .then((body) => {
-      // A failed read keeps the last run learnt: a run once ready stays ready, so it is still a true lower bound. For the
-      // same reason the known run never goes back: for about ten minutes after a run Open-Meteo's servers disagree, and
-      // one that lags would otherwise make series fetched before the newer run look current again.
-      const readyAt = latest(runReadyAt(body), known.get(model)?.readyAt ?? null);
-      known.set(model, { checkedAt: Date.now(), readyAt });
-      return readyAt;
+      // A failed read keeps the last run learnt, and when it was learnt: a run once ready stays ready, but a newer one may
+      // come out unseen, so it is trusted only RUN_KNOWN_FOR_MS from the last good read. The known run never goes back:
+      // for about ten minutes after a run Open-Meteo's servers disagree, and one that lags would otherwise make series
+      // fetched before the newer run look current again.
+      const read = runReadyAt(body);
+      const previous = known.get(model);
+      const checkedAt = Date.now();
+      known.set(model, {
+        checkedAt,
+        learntAt: read == null ? (previous?.learntAt ?? -Infinity) : checkedAt,
+        readyAt: latest(read, previous?.readyAt ?? null),
+      });
+      return latestRunReadyAt(model, checkedAt);
     })
     .finally(() => inFlight.delete(model));
   inFlight.set(model, check);
@@ -63,14 +74,21 @@ export function checkModelRun(model: MarineModel, now = Date.now()): Promise<num
 }
 
 /**
- * checkModelRun, waiting at most waitMs in all per request on a worker (every load in the request shares one deadline):
- * a request that needs the run (a cold isolate's first page) must not sit through a slow metadata host's whole timeout.
+ * checkModelRun, waiting at most waitMs in all per request on a worker (every load in the request shares one deadline),
+ * and only while no run is trusted (latestRunReadyAt): a request that needs the run (a cold isolate's first page) must
+ * not sit through a slow metadata host's whole timeout.
  * Past the deadline it gets what was known before, null when nothing was (the caller then refreshes by age, as before
  * runs were known), and the check carries on behind the response.
  */
 export function checkModelRunWithin(model: MarineModel, waitMs: number, now = Date.now()): Promise<number | null> {
   const last = known.get(model);
-  if (last && now - last.checkedAt < CHECK_EVERY_MS) return Promise.resolve(last.readyAt);
+  if (last && now - last.checkedAt < CHECK_EVERY_MS) return Promise.resolve(latestRunReadyAt(model, now));
+  // A run still trusted needs no wait: the new read goes on behind the response.
+  const trusted = latestRunReadyAt(model, now);
+  if (trusted != null) {
+    runInBackground(checkModelRun(model, now));
+    return Promise.resolve(trusted);
+  }
   // Off a worker there is no request to share a deadline with: each call waits on its own.
   const deadlines = workerEnv() ? waitDeadlines() : new Map<MarineModel, number>();
   const deadline = deadlines.get(model) ?? now + waitMs;
