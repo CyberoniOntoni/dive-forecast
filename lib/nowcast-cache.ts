@@ -23,7 +23,8 @@ import type { Atoll, Site, StoreData } from "./types";
 const RETRY_MS = 5 * 60 * 1000;
 const KEY_PREFIX = "nowcast/";
 /** Maldives time is UTC+5 all year. */
-const MALDIVES_OFFSET_MS = 5 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const MALDIVES_OFFSET_MS = 5 * HOUR_MS;
 /** How long a data centre keeps its copy of an hour's list: the hour, and a little over for clock skew. */
 const EDGE_SECONDS = 65 * 60;
 /** A data centre's copy that is not current is checked against R2 at most this often per isolate. */
@@ -54,7 +55,7 @@ type Plan = {
   current: boolean;
 };
 
-/** When this isolate last checked each hour's list against R2: plain times, shared across requests. */
+/** When this isolate last checked each hour's list against R2: plain times, shared across requests, pruned to recent hours. */
 const lastChecked = new Map<string, number>();
 
 /**
@@ -108,9 +109,11 @@ export async function mapNowcasts(
   /** True once per CHECK_EVERY_MS per hour's list in this isolate: requests in between leave the check to it. */
   const claimCheck = () => {
     // A check "in the future" means the clock went back: it does not hold the next one up.
-    const since = Date.now() - (lastChecked.get(key) ?? 0);
+    const now = Date.now();
+    const since = now - (lastChecked.get(key) ?? 0);
     if (since >= 0 && since < CHECK_EVERY_MS) return false;
-    lastChecked.set(key, Date.now());
+    for (const [other, at] of lastChecked) if (now - at > HOUR_MS) lastChecked.delete(other);
+    lastChecked.set(key, now);
     return true;
   };
   const edge = parseSaved(await edgeRead(key));

@@ -47,7 +47,8 @@ export function stampOf(...parts: readonly string[]): string {
 const fileStamps = new Map<DataFile, { text: string; stamp: string }>();
 
 /**
- * Set at build time (next.config.ts): a new one each deploy. Empty where nothing set it (tests, a dev server).
+ * Set at build time (next.config.ts): a new one each build or dev server start, unless the environment sets one. Empty
+ * where nothing set it (tests).
  */
 const DEPLOY_STAMP = process.env.DEPLOY_STAMP ?? "";
 

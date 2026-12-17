@@ -110,6 +110,8 @@ type HourlyColumns = {
  * When both fail or their hours are stale, the last cached series is used and marked stale.
  * A seaward point still pending its first fetch (wait: false) is unavailable, not failed: the fallback point's tide
  * and drift would show as the site's own.
+ * Every point it fetches counts in options.reads: a fallback taken because the seaward point failed leaves the read
+ * incomplete, so a saved build tries the site again soon and its own series joins once the point is back.
  */
 export async function siteMarineHours(
   lat: number,
@@ -118,20 +120,6 @@ export async function siteMarineHours(
   fallbackLat: number,
   fallbackLon: number,
   options: FetchOptions = {},
-): Promise<MarineFetch> {
-  // Only the series the hours are made from counts as read: a failed seaward point that the fallback covers does not.
-  const fetched = await siteMarineFetch(lat, lon, inwardBearingDeg, fallbackLat, fallbackLon, { ...options, reads: undefined });
-  addSeriesReads(options.reads, readOf(fetched));
-  return fetched;
-}
-
-async function siteMarineFetch(
-  lat: number,
-  lon: number,
-  inwardBearingDeg: number,
-  fallbackLat: number,
-  fallbackLon: number,
-  options: FetchOptions,
 ): Promise<MarineFetch> {
   const point = seawardPoint(lat, lon, inwardBearingDeg, options.seawardKm);
   const seaward = await fetchMarine(point.lat, point.lon, options);

@@ -72,14 +72,14 @@ export function nearestForecastHour(
  */
 export type NowcastInput = { site: Site; reports: Report[]; stamp: string };
 
-export function nowcastInputs(sites: readonly Site[]): NowcastInput[] {
+export function nowcastInputs(sites: readonly Site[], stamped = true): NowcastInput[] {
   // The map list can include a pin the diver just added. Its neighbours come from the published catalog.
   const mates = readCatalog().sites;
   const reports = forecastReportsForFlows(sites, mates);
   return sites.map((site, at) => ({
     site,
     reports: reports[at],
-    stamp: stampOf(JSON.stringify(site, forecastFields), JSON.stringify(reports[at])),
+    stamp: stamped ? stampOf(JSON.stringify(site, forecastFields), JSON.stringify(reports[at])) : "",
   }));
 }
 
@@ -116,7 +116,8 @@ export function nowcastSites(
   maldivesWall: string,
   options: FetchOptions = { wait: false },
 ): Promise<SiteNowcast[]> {
-  return nowcastsFor(nowcastInputs(sites), atolls, maldivesWall, options).then((made) => made.map(({ nowcast }) => nowcast));
+  // Nothing here keeps a list, so its inputs are not stamped.
+  return nowcastsFor(nowcastInputs(sites, false), atolls, maldivesWall, options).then((made) => made.map(({ nowcast }) => nowcast));
 }
 
 /** A nowcast, and what its load read; null for one kept as it was. */
