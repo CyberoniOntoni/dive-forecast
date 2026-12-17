@@ -12,19 +12,23 @@ enum class BaseMap(val label: String) {
 
 /**
  * The web map's overlays (lib/map-layers.ts OVERLAYS), in its menu order. The current flow, the coordinate grid and the
- * place names start on, over the satellite base (the web also starts seamarks on; on a phone they crowd the badges). [key] is the web's id and the
+ * atoll and island names start on, over the satellite base (the web also starts seamarks on; on a phone they crowd the badges). [key] is the web's id and the
  * saved preference's name.
  */
 enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean, val atlas: AtlasOverlay? = null) {
   Seamarks("seamarks", "Seamarks", false),
-  ReefOutline("reefOutline", "Reef outline", false, AtlasOverlay.ReefOutline),
-  ReefZones("reefZones", "Reef zones", false, AtlasOverlay.ReefZones),
-  BottomTypes("bottomTypes", "Bottom types", false, AtlasOverlay.BottomTypes),
   Shelter("shelter", "Sheltered water", false),
   Flow("flow", "Current flow", true),
   Grid("grid", "Coordinate grid", true),
-  Names("names", "Place names", true),
+  AtollNames("atollNames", "Atoll names", true),
+  IslandNames("islandNames", "Island names", true),
+  ReefOutline("reefOutline", "Reef outline", false, AtlasOverlay.ReefOutline),
+  ReefZones("reefZones", "Reef zones", false, AtlasOverlay.ReefZones),
+  BottomTypes("bottomTypes", "Bottom types", false, AtlasOverlay.BottomTypes),
 }
+
+/** The menu heading over the Atlas overlays, which come last and together: the web's OVERLAY_GROUPS.reef. */
+const val REEF_MAP_HEADING = "Reef map (Allen Coral Atlas)"
 
 /** The map layers a diver can switch, as the web map's layer menu: one base, and overlays on or off each. */
 data class MapLayers(
@@ -40,8 +44,11 @@ data class MapLayers(
   val flow: Boolean
     get() = MapOverlay.Flow in overlays
 
-  val names: Boolean
-    get() = MapOverlay.Names in overlays
+  val atollNames: Boolean
+    get() = MapOverlay.AtollNames in overlays
+
+  val islandNames: Boolean
+    get() = MapOverlay.IslandNames in overlays
 
   /** The Atlas overlays switched on. */
   val atlas: Set<AtlasOverlay>
@@ -50,10 +57,10 @@ data class MapLayers(
   /**
    * The map and data credits for what is on, as the web's attribution control lists them: the base, our Sentinel-2
    * imagery where saved atolls put it under the satellite base, seamarks, the Atlas, the forecast's own data, then the
-   * island names (only once the names file holds some: the atoll names are the catalog's own), which the web adds last,
-   * once the file has loaded.
+   * island names while they show ([namesLoaded]: once the names file holds some; the atoll names are the catalog's own),
+   * which the web adds last, once the file has loaded.
    */
-  fun credits(imagery: Boolean = false, islandNames: Boolean = false): List<String> =
+  fun credits(imagery: Boolean = false, namesLoaded: Boolean = false): List<String> =
     listOfNotNull(
       when (base) {
         BaseMap.Satellite -> SATELLITE_CREDIT
@@ -64,7 +71,7 @@ data class MapLayers(
       SEAMARKS_CREDIT.takeIf { MapOverlay.Seamarks in overlays },
       AtlasOverlay.CREDIT.takeIf { atlas.isNotEmpty() },
       DATA_CREDIT,
-      PLACE_NAMES_CREDIT.takeIf { names && islandNames },
+      PLACE_NAMES_CREDIT.takeIf { islandNames && namesLoaded },
     )
 
   fun toggled(overlay: MapOverlay): MapLayers = copy(overlays = if (overlay in overlays) overlays - overlay else overlays + overlay)
@@ -94,9 +101,11 @@ object MapLayersPrefs {
   fun read(context: Context): MapLayers {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     if (prefs.getInt("defaults", 1) < DEFAULTS_VERSION) prefs.edit().clear().putInt("defaults", DEFAULTS_VERSION).apply()
+    // The one "Place names" overlay before it split in two: its choice carries over to both, until each is picked.
+    val names = if (prefs.contains(OLD_NAMES_KEY)) prefs.getBoolean(OLD_NAMES_KEY, true) else null
     return MapLayers(
       base = BaseMap.entries.firstOrNull { it.name == prefs.getString("base", null) } ?: BaseMap.Satellite,
-      overlays = MapOverlay.entries.filter { prefs.getBoolean(it.key, it.defaultOn) }.toSet(),
+      overlays = MapOverlay.entries.filter { prefs.getBoolean(it.key, it.namesDefault(names)) }.toSet(),
     )
   }
 
@@ -104,8 +113,14 @@ object MapLayersPrefs {
     val editor =
       context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("defaults", DEFAULTS_VERSION).putString("base", layers.base.name)
     MapOverlay.entries.forEach { editor.putBoolean(it.key, it in layers.overlays) }
-    editor.apply()
+    editor.remove(OLD_NAMES_KEY).apply()
   }
+
+  private const val OLD_NAMES_KEY = "names"
+
+  /** An overlay's default: for the two name layers, the old Place names choice where one was saved. */
+  private fun MapOverlay.namesDefault(names: Boolean?): Boolean =
+    if (names != null && (this == MapOverlay.AtollNames || this == MapOverlay.IslandNames)) names else defaultOn
 }
 
 /** The atoll picked on the map, kept between launches in shared prefs "map-atoll"; "" for all atolls. */

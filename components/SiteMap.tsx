@@ -19,6 +19,7 @@ import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
 import { addMapLayers } from "@/lib/map-layers";
+import type { ScreenBox } from "@/lib/place-names";
 import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
 import { nowcastGlance, webPinOpacity, type NowcastGlance } from "@/lib/nowcast-glance";
 import { SkipLink } from "@/components/SkipLink";
@@ -157,14 +158,11 @@ function mountDiveMap(
   map: LeafletMapType;
   pins: MarkerClusterGroup;
   setFlowArrows: (time: string, arrows: FlowArrows) => void;
+  redrawNames: () => void;
   destroy: () => void;
 } {
   const map = L.map(container, { zoomControl: false });
   L.control.zoom({ position: "topright" }).addTo(map);
-  const { readSea, setFlowArrows } = addMapLayers(L, map, {
-    shelter: { load: getShelter, shapes: getShelterShapes, point: getShelterPoint },
-    flow: { load: getFlowField, shapes: getFlowShapes },
-  });
   const pins = L.markerClusterGroup({
     disableClusteringAtZoom: CLUSTER_UNTIL_ZOOM,
     maxClusterRadius: 48,
@@ -172,7 +170,14 @@ function mountDiveMap(
     spiderfyOnMaxZoom: false,
     iconCreateFunction: (cluster) => clusterIcon(L, cluster.getChildCount()),
   });
+  const { readSea, setFlowArrows, redrawNames } = addMapLayers(L, map, {
+    shelter: { load: getShelter, shapes: getShelterShapes, point: getShelterPoint },
+    flow: { load: getFlowField, shapes: getFlowShapes },
+    pinBoxes: () => drawnPinBoxes(map, pins),
+  });
   pins.addTo(map);
+  // A zoom's bubbles split or merge after the move ends: the names are laid out again round where the pins settled.
+  pins.on("animationend", redrawNames);
 
   let stopGap: { center: ReturnType<LeafletMapType["getCenter"]>; zoom: number } | null = null;
   const reportView = () => {
@@ -221,6 +226,7 @@ function mountDiveMap(
     map,
     pins,
     setFlowArrows,
+    redrawNames,
     destroy: () => {
       resize.disconnect();
       detachCredits();
@@ -267,6 +273,31 @@ function attachSpotlight(L: LeafletLib, map: LeafletMapType, item: SiteGlance): 
 /** The whole archipelago, for a first visit when no sites are loaded (else the map opens on FIRST_VIEW). */
 function frameArchipelago(L: LeafletLib, map: LeafletMapType) {
   map.fitBounds(L.latLngBounds([L.latLng(-0.7, 72.6), L.latLng(7.1, 73.8)]));
+}
+
+/**
+ * The boxes on screen of the pins and bubbles drawn now, each with all it shows (a pin's strength word hangs below it),
+ * for the place names to keep clear of.
+ */
+function drawnPinBoxes(map: LeafletMapType, pins: MarkerClusterGroup): ScreenBox[] {
+  const drawn = new Set<HTMLElement>();
+  for (const marker of pins.getLayers() as Marker[]) {
+    const element = (pins.getVisibleParent(marker) as Marker | null)?.getElement();
+    if (element) drawn.add(element);
+  }
+  const origin = map.getContainer().getBoundingClientRect();
+  return [...drawn].map((element) => {
+    const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const part of [element, ...element.querySelectorAll("*")]) {
+      const rect = part.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      box.left = Math.min(box.left, rect.left - origin.left);
+      box.top = Math.min(box.top, rect.top - origin.top);
+      box.right = Math.max(box.right, rect.right - origin.left);
+      box.bottom = Math.max(box.bottom, rect.bottom - origin.top);
+    }
+    return box;
+  }).filter((box) => box.left < box.right);
 }
 
 /** A numbered bubble for several pins; tapping it zooms in (the cluster group's default). */
@@ -402,6 +433,7 @@ const LeafletMap = dynamic(
       const mapRef = useRef<LeafletMapType | null>(null);
       const pinsRef = useRef<MarkerClusterGroup | null>(null);
       const setFlowRef = useRef<((time: string, arrows: FlowArrows) => void) | null>(null);
+      const redrawNamesRef = useRef<(() => void) | null>(null);
       const onViewRef = useRef(onView);
       const markersRef = useRef<Marker[]>([]);
       const draftMarkerRef = useRef<CircleMarker | null>(null);
@@ -449,6 +481,7 @@ const LeafletMap = dynamic(
         mapRef.current = mounted.map;
         pinsRef.current = mounted.pins;
         setFlowRef.current = mounted.setFlowArrows;
+        redrawNamesRef.current = mounted.redrawNames;
         setMapEpoch((epoch) => epoch + 1);
         return mounted.destroy;
       // eslint-disable-next-line react-hooks/exhaustive-deps -- W4 mounts the canvas once; marker sync is the next effect.
@@ -466,12 +499,14 @@ const LeafletMap = dynamic(
             marker.setIcon(pinIcon(L, item.glance, showStrength, item.age));
             marker.setTooltipContent(escapeHtml(withAge(item.glance.spoken, item.age)));
           }
-          return;
+        } else {
+          pins.clearLayers();
+          markersRef.current = placeSiteMarkers(L, pins, siteGlances, showStrength, (id) => {
+            onOpenRef.current(id);
+          });
         }
-        pins.clearLayers();
-        markersRef.current = placeSiteMarkers(L, pins, siteGlances, showStrength, (id) => {
-          onOpenRef.current(id);
-        });
+        // The pins changed (a strength word under each, or new pins): the place names make room round them again.
+        redrawNamesRef.current?.();
       }, [siteGlances, mapEpoch, showStrength]);
 
       // The flow animation follows the pins: the same hour, and each channel's and wall's arrow.

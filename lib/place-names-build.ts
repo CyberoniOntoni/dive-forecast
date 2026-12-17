@@ -216,26 +216,40 @@ export type OverpassElement = {
   tags?: Record<string, string>;
 };
 
+/**
+ * Hand fixes to OpenStreetMap's names (data/sources/island-names.json), by element ("way/19882193"): the island's own
+ * name for one OSM names by a resort's brand, and names to leave out.
+ */
+export type IslandNameFixes = { rename: Readonly<Record<string, string>>; drop: readonly string[] };
+
 /** Land polygons (data/islands.json) with their boxes, to size a name given only as a point. */
 export type Land = { areaHa: number; ring: Ring; box: RingBox };
 
 /**
  * Island names from OpenStreetMap (place=island or islet, with a name), each at a point on the island with its area.
- * The English name is used where OSM has one, else the name, and only when the map's font can draw it. An outline (a
+ * The island's own name is used, never a resort's brand ([islandName]), and only when the map's font can draw it. An outline (a
  * closed way, or a multipolygon's outer rings joined up, less the inner rings inside them) gives both; a name given as
  * a point, or on an outline that does not close, takes its area from the land polygon round it (none: 0 ha, so it shows
  * only zoomed in; the land data marks no lagoons, so a ring island named only by a point counts its lagoon in). Where
  * one island is named twice (a point and an outline, or a way and a multipolygon), an outline is kept over a point and
  * the bigger outline over a smaller one, unless another tracing of the biggest outline's shore (within 0.5%) knows its
- * lagoon: then that one.
+ * lagoon: then that one. One island mapped twice under two names (each name's point on the other's shape: "Maafushi"
+ * and "Maafushi Island", "Vagaru" and "Van'gaaru") keeps the shorter name.
  */
-export function islandNames(elements: readonly OverpassElement[], land: readonly Land[]): IslandName[] {
+export function islandNames(
+  elements: readonly OverpassElement[],
+  land: readonly Land[],
+  fixes: IslandNameFixes = { rename: {}, drop: [] },
+): IslandName[] {
+  const dropped = new Set(fixes.drop);
   // Each name with the shape it was measured on (its outline, else the land polygon round its point), to tell one island
   // named twice from two islands of one name.
   // outerHa ranks one island named twice: a multipolygon less its lagoon against a plain way round the same shore.
   const found: { island: IslandName; rings: Ring[]; land: Land | null; outerHa: number; holes: number }[] = [];
   for (const element of elements) {
-    const name = pickName(element.tags);
+    const key = `${element.type}/${element.id}`;
+    if (dropped.has(key)) continue;
+    const name = fixes.rename[key] ?? islandName(element.tags);
     if (!name) continue;
     let point: [number, number] | null = null;
     let areaHa = 0;
@@ -287,14 +301,22 @@ export function islandNames(elements: readonly OverpassElement[], land: readonly
   // lagoon). Of the outlines the biggest is kept, unless another tracing of its shore (two tracings differ a little)
   // knows lagoons it leaves out: then the one that knows most.
   const sameShore = (a: number, b: number) => Math.abs(a - b) <= 0.005 * Math.max(a, b);
-  return groups.map((group) => {
+  const kept = groups.map((group) => {
     const outlines = group.filter((entry) => entry.rings.length > 0);
-    if (outlines.length === 0) return group[0].island;
+    if (outlines.length === 0) return group[0];
     let best = outlines[0];
     // Only a tracing of the biggest outline's own shore can take its place: a smaller island inside it never does.
     for (const entry of outlines) if (entry.holes > best.holes && sameShore(entry.outerHa, outlines[0].outerHa)) best = entry;
-    return best.island;
+    return best;
   });
+  // One island under two names: the shorter name stays; on a tie the first, the bigger shore (entries go biggest first).
+  const merged: Entry[] = [];
+  for (const entry of kept) {
+    const twin = merged.findIndex((other) => namedTwice(other, entry));
+    if (twin < 0) merged.push(entry);
+    else if (entry.island.name.length < merged[twin].island.name.length) merged[twin] = entry;
+  }
+  return merged.map((entry) => entry.island);
 }
 
 /** A name with no shape this close to another of its name is the same island (a point put on the beach). */
@@ -310,9 +332,7 @@ type Entry = { island: IslandName; rings: Ring[]; land: Land | null };
  * shape or point (a name put on the beach just off the outline).
  */
 function sameIsland(a: Entry, b: Entry): boolean {
-  const shape = (entry: Entry): readonly Ring[] => (entry.rings.length > 0 ? entry.rings : entry.land ? [entry.land.ring] : []);
-  const inside = (point: IslandName, rings: readonly Ring[]) => rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing));
-  const [shapeA, shapeB] = [shape(a), shape(b)];
+  const [shapeA, shapeB] = [shapeOf(a), shapeOf(b)];
   if (inside(a.island, shapeB) || inside(b.island, shapeA)) return true;
   if (shapeA.length > 0 && shapeB.length > 0) return false;
   const near = (point: IslandName, rings: readonly Ring[]) => rings.some((ring) => edgeKm(point.lat, point.lon, ring) < SAME_ISLAND_KM);
@@ -320,11 +340,59 @@ function sameIsland(a: Entry, b: Entry): boolean {
   return distanceKm(a.island, b.island) < SAME_ISLAND_KM;
 }
 
-function pickName(tags: Record<string, string> | undefined): string | null {
+/**
+ * Two entries of different names for one island: each one's point on the other's shape, and at least one of them with
+ * an outline of its own. Only one way round would be an islet on a bigger reef's outline (a "falhu" mapped as an island
+ * round its islets), which keeps both.
+ */
+function namedTwice(a: Entry, b: Entry): boolean {
+  // Two points on one land polygon prove nothing: islands joined by reclaimed land or a causeway share one.
+  if (a.rings.length === 0 && b.rings.length === 0) return false;
+  return inside(a.island, shapeOf(b)) && inside(b.island, shapeOf(a));
+}
+
+/** An entry's shape: its outline, else the land polygon round its point, else none. */
+function shapeOf(entry: Entry): readonly Ring[] {
+  return entry.rings.length > 0 ? entry.rings : entry.land ? [entry.land.ring] : [];
+}
+
+function inside(point: { lat: number; lon: number }, rings: readonly Ring[]): boolean {
+  return rings.some((ring) => pointInRing(point.lat, point.lon, ring as RimRing));
+}
+
+/**
+ * The name tags an island's name is read from, in order: the name (where the map's font draws it, it is the spelling
+ * mappers on the islands chose; "Nalaguraidhoo", not the resort's "Sun Island"), the English name (for a name in Thaana),
+ * then the other names it is known by.
+ */
+const NAME_KEYS = ["name", "name:en", "alt_name:en", "alt_name", "official_name", "loc_name", "old_name"] as const;
+
+/**
+ * The words of a resort's or hotel's brand, not an island's own name: "Holiday Inn Resort Kandooma Maldives", "Cheval
+ * Blanc Spa", "Velaa Private Island", "SAii Lagoon Maldives, Curio Collection by Hilton". A plain English island name
+ * ("Bird Island", "Dream Island") is not one.
+ */
+const BRAND = /\b(resorts?|hotels?|spa|maldives|private island|villas?|collection|marina|hilton)\b|&|\bby\s/i;
+
+/** Whether a name is a resort's brand rather than the island's own name. */
+export function brandName(name: string): boolean {
+  return BRAND.test(name);
+}
+
+/**
+ * The island's own name: the first of its name tags that is not a resort's brand and that the map's font can draw, with
+ * a backtick typed for an apostrophe ("Eh`mafushi") put right and a stray one at either end ("Vilimale'") left off. The
+ * apostrophes inside a name ("Maamin'gili") are the official Latin spelling's and stay. A resort island known only by
+ * its brand gets none.
+ */
+export function islandName(tags: Record<string, string> | undefined): string | null {
   if (!tags) return null;
-  for (const key of ["name:en", "name"]) {
-    const value = tags[key]?.trim();
-    if (value && drawableName(value)) return value;
+  for (const key of NAME_KEYS) {
+    const value = tags[key]
+      ?.replace(/`/g, "'")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s'’]+|[\s'’]+$/g, "");
+    if (value && !brandName(value) && drawableName(value)) return value;
   }
   return null;
 }

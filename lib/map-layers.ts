@@ -7,7 +7,8 @@ import {
   type AtlasTile,
   type AtlasTileEntry,
 } from "./atlas-overlays";
-import { placeNamesLayer } from "./place-names-layer";
+import type { ScreenBox } from "./place-names";
+import { placeNameLayers, type PlaceNameLayers } from "./place-names-layer";
 import { flowLayer, type FlowArrows, type FlowLayer, type FlowSource } from "./flow-layer";
 import { shelterLayer, type ShelterLayer, type ShelterSource } from "./shelter-layer";
 
@@ -26,7 +27,8 @@ export type OverlayId =
   | "shelter"
   | "flow"
   | "grid"
-  | "names";
+  | "atollNames"
+  | "islandNames";
 
 export type LayerChoice = { base: BaseId; overlays: Record<OverlayId, boolean> };
 
@@ -36,15 +38,20 @@ export const BASE_LAYERS: readonly { id: BaseId; label: string }[] = [
   { id: "none", label: "None" },
 ];
 
-export const OVERLAYS: readonly { id: OverlayId; label: string; defaultOn: boolean }[] = [
+/** A heading in the layer menu over the overlays that share it, which come last and together. */
+export type OverlayGroup = "reef";
+export const OVERLAY_GROUPS: Record<OverlayGroup, string> = { reef: "Reef map (Allen Coral Atlas)" };
+
+export const OVERLAYS: readonly { id: OverlayId; label: string; defaultOn: boolean; group?: OverlayGroup }[] = [
   { id: "seamarks", label: "Seamarks", defaultOn: true },
-  { id: "reefOutline", label: "Reef outline", defaultOn: false },
-  { id: "reefZones", label: "Reef zones", defaultOn: false },
-  { id: "bottomTypes", label: "Bottom types", defaultOn: false },
   { id: "shelter", label: "Sheltered water", defaultOn: false },
   { id: "flow", label: "Current flow", defaultOn: true },
   { id: "grid", label: "Coordinate grid", defaultOn: true },
-  { id: "names", label: "Place names", defaultOn: true },
+  { id: "atollNames", label: "Atoll names", defaultOn: true },
+  { id: "islandNames", label: "Island names", defaultOn: true },
+  { id: "reefOutline", label: "Reef outline", defaultOn: false, group: "reef" },
+  { id: "reefZones", label: "Reef zones", defaultOn: false, group: "reef" },
+  { id: "bottomTypes", label: "Bottom types", defaultOn: false, group: "reef" },
 ];
 
 export const DEFAULT_LAYER_CHOICE: LayerChoice = {
@@ -78,6 +85,13 @@ export function parseLayerChoice(raw: string | null | undefined): LayerChoice {
     for (const item of OVERLAYS) {
       const value = (overlays as Record<string, unknown>)[item.id];
       if (typeof value === "boolean") choice.overlays[item.id] = value;
+    }
+    // The one "Place names" overlay before it split in two: its choice carries over to both, until each is picked.
+    const names = (overlays as Record<string, unknown>).names;
+    if (typeof names === "boolean") {
+      for (const id of ["atollNames", "islandNames"] as const) {
+        if (typeof (overlays as Record<string, unknown>)[id] !== "boolean") choice.overlays[id] = names;
+      }
     }
   }
   return choice;
@@ -310,7 +324,14 @@ function baseLayer(L: LeafletLib, id: BaseId): Layer {
   return L.layerGroup();
 }
 
-function overlayLayer(L: LeafletLib, id: OverlayId, map: LeafletMap, shelter: ShelterLayer, flow: FlowLayer): Layer {
+function overlayLayer(
+  L: LeafletLib,
+  id: OverlayId,
+  map: LeafletMap,
+  shelter: ShelterLayer,
+  flow: FlowLayer,
+  names: PlaceNameLayers,
+): Layer {
   switch (id) {
     case "seamarks":
       return L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png", { maxZoom: 18, attribution: OPENSEAMAP });
@@ -324,19 +345,30 @@ function overlayLayer(L: LeafletLib, id: OverlayId, map: LeafletMap, shelter: Sh
       return flow.layer;
     case "grid":
       return coordinateGrid(L, map);
-    case "names":
-      return placeNamesLayer(L, map);
+    case "atollNames":
+      return names.layers.atolls;
+    case "islandNames":
+      return names.layers.islands;
   }
 }
 
-/** Adds the saved base and overlays, and a layer switcher under the zoom buttons that remembers what the viewer picks. */
+/**
+ * Adds the saved base and overlays, and a layer switcher under the zoom buttons that remembers what the viewer picks.
+ * `pinBoxes` gives the boxes of the pins on screen, for the place names to keep clear of; `redrawNames` lays the names
+ * out again once the pins have moved.
+ */
 export function addMapLayers(
   L: LeafletLib,
   map: LeafletMap,
-  options: { shelter?: ShelterSource; flow?: FlowSource } = {},
-): { readSea: (lat: number, lon: number) => boolean; setFlowArrows: (time: string, arrows: FlowArrows) => void } {
+  options: { shelter?: ShelterSource; flow?: FlowSource; pinBoxes?: () => readonly ScreenBox[] } = {},
+): {
+  readSea: (lat: number, lon: number) => boolean;
+  setFlowArrows: (time: string, arrows: FlowArrows) => void;
+  redrawNames: () => void;
+} {
   const shelter = shelterLayer(L, map, options.shelter);
   const flow = flowLayer(L, map, options.flow);
+  const names = placeNameLayers(L, map, options.pinBoxes);
   const choice = readLayerChoice();
   const bases: Record<string, Layer> = {};
   const overlays: Record<string, Layer> = {};
@@ -350,13 +382,13 @@ export function addMapLayers(
     if (item.id === choice.base) layer.addTo(map);
   }
   for (const item of OVERLAYS) {
-    const layer = overlayLayer(L, item.id, map, shelter, flow);
+    const layer = overlayLayer(L, item.id, map, shelter, flow, names);
     overlays[item.label] = layer;
     overlayByLabel.set(item.label, item.id);
     if (choice.overlays[item.id]) layer.addTo(map);
   }
 
-  const switcher = L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
+  const switcher = groupedLayers(L, bases, overlays).addTo(map);
   // Leaflet closes the list only on mouse-out or a map click. For the keyboard: Escape closes it and puts focus back on
   // its button, and tabbing out of it closes it, so the map key below it comes back up. Pointer use is left to Leaflet:
   // a press on a label can move focus to the map for a moment, which must not close the list under the finger.
@@ -387,7 +419,39 @@ export function addMapLayers(
   // Leaflet adds layers only once the map has its first view, and removes them all when it is torn down. Both fire
   // the switcher's events, so listen only in between: from the first view (after the initial adds) until unload.
   map.whenReady(() => listenForChoices(map, choice, baseByLabel, overlayByLabel));
-  return { readSea: shelter.read, setFlowArrows: flow.setArrows };
+  return { readSea: shelter.read, setFlowArrows: flow.setArrows, redrawNames: names.redraw };
+}
+
+/**
+ * Leaflet's layer menu with a heading over each group of overlays (OVERLAY_GROUPS). Leaflet rebuilds the list whenever
+ * a layer goes on or off, so the headings go back in after each rebuild, before the first item of their group.
+ */
+function groupedLayers(L: LeafletLib, bases: Record<string, Layer>, overlays: Record<string, Layer>): Control.Layers {
+  const firstOfGroup = new Map<string, string>(); // first item's label -> heading
+  const seen = new Set<OverlayGroup>();
+  for (const item of OVERLAYS) {
+    if (!item.group || seen.has(item.group)) continue;
+    seen.add(item.group);
+    firstOfGroup.set(item.label, OVERLAY_GROUPS[item.group]);
+  }
+  type Internals = { _update(): unknown; _overlaysList?: HTMLElement };
+  const Grouped = L.Control.Layers.extend({
+    _update(this: Internals) {
+      (L.Control.Layers.prototype as unknown as Internals)._update.call(this);
+      const list = this._overlaysList;
+      if (!list) return this;
+      for (const label of Array.from(list.querySelectorAll("label"))) {
+        const heading = firstOfGroup.get(label.textContent?.trim() ?? "");
+        if (!heading) continue;
+        const title = L.DomUtil.create("div", "dive-layers-group");
+        title.textContent = heading;
+        list.insertBefore(title, label);
+      }
+      return this;
+    },
+  });
+  const Layers = Grouped as unknown as typeof Control.Layers;
+  return new Layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false });
 }
 
 function listenForChoices(

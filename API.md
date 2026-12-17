@@ -427,7 +427,7 @@ files on the server rather than API endpoints; seamarks come straight from OpenS
 
 ### `GET /overlays/place-names.json` (static file)
 
-The "Place names" layer's names, written by `npm run place-names` (`lib/place-names.ts`; the app reads it in
+The "Atoll names" and "Island names" layers' names, written by `npm run place-names` (`lib/place-names.ts`; the app reads it in
 `domain/PlaceNames.kt` and keeps a copy for offline):
 
 ```json
@@ -440,8 +440,9 @@ The "Place names" layer's names, written by `npm run place-names` (`lib/place-na
 
 - `atolls[].areaHa` is the atoll's outline size; the bigger name wins where two collide. Optional (0).
 - `islands[].minZoom` is the web map's (Leaflet) zoom the name shows from, 11 to 13 by `areaHa`; the app's MapLibre
-  zoom is one less. Atoll names show below web zoom 11, island names from it; with no island names in the file the
-  atoll names show at every zoom.
+  zoom is one less. Atoll names show below web zoom 11, island names from it. App 1.0.9 and earlier, which show one
+  "Place names" layer, keep the atoll names at every zoom while the file has no island names.
+- Island names are each island's own name, never a resort's brand (hand fixes in `data/sources/island-names.json`).
 - New fields may be added; an app must ignore ones it does not know. Renaming or dropping a field, or changing a
   field's meaning, breaks installed apps: add a new field instead.
 

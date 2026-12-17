@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { atollNames, islandNames, type Land, type OverpassElement } from "../lib/place-names-build";
+import { atollNames, islandNames, type IslandNameFixes, type Land, type OverpassElement } from "../lib/place-names-build";
 import type { PlaceNames } from "../lib/place-names";
 import { ringBox } from "../lib/rim";
 
@@ -10,13 +10,15 @@ import { ringBox } from "../lib/rim";
  *
  * - atoll names: the catalog's atolls (data/sites.json), each placed in its lagoon on its outline from data/rims.json;
  * - island names: OpenStreetMap's place=island and place=islet names in the Maldives, from the Overpass API (needs
- *   network), each sized from its outline or from the land polygon round it (data/islands.json).
+ *   network), each sized from its outline or from the land polygon round it (data/islands.json), never by a resort's
+ *   brand, with the hand fixes in data/sources/island-names.json.
  *
  *   npm run place-names                    # atolls and islands
  *   npm run place-names -- --atolls-only   # atolls only; keeps the islands already in the file (no network)
  */
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, "public", "overlays", "place-names.json");
+/** Any Overpass server; OVERPASS_URL picks another where the main one is busy or blocked (one of its listed mirrors). */
 const OVERPASS = process.env.OVERPASS_URL ?? "https://overpass-api.de/api/interpreter";
 /** The islands file's box (scripts/islands.ts): the whole chain, Ihavandhippolhu to Addu. */
 const BBOX = "-1.0,72.4,7.3,74.0";
@@ -52,7 +54,8 @@ async function main(): Promise<void> {
     const land: Land[] = readJson<{ islands: { areaHa: number; ring: [number, number][] }[] }>(
       path.join(ROOT, "data", "islands.json"),
     ).islands.map((island) => ({ ...island, box: ringBox(island.ring) }));
-    islands = islandNames(await overpass(), land);
+    const fixes = readJson<IslandNameFixes>(path.join(ROOT, "data", "sources", "island-names.json"));
+    islands = islandNames(await overpass(), land, fixes);
   }
 
   const body: PlaceNames = { attribution: ATTRIBUTION, atolls, islands };

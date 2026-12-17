@@ -86,6 +86,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.iconPadding
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconOpacity
 import org.maplibre.android.style.layers.PropertyFactory.iconRotate
@@ -103,6 +104,8 @@ import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import org.maplibre.android.style.layers.PropertyFactory.textLetterSpacing
 import org.maplibre.android.style.layers.PropertyFactory.textMaxWidth
 import org.maplibre.android.style.layers.PropertyFactory.textPadding
+import org.maplibre.android.style.layers.PropertyFactory.textRadialOffset
+import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchor
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.PropertyFactory.textTransform
 import org.maplibre.android.style.layers.PropertyFactory.rasterFadeDuration
@@ -183,7 +186,7 @@ fun SiteMapView(
   atlas: Map<AtlasOverlay, FeatureCollection> = emptyMap(),
   /** A box to frame, as when an atoll is picked; each new [MapFocus.count] moves the map once. */
   focus: MapFocus? = null,
-  /** The island and atoll names to draw (PlaceNames.labels); empty draws none. */
+  /** The island and atoll names to draw (PlaceNames.labels, of the name layers that are on); empty draws none. */
   placeNames: List<PlaceLabel> = emptyList(),
   /** The phone's animations are off: the arrows hold still and very strong sites keep a steady ring. */
   reducedMotion: Boolean = false,
@@ -323,7 +326,6 @@ fun SiteMapView(
 
   LaunchedEffect(style, placeNames) {
     val s = style ?: return@LaunchedEffect
-    s.getLayer(PLACE_ATOLLS)?.maxZoom = PlaceNames.atollsUntil(placeNames).toFloat()
     s.getSourceAs<GeoJsonSource>(PLACE_NAMES)?.setGeoJson(placeFeatures(placeNames))
   }
 
@@ -661,6 +663,22 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
       )
       .withFilter(has("point_count"))
   )
+  // Nothing to see: each badge's and bubble's room, from where island names start, so an island's name moves off a pin
+  // or a bubble, or is left out, and never sits under one (the web's keepClear). Atoll names, further out, stay in
+  // their lagoons under the bubbles, as on the web. Under the site names, so they are placed first and keep their spot
+  // just below their own badge: MapLibre places the higher layers first.
+  style.addLayerBelow(
+    SymbolLayer(PIN_ROOM, SOURCE)
+      .withProperties(
+        iconImage(ICON_NONE),
+        iconOpacity(0f),
+        iconAllowOverlap(true),
+        iconIgnorePlacement(false),
+        iconPadding(PIN_ROOM_PADDING),
+      )
+      .apply { minZoom = PlaceNames.atollsUntil.toFloat() },
+    NAMES,
+  )
   // The site the page sent the diver to see: a foam ring round its badge, under the names so it leaves the label
   // readable. Wider than a bubble, so it still shows where the site is when it has merged into one.
   style.addSource(GeoJsonSource(HIGHLIGHT_SOURCE, FeatureCollection.fromFeatures(emptyList())))
@@ -676,6 +694,9 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
     NAMES,
   )
 }
+
+/** Round the 14 dp dot, the room a badge (26 dp across) or a bubble (24 dp) takes, and a little more. */
+private const val PIN_ROOM_PADDING = 8f
 
 /** A badge's radius in dp at each zoom, times [scale]: 13 dp (26 dp across) from zoom 13, smaller over the chain. */
 private fun badgeRadius(scale: Float) =
@@ -730,6 +751,16 @@ private const val GRID_LINES = "grid-lines"
 private const val GRID_LABELS = "grid-labels"
 private const val PLACE_NAMES = "place-names"
 private const val PLACE_ATOLLS = "place-names-atolls"
+private const val PIN_ROOM = "pin-room"
+
+/**
+ * Where a name sits round its point, the first that is clear: on it, else above it, else below it (the web's
+ * placeLabels order), PlaceNames.LABEL_SHIFT_EM off the point.
+ */
+private val NAME_ANCHORS = arrayOf(Property.TEXT_ANCHOR_CENTER, Property.TEXT_ANCHOR_BOTTOM, Property.TEXT_ANCHOR_TOP)
+
+/** A text width no name reaches, in ems: the names carry their own line breaks (PlaceNames.lines), as on the web. */
+private const val NO_WRAP = 100f
 
 /**
  * Atoll names: blue capitals, as the web's .dive-place-atoll; island names sand-coloured, as the web's .dive-place-label
@@ -741,10 +772,12 @@ private val ATOLL_NAME_COLOR = 0xFFBFE3F7.toInt()
 private val ISLAND_NAME_COLOR = 0xFFEADFC4.toInt()
 
 /**
- * The "Place names" overlay, over the grid and under the pins (the web draws them under the pins too): atoll names up
- * to the zoom island names start (or all the way in, with no island names: the names' data sets it), island names from
- * their own zoom on, one layer per zoom step. MapLibre leaves out a name that would touch another; the layers higher up,
- * and the bigger names within one (their rank), are placed first, and the site names, above them all, win over both.
+ * The "Atoll names" and "Island names" layers, over the grid and under the pins (the web draws them under the pins too):
+ * atoll names up to the zoom island names start, island names from their own zoom on, one layer per zoom step; which
+ * names are given decides which layers show (MapScreen). MapLibre leaves out a name that would touch another; the layers
+ * higher up, and the bigger names within one (their rank), are placed first, and the site names, above them all, win
+ * over both; so do the pins and bubbles over island names (PIN_ROOM): an island name whose point one covers moves just
+ * above or below it where that is clear.
  */
 private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
   style.addSource(GeoJsonSource(PLACE_NAMES, FeatureCollection.fromFeatures(emptyList())))
@@ -759,8 +792,10 @@ private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
           textHaloColor(colors.ink.toArgb()),
           textHaloWidth(1.4f),
           textLetterSpacing(0.02f),
-          textMaxWidth(8f),
+          textMaxWidth(NO_WRAP),
           textPadding(4f),
+          textVariableAnchor(NAME_ANCHORS),
+          textRadialOffset(PlaceNames.LABEL_SHIFT_EM),
           symbolSortKey(get("rank")),
         )
         .withFilter(all(eq(get("atoll"), literal(false)), eq(get("minZoom"), literal(from))))
@@ -778,12 +813,14 @@ private fun addPlaceNameLayers(style: Style, colors: CurrentColors) {
         textHaloWidth(1.4f),
         textTransform(Property.TEXT_TRANSFORM_UPPERCASE),
         textLetterSpacing(0.12f),
-        textMaxWidth(10f),
+        textMaxWidth(NO_WRAP),
         textPadding(4f),
+        textVariableAnchor(NAME_ANCHORS),
+        textRadialOffset(PlaceNames.LABEL_SHIFT_EM),
         symbolSortKey(get("rank")),
       )
       .withFilter(eq(get("atoll"), literal(true)))
-      .apply { maxZoom = PlaceNames.mapZoom(PlaceNames.ISLAND_NAMES_FROM_ZOOM).toFloat() }
+      .apply { maxZoom = PlaceNames.atollsUntil.toFloat() }
   )
 }
 
@@ -791,7 +828,7 @@ private fun placeFeatures(labels: List<PlaceLabel>): FeatureCollection =
   FeatureCollection.fromFeatures(
     labels.map { label ->
       Feature.fromGeometry(Point.fromLngLat(label.lon, label.lat)).apply {
-        addStringProperty("name", label.name)
+        addStringProperty("name", label.text)
         addBooleanProperty("atoll", label.atoll)
         addNumberProperty("minZoom", label.minZoom)
         addNumberProperty("rank", label.rank)

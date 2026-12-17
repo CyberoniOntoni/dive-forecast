@@ -90,7 +90,7 @@ fun MapKeyPanel(
   atlasZoomedOut: Set<AtlasOverlay>,
   flow: FlowUiState,
   modifier: Modifier = Modifier,
-  islandNames: Boolean = false,
+  namesLoaded: Boolean = false,
 ) {
   val colors = CurrentTheme.colors
   Surface(modifier.widthIn(max = 280.dp), shape = RoundedCornerShape(14.dp), color = colors.glass, contentColor = colors.foam) {
@@ -120,7 +120,7 @@ fun MapKeyPanel(
         Text(if (creditsOpen) "  ▾" else "  ▸", style = MaterialTheme.typography.bodySmall)
       }
       if (creditsOpen) {
-        Text(layers.credits(imagery, islandNames).joinToString(". "), style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.85f))
+        Text(layers.credits(imagery, namesLoaded).joinToString(". "), style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.85f))
       }
     }
   }

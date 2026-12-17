@@ -213,9 +213,12 @@ class OfflineAreasTest {
     offline.save("north-male")
     withTimeout(10_000) { offline.areas.first { it.isNotEmpty() } }
     // Removed and saved again at once: the removal's clean-up must not undo the new save halfway.
-    offline.remove("north-male")
+    val removal = offline.remove("north-male")
     offline.save("north-male")
-    withTimeout(10_000) { offline.saving.first { it.isEmpty() && offline.areas.value.isNotEmpty() } }
+    // Once the removal is done the atoll is gone until the new save has finished, so this waits for that save (waiting
+    // on the flows alone could end before the removal had, while the atoll was still listed: a test that failed at times).
+    withTimeout(10_000) { removal.join() }
+    withTimeout(10_000) { offline.saving.first { it.isEmpty() && offline.areas.value.containsKey("north-male") } }
     assertTrue(offline.areas.value.containsKey("north-male"))
     assertNotNull(dao.rows["forecast/kuda-haa"])
   }

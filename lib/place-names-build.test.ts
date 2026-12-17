@@ -3,8 +3,10 @@ import { islandMinZoom } from "./place-names";
 import { pointInRing, ringBox } from "./rim";
 import {
   atollNames,
+  brandName,
   clipRingToBand,
   innerRings,
+  islandName,
   islandNames,
   labelPoint,
   mapAtollName,
@@ -374,5 +376,56 @@ describe("island names", () => {
       [],
     );
     expect(names).toHaveLength(2);
+  });
+
+  it("names a resort island by its own name, never the resort's brand", () => {
+    expect(islandName({ name: "Holiday Inn Resort Kandooma Maldives", "alt_name:en": "Kandooma Fushi" })).toBe("Kandooma Fushi");
+    expect(islandName({ name: "Lily Beach Resort & Spa", alt_name: "Huvahendhoo" })).toBe("Huvahendhoo");
+    expect(islandName({ name: "Fushivelavaru", "name:en": "Velaa Private Island" })).toBe("Fushivelavaru");
+    expect(islandName({ name: "Nalaguraidhoo", "name:en": "Sun Island" })).toBe("Nalaguraidhoo");
+    expect(islandName({ name: "ހުރާ", "name:en": "Huraa" })).toBe("Huraa");
+    expect(islandName({ name: "Eh`mafushi" })).toBe("Eh'mafushi");
+    expect(islandName({ name: "Vilimale'" })).toBe("Vilimale");
+    expect(islandName({ name: "Vilimale ' " })).toBe("Vilimale");
+    expect(islandName({ name: "Maamin'gili" })).toBe("Maamin'gili");
+    // Known only by its brand: no name at all.
+    expect(islandName({ name: "Cheval Blanc Spa" })).toBeNull();
+    expect(islandName({ name: "SAii Lagoon Maldives, Curio Collection by Hilton" })).toBeNull();
+    for (const plain of ["Bird Island", "Dream Island", "Kuda Bandos", "Hulhumalé", "Byadhoo"]) expect(brandName(plain)).toBe(false);
+  });
+
+  it("takes the hand fixes over OpenStreetMap's names", () => {
+    const elements: OverpassElement[] = [
+      { type: "way", id: 1, geometry: maafushi.map(([lat, lon]) => ({ lat, lon })), tags: { name: "Kuramathi Island Resort" } },
+      { type: "node", id: 2, lat: 4.3, lon: 73.6, tags: { name: "12 Blues" } },
+      { type: "node", id: 3, lat: 4.4, lon: 73.6, tags: { name: "Spa Island" } },
+    ];
+    const names = islandNames(elements, [], { rename: { "way/1": "Kuramathi", "node/3": "Ignored" }, drop: ["node/2", "node/3"] });
+    expect(names.map((name) => name.name)).toEqual(["Kuramathi"]);
+  });
+
+  it("keeps one name for an island mapped twice under two names, the shorter", () => {
+    const way = (id: number, name: string, ring: [number, number][]): OverpassElement => ({
+      type: "way",
+      id,
+      geometry: ring.map(([lat, lon]) => ({ lat, lon })),
+      tags: { name },
+    });
+    const names = islandNames([way(1, "Maafushi Island", maafushi), way(2, "Maafushi", square(3.9401, 73.4801, 0.0049))], []);
+    expect(names.map((name) => name.name)).toEqual(["Maafushi"]);
+    // An islet on a reef mapped as an island round it keeps its own name: its point is on the reef, not the other way.
+    const reef = way(3, "Giraavaru Falhu", square(4, 73, 0.02));
+    const islet = way(4, "Kudafushi", square(4.001, 73.001, 0.002));
+    expect(islandNames([reef, islet], []).map((name) => name.name).sort()).toEqual(["Giraavaru Falhu", "Kudafushi"]);
+  });
+
+  it("keeps both names of two islands named by points on one land polygon (joined by reclaimed land)", () => {
+    const joined = square(4.17, 73.5, 0.03);
+    const land = [{ areaHa: ringAreaHa(joined), ring: joined, box: ringBox(joined) }];
+    const elements: OverpassElement[] = [
+      { type: "node", id: 1, lat: 4.175, lon: 73.505, tags: { name: "Hulhulé" } },
+      { type: "node", id: 2, lat: 4.195, lon: 73.525, tags: { name: "Hulhumalé" } },
+    ];
+    expect(islandNames(elements, land).map((name) => name.name).sort()).toEqual(["Hulhulé", "Hulhumalé"]);
   });
 });

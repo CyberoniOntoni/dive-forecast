@@ -1,0 +1,30 @@
+{
+  "note": "Hand fixes to OpenStreetMap's island names for the map's Island names layer (npm run place-names, lib/place-names-build.ts). Keyed by OSM element (type/id). rename: the island's own name where OSM names it by a resort's brand (from the element's other name tags, or the island the resort is known to stand on); drop: a name that is no island's own and has no better one (an extra name of an island already named, a resort brand with no island name we can vouch for). Checked against OSM on 17 Dec 2026; a name the brand filter already handles needs no entry here.",
+  "rename": {
+    "way/19879282": "Maamunagau",
+    "way/19879364": "Muravandhoo",
+    "way/19879495": "Meedhupparu",
+    "way/19879545": "Manafaru",
+    "way/19879636": "Dhuni Kolhu",
+    "way/19879751": "Bodufushi",
+    "way/19881926": "Makunufushi",
+    "way/19881978": "Vadoo",
+    "way/19882154": "Kagi",
+    "way/19882164": "Kudafolhudhoo",
+    "way/19882193": "Angaga",
+    "way/19882196": "Vilamendhoo",
+    "way/19882766": "Maagau",
+    "way/249673003": "Kudadhoo",
+    "way/744474366": "Amingiri",
+    "way/1061975009": "Lobigili",
+    "way/1061977111": "Ailafushi",
+    "relation/9637303": "Ehmafushi",
+    "relation/14759254": "Kuramathi"
+  },
+  "drop": [
+    "node/4016298479",
+    "way/478773228",
+    "way/892318079",
+    "way/997685164"
+  ]
+}

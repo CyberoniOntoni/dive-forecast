@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LAYER_CHOICE,
   LAYER_STORAGE_KEY,
+  OVERLAYS,
   formatGridLabel,
   gridStep,
   gridValues,
@@ -21,13 +22,14 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("layer choice", () => {
-  it("starts on satellite with seamarks, the current flow, the coordinate grid and place names on", () => {
+  it("starts on satellite with seamarks, the current flow, the coordinate grid and both name layers on", () => {
     expect(DEFAULT_LAYER_CHOICE.base).toBe("satellite");
     expect(Object.entries(DEFAULT_LAYER_CHOICE.overlays).filter(([, on]) => on)).toEqual([
       ["seamarks", true],
       ["flow", true],
       ["grid", true],
-      ["names", true],
+      ["atollNames", true],
+      ["islandNames", true],
     ]);
   });
 
@@ -43,7 +45,8 @@ describe("layer choice", () => {
         shelter: true,
         flow: false,
         grid: true,
-        names: false,
+        atollNames: false,
+        islandNames: true,
       },
     };
     saveLayerChoice(choice, storage);
@@ -62,7 +65,16 @@ describe("layer choice", () => {
     expect(mixed.overlays).toEqual({ ...DEFAULT_LAYER_CHOICE.overlays, grid: true });
     // A choice saved before place names existed shows them, as the default.
     const older = parseLayerChoice(JSON.stringify({ base: "street", overlays: { grid: false } }));
-    expect(older.overlays.names).toBe(true);
+    expect(older.overlays.atollNames).toBe(true);
+    expect(older.overlays.islandNames).toBe(true);
+  });
+
+  it("carries the one Place names overlay's choice over to both name layers", () => {
+    expect(parseLayerChoice(JSON.stringify({ overlays: { names: false } })).overlays).toMatchObject({ atollNames: false, islandNames: false });
+    // Once a layer has its own choice, that one stands.
+    const picked = parseLayerChoice(JSON.stringify({ overlays: { names: false, islandNames: true } }));
+    expect(picked.overlays).toMatchObject({ atollNames: false, islandNames: true });
+    expect("names" in picked.overlays).toBe(false);
   });
 
   it("keeps working when storage throws or is missing", () => {
@@ -108,3 +120,16 @@ describe("coordinate grid", () => {
   });
 });
 
+
+describe("layer menu groups", () => {
+  it("keeps each group's overlays together at the end, so one heading above them covers just them", () => {
+    const groups = OVERLAYS.map((item) => item.group ?? null);
+    const firstGrouped = groups.findIndex((group) => group !== null);
+    expect(OVERLAYS.filter((item) => item.group === "reef").map((item) => item.id)).toEqual(["reefOutline", "reefZones", "bottomTypes"]);
+    expect(groups.slice(firstGrouped).every((group) => group !== null)).toBe(true);
+    for (const group of new Set(groups.filter(Boolean))) {
+      const at = groups.flatMap((g, i) => (g === group ? [i] : []));
+      expect(at[at.length - 1] - at[0]).toBe(at.length - 1);
+    }
+  });
+});

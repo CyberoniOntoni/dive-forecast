@@ -165,8 +165,15 @@ class DataRepository(
   /** The map's island and atoll names: kept like the forecast, so they show offline. */
   suspend fun placeNames(): PlaceNamesFile = placeNamesLoaded().value
 
-  /** The names file, saying whether it came from the phone's copy (no signal), so the map can ask again later. */
-  suspend fun placeNamesLoaded(): Loaded<PlaceNamesFile> = load(Keys.PLACE_NAMES, PlaceNamesFile.serializer()) { api.placeNamesText() }
+  /**
+   * The names file, saying whether it came from the phone's copy for want of signal, so the map can ask again later. A
+   * copy under a day old is used as it is: the file changes only when the names are rebuilt, so opening the map does not
+   * fetch it each time.
+   */
+  suspend fun placeNamesLoaded(): Loaded<PlaceNamesFile> {
+    cached(Keys.PLACE_NAMES, PlaceNamesFile.serializer(), null)?.takeIf { now() - it.savedAt in 0 until PLACE_NAMES_FRESH_MS }?.let { return it }
+    return load(Keys.PLACE_NAMES, PlaceNamesFile.serializer()) { api.placeNamesText() }
+  }
 
   /** An Atlas overlay's tile list: kept like the forecast, so reef shapes draw offline. */
   suspend fun atlasIndex(folder: String): AtlasIndex =
@@ -296,5 +303,8 @@ class DataRepository(
   companion object {
     /** As long as the server says the shapes keep (Cache-Control max-age, a day), so a redrawn outline reaches the phone as soon. */
     const val FLOW_SHAPES_FRESH_MS = 24 * 3_600_000L
+
+    /** How long the phone's copy of the place names is used without asking the server. */
+    const val PLACE_NAMES_FRESH_MS = 24 * 3_600_000L
   }
 }
