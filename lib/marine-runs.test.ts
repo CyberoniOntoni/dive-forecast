@@ -93,14 +93,19 @@ describe("refresh per SMOC run", () => {
     expect(series).toHaveLength(1);
   });
 
-  it("refreshes behind the response once the Maldives day turns, though the series is inside the TTL", async () => {
+  it("leaves a series due by the day's turn to the warm-up, and refreshes it behind a page once the warm-up missed it", async () => {
     // 00:30 Maldives time; the series was fetched at 23:30, an hour ago, and holds the newest run.
     vi.setSystemTime(Date.UTC(2026, 11, 16, 19, 30));
     await cachePoint(4.35, 73.35, Date.UTC(2026, 11, 16, 18, 30));
     const series = openMeteo({ runReadyAt: Date.UTC(2026, 11, 16, 6, 0) });
     await (await import("./model-runs")).checkModelRun("meteofrance_currents");
     const { fetchMarine } = await import("./marine");
-    // The page gets the copy it has at once; the next day's window comes in behind it, not at the next warm-up.
+    // The warm-up at :50 brings the next day's window in: a page does not start a refresh of its own before then.
+    expect(await fetchMarine(4.35, 73.35)).toMatchObject({ ok: true, fetchedAt: Date.UTC(2026, 11, 16, 18, 30) });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(series).toHaveLength(0);
+    // 01:20, and the warm-up has not refreshed it: the page gets the copy it has, and the refresh runs behind it.
+    vi.setSystemTime(Date.UTC(2026, 11, 16, 20, 20));
     expect(await fetchMarine(4.35, 73.35)).toMatchObject({ ok: true, fetchedAt: Date.UTC(2026, 11, 16, 18, 30) });
     await vi.waitFor(() => expect(series).toHaveLength(1));
   });
@@ -118,10 +123,27 @@ describe("refresh per SMOC run", () => {
   it("marks a series stale only once it is older than a missed run", async () => {
     await cachePoint(4.6, 73.6, NOW - 20 * HOUR);
     await cachePoint(4.7, 73.7, NOW - 31 * HOUR);
-    openMeteo({ runReadyAt: null });
+    openMeteo({ runReadyAt: NOW - 8 * HOUR });
+    await (await import("./model-runs")).checkModelRun("meteofrance_currents");
     const { fetchMarine } = await import("./marine");
     expect(await fetchMarine(4.6, 73.6)).toMatchObject({ ok: true, stale: false });
     expect(await fetchMarine(4.7, 73.7)).toMatchObject({ ok: true, stale: true });
+  });
+
+  it("marks a series stale by age while the run is unknown, as a series refreshed by age", async () => {
+    await cachePoint(4.65, 73.65, NOW - 20 * HOUR);
+    openMeteo({ runReadyAt: null });
+    const { fetchMarine } = await import("./marine");
+    expect(await fetchMarine(4.65, 73.65)).toMatchObject({ ok: true, stale: true });
+  });
+
+  it("forgets a run learnt over an hour ago, and goes back to refreshing by age", async () => {
+    await cachePoint(4.75, 73.75, NOW - 5.5 * HOUR);
+    openMeteo({ runReadyAt: NOW - 8 * HOUR });
+    const { checkModelRun, latestRunReadyAt } = await import("./model-runs");
+    await checkModelRun("meteofrance_currents");
+    vi.setSystemTime(NOW + 61 * MINUTE);
+    expect(latestRunReadyAt("meteofrance_currents")).toBeNull();
   });
 });
 
@@ -177,6 +199,24 @@ describe("one request per grid cell", () => {
     await Promise.all([fetchMarine(4.11, 73.11, WARM), fetchMarine(4.12, 73.12, WARM)]);
     expect(series).toHaveLength(2);
     expect(series.map((url) => new URL(url).searchParams.get("latitude")).sort()).toEqual(["4.11", "4.12"]);
+  });
+
+  it("has a point that was given its cell's series ask for itself again after a week", async () => {
+    await cachePoint(4.13, 73.13, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    await cachePoint(4.14, 73.14, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    const series = openMeteo({ runReadyAt: null, cell: CELL });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.13, 73.13, WARM);
+    await fetchMarine(4.14, 73.14, WARM);
+    expect(series).toHaveLength(1);
+    // The borrowed series keeps the time the point last asked for itself (here its cache file's own fetch).
+    expect((await cachedFile(4.14, 73.14)).cellCheckedAt).toBe(NOW - 5.5 * HOUR);
+    // A week on: the first point's own fetch is fresh enough to share, but the second asks for itself.
+    vi.setSystemTime(NOW - 5.5 * HOUR + 7 * 24 * HOUR);
+    await fetchMarine(4.13, 73.13, WARM);
+    await fetchMarine(4.14, 73.14, WARM);
+    expect(series.map((url) => new URL(url).searchParams.get("latitude"))).toEqual(["4.13", "4.13", "4.14"]);
+    expect((await cachedFile(4.14, 73.14)).cellCheckedAt).toBe(NOW - 5.5 * HOUR + 7 * 24 * HOUR);
   });
 
   it("never shares across points when a response names no cell", async () => {

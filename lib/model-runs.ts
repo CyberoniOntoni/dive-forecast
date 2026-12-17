@@ -1,4 +1,4 @@
-import { inFlightPerRequest, runInBackground } from "./cloudflare";
+import { inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { fetchOpenMeteoJson } from "./marine";
 
 /**
@@ -15,18 +15,26 @@ export type MarineModel = "meteofrance_currents" | "meteofrance_wave";
 const READY_AFTER_AVAILABLE_MS = 10 * 60 * 1000;
 /** How often an isolate asks again which run is newest. The metadata calls are free: they count toward no limit. */
 const CHECK_EVERY_MS = 10 * 60 * 1000;
+/**
+ * What an isolate learnt is trusted this long after it last asked: a newer run may be out since, and an isolate that
+ * stopped asking (on Node, pages never ask) goes back to refreshing by age rather than holding on to an old run.
+ */
+const RUN_KNOWN_FOR_MS = 60 * 60 * 1000;
 
 /** What this isolate last learnt per model: plain values, shared across requests (promises stay per request). */
 const known = new Map<MarineModel, { checkedAt: number; readyAt: number | null }>();
 /** Per request on a worker (perRequest): one metadata fetch in flight per model. */
 const checksInFlight = inFlightPerRequest<number | null>();
+/** Per request on a worker: when each model's wait (checkModelRunWithin) runs out, so a request waits once in all. */
+const waitDeadlines = perRequest(() => new Map<MarineModel, number>());
 
 /**
- * When the newest run of the model was ready to fetch (ms), as this isolate last learnt it; null when it has not
- * learnt it or the metadata could not be read. Never fetches.
+ * When the newest run of the model was ready to fetch (ms), as this isolate learnt it in the last RUN_KNOWN_FOR_MS;
+ * null when it has not, or the metadata could not be read. Never fetches.
  */
-export function latestRunReadyAt(model: MarineModel): number | null {
-  return known.get(model)?.readyAt ?? null;
+export function latestRunReadyAt(model: MarineModel, now = Date.now()): number | null {
+  const last = known.get(model);
+  return last && now - last.checkedAt < RUN_KNOWN_FOR_MS ? last.readyAt : null;
 }
 
 /**
@@ -45,7 +53,7 @@ export function checkModelRun(model: MarineModel, now = Date.now()): Promise<num
       // A failed read keeps the last run learnt: a run once ready stays ready, so it is still a true lower bound. For the
       // same reason the known run never goes back: for about ten minutes after a run Open-Meteo's servers disagree, and
       // one that lags would otherwise make series fetched before the newer run look current again.
-      const readyAt = latest(runReadyAt(body), latestRunReadyAt(model));
+      const readyAt = latest(runReadyAt(body), known.get(model)?.readyAt ?? null);
       known.set(model, { checkedAt: Date.now(), readyAt });
       return readyAt;
     })
@@ -55,18 +63,23 @@ export function checkModelRun(model: MarineModel, now = Date.now()): Promise<num
 }
 
 /**
- * checkModelRun, waiting at most waitMs for it: a request that needs the run (a cold isolate's first page) must not sit
- * through a slow metadata host's whole timeout. Past waitMs it gets what was known before, null when nothing was (the
- * caller then refreshes by age, as before runs were known), and the check carries on behind the response.
+ * checkModelRun, waiting at most waitMs in all per request on a worker (every load in the request shares one deadline):
+ * a request that needs the run (a cold isolate's first page) must not sit through a slow metadata host's whole timeout.
+ * Past the deadline it gets what was known before, null when nothing was (the caller then refreshes by age, as before
+ * runs were known), and the check carries on behind the response.
  */
 export function checkModelRunWithin(model: MarineModel, waitMs: number, now = Date.now()): Promise<number | null> {
   const last = known.get(model);
   if (last && now - last.checkedAt < CHECK_EVERY_MS) return Promise.resolve(last.readyAt);
+  // Off a worker there is no request to share a deadline with: each call waits on its own.
+  const deadlines = workerEnv() ? waitDeadlines() : new Map<MarineModel, number>();
+  const deadline = deadlines.get(model) ?? now + waitMs;
+  deadlines.set(model, deadline);
   const check = checkModelRun(model, now);
   runInBackground(check);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<number | null>((resolve) => {
-    timer = setTimeout(() => resolve(latestRunReadyAt(model)), waitMs);
+    timer = setTimeout(() => resolve(latestRunReadyAt(model)), Math.max(0, deadline - now));
   });
   return Promise.race([check, timeout]).finally(() => clearTimeout(timer));
 }
@@ -95,4 +108,5 @@ export function runReadyAt(body: unknown): number | null {
 /** Forgets what was learnt. For tests. */
 export function clearModelRuns(): void {
   known.clear();
+  waitDeadlines().clear();
 }

@@ -3,7 +3,7 @@ import path from "path";
 import { inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { cacheGet, cachePut } from "./cache-bucket";
 import { edgeRead, edgeWrite } from "./edge-cache";
-import { checkModelRunWithin, latestRunReadyAt, type MarineModel } from "./model-runs";
+import { checkModelRun, checkModelRunWithin, latestRunReadyAt, type MarineModel } from "./model-runs";
 import type { MarineHour } from "./types";
 
 const DEFAULT_CACHE_DIR = path.join(process.cwd(), "data", "marine-cache");
@@ -31,6 +31,25 @@ const REVALIDATE_EVERY_MS = 60 * 1000;
  * would fetch them all again); a slow metadata host costs at most this, then the load goes by age.
  */
 const RUN_CHECK_WAIT_MS = 2000;
+/**
+ * A copy that is due is checked against R2 at most this often per point and isolate. Until the warm-up rewrites R2, a
+ * copy due by a newer run or a new day finds nothing newer there, so every request would read R2 for it again. Shorter
+ * than the map's settle time after a warm-up (WARM_SETTLE_MS, 10 min, lib/map-inputs.ts), so a map rebuilt then reads
+ * the warm-up's series.
+ */
+const R2_RECHECK_MS = 5 * 60 * 1000;
+/**
+ * How long a series may be due by a newer run or a new day before a visitor refreshes it behind the response: the
+ * hourly warm-up (at :50) refreshes the whole catalog, so a visitor steps in only once it has missed its chance. Before
+ * that, every map rebuild would start hundreds of refreshes in visitors' requests, in every isolate, for series the
+ * warm-up is about to fetch once.
+ */
+const WARM_UP_GRACE_MS = 75 * 60 * 1000;
+/**
+ * A point given its cell's series (another point's fetch) asks Open-Meteo for itself at least this often, so a point
+ * whose cell has moved (Open-Meteo's sea mask or grid changed) finds its own cell again.
+ */
+const CELL_RECHECK_MS = 7 * DAY_MS;
 const MALDIVES_OFFSET_MS = 5 * 60 * 60 * 1000;
 const SEAWARD_KM = 3;
 /** Open-Meteo requests running at once. Hundreds of sites must not fire hundreds of requests together. */
@@ -199,8 +218,11 @@ export type PointSource<T> = {
 /** A fetched series, with the model grid cell it came from when the source reports one. */
 export type RequestedSeries<T> = { hours: T[]; cell?: string };
 
-/** A series as cached: hours, when they were fetched and, when known, the model grid cell they came from. */
-type Cached<T> = { fetchedAt: number; hours: T[]; cell?: string };
+/**
+ * A series as cached: hours, when they were fetched and, when known, the model grid cell they came from and when this
+ * point last asked Open-Meteo itself (cellCheckedAt; a point given another point's fetch keeps its own).
+ */
+type Cached<T> = { fetchedAt: number; hours: T[]; cell?: string; cellCheckedAt?: number };
 
 /**
  * One cached Open-Meteo series per point: the file cache, the 6-hour background refresh, one shared request per point
@@ -215,7 +237,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
    * across requests. Points in one cell get identical series, so a point whose cell already has a series as new as its
    * own refresh needs is given that series instead of a request of its own. Learnt from fetches and cache files.
    */
-  const pointCells = new Map<string, string>();
+  const pointCells = new Map<string, { cell: string; checkedAt: number }>();
   const cellSeries = new Map<string, Cached<T>>();
   /** Per request on a worker (perRequest): fetches in flight by cell, for points whose cell is known beforehand. */
   const cellFetchesInFlight = inFlightPerRequest<Cached<T> | null>();
@@ -225,31 +247,46 @@ export function pointFetcher<T>(source: PointSource<T>) {
 
   /** On a worker: series this isolate read or wrote, so a map load reads each point from R2 once per 6 hours. */
   const remembered = new Map<string, Cached<T>>();
+  /** On a worker: when this isolate last read each point from R2 (plain times, shared across requests). */
+  const r2ReadAt = new Map<string, number>();
 
   /**
-   * Whether a series should be refreshed when the caller accepts maxAgeMs. A source on a known model run is due once
-   * a newer run is ready, a new Maldives day has shifted the requested window, or it is past staleAfterMs; refreshing
-   * it more often would fetch the same numbers again. Otherwise (no run, or its metadata unread) it is due by age.
+   * When a series on a known model run becomes due: once a newer run is ready, once a new Maldives day has shifted the
+   * requested window, or past staleAfterMs, whichever is first; refreshing it sooner would fetch the same numbers
+   * again. Null when the source has no run or its metadata is unread: it is then due by age.
    */
-  function isDue(series: { fetchedAt: number }, maxAgeMs: number, now = Date.now()): boolean {
+  function runDueAt(series: { fetchedAt: number }): number | null {
     const readyAt = source.run ? latestRunReadyAt(source.run.model) : null;
-    if (!source.run || readyAt == null) return now - series.fetchedAt > maxAgeMs;
-    return (
-      (series.fetchedAt < readyAt && readyAt <= now) ||
-      maldivesDay(series.fetchedAt) !== maldivesDay(now) ||
-      now - series.fetchedAt > source.run.staleAfterMs
-    );
+    if (!source.run || readyAt == null) return null;
+    const nextDay = (maldivesDay(series.fetchedAt) + 1) * DAY_MS - MALDIVES_OFFSET_MS;
+    const stale = series.fetchedAt + source.run.staleAfterMs + 1;
+    return Math.min(nextDay, stale, series.fetchedAt < readyAt ? readyAt : Infinity);
   }
 
-  /** Past the age at which the series is marked stale: a missed run for a source on a model run, else SERIES_STALE_MS. */
+  /** Whether a series should be refreshed when the caller accepts maxAgeMs: by its model run (runDueAt), else by age. */
+  function isDue(series: { fetchedAt: number }, maxAgeMs: number, now = Date.now()): boolean {
+    const dueAt = runDueAt(series);
+    return dueAt == null ? now - series.fetchedAt > maxAgeMs : dueAt <= now;
+  }
+
+  /**
+   * Past the age at which the series is marked stale: a missed run for a source on a known model run, else
+   * SERIES_STALE_MS (refreshed by age, so twelve hours old means its refreshes have been failing).
+   */
   function seriesOld(series: { fetchedAt: number }): boolean {
-    return Date.now() - series.fetchedAt > (source.run?.staleAfterMs ?? SERIES_STALE_MS);
+    const runKnown = source.run != null && latestRunReadyAt(source.run.model) != null;
+    return Date.now() - series.fetchedAt > (runKnown ? source.run!.staleAfterMs : SERIES_STALE_MS);
+  }
+
+  /** Whether R2 was read for the point in this request, or by this isolate in the last R2_RECHECK_MS. */
+  function checkedR2Lately(name: string): boolean {
+    return readFromR2().has(name) || Date.now() - (r2ReadAt.get(name) ?? -Infinity) < R2_RECHECK_MS;
   }
 
   /** Notes the cell a series came from, and keeps the cell's newest series. */
   function learnCell(name: string, series: Cached<T> | null) {
     if (!series?.cell) return;
-    pointCells.set(name, series.cell);
+    pointCells.set(name, { cell: series.cell, checkedAt: series.cellCheckedAt ?? series.fetchedAt });
     cellSeries.set(series.cell, newest(series, cellSeries.get(series.cell))!);
   }
 
@@ -270,7 +307,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
     // Open-Meteo outage): `remembered` is the newest there is, so neither the edge nor R2 is asked again. Without the
     // second case every later ask in the request (a channel point is lent to several neighbours) spent another edge
     // call of EDGE_CALLS_PER_REQUEST.
-    if (known && (!isDue(known, CACHE_TTL_MS) || readFromR2().has(name))) return known;
+    if (known && (!isDue(known, CACHE_TTL_MS) || checkedR2Lately(name))) return known;
     // Many loads ask for one point at once (a channel site's own series is its neighbours' drift lender): those that
     // overlap share one edge or R2 read, so they spend one call of the request's edge budget (EDGE_CALLS_PER_REQUEST).
     const reading = readsInFlight();
@@ -298,6 +335,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
     try {
       const text = await cacheGet(env, key);
       readFromR2().add(name);
+      r2ReadAt.set(name, Date.now());
       const parsed = text ? parsePointCache(text, source.readHours) : null;
       if (parsed && (!local || parsed.fetchedAt > local.fetchedAt)) edgeWrite(key, text!, edgeSeconds(parsed.fetchedAt));
       return remember(name, newest(parsed, local));
@@ -349,8 +387,8 @@ export function pointFetcher<T>(source: PointSource<T>) {
 
   async function writeCached(lat: number, lon: number, series: Cached<T>) {
     const name = fileName(lat, lon);
-    const { fetchedAt, hours, cell } = series;
-    const text = JSON.stringify(cell ? { fetchedAt, hours, cell } : { fetchedAt, hours });
+    const { fetchedAt, hours, cell, cellCheckedAt } = series;
+    const text = JSON.stringify(cell ? { fetchedAt, hours, cell, cellCheckedAt: cellCheckedAt ?? fetchedAt } : { fetchedAt, hours });
     learnCell(name, series);
     try {
       const env = workerEnv();
@@ -394,46 +432,72 @@ export function pointFetcher<T>(source: PointSource<T>) {
     return request;
   }
 
-  /** The point's series: its cell's when that will do, else one Open-Meteo request (shared by its cell while it runs). */
-  function fetchSeries(lat: number, lon: number, cell: string | undefined, maxAgeMs: number): Promise<Cached<T> | null> {
-    const shared = cell ? cellSeries.get(cell) : undefined;
-    if (shared && !isDue(shared, maxAgeMs)) return Promise.resolve(shared);
+  /**
+   * The point's series: its cell's when that will do, else one Open-Meteo request (shared by its cell while it runs). A
+   * point shares only while it asked for itself within CELL_RECHECK_MS, so a cell learnt once is not trusted for good.
+   */
+  function fetchSeries(
+    lat: number,
+    lon: number,
+    known: { cell: string; checkedAt: number } | undefined,
+    maxAgeMs: number,
+  ): Promise<Cached<T> | null> {
     const ask = () =>
-      withRequestSlot(() => source.request(lat, lon)).then((fetched): Cached<T> | null =>
-        fetched && fetched.hours.length > 0 ? { fetchedAt: Date.now(), hours: fetched.hours, cell: fetched.cell } : null,
-      );
-    if (!cell) return ask();
+      withRequestSlot(() => source.request(lat, lon)).then((fetched): Cached<T> | null => {
+        if (!fetched || fetched.hours.length === 0) return null;
+        const fetchedAt = Date.now();
+        return { fetchedAt, hours: fetched.hours, cell: fetched.cell, cellCheckedAt: fetchedAt };
+      });
+    if (!known || Date.now() - known.checkedAt >= CELL_RECHECK_MS) return ask();
+    const { cell, checkedAt } = known;
+    /** Another point's series of this cell, as this point's own: it keeps the time it last asked for itself. */
+    const borrow = (series: Cached<T>): Cached<T> => ({ ...series, cellCheckedAt: checkedAt });
+    const shared = cellSeries.get(cell);
+    if (shared && !isDue(shared, maxAgeMs)) return Promise.resolve(borrow(shared));
     const inFlight = cellFetchesInFlight();
     const running = inFlight.get(cell);
     // The shared answer is this point's only if it came from the cell it was grouped under: a point whose grid cell has
     // moved (Open-Meteo's sea mask or grid changed) would otherwise be given, and learn, a neighbour's cell.
-    if (running) return running.then((shared) => (shared && shared.cell !== cell ? ask() : shared));
+    if (running) return running.then((series) => (series && series.cell !== cell ? ask() : series && borrow(series)));
     const request = ask().finally(() => inFlight.delete(cell));
     inFlight.set(cell, request);
     return request;
   }
 
+  /** Learns the model's newest run before a copy is judged (usually from memory: the warm-up learns it first). */
+  async function knowRun(options: FetchOptions): Promise<void> {
+    if (!source.run) return;
+    const model = source.run.model;
+    // Node (local runs, scripts, tests) asks only before a refresh it waits on, and then waits for the answer. Its pages
+    // go by age once what it learnt is over RUN_KNOWN_FOR_MS old (lib/model-runs.ts).
+    if (!workerEnv()) return options.refreshOlderThanMs == null ? undefined : void (await checkModelRun(model));
+    // The map never waits: it learns the run for its next load.
+    if (options.wait === false) return void runInBackground(checkModelRun(model));
+    await checkModelRunWithin(model, RUN_CHECK_WAIT_MS);
+  }
+
   async function fetchPoint(lat: number, lon: number, options: FetchOptions = {}): Promise<PointFetch<T>> {
-    // Know the model's newest run before judging a copy (the warm-up learns it first, so this is usually memory): a
-    // series is refreshed once per run, not by age, and judged by age alone every copy past the TTL looks due.
-    if (source.run && (workerEnv() || options.refreshOlderThanMs != null)) await checkModelRunWithin(source.run.model, RUN_CHECK_WAIT_MS);
+    // A series is refreshed once per model run, not by age; judged by age alone, every copy past the TTL looks due.
+    await knowRun(options);
     let cached = await readCached(lat, lon);
     if (cached) {
       const name = fileName(lat, lon);
       // A due copy from this data centre's edge or this isolate's memory can be up to EDGE_KEEP_MS old while R2, which
       // the hourly warm-up keeps current, holds a newer one. R2 is read before such a copy is used (Open-Meteo is still
-      // only asked behind the response), so no page or map list is made from it.
-      if (workerEnv() && isDue(cached, CACHE_TTL_MS) && !readFromR2().has(name)) cached = (await readR2(name, cached)) ?? cached;
+      // only asked behind the response), so no page or map list is made from it; at most once per R2_RECHECK_MS while
+      // R2 has nothing newer, as from a new run until the warm-up.
+      if (workerEnv() && isDue(cached, CACHE_TTL_MS) && !checkedR2Lately(name)) cached = (await readR2(name, cached)) ?? cached;
       const limit = options.refreshOlderThanMs;
       if (limit != null && isDue(cached, limit)) {
         const latest = newest(await revalidate(lat, lon, limit), cached)!;
         return { ok: true, hours: latest.hours, fetchedAt: latest.fetchedAt, stale: seriesOld(latest) };
       }
       const checkedLately = Date.now() - (lastRevalidated.get(name) ?? 0) < REVALIDATE_EVERY_MS;
-      // Behind the response, once a minute per point and isolate, while the copy is due: past the TTL, or for a series on
-      // a model run, once a newer run is ready or the Maldives day has turned. The first visitor after either then
-      // brings the new series in, so later requests stop reading R2 for it well before the next warm-up.
-      if (isDue(cached, CACHE_TTL_MS) && !checkedLately) {
+      // Behind the response, once a minute per point and isolate: a series past the TTL while its run is unknown, or one
+      // the warm-up should have refreshed by now (due by a newer run or a new day for over WARM_UP_GRACE_MS).
+      const dueAt = runDueAt(cached);
+      const overdue = dueAt == null ? Date.now() - cached.fetchedAt > CACHE_TTL_MS : Date.now() - dueAt > WARM_UP_GRACE_MS;
+      if (overdue && !checkedLately) {
         lastRevalidated.set(name, Date.now());
         runInBackground(revalidate(lat, lon, CACHE_TTL_MS));
       }
@@ -648,13 +712,14 @@ function parsePointCache<T>(raw: string, readHours: PointSource<T>["readHours"])
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const record = parsed as { fetchedAt?: unknown; hours?: unknown; body?: unknown; cell?: unknown };
+  const record = parsed as { fetchedAt?: unknown; hours?: unknown; body?: unknown; cell?: unknown; cellCheckedAt?: unknown };
   if (typeof record.fetchedAt !== "number") return null;
   const hours = readHours(record);
   if (!hours || hours.length === 0) return null;
-  return typeof record.cell === "string"
-    ? { fetchedAt: record.fetchedAt, hours, cell: record.cell }
-    : { fetchedAt: record.fetchedAt, hours };
+  if (typeof record.cell !== "string") return { fetchedAt: record.fetchedAt, hours };
+  // Files from before cellCheckedAt were all the point's own fetches.
+  const cellCheckedAt = typeof record.cellCheckedAt === "number" ? record.cellCheckedAt : record.fetchedAt;
+  return { fetchedAt: record.fetchedAt, hours, cell: record.cell, cellCheckedAt };
 }
 
 /**

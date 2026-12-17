@@ -607,7 +607,8 @@ describe("on a Cloudflare worker", () => {
     }
   });
 
-  it("reads a point past the TTL from the edge and R2 once per request, however often it is asked", async () => {
+  it("reads a point past the TTL from the edge and R2 once per five minutes, however often it is asked", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-10-30T06:00:00Z") });
     const edge = fakeEdgeCache();
     let edgeMatches = 0;
     vi.stubGlobal("caches", { default: { match: (url: string) => (edgeMatches++, edge.match(url)), put: edge.put.bind(edge) } });
@@ -631,12 +632,50 @@ describe("on a Cloudflare worker", () => {
       await Promise.all(background);
       edgeMatches = 0;
       reads.length = 0;
-      // The next request asks for the point one after another, as a channel's lenders do.
+      // The next request asks for the point one after another, as a channel's lenders do: R2 was read a moment ago.
+      newRequest(env);
+      for (let ask = 0; ask < 5; ask += 1) expect(await fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: old });
+      expect(edgeMatches).toBe(0);
+      expect(reads).toEqual([]);
+      await Promise.all(background);
+      // Five minutes on, the edge and R2 are read again, once each for the whole request.
+      vi.setSystemTime(Date.now() + 5 * 60 * 1000);
       newRequest(env);
       for (let ask = 0; ask < 5; ask += 1) expect(await fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: old });
       expect(edgeMatches).toBe(1);
       expect(reads).toEqual([key]);
       await Promise.all(background);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("waits for a model's run once per request, however many loads ask, and not at all for the map", async () => {
+    // The metadata host hangs: a request waits out one deadline, then goes on without the run.
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    try {
+      const env = { ASSETS: fakeAssets({}), DATA: fakeBucket(), DB: fakeD1(), APP_URL: "https://50bar.app" };
+      vi.resetModules();
+      const { checkModelRunWithin } = await import("./model-runs");
+      newRequest(env);
+      const started = Date.now();
+      expect(await checkModelRunWithin("meteofrance_currents", 60)).toBeNull();
+      expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+      const later = Date.now();
+      expect(await checkModelRunWithin("meteofrance_currents", 60)).toBeNull();
+      expect(Date.now() - later).toBeLessThan(30);
+      // A new request gets its own wait.
+      newRequest(env);
+      const next = Date.now();
+      expect(await checkModelRunWithin("meteofrance_currents", 60)).toBeNull();
+      expect(Date.now() - next).toBeGreaterThanOrEqual(50);
+      // The map's loads (wait: false) learn the run behind the response and never wait.
+      newRequest(env);
+      const { fetchMarine } = await import("./marine");
+      const map = Date.now();
+      await fetchMarine(4, 73, { wait: false });
+      expect(Date.now() - map).toBeLessThan(500);
     } finally {
       vi.unstubAllGlobals();
     }

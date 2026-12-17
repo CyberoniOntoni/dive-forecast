@@ -32,7 +32,7 @@ anything but GET, HEAD and server-action POSTs (`lib/request-guard.ts`), so bot 
 
 ### Cache warm-up (cron)
 
-Pages only ever ask Open-Meteo behind the response, once a copy is due (a due copy is checked against R2 first), so without help the first visitor after a quiet spell reads
+Pages only ever ask Open-Meteo behind the response, and only for a copy the warm-up has missed (past the 6 h TTL by age, or 75 min past a newer run or a new Maldives day; a due copy is checked against R2 first, at most once per 5 min per point and isolate), so without help the first visitor after a quiet spell reads
 every series from R2 and the first map of each hour builds every site's nowcast. A cron trigger
 (`triggers.crons` in `wrangler.jsonc`, hourly at :50) runs `scheduled()` in `cloudflare-worker.js`, which asks
 `POST /api/warm` through Next with `AUTH_SECRET` in a header (`lib/warm.ts`; the worker answers 404 to that path from
