@@ -71,6 +71,7 @@ describe("refresh per SMOC run", () => {
     // The next run is ready at 12:55; the warm-up learns it on its next check, ten minutes on.
     vi.setSystemTime(NOW + 11 * MINUTE);
     const next = openMeteo({ runReadyAt: NOW - 5 * MINUTE });
+    await (await import("./model-runs")).checkModelRun("meteofrance_currents");
     expect(await fetchMarine(4.1, 73.1, WARM)).toMatchObject({ ok: true, fetchedAt: NOW + 11 * MINUTE });
     expect(next).toHaveLength(1);
   });
@@ -155,6 +156,20 @@ describe("refresh per SMOC run", () => {
     const { fetchMarine } = await import("./marine");
     await fetchMarine(4.68, 73.68);
     await vi.waitFor(() => expect(latestRunReadyAt("meteofrance_currents")).toBe(NOW + 10 * MINUTE));
+  });
+
+  it("dates a series from when its request went out, so an answer that comes back after a run is not taken for it", async () => {
+    const answer = openMeteo({});
+    const slow = vi.mocked(fetch);
+    const inner = slow.getMockImplementation()!;
+    // The series answer comes back a minute after it was asked for.
+    slow.mockImplementation(async (input) => {
+      if (!String(input).includes("/static/meta.json")) vi.setSystemTime(NOW + MINUTE);
+      return inner(input);
+    });
+    const { fetchMarine } = await import("./marine");
+    expect(await fetchMarine(4.69, 73.69)).toMatchObject({ ok: true, fetchedAt: NOW });
+    expect(answer).toHaveLength(1);
   });
 
   it("asks for SMOC by name", async () => {

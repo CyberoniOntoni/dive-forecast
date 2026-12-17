@@ -8,7 +8,10 @@ import type { MarineHour } from "./types";
 
 const DEFAULT_CACHE_DIR = path.join(process.cwd(), "data", "marine-cache");
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-/** How old a cached series may be before it is refreshed (behind the response, unless refreshOlderThanMs asks to wait). */
+/**
+ * How old a cached series may be before it is refreshed (behind the response, unless refreshOlderThanMs asks to wait),
+ * for a source with no model run or while its run is unknown; a series on a known run is refreshed per run instead.
+ */
 export const MARINE_CACHE_TTL_MS = CACHE_TTL_MS;
 const SERIES_STALE_MS = 12 * 60 * 60 * 1000;
 /**
@@ -34,7 +37,8 @@ const RUN_CHECK_WAIT_MS = 2000;
 /**
  * A copy that is due is checked against R2 once per clock hour per point and isolate. Until the warm-up rewrites R2, a
  * copy due by a newer run or a new day finds nothing newer there, so every request would read R2 for it again. The
- * warm-up starts at :50 and has written its series by the top of the hour, so one read after that is enough.
+ * warm-up starts at :50 and has written its series by the top of the hour, so one read after that is enough. A series
+ * the warm-up writes later than that is still picked up by the page's own refresh once it is overdue.
  */
 const R2_RECHECK_EVERY_MS = 60 * 60 * 1000;
 /**
@@ -42,7 +46,8 @@ const R2_RECHECK_EVERY_MS = 60 * 60 * 1000;
  * hourly warm-up (at :50) refreshes the whole catalog, so a visitor steps in only once it has missed its chance. Before
  * that, every map rebuild would start hundreds of refreshes in visitors' requests, in every isolate, for series the
  * warm-up is about to fetch once. Only where a warm-up can run: on a worker with AUTH_SECRET set (the token /api/warm
- * asks for, lib/warm.ts). Node has no scheduled warm-up.
+ * asks for, lib/warm.ts). Node has no scheduled warm-up. A preview with the token but no cron keeps a due series up to
+ * these 75 minutes, which is fine for a preview.
  */
 const WARM_UP_GRACE_MS = 75 * 60 * 1000;
 /**
@@ -167,17 +172,19 @@ export type FetchOptions = {
   /** Seaward distance in km. Absent means 3. The GEBCO table sets it when the 3 km cell is not open ocean. */
   seawardKm?: number;
   /**
-   * Wait for a refresh of any series older than this (ms), instead of serving it and refreshing behind the response.
-   * The scheduled warm-up (lib/warm.ts) sets it a little under the TTL, so visitors find R2 fresh. A point whose
-   * refresh already failed in this request is not tried again by it.
+   * Wait for a refresh of any series that is due, instead of serving it and refreshing behind the response. Due means,
+   * for a series on a known model run, a newer run or a new Maldives day (this age is then not used); else older than
+   * this (ms). The scheduled warm-up (lib/warm.ts) sets it a little under the TTL, so visitors find R2 fresh. A point
+   * whose refresh already failed in this request is not tried again by it.
    */
   refreshOlderThanMs?: number;
 };
 
 /**
- * Hours for one point. A cached series is returned at once; if it is past the 6-hour TTL, a worker first reads R2
- * (the warm-up keeps it fresh), and Open-Meteo is asked in the background, so a page never waits on Open-Meteo for a
- * point it has seen before. A point with no cache at all waits for its first fetch, unless the caller asked not to wait.
+ * Hours for one point. A cached series is returned at once; if it is due (a newer SMOC run or a new Maldives day, or
+ * past the 6-hour TTL while the run is unknown), a worker first reads R2 (the warm-up keeps it fresh), and Open-Meteo is
+ * asked in the background once the warm-up has missed it, so a page never waits on Open-Meteo for a point it has seen
+ * before. A point with no cache at all waits for its first fetch, unless the caller asked not to wait.
  */
 export function fetchMarine(lat: number, lon: number, options: FetchOptions = {}): Promise<MarineFetch> {
   return pointsFor(options).fetch(lat, lon, options);
@@ -466,10 +473,13 @@ export function pointFetcher<T>(source: PointSource<T>) {
     known: { cell: string; checkedAt: number } | undefined,
     maxAgeMs: number,
   ): Promise<Cached<T> | null> {
+    // fetchedAt is when the request went out, not when it came back: an answer that arrives just after a run's ready
+    // time may still be the run before, and must not pass for the new one.
     const ask = () =>
-      withRequestSlot(() => source.request(lat, lon)).then((fetched): Cached<T> | null => {
-        if (!fetched || fetched.hours.length === 0) return null;
+      withRequestSlot(async (): Promise<Cached<T> | null> => {
         const fetchedAt = Date.now();
+        const fetched = await source.request(lat, lon);
+        if (!fetched || fetched.hours.length === 0) return null;
         return { fetchedAt, hours: fetched.hours, cell: fetched.cell, cellCheckedAt: fetchedAt };
       });
     if (!known || Date.now() - known.checkedAt >= CELL_RECHECK_MS) return ask();
@@ -493,10 +503,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
   async function knowRun(options: FetchOptions): Promise<void> {
     if (!source.run) return;
     const model = source.run.model;
-    // Node (local runs, scripts, tests) waits for the answer before a refresh it waits on; its pages never wait, and
-    // read again behind the response (at most once per ten minutes) so a newer run is noticed.
+    // Node (local runs, scripts, tests) waits for the answer, as long as a worker would, before a refresh it waits on;
+    // its pages never wait, and read again behind the response (at most once per ten minutes) so a newer run is noticed.
     if (!workerEnv()) {
-      if (options.refreshOlderThanMs != null) await checkModelRun(model);
+      if (options.refreshOlderThanMs != null) await checkModelRunWithin(model, RUN_CHECK_WAIT_MS);
       else runInBackground(checkModelRun(model));
       return;
     }

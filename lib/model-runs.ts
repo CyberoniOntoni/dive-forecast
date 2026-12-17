@@ -17,8 +17,7 @@ const READY_AFTER_AVAILABLE_MS = 10 * 60 * 1000;
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 /**
  * What an isolate learnt is trusted this long after its last good read: a newer run may be out since, and an isolate
- * that stopped reading (a metadata outage, or on Node, where pages never ask) goes back to refreshing by age rather than
- * holding on to an old run. Three warm-ups' worth, so one failed read at a quiet isolate's hourly warm-up does not send
+ * that stopped reading (a metadata outage) goes back to refreshing by age rather than holding on to an old run. Three warm-ups' worth, so one failed read at a quiet isolate's hourly warm-up does not send
  * the whole catalog back to age (every series a day old would look due).
  */
 const RUN_KNOWN_FOR_MS = 3 * 60 * 60 * 1000;
@@ -30,7 +29,10 @@ const RUN_KNOWN_FOR_MS = 3 * 60 * 60 * 1000;
 const known = new Map<MarineModel, { checkedAt: number; learntAt: number; readyAt: number | null }>();
 /** Models whose unread metadata this isolate has already logged. */
 const warned = new Set<MarineModel>();
-/** Per request on a worker (perRequest): one metadata fetch in flight per model. */
+/**
+ * Per request on a worker (perRequest): one metadata fetch in flight per model. Requests running together when a read
+ * is due may each make one; the metadata is free, and it is at most once per CHECK_EVERY_MS for each.
+ */
 const checksInFlight = inFlightPerRequest<number | null>();
 /** Per request on a worker: when each model's wait (checkModelRunWithin) runs out, so a request waits once in all. */
 const waitDeadlines = perRequest(() => new Map<MarineModel, number>());
