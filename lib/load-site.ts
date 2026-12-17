@@ -47,6 +47,7 @@ import type {
   SiteType,
 } from "./types";
 import { readDataFile } from "./data-files";
+import { withHarmonicTide } from "./harmonic-tide";
 import { readCatalog } from "./store";
 
 
@@ -644,32 +645,44 @@ function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick
  * model a few hours apart move the turn of the tide by up to an hour: three pins in one channel then turned an hour
  * apart, one outgoing while the others were incoming (Himandhoo, North Ari, Dec 2026). An hour the chosen series lacks
  * keeps the site's own level; the current is untouched.
+ *
+ * The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): each pin's is worked out at its own
+ * seaward point, a few minutes apart where one is stepped out further. Given the chosen series' point, the site's tide
+ * is worked out there for every one of its own hours, so the two agree even where their series start a day apart.
+ * Without it, the chosen series' tide is taken only where it has one at every one of this site's hours, so the site's
+ * tide is all one series or all its own.
  */
 export function sameChannelLevels(
   own: { pin: Pick<Site, "id">; hours: MarineHour[]; fetchedAt: number },
-  mates: readonly { pin: Pick<Site, "id">; hours: readonly MarineHour[]; fetchedAt: number }[],
+  mates: readonly ChannelSeries[],
 ): MarineHour[] {
-  let chosen: { pin: Pick<Site, "id">; hours: readonly MarineHour[]; fetchedAt: number } = own;
+  let chosen: ChannelSeries = own;
   for (const mate of mates) {
     if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
   }
   if (chosen === own) return own.hours;
   const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
-  // The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): worked out at each pin's own seaward
-  // point, a few minutes apart where one is stepped out further. Taken only where the chosen series has it at every
-  // one of this site's hours, so the site's tide is all one series or all its own.
+  const levelled = own.hours.map((hour) => {
+    const shared = level.get(hour.time);
+    // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
+    return shared == null ? hour : { ...hour, seaLevelM: shared };
+  });
+  if (chosen.point) return withHarmonicTide(chosen.point.lat, chosen.point.lon, levelled);
   const tide = new Map(chosen.hours.map((hour) => [hour.time, hour.tideM]));
   const shareTide = own.hours.every((hour) => {
     const shared = tide.get(hour.time);
     return typeof shared === "number" && Number.isFinite(shared);
   });
-  return own.hours.map((hour) => {
-    const shared = level.get(hour.time);
-    // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
-    const withLevel = shared == null ? hour : { ...hour, seaLevelM: shared };
-    return shareTide ? { ...withLevel, tideM: tide.get(hour.time) } : withLevel;
-  });
+  return shareTide ? levelled.map((hour) => ({ ...hour, tideM: tide.get(hour.time) })) : levelled;
 }
+
+/** A pin's series for sameChannelLevels: `point` is where it was fetched, where its harmonic tide was worked out. */
+type ChannelSeries = {
+  pin: Pick<Site, "id">;
+  hours: readonly MarineHour[];
+  fetchedAt: number;
+  point?: { lat: number; lon: number };
+};
 
 /** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */
 export const PUSH_SHARE_KM = 1.5;

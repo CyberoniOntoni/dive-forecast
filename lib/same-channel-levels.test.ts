@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withHarmonicTide } from "./harmonic-tide";
 import { channelGroup, sameChannelLevels } from "./load-site";
 import type { MarineHour } from "./types";
 
@@ -52,6 +53,27 @@ describe("sameChannelLevels", () => {
     // One hour short: the pin keeps its own tide whole, not a mix of two.
     const short = { ...newer, hours: newer.hours.slice(1) };
     expect(sameChannelLevels(own, [short]).map((hour) => hour.tideM)).toEqual([0.01, 0.02, 0.03]);
+  });
+
+  it("works the site's tide out at the chosen series' point for every hour, though that series starts later", () => {
+    const point = { lat: 4.17, lon: 73.51 };
+    const day = (start: string): MarineHour[] =>
+      Array.from({ length: 48 }, (_, index) => ({
+        time: new Date(Date.parse(`${start}:00Z`) + index * 3_600_000).toISOString().slice(0, 16),
+        seaLevelM: 0.5,
+        currentVelocityMs: 0.2,
+        currentDirectionDeg: 270,
+      }));
+    const own = { pin: { id: "b" }, hours: withHarmonicTide(4.3, 73.6, day("2026-12-15T00:00")), fetchedAt: 1 };
+    const newer = { pin: { id: "a" }, point, hours: withHarmonicTide(point.lat, point.lon, day("2026-12-16T00:00")), fetchedAt: 2 };
+    const levelled = sameChannelLevels(own, [newer]);
+    const atPoint = withHarmonicTide(point.lat, point.lon, own.hours);
+    expect(levelled.map((hour) => hour.tideM)).toEqual(atPoint.map((hour) => hour.tideM));
+    expect(levelled.every((hour) => Number.isFinite(hour.tideM))).toBe(true);
+    // The hours both series hold read one tide (to a hundredth of a millimetre: the slow nodal terms are taken at
+    // each series' own middle).
+    const shared = new Map(newer.hours.map((hour) => [hour.time, hour.tideM]));
+    for (const hour of levelled.slice(24)) expect(hour.tideM).toBeCloseTo(shared.get(hour.time) as number, 4);
   });
 });
 

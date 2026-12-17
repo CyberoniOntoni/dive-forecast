@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedCoversWindow, parseWall, residualSlopeWindow, seaLevelSlopeAt, tideLevels } from "./forecast";
+import { feedCoversWindow, parseWall, residualRangeAt, residualSlopeWindow, seaLevelSlopeAt, tideLevels } from "./forecast";
 import { isTideTable, tideConstantsFor, tideTable, withHarmonicTide } from "./harmonic-tide";
 import { tideResiduals } from "./tide";
 import type { MarineHour } from "./types";
@@ -116,6 +116,19 @@ describe("forecast tide", () => {
     const window = residualSlopeWindow(hours, hours[6].time);
     expect(window?.[0]).toBeNull();
     expect(window?.slice(1).every((slope) => slope != null)).toBe(true);
+  });
+
+  it("gives a series' first hour no slope, and its last hours a full tidal cycle's range", () => {
+    const hours = withHarmonicTide(MALE.lat, MALE.lon, week());
+    expect(seaLevelSlopeAt(hours, hours[0].time)).toBeNull();
+    expect(seaLevelSlopeAt(hours, hours[1].time)).not.toBeNull();
+    // The last 12 hours take the window of the hour 12 before the end: 25 hours, both high and both low waters.
+    const last = hours.length - 1;
+    const full = residualRangeAt(hours, hours[last - 12].time) as number;
+    expect(full).toBeGreaterThan(0.5);
+    for (const index of [last - 6, last]) expect(residualRangeAt(hours, hours[index].time)).toBe(full);
+    // And so do the first 12.
+    expect(residualRangeAt(hours, hours[0].time)).toBe(residualRangeAt(hours, hours[12].time));
   });
 
   it("counts a ringed site's window as known only where the ring level reaches its start too", () => {

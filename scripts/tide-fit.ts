@@ -21,12 +21,18 @@ import { limited, longSeries } from "./long-series";
  */
 
 const GAUGE_YEARS = 19;
-/** The lattice: every site lies inside it, and so does every gauge (their own grid value must not be extrapolated). */
+/**
+ * The lattice: every pin lies inside it, and so does every gauge (their own grid value must not be extrapolated).
+ * Maamakunudhoo's ocean point (72.4° E, the fallback when its seaward fetch fails) lies just west of it and reads the
+ * 72.5° column: across the next quarter degree M2's phase moves about 1°, so the clamp costs it about a minute.
+ */
 const LATS = [-1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7];
 const LONS = [72.5, 72.75, 73, 73.25, 73.5, 73.75, 74];
 /** The grid's constituents: the main line of each species (lib/tide.ts gridReference), plus the lines 99 days need to keep them apart. */
 const GRID_REFS = ["M2", "S2", "K1", "O1", "M4"];
 const GRID_FIT = ["M2", "S2", "N2", "K1", "O1", "Q1", "M4", "MS4", "MN4"];
+/** A lattice point needs this many hours of sea level (30 days) to keep its constituents apart. */
+const MIN_GRID_HOURS = 30 * 24;
 const MALDIVES_OFFSET_MS = 5 * 60 * 60 * 1000;
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 
@@ -67,10 +73,17 @@ async function fitGrid(): Promise<TideTable["grid"]> {
       const hours = await longSeries(point.lat, point.lon);
       if (!hours) throw new Error(`no Open-Meteo sea level at ${point.lat}, ${point.lon}`);
       const usable = hours.filter((hour) => hour.seaLevelM != null && Number.isFinite(hour.seaLevelM));
+      if (usable.length < MIN_GRID_HOURS) {
+        throw new Error(`only ${usable.length} hours of Open-Meteo sea level at ${point.lat}, ${point.lon} (need ${MIN_GRID_HOURS}): move or drop that lattice point`);
+      }
       const utcMs = usable.map((hour) => parseWall(hour.time) - MALDIVES_OFFSET_MS);
       from = Math.min(from, utcMs[0]);
       to = Math.max(to, utcMs[utcMs.length - 1]);
-      return fitTide(utcMs, usable.map((hour) => hour.seaLevelM as number), GRID_FIT);
+      try {
+        return fitTide(utcMs, usable.map((hour) => hour.seaLevelM as number), GRID_FIT);
+      } catch (error) {
+        throw new Error(`could not fit the tide at ${point.lat}, ${point.lon}: ${(error as Error).message}`);
+      }
     }),
   );
   const amplitudeM = GRID_REFS.map(() => LATS.map(() => LONS.map(() => 0)));
@@ -107,4 +120,7 @@ async function main() {
   console.log(`Wrote ${path.relative(process.cwd(), out)}`);
 }
 
-void main();
+main().catch((error: unknown) => {
+  console.error(`tide-fit: ${error instanceof Error ? error.message : String(error)} (nothing written)`);
+  process.exitCode = 1;
+});

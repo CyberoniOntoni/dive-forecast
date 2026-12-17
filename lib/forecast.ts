@@ -662,13 +662,29 @@ function envelopeFor(stats: TideStats, constriction: number): Strength | null {
   return strengthFromRange(stats.range + (extraSlope * M2_PERIOD_HOURS) / Math.PI, constriction);
 }
 
+/**
+ * The tide's range and steepest slope over the 25 hours around an hour. Near either end of a series at least 25 hours
+ * long the window slides inward so it stays a full tidal cycle, as the drift's does (currentForNudge): the harmonic
+ * tide reaches the series' first and last hours, and a window cut short there missed a high or low water (Malé, the
+ * week's last 9 hours: 0.86 m against 1.01 m).
+ */
 export function tideWindow(
   hours: readonly MarineHour[],
   residual: readonly (number | null)[],
   index: number,
 ): TideStats {
-  const center = parseWall(hours[index].time);
-  if (Number.isNaN(center)) return { range: null, maxAbs: null };
+  const own = parseWall(hours[index].time);
+  if (Number.isNaN(own)) return { range: null, maxAbs: null };
+  let first = own;
+  let last = own;
+  for (const hour of hours) {
+    const at = parseWall(hour.time);
+    if (Number.isNaN(at)) continue;
+    first = Math.min(first, at);
+    last = Math.max(last, at);
+  }
+  const half = MEAN_HALF_HOURS * HOUR_MS;
+  const center = last - first >= 2 * half ? Math.min(last - half, Math.max(first + half, own)) : own;
   const levels: number[] = [];
   let maxAbs = -1;
   let slots = 0;
@@ -802,15 +818,16 @@ export function residualSlopeWindow(hours: readonly MarineHour[], time: string):
   const window: (number | null)[] = [];
   for (let lag = -WINDOW_HALF_HOURS; lag <= WINDOW_HALF_HOURS; lag += 1) {
     const index = nearestIndex(hours, reportMs + lag * HOUR_MS, HOUR_MATCH_MS);
-    // A series' first hour has no hour before it, and the change to the next would be centred an hour late: saved
-    // with a report, that slope would stand for good, so it is left unknown (and an older dive is read from the long
-    // past window instead).
-    window.push(index <= 0 ? null : slopeFromResidual(residual, index));
+    // A series' first hour has no slope (slopeFromResidual): an older dive is read from the long past window instead.
+    window.push(slopeFromResidual(residual, index));
   }
   return window;
 }
 
-/** The tide's range (tideSeries) over the 25 hours around `time`, or null when that hour is missing or has no full window. */
+/**
+ * The tide's range (tideSeries) over the 25 hours around `time` (slid inward near the series' ends, tideWindow), or
+ * null when that hour is missing or its window has too few levels.
+ */
 export function residualRangeAt(hours: readonly MarineHour[], time: string): number | null {
   const index = nearestIndex(hours, parseWall(time), HOUR_MATCH_MS);
   if (index < 0) return null;
@@ -1538,12 +1555,14 @@ function reachesMeanSpan(times: readonly number[]): boolean {
  * the same size. So the change from the hour before to this one, which the feed labels half an hour late, is the real
  * slope centred on this hour. The forward difference used up to model 20 described the half hour after the feed's
  * label, so the forecast ran about an hour early: its slope at hour t matched the gauges' at t + 1 (r 0.99) and only
- * loosely at t (r 0.86). The first hour of a series, with nothing before it, takes the change over the next hour.
+ * loosely at t (r 0.86). An hour after a gap takes the change over the next hour. The series' first hour has none:
+ * the change to the next would be centred an hour late, and the harmonic tide, unlike the feed's residual, reaches that
+ * hour, so it would read the next hour's flow (and a report there would be scored against it).
  */
 function slopeFromResidual(residual: readonly (number | null)[], index: number): number | null {
   const level = residual[index];
-  if (level == null) return null;
-  if (index - 1 >= 0 && residual[index - 1] != null) return level - (residual[index - 1] as number);
+  if (level == null || index <= 0) return null;
+  if (residual[index - 1] != null) return level - (residual[index - 1] as number);
   if (index + 1 < residual.length && residual[index + 1] != null) {
     return (residual[index + 1] as number) - level;
   }
