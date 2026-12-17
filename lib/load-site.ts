@@ -460,8 +460,9 @@ export type ReportTide = {
   /** Head drive round the report hour, aligned with slopeWindowM. Null where the site has no ring level. */
   headWindowM: number[] | null;
   /**
-   * Whether all of this is known from the window's start: the feed's own tide there (feedCoversWindow), which the
-   * head reads, where the site has a ring level; else the first slope. Not saved.
+   * Whether all of this is known from the window's start: the feed's own tide there and the ring's level from at most
+   * RING_START_GAP_HOURS later (feedCoversWindow), which the head reads, where the site has a ring level; else the first
+   * slope. Not saved.
    */
   windowKnown: boolean;
 };
@@ -502,7 +503,7 @@ export async function reportTideForSite(
     slopeWindowM,
     rangeM: residualRangeAt(marine.hours, time),
     throughflowM: throughflowAt(marine.hours, time, marine.bearing),
-    windowKnown: ring && ring.length > 0 ? feedCoversWindow(marine.hours, time) : slopeWindowM[0] != null,
+    windowKnown: ring && ring.length > 0 ? feedCoversWindow(marine.hours, time, ring) : slopeWindowM[0] != null,
   };
 }
 

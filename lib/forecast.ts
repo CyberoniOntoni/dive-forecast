@@ -1489,26 +1489,46 @@ export function headWindowAt(
 }
 
 /**
- * Whether the feed's own tide (residualLevels) reaches the start of the report window round `time`, so the head saved
- * with a report (headWindowAt) is known through it. The harmonic tide covers every hour, but the head is a difference
- * of feed levels, which has no 25-hour mean in a series' first and last 12 hours; there it is taken as 0.
+ * Hours the ring's level may be missing at the start of a report window that still counts as known (feedCoversWindow):
+ * its series starts later than the site's own when the warm-up refreshed the ring points over a new day before the
+ * site's point, which leaves the window's first head hours 0. Beyond this the long past window is read instead.
  */
-export function feedCoversWindow(hours: readonly MarineHour[], time: string): boolean {
+export const RING_START_GAP_HOURS = 2;
+
+/**
+ * Whether the feed's own tide (residualLevels) reaches the start of the report window round `time`, and the ring's
+ * level misses at most its first RING_START_GAP_HOURS, so the head saved with a report (headWindowAt) is known through
+ * it. The harmonic tide covers every hour, but the head is a difference of feed levels, which has no 25-hour mean in a
+ * series' first and last 12 hours; there it is taken as 0.
+ */
+export function feedCoversWindow(
+  hours: readonly MarineHour[],
+  time: string,
+  ringLevel: readonly RingLevel[],
+): boolean {
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs)) return false;
   // The window's first head needs that hour's level; the hour before only evens it onto real time (onRealTime). Only
   // the start: a report too old for the week's series misses it there, which the long past window fills, while a hole
   // later in the window (a masked hour) is one the past window would not fill either, and waiting on it would save a
-  // hindcast where the week's forecast stands. The ring's level is not asked for: its series starts later than the
-  // site's only when the warm-up refreshed the ring points over a new day before the site's own point, and the past
-  // window would then turn a report the week's series forecast into a hindcast, after a wait on cold fetches, for the
-  // first few hours of its head.
+  // hindcast where the week's forecast stands.
   const index = nearestIndex(hours, reportMs - WINDOW_HALF_HOURS * HOUR_MS, HOUR_MATCH_MS);
   if (index < 0) return false;
   // A hole once the feed's residual has begun is a masked hour, the past window's too. Before it (the series' first
   // 12 hours, more when its first levels are missing) the past window has the hour.
   const residual = residualSeries(hours);
-  return residual[index] != null || residual.slice(0, index).some((level) => level != null);
+  if (residual[index] == null && !residual.slice(0, index).some((level) => level != null)) return false;
+  // The ring's level is allowed to start a little late: the past window would turn a report the week's series forecast
+  // into a hindcast, after a wait on cold fetches, for the first hour or two of its head. A later start leaves most of
+  // the window's head 0, saved for good, so the past window is read for it.
+  const ringTimes = new Set(
+    ringLevel.filter((item) => item.levelM != null && Number.isFinite(item.levelM)).map((item) => item.time),
+  );
+  for (let lag = 0; lag <= RING_START_GAP_HOURS; lag += 1) {
+    const at = nearestIndex(hours, reportMs + (lag - WINDOW_HALF_HOURS) * HOUR_MS, HOUR_MATCH_MS);
+    if (at >= 0 && ringTimes.has(hours[at].time)) return true;
+  }
+  return false;
 }
 
 /** Through-flow at the hour nearest `time`, in slope units, to save with a report. Null when that hour is missing. */
