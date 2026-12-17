@@ -157,6 +157,13 @@ describe("refresh per SMOC run", () => {
     await vi.waitFor(() => expect(latestRunReadyAt("meteofrance_currents")).toBe(NOW + 10 * MINUTE));
   });
 
+  it("asks for SMOC by name", async () => {
+    const series = openMeteo({});
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.67, 73.67);
+    expect(new URL(series[0]).searchParams.get("models")).toBe("meteofrance_currents");
+  });
+
   it("forgets a run not read for three hours, and goes back to refreshing by age", async () => {
     await cachePoint(4.75, 73.75, NOW - 5.5 * HOUR);
     openMeteo({ runReadyAt: NOW - 8 * HOUR });

@@ -32,12 +32,11 @@ const REVALIDATE_EVERY_MS = 60 * 1000;
  */
 const RUN_CHECK_WAIT_MS = 2000;
 /**
- * A copy that is due is checked against R2 at most this often per point and isolate. Until the warm-up rewrites R2, a
- * copy due by a newer run or a new day finds nothing newer there, so every request would read R2 for it again. Shorter
- * than the five minutes a saved map nowcast is served without a check (FRESH_MS, lib/nowcast-cache.ts), so a map
- * rebuilt after the warm-up reads the warm-up's series.
+ * A copy that is due is checked against R2 once per clock hour per point and isolate. Until the warm-up rewrites R2, a
+ * copy due by a newer run or a new day finds nothing newer there, so every request would read R2 for it again. The
+ * warm-up starts at :50 and has written its series by the top of the hour, so one read after that is enough.
  */
-const R2_RECHECK_MS = 4 * 60 * 1000;
+const R2_RECHECK_EVERY_MS = 60 * 60 * 1000;
 /**
  * How long a series may be due by a newer run or a new day before a visitor refreshes it behind the response: the
  * hourly warm-up (at :50) refreshes the whole catalog, so a visitor steps in only once it has missed its chance. Before
@@ -300,9 +299,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
     if (overdue(copy)) await revalidate(lat, lon, CACHE_TTL_MS);
   }
 
-  /** Whether R2 was read for the point in this request, or by this isolate in the last R2_RECHECK_MS. */
-  function checkedR2Lately(name: string): boolean {
-    return readFromR2().has(name) || Date.now() - (r2ReadAt.get(name) ?? -Infinity) < R2_RECHECK_MS;
+  /** Whether R2 was read for the point in this request, or by this isolate since the top of the clock hour. */
+  function checkedR2Lately(name: string, now = Date.now()): boolean {
+    const hourStart = Math.floor(now / R2_RECHECK_EVERY_MS) * R2_RECHECK_EVERY_MS;
+    return readFromR2().has(name) || (r2ReadAt.get(name) ?? -Infinity) >= hourStart;
   }
 
   /** Notes the cell a series came from, and keeps the cell's newest series. */
@@ -436,11 +436,11 @@ export function pointFetcher<T>(source: PointSource<T>) {
    */
   function refresh(lat: number, lon: number, maxAgeMs = CACHE_TTL_MS): Promise<Cached<T> | null> {
     const key = fileName(lat, lon);
-    // By age limit too, as in revalidate: a stricter caller must not settle for a cell's series a laxer one accepted.
-    const flightKey = `${key}|${maxAgeMs}`;
     const inFlight = fetchesInFlight();
-    const running = inFlight.get(flightKey);
-    if (running) return running;
+    const running = inFlight.get(key);
+    // A stricter caller does not settle for a cell's series that a laxer one accepted: it refreshes again once the
+    // shared fetch is done (a series the point fetched itself is never due).
+    if (running) return running.then((series) => (series && isDue(series, maxAgeMs) ? refresh(lat, lon, maxAgeMs) : series));
     const request = fetchSeries(lat, lon, pointCells.get(key), maxAgeMs)
       .then(async (series) => {
         if (!series) {
@@ -451,8 +451,8 @@ export function pointFetcher<T>(source: PointSource<T>) {
         await writeCached(lat, lon, series);
         return series;
       })
-      .finally(() => inFlight.delete(flightKey));
-    inFlight.set(flightKey, request);
+      .finally(() => inFlight.delete(key));
+    inFlight.set(key, request);
     return request;
   }
 
@@ -513,7 +513,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
       const name = fileName(lat, lon);
       // A due copy from this data centre's edge or this isolate's memory can be up to EDGE_KEEP_MS old while R2, which
       // the hourly warm-up keeps current, holds a newer one. R2 is read before such a copy is used (Open-Meteo is still
-      // only asked behind the response), so no page or map list is made from it; at most once per R2_RECHECK_MS while
+      // only asked behind the response), so no page or map list is made from it; once per clock hour while
       // R2 has nothing newer, as from a new run until the warm-up.
       if (workerEnv() && isDue(cached, CACHE_TTL_MS) && !checkedR2Lately(name)) cached = (await readR2(name, cached)) ?? cached;
       const limit = options.refreshOlderThanMs;
@@ -696,9 +696,10 @@ function marineQuery(lat: number, lon: number, past = false): string {
     latitude: String(lat),
     longitude: String(lon),
     hourly: "sea_level_height_msl,ocean_current_velocity,ocean_current_direction",
-    // Best match, which here is MeteoFrance's SMOC for all three (Open-Meteo's marine docs: "Best match: MeteoFrance
-    // Wave & Currents"), so these series follow SMOC's runs. Unlike the wave request (lib/waves.ts) it does not name the
-    // model: that SMOC by name also serves sea level has not been checked against the live API.
+    // SMOC by name, not best match: the series is refreshed on SMOC's runs, and points share a request by the grid cell
+    // the response names, so every value and the cell must be SMOC's. Sea level is in this dataset too (Open-Meteo,
+    // github.com/open-meteo/open-meteo/issues/1373: "sea level height is in the meteofrance_currents datasets").
+    models: "meteofrance_currents",
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     past_days: "1",

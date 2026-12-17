@@ -607,8 +607,8 @@ describe("on a Cloudflare worker", () => {
     }
   });
 
-  it("reads a point past the TTL from the edge and R2 once per five minutes, however often it is asked", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-10-30T06:00:00Z") });
+  it("reads a point past the TTL from the edge and R2 once per clock hour, however often it is asked", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-10-30T06:10:00Z") });
     const edge = fakeEdgeCache();
     let edgeMatches = 0;
     vi.stubGlobal("caches", { default: { match: (url: string) => (edgeMatches++, edge.match(url)), put: edge.put.bind(edge) } });
@@ -638,8 +638,15 @@ describe("on a Cloudflare worker", () => {
       expect(edgeMatches).toBe(0);
       expect(reads).toEqual([]);
       await Promise.all(background);
-      // Five minutes on, the edge and R2 are read again, once each for the whole request.
-      vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+      // Still 06:40: nothing is read. From 07:00, after the warm-up at :50, the edge and R2 are read again, once each.
+      vi.setSystemTime(Date.parse("2026-10-30T06:40:00Z"));
+      // (Only the refresh behind the response reads R2 now, Open-Meteo being down; the page reads neither.)
+      newRequest(env);
+      expect(await fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: old });
+      expect(edgeMatches).toBe(0);
+      await Promise.all(background);
+      reads.length = 0;
+      vi.setSystemTime(Date.parse("2026-10-30T07:01:00Z"));
       newRequest(env);
       for (let ask = 0; ask < 5; ask += 1) expect(await fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: old });
       expect(edgeMatches).toBe(1);
