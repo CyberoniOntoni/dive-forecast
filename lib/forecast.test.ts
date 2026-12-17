@@ -205,6 +205,9 @@ describe("forecastHours", () => {
     // The saved head is at the default tau (1 h): a sweep at a quarter hour reads it four times as large.
     const quarter = reportHead(item, hours, hours.map(() => 0.3), unknown, 0.25);
     quarter.slice(0, 7).forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
+    // A report outside the series reads its saved head alone, rescaled the same way.
+    const outside = reportHead({ ...item, seriesIndex: -1 }, hours, hours.map(() => 0.3), unknown, 0.25);
+    outside.forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
   });
 
   it("judges strength agreement at each report's own hour, not the hour being scored", () => {

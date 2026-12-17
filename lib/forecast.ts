@@ -1439,11 +1439,12 @@ export function reportHead(
     const value = Array.isArray(saved) ? saved[slot] : null;
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
+  // A saved head was worked out at ATOLL_HEAD_TAU_HOURS, so a sweep at another tau (the calibration scripts) rescales it.
+  const scale = ATOLL_HEAD_TAU_HOURS / tau;
   if (item.seriesIndex >= 0) {
     // Where the series has no head (headUnknownTimes: its first and last 12 hours) the head saved with the report,
     // read from the long past window, stands in: a report there is scored on its saved tide slope, which that head
-    // goes with. It was saved at ATOLL_HEAD_TAU_HOURS, so a sweep at another tau (the calibration scripts) rescales it.
-    const scale = ATOLL_HEAD_TAU_HOURS / tau;
+    // goes with.
     return Array.from({ length: WINDOW_HOURS }, (_, slot) => {
       const index = shiftIndex(hours, item.seriesIndex, slot - WINDOW_HALF_HOURS);
       if (index < 0) return 0;
@@ -1452,7 +1453,7 @@ export function reportHead(
     });
   }
   if (!Array.isArray(saved)) return NO_HEAD;
-  return Array.from({ length: WINDOW_HOURS }, (_, slot) => savedAt(slot) ?? 0);
+  return Array.from({ length: WINDOW_HOURS }, (_, slot) => (savedAt(slot) ?? 0) * scale);
 }
 
 /**

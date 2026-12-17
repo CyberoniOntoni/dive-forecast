@@ -93,7 +93,8 @@ export function tideConstantsFor(lat: number, lon: number): TideConstants | null
   let constants = constantsByPoint.get(key);
   if (!constants) {
     try {
-      constants = tideConstantsAt(loaded, lat, lon);
+      // Worked out at the key's own point, so every point that shares the key gets the same tide whichever came first.
+      constants = tideConstantsAt(loaded, Number(lat.toFixed(3)), Number(lon.toFixed(3)));
     } catch {
       return null;
     }

@@ -182,7 +182,7 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
           return null;
         }
         // The same shared drift the channel's own forecast uses (checkedMarine).
-        if (marine.fromFallback) return { channel, hours: marine.hours, deg };
+        if (marine.fromFallback) return { channel, hours: channelTide(channel, mates, owner, deg, marine.hours), deg };
         const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, own);
         if (shared.pending) pending = true;
         return { channel, hours: shared.hours, deg };
@@ -324,9 +324,11 @@ async function checkedMarine(
   });
   if (!marine.ok) return { ok: false, bearing, bearingSource };
   // Shared only when the hours are from the site's own seaward point: the lenders are weighed by distance from it.
-  const hours = crossesRim(site, mates) && !marine.fromFallback
-    ? (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, marine.fetchedAt, options)).hours
-    : marine.hours;
+  const hours = !crossesRim(site, mates)
+    ? marine.hours
+    : marine.fromFallback
+      ? channelTide(site, mates, atoll, bearing, marine.hours)
+      : (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, marine.fetchedAt, options)).hours;
 
   return {
     ok: true,
@@ -610,6 +612,18 @@ async function sharedDriftHours(
     lenders.filter((lender) => channel.has(lender.pin)),
   );
   return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+}
+
+/**
+ * A channel site's hours from its atoll's ocean point (its own seaward fetch failed) with its channel's harmonic tide:
+ * the drift is not shared (the lenders are weighed by distance from the site's own sample point), but the tide needs
+ * no feed, so the pin still turns with its channel mates (sameChannelLevels), not a few minutes apart.
+ */
+function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number, hours: MarineHour[]): MarineHour[] {
+  const own = samplePoint(site, bearing);
+  const lenders = driftLenders(site, mates, atoll, own);
+  const channel = channelGroup(site, bearing, lenders);
+  return sameChannelLevels({ pin: site, hours, fetchedAt: 0, point: own }, [], lenders.filter((lender) => channel.has(lender.pin)));
 }
 
 /**

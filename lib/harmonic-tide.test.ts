@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { feedCoversWindow, parseWall, residualRangeAt, residualSlopeWindow, seaLevelSlopeAt, tideLevels } from "./forecast";
 import { isTideTable, tideConstantsFor, tideTable, withHarmonicTide } from "./harmonic-tide";
-import { tideResiduals } from "./tide";
+import { tideConstantsAt, tideResiduals } from "./tide";
 import type { MarineHour } from "./types";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -29,6 +29,12 @@ describe("harmonic tide", () => {
       expect(m2, gauge.name).toBeGreaterThan(0.18);
       expect(m2, gauge.name).toBeLessThan(0.35);
     }
+  });
+
+  it("works the constants out at the rounded point, whichever nearby point asks first", () => {
+    const first = tideConstantsFor(4.1004, 73.4001);
+    expect(first).toEqual(tideConstantsAt(tideTable()!, 4.1, 73.4));
+    expect(tideConstantsFor(4.0996, 73.3998)).toBe(first);
   });
 
   it("puts the tide half past each hour on every hour, at the point the series is for", () => {
