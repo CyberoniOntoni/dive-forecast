@@ -232,7 +232,8 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const residual = tideSeries(hours);
   // Tide with the head, combined with the through-flow (combineDrives): everything that decides direction and strength reads its slope.
   const throughOnly = throughflowSeries(hours, input.inwardBearingDeg);
-  const head = headSeries(hours, residualSeries(hours), input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
+  const feedTide = residualSeries(hours);
+  const head = headSeries(hours, feedTide, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
   const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
   const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
@@ -247,7 +248,7 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const speedFactor = fitSpeedFactor(classified, hours, flow, tides, offset, constriction);
   const allowHighConfidence = input.allowHighConfidence ?? true;
   const reportBands = ownHourBands(classified, hours, flow, tides, offset, speedFactor, constriction);
-  return finishRuns(
+  const forecast = finishRuns(
     hours,
     residual,
     flow,
@@ -259,6 +260,29 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     allowHighConfidence,
     constriction,
   );
+  const unknownHead = headUnknownTimes(hours, feedTide, input.ringLevel);
+  return unknownHead.size === 0
+    ? forecast
+    : forecast.map((hour) => (unknownHead.has(hour.time) ? { ...hour, confidence: "low" } : hour));
+}
+
+/**
+ * Hours where a site with a ring level has no head across the atoll: the feed's tide, which the head reads, has no
+ * 25-hour mean in a series' first and last 12 hours (the harmonic tide does). The head is taken as 0 there, so the
+ * call rests on the tide and the push alone and is never above low confidence.
+ */
+function headUnknownTimes(
+  hours: readonly MarineHour[],
+  feedTide: readonly (number | null)[],
+  ring: readonly { time: string; levelM: number }[] | undefined,
+): Set<string> {
+  if (!ring || ring.length === 0) return new Set();
+  const byTime = new Map(ring.map((item) => [item.time, item.levelM]));
+  const known = (index: number) => {
+    const lagoon = byTime.get(hours[index].time);
+    return feedTide[index] != null && lagoon != null && Number.isFinite(lagoon);
+  };
+  return new Set(hours.filter((_, index) => !known(index)).map((hour) => hour.time));
 }
 
 /**
@@ -1413,8 +1437,8 @@ export function headWindowAt(
 export function feedCoversWindow(hours: readonly MarineHour[], time: string): boolean {
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs)) return false;
-  // The window's first head reads that hour and the one before (onRealTime).
-  const index = nearestIndex(hours, reportMs - (WINDOW_HALF_HOURS + 1) * HOUR_MS, HOUR_MATCH_MS);
+  // The window's first head needs that hour's level; the hour before only evens it onto real time (onRealTime).
+  const index = nearestIndex(hours, reportMs - WINDOW_HALF_HOURS * HOUR_MS, HOUR_MATCH_MS);
   return index >= 0 && residualSeries(hours)[index] != null;
 }
 

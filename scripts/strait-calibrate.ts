@@ -6,7 +6,7 @@ import { rimForAtoll } from "../lib/rim";
 import { straitHeading } from "../lib/site-type";
 import { readCatalog } from "../lib/store";
 import type { MarineHour, Site } from "../lib/types";
-import { limited, longSeries } from "./long-series";
+import { limited, longTidedSeries } from "./long-series";
 
 /**
  * Checks and calibrates the strait-wall model (HYDRODYNAMICS_PLAN §4.11) on about 99 days of ocean data, against the
@@ -54,7 +54,7 @@ async function loadWalls(): Promise<Wall[]> {
       if (!atoll) return null;
       const { deg } = resolveBearing(site, catalog.sites, { lat: atoll.oceanLat, lon: atoll.oceanLon }, rimForAtoll(atoll));
       const point = seawardPoint(site.lat, site.lon, deg, seawardKmFor(site.id));
-      const hours = await longSeries(point.lat, point.lon);
+      const hours = await longTidedSeries(point.lat, point.lon);
       return hours ? { site, axis: straitHeading(deg), hours } : null;
     }),
   );

@@ -8,7 +8,7 @@ import { crossesRim } from "../lib/site-type";
 import { bearingOnOwnAtoll, outlineAtolls } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
 import type { MarineHour, Site } from "../lib/types";
-import { limited, longSeries } from "./long-series";
+import { limited, longTidedSeries } from "./long-series";
 
 /**
  * Checks and calibrates the lagoon flow (HYDRODYNAMICS_PLAN §4.10) on about 99 days of ocean data.
@@ -64,7 +64,7 @@ async function loadAtolls(): Promise<Atoll[]> {
     const lagoon = catalog.sites.filter((site) => owners.has(site.atollId) && site.siteType === "lagoon");
     if (lagoon.length === 0) continue;
     const samples = ringSamples(rim);
-    const series = await limited(samples.map((sample) => () => longSeries(sample.seaward.lat, sample.seaward.lon)));
+    const series = await limited(samples.map((sample) => () => longTidedSeries(sample.seaward.lat, sample.seaward.lon)));
     const usable = series.filter((hours): hours is MarineHour[] => hours != null);
     if (usable.length < 9) continue;
     const ring: AtollRing = { samples, series, level: ringLevelFromSeries(usable) };
@@ -75,7 +75,7 @@ async function loadAtolls(): Promise<Atoll[]> {
         across.map((site) => async () => {
           const { deg } = bearingOnOwnAtoll(site, catalog.sites, owners, atoll);
           const point = seawardPoint(site.lat, site.lon, deg, seawardKmFor(site.id));
-          const hours = await longSeries(point.lat, point.lon);
+          const hours = await longTidedSeries(point.lat, point.lon);
           return hours ? { site, bearing: deg, hours } : null;
         }),
       )

@@ -6,7 +6,7 @@ import { seawardKmFor } from "../lib/seaward-floor";
 import { rimForAtoll } from "../lib/rim";
 import { alongReefHeading, crossesRim, flowsAlongReef } from "../lib/site-type";
 import { readCatalog } from "../lib/store";
-import { limited, longSeries } from "./long-series";
+import { limited, longTidedSeries } from "./long-series";
 import { STRENGTHS, type MarineHour, type RingLevel, type Site, type Strength } from "../lib/types";
 
 /**
@@ -48,7 +48,7 @@ async function loadWalls(): Promise<Wall[]> {
       const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
       const { deg } = resolveBearing(site, catalog.sites, outside, rimForAtoll(atoll));
       const point = seawardPoint(site.lat, site.lon, deg, seawardKmFor(site.id));
-      const hours = await longSeries(point.lat, point.lon);
+      const hours = await longTidedSeries(point.lat, point.lon);
       return hours ? { site, heading: alongReefHeading(deg), hours } : null;
     }),
   );
@@ -90,7 +90,7 @@ async function loadChannels(): Promise<Channel[]> {
   for (const atoll of catalog.atolls.filter((item) => !item.flowOnly)) {
     const rim = rimForAtoll(atoll);
     if (!rim) continue;
-    const ringSeries = await limited(ringPoints(rim).map((point) => () => longSeries(point.lat, point.lon)));
+    const ringSeries = await limited(ringPoints(rim).map((point) => () => longTidedSeries(point.lat, point.lon)));
     const usable = ringSeries.filter((series): series is MarineHour[] => series != null);
     const ring = usable.length >= 9 ? ringLevelFromSeries(usable) : undefined;
     const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
@@ -102,7 +102,7 @@ async function loadChannels(): Promise<Channel[]> {
       sites.map((site) => async () => {
         const { deg } = resolveBearing(site, catalog.sites, outside, rim);
         const point = seawardPoint(site.lat, site.lon, deg, seawardKmFor(site.id));
-        const hours = await longSeries(point.lat, point.lon);
+        const hours = await longTidedSeries(point.lat, point.lon);
         return hours ? { site, bearing: deg, hours, ring } : null;
       }),
     );

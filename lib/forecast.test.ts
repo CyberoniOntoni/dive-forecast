@@ -151,6 +151,35 @@ describe("forecastHours", () => {
     ).toBe("high");
   });
 
+  it("keeps a channel's call at low confidence where its head across the atoll is unknown", () => {
+    const wave = (index: number) => 0.6 * Math.sin((2 * Math.PI * index) / 12);
+    const hours = marineFromLevels(
+      "2026-07-20T00:00",
+      Array.from({ length: 72 }, (_, index) => 1 + wave(index)),
+    );
+    const target = "2026-07-21T01:00";
+    const reports: Report[] = [1, 2, 3, 4, 5].map((id) => ({
+      id: `in-${id}`,
+      siteId: "s",
+      time: "2026-07-06T01:00",
+      direction: "incoming",
+      strength: "too_strong",
+      slopeM: 0.08,
+    }));
+    // The lagoon level follows the ocean's, so the head is about 0 wherever it is known; one hour has no lagoon level.
+    const ringLevel = hours
+      .map((hour, index) => ({ time: hour.time, levelM: wave(index) }))
+      .filter((item) => item.time !== target);
+    const confidenceAt = (time: string, ring?: typeof ringLevel) =>
+      forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel: ring }).find(
+        (hour) => hour.time === time,
+      )?.confidence;
+    expect(confidenceAt(target)).toBe("high");
+    expect(confidenceAt(target, ringLevel)).toBe("low");
+    // The hour after has both levels, so it keeps its confidence.
+    expect(confidenceAt("2026-07-21T13:00", ringLevel)).toBe(confidenceAt("2026-07-21T13:00"));
+  });
+
   it("judges strength agreement at each report's own hour, not the hour being scored", () => {
     // 12-hour sine: the hours to 01:00, 02:00 and 03:00 on the second day rise toward the 03:00 crest, easing off as
     // the turn nears (each hour's slope is the change from the hour before).

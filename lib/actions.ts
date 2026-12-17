@@ -537,7 +537,7 @@ function tideHoursKnown(tide: ReportTide | null): number {
 
 /**
  * The tide to save with a report. The week's series holds one past day. Its harmonic tide covers every hour, but the
- * head across the atoll reads the feed's own tide, which starts 12 hours in, so for a dive from before about 7 PM
+ * head across the atoll reads the feed's own tide, which starts 12 hours in, so for a dive from before about 6 PM
  * yesterday (the window reaches 6 hours back) the week's series has no head there, and earlier still no tide either:
  * such a report would teach the forecast a head of 0, or nothing at all. Then the same is read from the long past
  * window (REPORT_PAST_DAYS) instead, when that knows at least as much and its own feed reaches the window, or simply
@@ -551,12 +551,12 @@ async function reportTideAnyAge(
   const tide = await reportTide(site, time);
   // No tide at all means the week's fetch failed (an old dive still gets a window, of nulls): Open-Meteo is down or
   // the site has never loaded, and a second round of cold fetches for the past window would only wait on it again.
-  // Age empties the feed's window from its start (7 hours before the dive); a hole elsewhere is a gap in the series,
+  // Age empties the feed's window from its start (6 hours before the dive); a hole elsewhere is a gap in the series,
   // which the past window would not fill, and the dive is still the week's to forecast.
-  if (!tide || tide.feedCoversWindow) return { tide, past: false };
+  if (!tide || tide.windowKnown) return { tide, past: false };
   const older = await deadline.within(reportTide(site, time, PAST_WINDOW), null);
   const known = tideHoursKnown(tide);
-  const better = older != null && (tideHoursKnown(older) > known || (older.feedCoversWindow && tideHoursKnown(older) === known));
+  const better = older != null && (tideHoursKnown(older) > known || (older.windowKnown && tideHoursKnown(older) === known));
   return better ? { tide: older, past: true } : { tide, past: false };
 }
 

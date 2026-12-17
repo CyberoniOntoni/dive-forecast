@@ -1,6 +1,6 @@
 import { dataFileReady, readDataFileIfPresent } from "./data-files";
 import { parseWall } from "./forecast";
-import { tideConstantsAt, tideResiduals, type TideConstants, type TideTable } from "./tide";
+import { FIT_CONSTITUENTS, tideConstantsAt, tideResiduals, type TideConstants, type TideTable } from "./tide";
 import type { MarineHour } from "./types";
 
 /**
@@ -16,11 +16,16 @@ const MALDIVES_OFFSET_MS = 5 * HOUR_MS;
 const AHEAD_MS = HOUR_MS / 2;
 /** Points whose constants are kept; cleared when full. A map load reads a few thousand. */
 const CONSTANTS_MAX = 20_000;
+/**
+ * Tide series kept (per point and span: 8 bytes an hour, about 1.5 KB a week); cleared when full. Only the numbers are
+ * kept, not the hours they go on: those are the cache's own series, which a worker already holds, and a second copy per
+ * point would double that.
+ */
+const TIDES_MAX = 4_000;
 
 let table: TideTable | null | undefined;
 const constantsByPoint = new Map<string, TideConstants>();
-/** The hours with the tide on, per series array and point, so a series shared by many loads is done once. */
-const done = new WeakMap<readonly MarineHour[], Map<string, MarineHour[]>>();
+const tidesBySpan = new Map<string, Float64Array>();
 
 /**
  * The constants table, or null when the build has none (or it does not read as one). On a worker before the data
@@ -29,37 +34,55 @@ const done = new WeakMap<readonly MarineHour[], Map<string, MarineHour[]>>();
 export function tideTable(): TideTable | null {
   if (table !== undefined) return table;
   if (!dataFileReady("tide-constants.json")) return null;
-  let parsed: unknown = null;
+  let text: string | null;
   try {
-    const text = readDataFileIfPresent("tide-constants.json");
-    parsed = text == null ? null : JSON.parse(text);
+    text = readDataFileIfPresent("tide-constants.json");
   } catch {
     // Unreadable now (a test's stand-in file system): go without, and try again next time.
     return null;
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = text == null ? null : JSON.parse(text);
+  } catch {
+    // Read but not JSON: it will not be any better next time.
   }
   table = isTideTable(parsed) ? parsed : null;
   return table;
 }
 
-function isTideTable(value: unknown): value is TideTable {
+const KNOWN = new Set(FIT_CONSTITUENTS);
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const numbers = (value: unknown, length: number) =>
+  Array.isArray(value) && value.length === length && value.every(isNumber);
+/** Ascending numbers, at least one. */
+const axis = (value: unknown) =>
+  Array.isArray(value) && value.length > 0 && value.every((item, index) => isNumber(item) && (index === 0 || item > value[index - 1]));
+
+/** The whole shape the tide is worked out from, so a table that does not fit is never half used. */
+export function isTideTable(value: unknown): value is TideTable {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<TideTable>;
-  return (
-    Array.isArray(candidate.constituents) &&
-    Array.isArray(candidate.gauges) &&
-    candidate.gauges.length > 0 &&
-    candidate.gauges.every(
-      (gauge) =>
-        gauge.amplitudeM?.length === candidate.constituents?.length &&
-        gauge.phaseDeg?.length === candidate.constituents?.length,
-    ) &&
-    !!candidate.grid &&
-    Array.isArray(candidate.grid.refs) &&
-    Array.isArray(candidate.grid.lats) &&
-    Array.isArray(candidate.grid.lons) &&
-    candidate.grid.amplitudeM?.length === candidate.grid.refs.length &&
-    candidate.grid.phaseDeg?.length === candidate.grid.refs.length
+  const names = candidate.constituents;
+  if (!Array.isArray(names) || names.length === 0 || !names.every((name) => KNOWN.has(name))) return false;
+  const gauges = candidate.gauges;
+  if (!Array.isArray(gauges) || gauges.length === 0) return false;
+  const gaugesFit = gauges.every(
+    (gauge) =>
+      !!gauge &&
+      isNumber(gauge.lat) &&
+      isNumber(gauge.lon) &&
+      numbers(gauge.amplitudeM, names.length) &&
+      numbers(gauge.phaseDeg, names.length),
   );
+  const grid = candidate.grid;
+  if (!gaugesFit || !grid || !axis(grid.lats) || !axis(grid.lons)) return false;
+  if (!Array.isArray(grid.refs) || !grid.refs.every((ref) => KNOWN.has(ref))) return false;
+  const layers = (value: unknown) =>
+    Array.isArray(value) &&
+    value.length === grid.refs.length &&
+    value.every((layer) => Array.isArray(layer) && layer.length === grid.lats.length && layer.every((row) => numbers(row, grid.lons.length)));
+  return layers(grid.amplitudeM) && layers(grid.phaseDeg);
 }
 
 /** Short-period tidal constants at a point (lib/tide.ts tideConstantsAt), or null without the table. */
@@ -69,8 +92,12 @@ export function tideConstantsFor(lat: number, lon: number): TideConstants | null
   const key = pointKey(lat, lon);
   let constants = constantsByPoint.get(key);
   if (!constants) {
+    try {
+      constants = tideConstantsAt(loaded, lat, lon);
+    } catch {
+      return null;
+    }
     if (constantsByPoint.size >= CONSTANTS_MAX) constantsByPoint.clear();
-    constants = tideConstantsAt(loaded, lat, lon);
     constantsByPoint.set(key, constants);
   }
   return constants;
@@ -82,22 +109,30 @@ export function tideConstantsFor(lat: number, lon: number): TideConstants | null
  */
 export function withHarmonicTide<T extends readonly MarineHour[]>(lat: number, lon: number, hours: T): T | MarineHour[] {
   if (hours.length === 0) return hours;
+  const tide = tideFor(lat, lon, hours);
+  return tide ? hours.map((hour, index) => ({ ...hour, tideM: tide[index] })) : hours;
+}
+
+/** The harmonic tide for each hour of the series at the point, or null when it cannot be worked out. */
+function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float64Array | null {
   const constants = tideConstantsFor(lat, lon);
-  if (!constants) return hours;
-  const key = pointKey(lat, lon);
-  const known = done.get(hours)?.get(key);
+  if (!constants) return null;
+  // The tide depends only on the point and the hours' times: a refreshed series over the same span shares it.
+  const span = `${pointKey(lat, lon)}|${hours[0].time}|${hours[hours.length - 1].time}|${hours.length}`;
+  const known = tidesBySpan.get(span);
   if (known) return known;
   const instants = hours.map((hour) => parseWall(hour.time) - MALDIVES_OFFSET_MS + AHEAD_MS);
-  if (instants.some((ms) => !Number.isFinite(ms))) return hours;
-  const tide = tideResiduals(constants, instants);
-  const result = hours.map((hour, index) => ({ ...hour, tideM: tide[index] }));
-  let byPoint = done.get(hours);
-  if (!byPoint) {
-    byPoint = new Map();
-    done.set(hours, byPoint);
+  if (instants.some((ms) => !Number.isFinite(ms))) return null;
+  let tide: Float64Array;
+  try {
+    tide = Float64Array.from(tideResiduals(constants, instants));
+  } catch {
+    // A table this code cannot read through: the feed's tide, as without one.
+    return null;
   }
-  byPoint.set(key, result);
-  return result;
+  if (tidesBySpan.size >= TIDES_MAX) tidesBySpan.clear();
+  tidesBySpan.set(span, tide);
+  return tide;
 }
 
 /** About 100 m: closer points share constants (the tide changes by well under a minute over that). */

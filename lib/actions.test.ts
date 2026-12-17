@@ -23,6 +23,7 @@ import { inwardBearingDeg } from "./bearing";
 import { FORECAST_MODEL_VERSION } from "./forecast";
 import { marineCacheDir, seawardPoint } from "./marine";
 import { seawardKmFor } from "./seaward-floor";
+import { clearRingMemo, ringSamples } from "./atoll-ring";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
 import { readPhotoBytes } from "./site-photos";
@@ -251,6 +252,18 @@ function seedSyntheticSeries(siteId: string, prefix: string, start: string, coun
   );
 }
 
+/** The same synthetic tide at every ring sample round a site's atoll, so the site has a ring level (atoll-ring.ts). */
+function seedRing(siteId: string, prefix: string, start: string, count: number): string[] {
+  const catalog = readCatalog();
+  const atoll = catalog.atolls.find((item) => item.id === findSite(siteId)!.atollId)!;
+  clearRingMemo();
+  return ringSamples(rimForAtoll(atoll)!).map((sample) => {
+    const file = path.join(marineCacheDir(), `${prefix}${sample.seaward.lat.toFixed(4)}_${sample.seaward.lon.toFixed(4)}.`);
+    fs.writeFileSync(file, JSON.stringify({ fetchedAt: Date.now(), hours: syntheticHours(start, count) }));
+    return file;
+  });
+}
+
 /** A semidiurnal tide of `count` hours from `start` (Maldives wall clock). */
 function syntheticHours(start: string, count: number) {
   const startMs = Date.parse(`${start}:00Z`);
@@ -356,13 +369,40 @@ describe("addReport saves the prediction", () => {
     expect(fresh.predicted?.hindcast).toBeUndefined();
   });
 
-  it("reads a dive from yesterday morning from the long past window, where the week's series has its tide but no head", async () => {
+  it("reads a channel dive from yesterday morning from the long past window, where the week's series has its tide but no head", async () => {
     seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
     seedSyntheticSeries("kandooma-thila", "past_", "2026-09-11T00:00", 19 * 24);
-    // The week's series starts at midnight on the 26th: its harmonic tide covers 04:00 to 16:00, its feed only from noon.
-    const morning = await addReport({ siteId: "kandooma-thila", time: "2026-09-26T10:00", direction: "incoming", strength: "strong" });
-    expect(morning.slopeWindowM?.every((slope) => typeof slope === "number")).toBe(true);
-    expect(morning.predicted?.hindcast).toBe(true);
+    const ring = [
+      ...seedRing("kandooma-thila", "", "2026-09-26T00:00", 8 * 24),
+      ...seedRing("kandooma-thila", "past_", "2026-09-11T00:00", 19 * 24),
+    ];
+    try {
+      // The week's series starts at midnight on the 26th: its harmonic tide covers 04:00 to 16:00, its feed only from noon.
+      const morning = await addReport({ siteId: "kandooma-thila", time: "2026-09-26T10:00", direction: "incoming", strength: "strong" });
+      expect(morning.slopeWindowM?.every((slope) => typeof slope === "number")).toBe(true);
+      expect(morning.headWindowM).toHaveLength(13);
+      expect(morning.predicted?.hindcast).toBe(true);
+    } finally {
+      for (const file of ring) fs.rmSync(file, { force: true });
+      clearRingMemo();
+    }
+  });
+
+  it("keeps a dive from yesterday morning on the week's series where no head is saved", async () => {
+    // No ring level round the atoll: the harmonic tide is the whole of what is saved, and it reaches back to 04:00.
+    clearRingMemo();
+    seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
+    const fetchSpy = pastWindowFetch("2026-09-11T00:00", 19 * 24);
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const morning = await addReport({ siteId: "kandooma-thila", time: "2026-09-26T10:00", direction: "incoming", strength: "strong" });
+      expect(morning.slopeWindowM?.every((slope) => typeof slope === "number")).toBe(true);
+      expect(morning.headWindowM ?? null).toBeNull();
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("past_days=16"))).toBe(false);
+      expect(morning.predicted?.hindcast).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("refreshes a long past window cached days ago before reading a late report's tide from it", async () => {

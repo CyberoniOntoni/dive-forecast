@@ -1,6 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { withHarmonicTide } from "../lib/harmonic-tide";
 import { marineHoursFromApi } from "../lib/marine";
 import type { MarineHour } from "../lib/types";
 
@@ -37,6 +38,15 @@ export async function longSeries(lat: number, lon: number): Promise<MarineHour[]
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(hours));
   return hours;
+}
+
+/**
+ * The same series with the harmonic tide on (MarineHour.tideM), as the app reads every series since model 45: for the
+ * calibrations, which must sweep the tide the forecast uses. tide-check and tide-fit want the feed alone (longSeries).
+ */
+export async function longTidedSeries(lat: number, lon: number): Promise<MarineHour[] | null> {
+  const hours = await longSeries(lat, lon);
+  return hours && withHarmonicTide(lat, lon, hours);
 }
 
 /** Runs tasks with at most MAX_REQUESTS at once, keeping their order. */

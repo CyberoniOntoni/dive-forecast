@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseWall, residualSlopeWindow, seaLevelSlopeAt, tideLevels } from "./forecast";
-import { tideConstantsFor, tideTable, withHarmonicTide } from "./harmonic-tide";
+import { isTideTable, tideConstantsFor, tideTable, withHarmonicTide } from "./harmonic-tide";
 import { tideResiduals } from "./tide";
 import type { MarineHour } from "./types";
 
@@ -48,8 +48,27 @@ describe("harmonic tide", () => {
     // A spring or neap day, the tide swings by tens of centimetres.
     const levels = tided.map((hour) => hour.tideM as number);
     expect(Math.max(...levels) - Math.min(...levels)).toBeGreaterThan(0.3);
-    // The same series at the same point is worked out once.
-    expect(withHarmonicTide(MALE.lat, MALE.lon, hours)).toBe(tided);
+    // The same span at the same point gives the same tide, on a copy: the source series is never changed.
+    expect(withHarmonicTide(MALE.lat, MALE.lon, hours)).toEqual(tided);
+    expect(hours.every((hour) => hour.tideM === undefined)).toBe(true);
+  });
+
+  it("takes a constants table only when every part it reads fits", () => {
+    const table = tideTable()!;
+    expect(isTideTable(table)).toBe(true);
+    const copy = () => JSON.parse(JSON.stringify(table)) as typeof table;
+    const unknownName = copy();
+    unknownName.constituents[0] = "X9";
+    expect(isTideTable(unknownName)).toBe(false);
+    const shortRow = copy();
+    shortRow.grid.amplitudeM[0][0].pop();
+    expect(isTideTable(shortRow)).toBe(false);
+    const noPlace = copy();
+    (noPlace.gauges[0] as { lat: unknown }).lat = null;
+    expect(isTideTable(noPlace)).toBe(false);
+    const unsorted = copy();
+    unsorted.grid.lats.reverse();
+    expect(isTideTable(unsorted)).toBe(false);
   });
 
   it("leaves a series it cannot read the clock of as it is", () => {
