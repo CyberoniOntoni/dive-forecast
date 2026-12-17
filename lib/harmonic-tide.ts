@@ -117,12 +117,14 @@ export function withHarmonicTide<T extends readonly MarineHour[]>(lat: number, l
 function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float64Array | null {
   const constants = tideConstantsFor(lat, lon);
   if (!constants) return null;
-  // The tide depends only on the point and the hours' times: a refreshed series over the same span shares it.
-  const span = `${pointKey(lat, lon)}|${hours[0].time}|${hours[hours.length - 1].time}|${hours.length}`;
-  const known = tidesBySpan.get(span);
-  if (known) return known;
   const instants = hours.map((hour) => parseWall(hour.time) - MALDIVES_OFFSET_MS + AHEAD_MS);
   if (instants.some((ms) => !Number.isFinite(ms))) return null;
+  // The tide depends only on the point and the hours' times: a refreshed series over the same span shares it. Only a
+  // series with every hour of its span is kept, so its first and last times say which hours it holds.
+  const whole = Math.round((instants[instants.length - 1] - instants[0]) / HOUR_MS) + 1 === hours.length;
+  const span = whole ? `${pointKey(lat, lon)}|${hours[0].time}|${hours.length}` : null;
+  const known = span == null ? undefined : tidesBySpan.get(span);
+  if (known) return known;
   let tide: Float64Array;
   try {
     tide = Float64Array.from(tideResiduals(constants, instants));
@@ -130,6 +132,7 @@ function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float6
     // A table this code cannot read through: the feed's tide, as without one.
     return null;
   }
+  if (span == null) return tide;
   if (tidesBySpan.size >= TIDES_MAX) tidesBySpan.clear();
   tidesBySpan.set(span, tide);
   return tide;

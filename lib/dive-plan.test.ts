@@ -182,11 +182,11 @@ describe("stopOutlook", () => {
 });
 
 describe("beyondOpensOn", () => {
-  it("opens six days ahead for a dive by 11:00, five for a later one, as the series ends at 11:00", () => {
+  it("opens six days ahead, as the series runs to 23:00 six days after it is fetched", () => {
     expect(beyondOpensOn("2026-11-30", "07:00")).toBe("2026-11-24");
-    expect(beyondOpensOn("2026-11-30", "11:20")).toBe("2026-11-24");
-    expect(beyondOpensOn("2026-11-30", "11:40")).toBe("2026-11-25");
-    expect(beyondOpensOn("2026-11-30", "15:00")).toBe("2026-11-25");
+    expect(beyondOpensOn("2026-11-30", "11:40")).toBe("2026-11-24");
+    expect(beyondOpensOn("2026-11-30", "15:00")).toBe("2026-11-24");
+    expect(beyondOpensOn("2026-11-30", "23:20")).toBe("2026-11-24");
     // 23:40 is read at 00:00 the next day.
     expect(beyondOpensOn("2026-11-30", "23:40")).toBe("2026-11-25");
   });

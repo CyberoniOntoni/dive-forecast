@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWall, residualSlopeWindow, seaLevelSlopeAt, tideLevels } from "./forecast";
+import { feedCoversWindow, parseWall, residualSlopeWindow, seaLevelSlopeAt, tideLevels } from "./forecast";
 import { isTideTable, tideConstantsFor, tideTable, withHarmonicTide } from "./harmonic-tide";
 import { tideResiduals } from "./tide";
 import type { MarineHour } from "./types";
@@ -71,6 +71,22 @@ describe("harmonic tide", () => {
     expect(isTideTable(unsorted)).toBe(false);
   });
 
+  it("works out a series with a missing hour from its own times", () => {
+    const hours = week("2026-10-05T00:00", 24);
+    const withoutTen = hours.filter((_, index) => index !== 10);
+    const withoutFourteen = hours.filter((_, index) => index !== 14);
+    const direct = (list: MarineHour[]) =>
+      tideResiduals(
+        tideConstantsFor(MALE.lat, MALE.lon)!,
+        list.map((hour) => parseWall(hour.time) - 5 * HOUR_MS + HOUR_MS / 2),
+      );
+    // Same first and last hour and the same count: neither may take the other's tide.
+    withHarmonicTide(MALE.lat, MALE.lon, withoutTen);
+    withHarmonicTide(MALE.lat, MALE.lon, withoutFourteen).forEach((hour, index) =>
+      expect(hour.tideM).toBeCloseTo(direct(withoutFourteen)[index], 9),
+    );
+  });
+
   it("leaves a series it cannot read the clock of as it is", () => {
     const hours = week();
     const broken = [...hours.slice(0, 3), { ...hours[3], time: "soon" }];
@@ -92,6 +108,24 @@ describe("forecast tide", () => {
     expect(tideLevels(hours)).toEqual(hours.map((hour) => hour.tideM));
     const window = residualSlopeWindow(hours, last);
     expect(window?.slice(0, 7).every((slope) => slope != null)).toBe(true);
+  });
+
+  it("leaves a saved window's slope unknown at a series' first hour", () => {
+    const hours = withHarmonicTide(MALE.lat, MALE.lon, week());
+    // 06:00 on the first day: the window's first slot is the series' first hour, which has no hour before it.
+    const window = residualSlopeWindow(hours, hours[6].time);
+    expect(window?.[0]).toBeNull();
+    expect(window?.slice(1).every((slope) => slope != null)).toBe(true);
+  });
+
+  it("counts a ringed site's window as known only where the ring level reaches its start too", () => {
+    // The feed here is a tide of its own, so its residual is known from the 13th hour.
+    const hours = week().map((hour, index) => ({ ...hour, seaLevelM: 0.5 + 0.3 * Math.sin((2 * Math.PI * index) / 12.42) }));
+    const time = hours[30].time;
+    const ring = hours.map((hour) => ({ time: hour.time, levelM: 0 }));
+    expect(feedCoversWindow(hours, time, ring)).toBe(true);
+    expect(feedCoversWindow(hours, time, ring.slice(25))).toBe(false);
+    expect(feedCoversWindow(hours, hours[15].time, ring)).toBe(false);
   });
 
   it("falls back to the feed's sea level when any hour lacks the harmonic tide", () => {

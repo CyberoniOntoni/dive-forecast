@@ -432,8 +432,8 @@ export type ReportTide = {
   /** Head drive round the report hour, aligned with slopeWindowM. Null where the site has no ring level. */
   headWindowM: number[] | null;
   /**
-   * Whether all of this is known from the window's start: the feed's own tide there (feedCoversWindow), which the head
-   * reads, where the site has a ring level; else the first slope. Not saved.
+   * Whether all of this is known from the window's start: the feed's own tide and the ring level there
+   * (feedCoversWindow), which the head reads, where the site has a ring level; else the first slope. Not saved.
    */
   windowKnown: boolean;
 };
@@ -457,7 +457,7 @@ export async function reportTideForSite(
     slopeWindowM,
     rangeM: residualRangeAt(marine.hours, time),
     throughflowM: throughflowAt(marine.hours, time, marine.bearing),
-    windowKnown: ring && ring.length > 0 ? feedCoversWindow(marine.hours, time) : slopeWindowM[0] != null,
+    windowKnown: ring && ring.length > 0 ? feedCoversWindow(marine.hours, time, ring) : slopeWindowM[0] != null,
   };
 }
 
@@ -655,10 +655,19 @@ export function sameChannelLevels(
   }
   if (chosen === own) return own.hours;
   const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
+  // The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): worked out at each pin's own seaward
+  // point, a few minutes apart where one is stepped out further. Taken only where the chosen series has it at every
+  // one of this site's hours, so the site's tide is all one series or all its own.
+  const tide = new Map(chosen.hours.map((hour) => [hour.time, hour.tideM]));
+  const shareTide = own.hours.every((hour) => {
+    const shared = tide.get(hour.time);
+    return typeof shared === "number" && Number.isFinite(shared);
+  });
   return own.hours.map((hour) => {
     const shared = level.get(hour.time);
     // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
-    return shared == null ? hour : { ...hour, seaLevelM: shared };
+    const withLevel = shared == null ? hour : { ...hour, seaLevelM: shared };
+    return shareTide ? { ...withLevel, tideM: tide.get(hour.time) } : withLevel;
   });
 }
 

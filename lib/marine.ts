@@ -746,8 +746,8 @@ function marineQuery(lat: number, lon: number, past = false): string {
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     past_days: "1",
-    // The residual needs 12 hours on each side, so the last 12 fetched hours are never shown.
-    // Seven days shows about six and a half ahead, for planning a trip. The current runs to the end of it.
+    // Seven days shows six days ahead to the day's end, for planning a trip: the harmonic tide covers every hour
+    // (since model 45; the feed's own tide lost the last 12), and the current runs to the end of it.
     forecast_days: "7",
   });
   if (past) {

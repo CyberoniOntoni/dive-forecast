@@ -260,7 +260,9 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     allowHighConfidence,
     constriction,
   );
-  const unknownHead = headUnknownTimes(hours, feedTide, input.ringLevel);
+  const tau = input.headTauHours ?? ATOLL_HEAD_TAU_HOURS;
+  // With the head switched off (an infinite or no tau, as headSeries takes it) nothing is missing.
+  const unknownHead = tau > 0 && Number.isFinite(tau) ? headUnknownTimes(hours, feedTide, input.ringLevel) : new Set<string>();
   return unknownHead.size === 0
     ? forecast
     : forecast.map((hour) => (unknownHead.has(hour.time) ? { ...hour, confidence: "low" } : hour));
@@ -800,7 +802,10 @@ export function residualSlopeWindow(hours: readonly MarineHour[], time: string):
   const window: (number | null)[] = [];
   for (let lag = -WINDOW_HALF_HOURS; lag <= WINDOW_HALF_HOURS; lag += 1) {
     const index = nearestIndex(hours, reportMs + lag * HOUR_MS, HOUR_MATCH_MS);
-    window.push(index < 0 ? null : slopeFromResidual(residual, index));
+    // A series' first hour has no hour before it, and the change to the next would be centred an hour late: saved
+    // with a report, that slope would stand for good, so it is left unknown (and an older dive is read from the long
+    // past window instead).
+    window.push(index <= 0 ? null : slopeFromResidual(residual, index));
   }
   return window;
 }
@@ -1434,12 +1439,15 @@ export function headWindowAt(
  * with a report (headWindowAt) is known through it. The harmonic tide covers every hour, but the head is a difference
  * of feed levels, which has no 25-hour mean in a series' first and last 12 hours; there it is taken as 0.
  */
-export function feedCoversWindow(hours: readonly MarineHour[], time: string): boolean {
+export function feedCoversWindow(hours: readonly MarineHour[], time: string, ringLevel: readonly RingLevel[]): boolean {
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs)) return false;
-  // The window's first head needs that hour's level; the hour before only evens it onto real time (onRealTime).
+  // The window's first head needs that hour's level, and the ring's (whose series may start later than the site's);
+  // the hour before only evens it onto real time (onRealTime).
   const index = nearestIndex(hours, reportMs - WINDOW_HALF_HOURS * HOUR_MS, HOUR_MATCH_MS);
-  return index >= 0 && residualSeries(hours)[index] != null;
+  if (index < 0 || residualSeries(hours)[index] == null) return false;
+  const lagoon = ringLevel.find((item) => item.time === hours[index].time)?.levelM;
+  return lagoon != null && Number.isFinite(lagoon);
 }
 
 /** Through-flow at the hour nearest `time`, in slope units, to save with a report. Null when that hour is missing. */

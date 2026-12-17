@@ -43,6 +43,16 @@ describe("sameChannelLevels", () => {
     const newer = { pin: { id: "a" }, hours: hours([0.9, null, 0.8]), fetchedAt: 2 };
     expect(sameChannelLevels(own, [newer]).map((hour) => hour.seaLevelM)).toEqual([0.9, 0.6, 0.8]);
   });
+
+  it("gives every pin the chosen series' harmonic tide too, but only where it has one at every hour", () => {
+    const tided = (list: MarineHour[], tide: number[]) => list.map((hour, index) => ({ ...hour, tideM: tide[index] }));
+    const own = { pin: { id: "b" }, hours: tided(hours([0.5, 0.6, 0.7]), [0.01, 0.02, 0.03]), fetchedAt: 1 };
+    const newer = { pin: { id: "a" }, hours: tided(hours([0.9, 0.8, 0.7]), [0.11, 0.12, 0.13]), fetchedAt: 2 };
+    expect(sameChannelLevels(own, [newer]).map((hour) => hour.tideM)).toEqual([0.11, 0.12, 0.13]);
+    // One hour short: the pin keeps its own tide whole, not a mix of two.
+    const short = { ...newer, hours: newer.hours.slice(1) };
+    expect(sameChannelLevels(own, [short]).map((hour) => hour.tideM)).toEqual([0.01, 0.02, 0.03]);
+  });
 });
 
 describe("channelGroup", () => {
