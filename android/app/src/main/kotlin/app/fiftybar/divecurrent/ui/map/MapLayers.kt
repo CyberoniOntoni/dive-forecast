@@ -17,15 +17,18 @@ enum class BaseMap(val label: String) {
  */
 enum class MapOverlay(val key: String, val label: String, val defaultOn: Boolean, val atlas: AtlasOverlay? = null) {
   Seamarks("seamarks", "Seamarks", false),
-  ReefOutline("reefOutline", "Reef outline", false, AtlasOverlay.ReefOutline),
-  ReefZones("reefZones", "Reef zones", false, AtlasOverlay.ReefZones),
-  BottomTypes("bottomTypes", "Bottom types", false, AtlasOverlay.BottomTypes),
   Shelter("shelter", "Sheltered water", false),
   Flow("flow", "Current flow", true),
   Grid("grid", "Coordinate grid", true),
   AtollNames("atollNames", "Atoll names", true),
   IslandNames("islandNames", "Island names", true),
+  ReefOutline("reefOutline", "Reef outline", false, AtlasOverlay.ReefOutline),
+  ReefZones("reefZones", "Reef zones", false, AtlasOverlay.ReefZones),
+  BottomTypes("bottomTypes", "Bottom types", false, AtlasOverlay.BottomTypes),
 }
+
+/** The menu heading over the Atlas overlays, which come last and together: the web's OVERLAY_GROUPS.reef. */
+const val REEF_MAP_HEADING = "Reef map (Allen Coral Atlas)"
 
 /** The map layers a diver can switch, as the web map's layer menu: one base, and overlays on or off each. */
 data class MapLayers(

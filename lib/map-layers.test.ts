@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LAYER_CHOICE,
   LAYER_STORAGE_KEY,
+  OVERLAYS,
   formatGridLabel,
   gridStep,
   gridValues,
@@ -119,3 +120,16 @@ describe("coordinate grid", () => {
   });
 });
 
+
+describe("layer menu groups", () => {
+  it("keeps each group's overlays together at the end, so one heading above them covers just them", () => {
+    const groups = OVERLAYS.map((item) => item.group ?? null);
+    const firstGrouped = groups.findIndex((group) => group !== null);
+    expect(OVERLAYS.filter((item) => item.group === "reef").map((item) => item.id)).toEqual(["reefOutline", "reefZones", "bottomTypes"]);
+    expect(groups.slice(firstGrouped).every((group) => group !== null)).toBe(true);
+    for (const group of new Set(groups.filter(Boolean))) {
+      const at = groups.flatMap((g, i) => (g === group ? [i] : []));
+      expect(at[at.length - 1] - at[0]).toBe(at.length - 1);
+    }
+  });
+});

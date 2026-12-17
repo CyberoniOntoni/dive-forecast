@@ -38,16 +38,20 @@ export const BASE_LAYERS: readonly { id: BaseId; label: string }[] = [
   { id: "none", label: "None" },
 ];
 
-export const OVERLAYS: readonly { id: OverlayId; label: string; defaultOn: boolean }[] = [
+/** A heading in the layer menu over the overlays that share it, which come last and together. */
+export type OverlayGroup = "reef";
+export const OVERLAY_GROUPS: Record<OverlayGroup, string> = { reef: "Reef map (Allen Coral Atlas)" };
+
+export const OVERLAYS: readonly { id: OverlayId; label: string; defaultOn: boolean; group?: OverlayGroup }[] = [
   { id: "seamarks", label: "Seamarks", defaultOn: true },
-  { id: "reefOutline", label: "Reef outline", defaultOn: false },
-  { id: "reefZones", label: "Reef zones", defaultOn: false },
-  { id: "bottomTypes", label: "Bottom types", defaultOn: false },
   { id: "shelter", label: "Sheltered water", defaultOn: false },
   { id: "flow", label: "Current flow", defaultOn: true },
   { id: "grid", label: "Coordinate grid", defaultOn: true },
   { id: "atollNames", label: "Atoll names", defaultOn: true },
   { id: "islandNames", label: "Island names", defaultOn: true },
+  { id: "reefOutline", label: "Reef outline", defaultOn: false, group: "reef" },
+  { id: "reefZones", label: "Reef zones", defaultOn: false, group: "reef" },
+  { id: "bottomTypes", label: "Bottom types", defaultOn: false, group: "reef" },
 ];
 
 export const DEFAULT_LAYER_CHOICE: LayerChoice = {
@@ -384,7 +388,7 @@ export function addMapLayers(
     if (choice.overlays[item.id]) layer.addTo(map);
   }
 
-  const switcher = L.control.layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false }).addTo(map);
+  const switcher = groupedLayers(L, bases, overlays).addTo(map);
   // Leaflet closes the list only on mouse-out or a map click. For the keyboard: Escape closes it and puts focus back on
   // its button, and tabbing out of it closes it, so the map key below it comes back up. Pointer use is left to Leaflet:
   // a press on a label can move focus to the map for a moment, which must not close the list under the finger.
@@ -416,6 +420,38 @@ export function addMapLayers(
   // the switcher's events, so listen only in between: from the first view (after the initial adds) until unload.
   map.whenReady(() => listenForChoices(map, choice, baseByLabel, overlayByLabel));
   return { readSea: shelter.read, setFlowArrows: flow.setArrows, redrawNames: names.redraw };
+}
+
+/**
+ * Leaflet's layer menu with a heading over each group of overlays (OVERLAY_GROUPS). Leaflet rebuilds the list whenever
+ * a layer goes on or off, so the headings go back in after each rebuild, before the first item of their group.
+ */
+function groupedLayers(L: LeafletLib, bases: Record<string, Layer>, overlays: Record<string, Layer>): Control.Layers {
+  const firstOfGroup = new Map<string, string>(); // first item's label -> heading
+  const seen = new Set<OverlayGroup>();
+  for (const item of OVERLAYS) {
+    if (!item.group || seen.has(item.group)) continue;
+    seen.add(item.group);
+    firstOfGroup.set(item.label, OVERLAY_GROUPS[item.group]);
+  }
+  type Internals = { _update(): unknown; _overlaysList?: HTMLElement };
+  const Grouped = L.Control.Layers.extend({
+    _update(this: Internals) {
+      (L.Control.Layers.prototype as unknown as Internals)._update.call(this);
+      const list = this._overlaysList;
+      if (!list) return this;
+      for (const label of Array.from(list.querySelectorAll("label"))) {
+        const heading = firstOfGroup.get(label.textContent?.trim() ?? "");
+        if (!heading) continue;
+        const title = L.DomUtil.create("div", "dive-layers-group");
+        title.textContent = heading;
+        list.insertBefore(title, label);
+      }
+      return this;
+    },
+  });
+  const Layers = Grouped as unknown as typeof Control.Layers;
+  return new Layers(bases, overlays, { position: "topright", collapsed: true, sortLayers: false });
 }
 
 function listenForChoices(

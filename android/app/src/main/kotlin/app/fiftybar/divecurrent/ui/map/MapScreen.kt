@@ -538,6 +538,10 @@ private fun LayersMenu(expanded: Boolean, layers: MapLayers, onChoose: (MapLayer
     HorizontalDivider()
     Text("Overlays", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     for (overlay in MapOverlay.entries) {
+      if (overlay == MapOverlay.entries.first { it.atlas != null }) {
+        HorizontalDivider()
+        Text(REEF_MAP_HEADING, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+      }
       DropdownMenuItem(
         text = { Text(overlay.label) },
         leadingIcon = { Checkbox(checked = overlay in layers.overlays, onCheckedChange = null) },

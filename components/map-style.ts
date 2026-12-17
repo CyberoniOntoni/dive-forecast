@@ -24,6 +24,7 @@ ${MAP_KEY_STYLE}
 .dive-map .leaflet-control-layers label>span{display:flex;align-items:center;gap:10px}
 .dive-map .leaflet-control-layers input{width:18px;height:18px;margin:0;accent-color:var(--incoming)}
 .dive-map .leaflet-control-layers input:focus-visible{outline:2px solid var(--incoming);outline-offset:2px}
+.dive-map .leaflet-control-layers .dive-layers-group{margin:8px 0 0;padding:8px 0 2px;border-top:1px solid color-mix(in srgb, var(--foam) 28%, transparent);font-size:12px;font-weight:600;letter-spacing:.02em;color:color-mix(in srgb, var(--foam) 70%, transparent)}
 .dive-map .leaflet-control-layers-separator{border-top-color:color-mix(in srgb, var(--foam) 28%, transparent)}
 .dive-atlas-legend{background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);border-radius:14px;border:1px solid color-mix(in srgb, var(--foam) 14%, transparent);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);padding:6px 10px;font:500 12px/1.3 var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif;max-width:190px}
 .dive-atlas-legend-title{font-weight:600;margin:0 0 2px}
