@@ -441,6 +441,23 @@ export type ReportTide = {
   windowKnown: boolean;
 };
 
+/** Hours of a report's saved tide that are known: its slope window's, plus one for the day's range. */
+function tideHoursKnown(tide: ReportTide | null): number {
+  if (!tide) return 0;
+  return tide.slopeWindowM.filter((slope) => slope != null).length + (tide.rangeM != null ? 1 : 0);
+}
+
+/**
+ * Whether the long past window's tide is the one to save with a report: it knows more hours, or as many and its feed
+ * reaches the window's start. One whose ring level failed to load has no head, and is never taken over a week's
+ * series that has one.
+ */
+export function pastWindowBetter(week: ReportTide, older: ReportTide): boolean {
+  if (older.headWindowM == null && week.headWindowM != null) return false;
+  const known = tideHoursKnown(week);
+  return tideHoursKnown(older) > known || (older.windowKnown && tideHoursKnown(older) === known);
+}
+
 /** Same fetch as loadSite. The tide saved with a report, or null when there is no series. */
 export async function reportTideForSite(
   site: Site,
