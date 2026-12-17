@@ -1,5 +1,6 @@
 import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import {
+  ISLAND_NAMES_FROM_ZOOM,
   PLACE_NAMES_PATH,
   isAtollName,
   labelLines,
@@ -88,7 +89,8 @@ export function placeNameLayers(L: LeafletLib, map: LeafletMap, keepClear: () =>
     const zoom = map.getZoom();
     // Only island names make way for the pins: an atoll's name sits in its lagoon, where zoomed out its sites merge into
     // bubbles, and stays there under them.
-    const clear = map.hasLayer(layers.islands) ? keepClear() : [];
+    // Measured only where island names show: zoomed out it would measure every pin on each move for nothing.
+    const clear = map.hasLayer(layers.islands) && zoom >= ISLAND_NAMES_FROM_ZOOM ? keepClear() : [];
     for (const kind of kinds) {
       const group = layers[kind];
       group.clearLayers();

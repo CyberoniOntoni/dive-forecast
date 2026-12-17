@@ -190,6 +190,9 @@ fun MapScreen(
   // a name layer is switched on again.
   var placeNames by remember { mutableStateOf<List<PlaceLabel>>(emptyList()) }
   val namesOn = layers.atollNames || layers.islandNames
+  // The names of the layers switched on, worked out again only when the names or those switches change.
+  val shownNames =
+    remember(placeNames, layers.atollNames, layers.islandNames) { placeNames.filter { if (it.atoll) layers.atollNames else layers.islandNames } }
   LaunchedEffect(namesOn) {
     while (namesOn) {
       try {
@@ -369,7 +372,7 @@ fun MapScreen(
         onTap = shelter::tap,
         atlas = atlasState.shapes,
         focus = focus,
-        placeNames = placeNames.filter { if (it.atoll) layers.atollNames else layers.islandNames },
+        placeNames = shownNames,
         // Under the list the map is hidden: its arrows hold still rather than animate unseen.
         reducedMotion = reducedMotion || listShown || covered,
         highlight = peekSite?.siteId ?: highlight,

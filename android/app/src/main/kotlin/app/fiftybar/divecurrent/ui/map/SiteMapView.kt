@@ -665,8 +665,9 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
   )
   // Nothing to see: each badge's and bubble's room, from where island names start, so an island's name moves off a pin
   // or a bubble, or is left out, and never sits under one (the web's keepClear). Atoll names, further out, stay in
-  // their lagoons under the bubbles, as on the web.
-  style.addLayer(
+  // their lagoons under the bubbles, as on the web. Under the site names, so they are placed first and keep their spot
+  // just below their own badge: MapLibre places the higher layers first.
+  style.addLayerBelow(
     SymbolLayer(PIN_ROOM, SOURCE)
       .withProperties(
         iconImage(ICON_NONE),
@@ -675,7 +676,8 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
         iconIgnorePlacement(false),
         iconPadding(PIN_ROOM_PADDING),
       )
-      .apply { minZoom = PlaceNames.atollsUntil.toFloat() }
+      .apply { minZoom = PlaceNames.atollsUntil.toFloat() },
+    NAMES,
   )
   // The site the page sent the diver to see: a foam ring round its badge, under the names so it leaves the label
   // readable. Wider than a bubble, so it still shows where the site is when it has merged into one.

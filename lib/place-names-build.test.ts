@@ -386,6 +386,7 @@ describe("island names", () => {
     expect(islandName({ name: "ހުރާ", "name:en": "Huraa" })).toBe("Huraa");
     expect(islandName({ name: "Eh`mafushi" })).toBe("Eh'mafushi");
     expect(islandName({ name: "Vilimale'" })).toBe("Vilimale");
+    expect(islandName({ name: "Vilimale ' " })).toBe("Vilimale");
     expect(islandName({ name: "Maamin'gili" })).toBe("Maamin'gili");
     // Known only by its brand: no name at all.
     expect(islandName({ name: "Cheval Blanc Spa" })).toBeNull();
@@ -416,5 +417,15 @@ describe("island names", () => {
     const reef = way(3, "Giraavaru Falhu", square(4, 73, 0.02));
     const islet = way(4, "Kudafushi", square(4.001, 73.001, 0.002));
     expect(islandNames([reef, islet], []).map((name) => name.name).sort()).toEqual(["Giraavaru Falhu", "Kudafushi"]);
+  });
+
+  it("keeps both names of two islands named by points on one land polygon (joined by reclaimed land)", () => {
+    const joined = square(4.17, 73.5, 0.03);
+    const land = [{ areaHa: ringAreaHa(joined), ring: joined, box: ringBox(joined) }];
+    const elements: OverpassElement[] = [
+      { type: "node", id: 1, lat: 4.175, lon: 73.505, tags: { name: "Hulhulé" } },
+      { type: "node", id: 2, lat: 4.195, lon: 73.525, tags: { name: "Hulhumalé" } },
+    ];
+    expect(islandNames(elements, land).map((name) => name.name).sort()).toEqual(["Hulhulé", "Hulhumalé"]);
   });
 });

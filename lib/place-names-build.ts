@@ -309,7 +309,7 @@ export function islandNames(
     for (const entry of outlines) if (entry.holes > best.holes && sameShore(entry.outerHa, outlines[0].outerHa)) best = entry;
     return best;
   });
-  // One island under two names: the shorter name stays (the bigger island where they tie), in the first one's place.
+  // One island under two names: the shorter name stays; on a tie the first, the bigger shore (entries go biggest first).
   const merged: Entry[] = [];
   for (const entry of kept) {
     const twin = merged.findIndex((other) => namedTwice(other, entry));
@@ -341,10 +341,13 @@ function sameIsland(a: Entry, b: Entry): boolean {
 }
 
 /**
- * Two entries of different names for one island: each one's point on the other's shape. Only one way round would be an
- * islet on a bigger reef's outline (a "falhu" mapped as an island round its islets), which keeps both.
+ * Two entries of different names for one island: each one's point on the other's shape, and at least one of them with
+ * an outline of its own. Only one way round would be an islet on a bigger reef's outline (a "falhu" mapped as an island
+ * round its islets), which keeps both.
  */
 function namedTwice(a: Entry, b: Entry): boolean {
+  // Two points on one land polygon prove nothing: islands joined by reclaimed land or a causeway share one.
+  if (a.rings.length === 0 && b.rings.length === 0) return false;
   return inside(a.island, shapeOf(b)) && inside(b.island, shapeOf(a));
 }
 
@@ -388,8 +391,7 @@ export function islandName(tags: Record<string, string> | undefined): string | n
     const value = tags[key]
       ?.replace(/`/g, "'")
       .replace(/\s+/g, " ")
-      .trim()
-      .replace(/^['’]+|['’]+$/g, "");
+      .replace(/^[\s'’]+|[\s'’]+$/g, "");
     if (value && !brandName(value) && drawableName(value)) return value;
   }
   return null;
