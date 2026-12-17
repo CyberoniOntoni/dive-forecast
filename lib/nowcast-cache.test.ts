@@ -189,20 +189,33 @@ describe("mapNowcasts", () => {
     expect(saved.entries[0].builtAt).toBe(at("2026-10-30T11:00:00"));
   });
 
-  it("tries a site with no hour again after 5 minutes, and keeps the others", async () => {
+  it("tries a site with no hour again after 5 minutes while a point it reads has no series yet, and keeps the others", async () => {
     vi.useFakeTimers({ now: at("2026-10-30T11:00:00") });
     epoch = at("2026-10-30T10:50:00");
     unavailable = new Set(["b"]);
+    incomplete = new Set(["b"]);
     await mapNowcasts(sites, [], WALL);
     vi.setSystemTime(at("2026-10-30T11:04:00"));
     await mapNowcasts(sites, [], WALL);
     expect(background).toHaveLength(0);
     unavailable = new Set();
+    incomplete = new Set();
     vi.setSystemTime(at("2026-10-30T11:06:00"));
     await mapNowcasts(sites, [], WALL);
     await Promise.all(background);
     expect(made).toEqual([["a", "b"], ["b"]]);
     expect((await mapNowcasts(sites, [], WALL)).map((item) => item.unavailable)).toEqual([false, false]);
+  });
+
+  it("keeps a site with no hour that read every point, such as a pin with no atoll, until an input changes", async () => {
+    vi.useFakeTimers({ now: at("2026-10-30T11:00:00") });
+    epoch = at("2026-10-30T10:50:00");
+    unavailable = new Set(["b"]);
+    await mapNowcasts(sites, [], WALL);
+    vi.setSystemTime(at("2026-10-30T11:25:00"));
+    await mapNowcasts(sites, [], WALL);
+    expect(background).toHaveLength(0);
+    expect(made).toEqual([["a", "b"]]);
   });
 
   it("makes a pin just added before answering, keeping the sites already made", async () => {

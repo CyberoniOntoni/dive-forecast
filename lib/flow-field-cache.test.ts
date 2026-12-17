@@ -245,6 +245,21 @@ describe("mapFlowField", () => {
     expect(edge.size).toBe(1);
   });
 
+  it("rebuilds a field for a later hour after a new run, not only once its hour starts", async () => {
+    // A diver looks at tomorrow's 16:00 a day ahead; the field is built from the series of the day.
+    vi.useFakeTimers({ now: Date.parse("2026-11-25T08:00:00Z") });
+    readOldest = Date.parse("2026-11-25T07:00:00Z");
+    await buildFlowField(HOUR);
+    vi.setSystemTime(Date.parse("2026-11-25T14:10:00Z"));
+    epoch = Date.parse("2026-11-25T13:30:00Z");
+    readOldest = Date.parse("2026-11-25T14:05:00Z");
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(objects.get(KEY)!).seriesAsOf).toBe(Date.parse("2026-11-25T14:05:00Z"));
+  });
+
   it("rebuilds a partial field made by another deploy at once", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
     data = "d2";

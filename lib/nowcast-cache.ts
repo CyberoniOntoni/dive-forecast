@@ -16,9 +16,10 @@ import { readStore } from "./store";
 import type { Atoll, Site, StoreData } from "./types";
 
 /**
- * A site's saved nowcast with no hour, only a stale one, a point it reads that gave no series, or a series older than
- * the newest run or day is made again after this, so what was missing joins once it is there. Also the timer for every
- * site while this isolate has not learnt the newest model run (seriesEpoch is null).
+ * A site's saved nowcast with only a stale hour, a point it reads that gave no series, or a series older than the newest
+ * run or day is made again after this, so what was missing joins once it is there. Also the timer for every site while
+ * this isolate has not learnt the newest model run (seriesEpoch is null). A site with no hour that read every point it
+ * reads (a pin with no atoll) is not: making it again from the same inputs gives the same nothing.
  */
 const RETRY_MS = 5 * 60 * 1000;
 const KEY_PREFIX = "nowcast/";
@@ -81,11 +82,10 @@ function inputsFor(sites: readonly Site[]): NowcastInput[] {
  * A saved list is made again only where its inputs changed (lib/map-inputs.ts), not on a timer: each site's nowcast
  * is saved with a stamp of the site and the reports its forecast reads, so a new report makes again only the sites
  * that read it; a deploy makes them all again; a site that read a series fetched before the newest model run or
- * Maldives day (seriesEpoch) is made again, and so is one with no hour yet, a stale one, or a point that gave no
- * series, every RETRY_MS until it holds what is there; and past half past the hour, when the map shows the next hour,
- * every site is made again for it. A list that holds every site asked for is served at once and brought up to date in
- * the background; one that lacks a site is brought up to date first. The
- * scheduled warm-up (lib/warm.ts) saves each hour's list before the hour starts, so the first map of an hour does not
+ * Maldives day (seriesEpoch) is made again, and so is one with a stale hour or a point that gave no series, every
+ * RETRY_MS until it holds what is there; and past half past the hour, when the map shows the next hour, every site is
+ * made again for it. A list that holds every site asked for is served at once and brought up to date in the
+ * background; one that lacks a site is brought up to date first. The scheduled warm-up (lib/warm.ts) saves each hour's list before the hour starts, so the first map of an hour does not
  * build it.
  */
 export async function mapNowcasts(
@@ -151,8 +151,9 @@ export async function mapNowcasts(
     }
     return storedPlan.served;
   }
-  // A site the list lacks is made before the map is served: the rest are kept as the settled check finds them.
-  const lacking = stored ?? edge;
+  // A site the list lacks is made before the map is served: the rest are kept as the settled check finds them in the
+  // newer of the two copies.
+  const lacking = stored && (!edge || stored.saved.computedAt >= edge.saved.computedAt) ? stored : edge;
   return rebuild(lacking ? (await settled())(lacking.saved) : null);
 }
 
@@ -216,7 +217,8 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
   // otherwise for RETRY_MS, so what was missing or old joins once it is there.
   const isCurrent = (nowcast: SiteNowcast, entry: SavedEntry, input: NowcastInput) => {
     if (entry.stamp !== input.stamp || entry.hour !== hour) return false;
-    const whole = nowcast.hour != null && !nowcast.unavailable && !nowcast.stale && !entry.incomplete;
+    // A site with no hour is as whole as it gets when it read every point: only new inputs or series would change it.
+    const whole = !nowcast.stale && !entry.incomplete;
     return (whole && epoch != null && entry.seriesAsOf >= epoch) || recent(entry);
   };
   return (saved) => {

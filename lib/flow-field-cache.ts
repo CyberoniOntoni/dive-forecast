@@ -172,8 +172,8 @@ const keepFor = (field: FlowFieldView) => ((field.missing ?? 0) > 0 ? PARTIAL_MS
  * A field made by another deploy is not current. One with outlines left out is current only for PARTIAL_MS from when it
  * was made, even for a coming hour. One that read every point until the next run or day when every series it read was
  * fetched after the newest (seriesEpoch); otherwise (a point that gave no series, an older series, or this isolate has
- * not learnt the newest model run) for FRESH_MS from when it was made or its hour started, whichever is later (the
- * warm-up builds the coming hour's before it starts). A point with no series makes the whole field again, so it waits
+ * not learnt the newest model run) for FRESH_MS from when it was made, or from its hour's start when it was made in the
+ * hour before (the warm-up builds the coming hour's before it starts). A point with no series makes the whole field again, so it waits
  * FRESH_MS, not PARTIAL_MS.
  */
 function isFresh(saved: SavedField, hour: string): boolean {
@@ -182,8 +182,11 @@ function isFresh(saved: SavedField, hour: string): boolean {
   if ((saved.field.missing ?? 0) > 0) return now - saved.computedAt <= PARTIAL_MS;
   const epoch = seriesEpoch(now);
   if (!saved.incomplete && epoch != null && saved.seriesAsOf != null && saved.seriesAsOf >= epoch) return true;
+  // Only the warm-up's field for the coming hour, built within the hour before it, counts from the hour's start: one
+  // built further ahead (a diver looking at tomorrow) counts from when it was made, so a new run reaches it too.
   const hourStart = parseWall(`${hour.slice(0, 13)}:00`) - MALDIVES_OFFSET_MS;
-  return now - Math.max(saved.computedAt, hourStart) <= FRESH_MS;
+  const from = hourStart - saved.computedAt <= HOUR_MS ? Math.max(saved.computedAt, hourStart) : saved.computedAt;
+  return now - from <= FRESH_MS;
 }
 
 function parseSaved(text: string | null): SavedField | null {
