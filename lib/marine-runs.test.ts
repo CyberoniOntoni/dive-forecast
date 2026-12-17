@@ -1,0 +1,167 @@
+import fs from "fs";
+import path from "path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Refreshing the SMOC series once per model run and once per grid cell (pointFetcher in lib/marine.ts). Each test
+// imports marine.ts afresh, so what an isolate learnt (model runs, cells) never leaks between tests.
+
+const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+/** 13:00 in the Maldives (UTC+5). */
+const NOW = Date.UTC(2026, 11, 17, 8, 0, 0);
+const WARM = { refreshOlderThanMs: 4.5 * HOUR };
+const CELL = { latitude: 4.0417, longitude: 73.0417 };
+
+type Answers = { runReadyAt?: number | null; cell?: typeof CELL };
+
+/** A fetch that answers the SMOC metadata and marine requests, counting the series requests. */
+function openMeteo(answers: Answers) {
+  const seriesUrls: string[] = [];
+  const fetchSpy = vi.fn(async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("/static/meta.json")) {
+      if (answers.runReadyAt == null) return new Response("missing", { status: 404 });
+      // runReadyAt adds the ten minutes Open-Meteo asks for to the availability time.
+      return new Response(JSON.stringify({ last_run_availability_time: (answers.runReadyAt - 10 * MINUTE) / 1000 }));
+    }
+    seriesUrls.push(url);
+    return new Response(
+      JSON.stringify({
+        ...(answers.cell ?? {}),
+        hourly_units: { ocean_current_velocity: "m/s" },
+        hourly: { time: ["2026-12-17T13:00"], sea_level_height_msl: [0.5], ocean_current_velocity: [0.3], ocean_current_direction: [80] },
+      }),
+    );
+  });
+  vi.stubGlobal("fetch", fetchSpy);
+  return seriesUrls;
+}
+
+async function cachePoint(lat: number, lon: number, fetchedAt: number, cell?: string) {
+  const { marineCacheDir, marineCacheName } = await import("./marine");
+  fs.mkdirSync(marineCacheDir(), { recursive: true });
+  const hours = [{ time: "2026-12-17T08:00", seaLevelM: 0.4, currentVelocityMs: 0.2, currentDirectionDeg: 90 }];
+  fs.writeFileSync(path.join(marineCacheDir(), marineCacheName(lat, lon)), JSON.stringify({ fetchedAt, hours, ...(cell ? { cell } : {}) }));
+}
+
+async function cachedFile(lat: number, lon: number) {
+  const { marineCacheDir, marineCacheName } = await import("./marine");
+  return JSON.parse(fs.readFileSync(path.join(marineCacheDir(), marineCacheName(lat, lon)), "utf8"));
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("refresh per SMOC run", () => {
+  it("leaves a series that holds the newest run alone, however old, until a newer run is ready", async () => {
+    // Fetched at 07:30 Maldives time, after the run that was ready at 05:00.
+    await cachePoint(4.1, 73.1, NOW - 5.5 * HOUR);
+    const series = openMeteo({ runReadyAt: NOW - 8 * HOUR });
+    const { fetchMarine } = await import("./marine");
+    expect(await fetchMarine(4.1, 73.1, WARM)).toMatchObject({ ok: true, fetchedAt: NOW - 5.5 * HOUR, stale: false });
+    expect(series).toHaveLength(0);
+
+    // The next run is ready at 12:55; the warm-up learns it on its next check, ten minutes on.
+    vi.setSystemTime(NOW + 11 * MINUTE);
+    const next = openMeteo({ runReadyAt: NOW - 5 * MINUTE });
+    expect(await fetchMarine(4.1, 73.1, WARM)).toMatchObject({ ok: true, fetchedAt: NOW + 11 * MINUTE });
+    expect(next).toHaveLength(1);
+  });
+
+  it("does not fetch a run before its ready time", async () => {
+    await cachePoint(4.2, 73.2, NOW - 5.5 * HOUR);
+    const series = openMeteo({ runReadyAt: NOW + 5 * MINUTE });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.2, 73.2, WARM);
+    expect(series).toHaveLength(0);
+  });
+
+  it("refreshes a series once a new Maldives day has moved the requested window", async () => {
+    // Fetched at 23:30 Maldives time; now 00:30, with no newer run.
+    vi.setSystemTime(Date.UTC(2026, 11, 16, 19, 30));
+    await cachePoint(4.3, 73.3, Date.UTC(2026, 11, 16, 18, 30));
+    const series = openMeteo({ runReadyAt: Date.UTC(2026, 11, 16, 6, 0) });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.3, 73.3, WARM);
+    expect(series).toHaveLength(1);
+  });
+
+  it("refreshes by age, as before, while the model metadata cannot be read", async () => {
+    await cachePoint(4.4, 73.4, NOW - 5.5 * HOUR);
+    await cachePoint(4.5, 73.5, NOW - 3 * HOUR);
+    const series = openMeteo({ runReadyAt: null });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.4, 73.4, WARM);
+    await fetchMarine(4.5, 73.5, WARM);
+    expect(series).toHaveLength(1);
+  });
+
+  it("marks a series stale only once it is older than a missed run", async () => {
+    await cachePoint(4.6, 73.6, NOW - 20 * HOUR);
+    await cachePoint(4.7, 73.7, NOW - 31 * HOUR);
+    openMeteo({ runReadyAt: null });
+    const { fetchMarine } = await import("./marine");
+    expect(await fetchMarine(4.6, 73.6)).toMatchObject({ ok: true, stale: false });
+    expect(await fetchMarine(4.7, 73.7)).toMatchObject({ ok: true, stale: true });
+  });
+});
+
+describe("one request per grid cell", () => {
+  it("keeps the cell a response came from with the point's series", async () => {
+    openMeteo({ cell: CELL });
+    const { fetchMarine } = await import("./marine");
+    expect(await fetchMarine(4.04, 73.04)).toMatchObject({ ok: true, fetchedAt: NOW });
+    expect((await cachedFile(4.04, 73.04)).cell).toBe("4.0417_73.0417");
+  });
+
+  it("asks Open-Meteo once for points of one cell refreshed together", async () => {
+    await cachePoint(4.03, 73.03, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    await cachePoint(4.05, 73.05, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    const series = openMeteo({ runReadyAt: null, cell: CELL });
+    const { fetchMarine } = await import("./marine");
+    const [first, second] = await Promise.all([fetchMarine(4.03, 73.03, WARM), fetchMarine(4.05, 73.05, WARM)]);
+    expect(series).toHaveLength(1);
+    expect(first).toMatchObject({ ok: true, fetchedAt: NOW });
+    expect(second).toMatchObject({ ok: true, fetchedAt: NOW });
+    expect((await cachedFile(4.05, 73.05)).hours[0].time).toBe("2026-12-17T13:00");
+  });
+
+  it("gives a point its cell's series when the cell was fetched for another point, with that fetch's time", async () => {
+    await cachePoint(4.02, 73.02, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    await cachePoint(4.06, 73.06, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    const series = openMeteo({ runReadyAt: null, cell: CELL });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.02, 73.02, WARM);
+    vi.setSystemTime(NOW + 2 * MINUTE);
+    expect(await fetchMarine(4.06, 73.06, WARM)).toMatchObject({ ok: true, fetchedAt: NOW });
+    expect(series).toHaveLength(1);
+  });
+
+  it("asks again for a point whose cell's series is itself due", async () => {
+    await cachePoint(4.01, 73.01, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    await cachePoint(4.07, 73.07, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    const series = openMeteo({ runReadyAt: null, cell: CELL });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.01, 73.01, WARM);
+    // Five hours on, the cell's series from the first point is past the warm-up's limit too.
+    vi.setSystemTime(NOW + 5 * HOUR);
+    await fetchMarine(4.07, 73.07, WARM);
+    expect(series).toHaveLength(2);
+  });
+
+  it("never shares across points when a response names no cell", async () => {
+    await cachePoint(4.08, 73.08, NOW - 5.5 * HOUR);
+    await cachePoint(4.09, 73.09, NOW - 5.5 * HOUR);
+    const series = openMeteo({ runReadyAt: null });
+    const { fetchMarine } = await import("./marine");
+    await Promise.all([fetchMarine(4.08, 73.08, WARM), fetchMarine(4.09, 73.09, WARM)]);
+    expect(series).toHaveLength(2);
+  });
+});

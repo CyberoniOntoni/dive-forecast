@@ -470,7 +470,7 @@ describe("stale marine cache", () => {
     }
   });
 
-  it("marks a series fetched over 12 hours ago stale, though its hours still reach past now", async () => {
+  it("marks a series fetched longer ago than a missed SMOC run stale, though its hours still reach past now", async () => {
     const lat = 2.3333;
     const lon = 73.5555;
     const bearing = 90;
@@ -480,7 +480,7 @@ describe("stale marine cache", () => {
     const cachedHours = [
       { time: maldivesWall(Date.now() + 24 * HOUR), seaLevelM: 0.5, currentVelocityMs: 0.2, currentDirectionDeg: 10 },
     ];
-    const fetchedAt = Date.now() - 20 * HOUR;
+    const fetchedAt = Date.now() - 32 * HOUR;
     const seawardName = `${point.lat.toFixed(4)}_${point.lon.toFixed(4)}.json`.replace(/[^0-9.+_-]/g, "");
     vi.spyOn(fs, "readFileSync").mockImplementation((file) => {
       if (path.basename(String(file)) === seawardName) return JSON.stringify({ fetchedAt, hours: cachedHours });

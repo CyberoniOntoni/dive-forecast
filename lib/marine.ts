@@ -3,6 +3,7 @@ import path from "path";
 import { inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { cacheGet, cachePut } from "./cache-bucket";
 import { edgeRead, edgeWrite } from "./edge-cache";
+import { checkModelRun, latestRunReadyAt, type MarineModel } from "./model-runs";
 import type { MarineHour } from "./types";
 
 const DEFAULT_CACHE_DIR = path.join(process.cwd(), "data", "marine-cache");
@@ -11,10 +12,17 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const MARINE_CACHE_TTL_MS = CACHE_TTL_MS;
 const SERIES_STALE_MS = 12 * 60 * 60 * 1000;
 /**
- * How long a data centre keeps its edge copy of a series. Past the 6-hour TTL the copy is only used once R2 has been
- * read and holds nothing newer (fetchPoint); Open-Meteo is then asked behind the response.
+ * SMOC publishes one run a day, so a series refreshed once per run (and once per Maldives day) is up to a day old in
+ * normal running: it is stale only past a day and six hours, when a run was missed.
  */
-const EDGE_KEEP_MS = 24 * 60 * 60 * 1000;
+const SMOC_STALE_MS = 30 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long a data centre keeps its edge copy of a series: as long as a SMOC series can be current. A copy that is due
+ * (past the 6-hour TTL, or behind a newer model run) is only used once R2 has been read and holds nothing newer
+ * (fetchPoint); Open-Meteo is then asked behind the response.
+ */
+const EDGE_KEEP_MS = SMOC_STALE_MS;
 /** A point is checked again behind a response at most this often per isolate. */
 const REVALIDATE_EVERY_MS = 60 * 1000;
 const MALDIVES_OFFSET_MS = 5 * 60 * 60 * 1000;
@@ -163,8 +171,11 @@ export type PointFetch<T> =
 export type PointSource<T> = {
   /** Put before each cache file name, so two series for the same point never share a file. */
   prefix: string;
-  /** Fetches and parses the series. Null or no hours is a failure. */
-  request: (lat: number, lon: number) => Promise<T[] | null>;
+  /**
+   * Fetches and parses the series. Null or no hours is a failure. `cell` names the model grid cell Open-Meteo answered
+   * from (the response's own latitude and longitude), so points in one cell share one request.
+   */
+  request: (lat: number, lon: number) => Promise<RequestedSeries<T> | null>;
   /** The hours in a cache file read back as JSON, or null when it holds none. */
   readHours: (parsed: { hours?: unknown; body?: unknown }) => T[] | null;
   /**
@@ -172,7 +183,18 @@ export type PointSource<T> = {
    * background. False: only wait: false skips the wait.
    */
   skipFailedPoints: boolean;
+  /**
+   * The Open-Meteo model the series comes from, when it is one model on a fixed run schedule. Its series are then
+   * refreshed once per model run (lib/model-runs.ts) instead of by age, and marked stale after staleAfterMs.
+   */
+  run?: { model: MarineModel; staleAfterMs: number };
 };
+
+/** A fetched series, with the model grid cell it came from when the source reports one. */
+export type RequestedSeries<T> = { hours: T[]; cell?: string };
+
+/** A series as cached: hours, when they were fetched and, when known, the model grid cell they came from. */
+type Cached<T> = { fetchedAt: number; hours: T[]; cell?: string };
 
 /**
  * One cached Open-Meteo series per point: the file cache, the 6-hour background refresh, one shared request per point
@@ -181,20 +203,58 @@ export type PointSource<T> = {
  */
 export function pointFetcher<T>(source: PointSource<T>) {
   /** Per request on a worker (perRequest). */
-  const fetchesInFlight = inFlightPerRequest<{ hours: T[]; fetchedAt: number } | null>();
+  const fetchesInFlight = inFlightPerRequest<Cached<T> | null>();
+  /**
+   * The model grid cell behind each point (by file name) and the newest series seen per cell: plain values, shared
+   * across requests. Points in one cell get identical series, so a point whose cell already has a series as new as its
+   * own refresh needs is given that series instead of a request of its own. Learnt from fetches and cache files.
+   */
+  const pointCells = new Map<string, string>();
+  const cellSeries = new Map<string, Cached<T>>();
+  /** Per request on a worker (perRequest): fetches in flight by cell, for points whose cell is known beforehand. */
+  const cellFetchesInFlight = inFlightPerRequest<Cached<T> | null>();
   /** Points whose last fetch failed, until one succeeds. */
   const failedPoints = new Set<string>();
   const fileName = (lat: number, lon: number) => `${source.prefix}${marineCacheName(lat, lon)}`;
 
   /** On a worker: series this isolate read or wrote, so a map load reads each point from R2 once per 6 hours. */
-  const remembered = new Map<string, { fetchedAt: number; hours: T[] }>();
+  const remembered = new Map<string, Cached<T>>();
 
-  async function readCached(lat: number, lon: number): Promise<{ fetchedAt: number; hours: T[] } | null> {
+  /**
+   * Whether a series should be refreshed when the caller accepts maxAgeMs. A source on a known model run is due once
+   * a newer run is ready, a new Maldives day has shifted the requested window, or it is past staleAfterMs; refreshing
+   * it more often would fetch the same numbers again. Otherwise (no run, or its metadata unread) it is due by age.
+   */
+  function isDue(series: { fetchedAt: number }, maxAgeMs: number, now = Date.now()): boolean {
+    const readyAt = source.run ? latestRunReadyAt(source.run.model) : null;
+    if (!source.run || readyAt == null) return now - series.fetchedAt > maxAgeMs;
+    return (
+      (series.fetchedAt < readyAt && readyAt <= now) ||
+      maldivesDay(series.fetchedAt) !== maldivesDay(now) ||
+      now - series.fetchedAt > source.run.staleAfterMs
+    );
+  }
+
+  /** Past the age at which the series is marked stale: a missed run for a source on a model run, else SERIES_STALE_MS. */
+  function seriesOld(series: { fetchedAt: number }): boolean {
+    return Date.now() - series.fetchedAt > (source.run?.staleAfterMs ?? SERIES_STALE_MS);
+  }
+
+  /** Notes the cell a series came from, and keeps the cell's newest series. */
+  function learnCell(name: string, series: Cached<T> | null) {
+    if (!series?.cell) return;
+    pointCells.set(name, series.cell);
+    cellSeries.set(series.cell, newest(series, cellSeries.get(series.cell))!);
+  }
+
+  async function readCached(lat: number, lon: number): Promise<Cached<T> | null> {
     const name = fileName(lat, lon);
     const env = workerEnv();
     if (!env) {
       try {
-        return parsePointCache(fs.readFileSync(/*turbopackIgnore: true*/ marineCacheFile(name), "utf8"), source.readHours);
+        const series = parsePointCache(fs.readFileSync(/*turbopackIgnore: true*/ marineCacheFile(name), "utf8"), source.readHours);
+        learnCell(name, series);
+        return series;
       } catch {
         return null;
       }
@@ -204,7 +264,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
     // Open-Meteo outage): `remembered` is the newest there is, so neither the edge nor R2 is asked again. Without the
     // second case every later ask in the request (a channel point is lent to several neighbours) spent another edge
     // call of EDGE_CALLS_PER_REQUEST.
-    if (known && (withinTtl(known) || readFromR2().has(name))) return known;
+    if (known && (!isDue(known, CACHE_TTL_MS) || readFromR2().has(name))) return known;
     // Many loads ask for one point at once (a channel site's own series is its neighbours' drift lender): those that
     // overlap share one edge or R2 read, so they spend one call of the request's edge budget (EDGE_CALLS_PER_REQUEST).
     const reading = readsInFlight();
@@ -222,13 +282,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
     return read;
   }
   /** Per request on a worker (perRequest): cache reads in flight by file name. */
-  const readsInFlight = inFlightPerRequest<{ fetchedAt: number; hours: T[] } | null>();
+  const readsInFlight = inFlightPerRequest<Cached<T> | null>();
 
   /** The series in R2 (or `local` when R2 has nothing newer), copied to this data centre's edge. */
-  async function readR2(
-    name: string,
-    local: { fetchedAt: number; hours: T[] } | null,
-  ): Promise<{ fetchedAt: number; hours: T[] } | null> {
+  async function readR2(name: string, local: Cached<T> | null): Promise<Cached<T> | null> {
     const env = workerEnv();
     if (!env) return local;
     const key = workerKey(name);
@@ -248,7 +305,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
   /** Points this request has already read from R2, so a revalidate right after does not read them again. */
   const readFromR2 = perRequest(() => new Set<string>());
   /** Per request on a worker (perRequest), by point and age limit. */
-  const revalidationsInFlight = inFlightPerRequest<{ hours: T[]; fetchedAt: number } | null>();
+  const revalidationsInFlight = inFlightPerRequest<Cached<T> | null>();
   /** When this isolate last checked each point behind a response: plain times, shared across requests. */
   const lastRevalidated = new Map<string, number>();
 
@@ -256,7 +313,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
    * A series newer than maxAgeMs if one can be had: on a worker another isolate or the scheduled warm-up may have put
    * one in R2 already, so R2 is read before Open-Meteo is asked. Null when neither has one (the caller keeps what it had).
    */
-  function revalidate(lat: number, lon: number, maxAgeMs: number): Promise<{ hours: T[]; fetchedAt: number } | null> {
+  function revalidate(lat: number, lon: number, maxAgeMs: number): Promise<Cached<T> | null> {
     const name = fileName(lat, lon);
     // By age limit too: the warm-up's stricter check must not settle for a page's laxer one.
     const flightKey = `${name}|${maxAgeMs}`;
@@ -267,9 +324,9 @@ export function pointFetcher<T>(source: PointSource<T>) {
       lastRevalidated.set(name, Date.now());
       const local = remembered.get(name) ?? null;
       const stored = readFromR2().has(name) ? local : await readR2(name, local);
-      if (stored && Date.now() - stored.fetchedAt <= maxAgeMs) return stored;
+      if (stored && !isDue(stored, maxAgeMs)) return stored;
       if (failedThisRequest().has(name)) return stored;
-      const fetched = await refresh(lat, lon);
+      const fetched = await refresh(lat, lon, maxAgeMs);
       if (!fetched) failedThisRequest().add(name);
       return fetched ?? stored;
     })().finally(() => inFlight.delete(flightKey));
@@ -278,18 +335,21 @@ export function pointFetcher<T>(source: PointSource<T>) {
   }
 
   /** Keeps the newest series this isolate has seen, so its memory never goes back to an older one. */
-  function remember(name: string, series: { fetchedAt: number; hours: T[] } | null) {
+  function remember(name: string, series: Cached<T> | null) {
     if (series) remembered.set(name, series);
+    learnCell(name, series);
     return series;
   }
 
-  async function writeCached(lat: number, lon: number, hours: T[], fetchedAt: number) {
+  async function writeCached(lat: number, lon: number, series: Cached<T>) {
     const name = fileName(lat, lon);
-    const text = JSON.stringify({ fetchedAt, hours });
+    const { fetchedAt, hours, cell } = series;
+    const text = JSON.stringify(cell ? { fetchedAt, hours, cell } : { fetchedAt, hours });
+    learnCell(name, series);
     try {
       const env = workerEnv();
       if (env) {
-        remembered.set(name, { fetchedAt, hours });
+        remembered.set(name, series);
         const key = workerKey(name);
         await cachePut(env, key, text);
         edgeWrite(key, text, edgeSeconds(fetchedAt));
@@ -304,26 +364,44 @@ export function pointFetcher<T>(source: PointSource<T>) {
 
   /**
    * Fetches a point and caches it. Callers asking for the same point while it runs share one request, and at most
-   * MAX_REQUESTS run at once. A failed fetch leaves the cache as it was.
+   * MAX_REQUESTS run at once. A point whose cell already has a series that is not due for maxAgeMs gets that series
+   * (and the time it was fetched) instead of a request, and points of one known cell share one request in flight. A failed
+   * fetch leaves the cache as it was.
    */
-  function refresh(lat: number, lon: number): Promise<{ hours: T[]; fetchedAt: number } | null> {
+  function refresh(lat: number, lon: number, maxAgeMs = CACHE_TTL_MS): Promise<Cached<T> | null> {
     const key = fileName(lat, lon);
     const inFlight = fetchesInFlight();
     const running = inFlight.get(key);
     if (running) return running;
-    const request = withRequestSlot(() => source.request(lat, lon))
-      .then(async (hours) => {
-        if (!hours || hours.length === 0) {
+    const request = fetchSeries(lat, lon, pointCells.get(key), maxAgeMs)
+      .then(async (series) => {
+        if (!series) {
           failedPoints.add(key);
           return null;
         }
         failedPoints.delete(key);
-        const fetchedAt = Date.now();
-        await writeCached(lat, lon, hours, fetchedAt);
-        return { hours, fetchedAt };
+        await writeCached(lat, lon, series);
+        return series;
       })
       .finally(() => inFlight.delete(key));
     inFlight.set(key, request);
+    return request;
+  }
+
+  /** The point's series: its cell's when that will do, else one Open-Meteo request (shared by its cell while it runs). */
+  function fetchSeries(lat: number, lon: number, cell: string | undefined, maxAgeMs: number): Promise<Cached<T> | null> {
+    const shared = cell ? cellSeries.get(cell) : undefined;
+    if (shared && !isDue(shared, maxAgeMs)) return Promise.resolve(shared);
+    const ask = () =>
+      withRequestSlot(() => source.request(lat, lon)).then((fetched): Cached<T> | null =>
+        fetched && fetched.hours.length > 0 ? { fetchedAt: Date.now(), hours: fetched.hours, cell: fetched.cell } : null,
+      );
+    if (!cell) return ask();
+    const inFlight = cellFetchesInFlight();
+    const running = inFlight.get(cell);
+    if (running) return running;
+    const request = ask().finally(() => inFlight.delete(cell));
+    inFlight.set(cell, request);
     return request;
   }
 
@@ -334,15 +412,28 @@ export function pointFetcher<T>(source: PointSource<T>) {
       // A copy past the TTL from this data centre's edge or this isolate's memory can be up to EDGE_KEEP_MS old while
       // R2, which the hourly warm-up keeps under the TTL, holds a far newer one. R2 is read before such a copy is used
       // (Open-Meteo is still only asked behind the response), so no page or map list is made from it.
-      if (workerEnv() && !withinTtl(cached) && !readFromR2().has(name)) cached = (await readR2(name, cached)) ?? cached;
-      const age = Date.now() - cached.fetchedAt;
-      const due = options.refreshOlderThanMs;
-      if (due != null && age > due) {
-        const latest = newest(await revalidate(lat, lon, due), cached)!;
-        return { ok: true, hours: latest.hours, fetchedAt: latest.fetchedAt, stale: seriesOld(latest) };
+      if (workerEnv() && isDue(cached, CACHE_TTL_MS) && !readFromR2().has(name)) cached = (await readR2(name, cached)) ?? cached;
+      const limit = options.refreshOlderThanMs;
+      if (limit != null) {
+        // The warm-up learns the model's newest run first, so it refreshes a series once per run, not by age.
+        if (source.run) await checkModelRun(source.run.model);
+        if (isDue(cached, limit)) {
+          const latest = newest(await revalidate(lat, lon, limit), cached)!;
+          return { ok: true, hours: latest.hours, fetchedAt: latest.fetchedAt, stale: seriesOld(latest) };
+        }
       }
       const checkedLately = Date.now() - (lastRevalidated.get(name) ?? 0) < REVALIDATE_EVERY_MS;
-      if (age > CACHE_TTL_MS && !checkedLately) runInBackground(revalidate(lat, lon, CACHE_TTL_MS));
+      if (Date.now() - cached.fetchedAt > CACHE_TTL_MS && !checkedLately) {
+        lastRevalidated.set(name, Date.now());
+        // Behind the response: past the TTL a series is only fetched again if the model has a newer run (or none is known).
+        const behind = cached;
+        runInBackground(
+          (async () => {
+            if (source.run) await checkModelRun(source.run.model);
+            if (isDue(behind, CACHE_TTL_MS)) await revalidate(lat, lon, CACHE_TTL_MS);
+          })(),
+        );
+      }
       return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: seriesOld(cached) };
     }
     const failed = failedPoints.has(fileName(lat, lon));
@@ -364,16 +455,9 @@ function edgeSeconds(fetchedAt: number): number {
   return (fetchedAt + EDGE_KEEP_MS - Date.now()) / 1000;
 }
 
-/**
- * Fetched more than SERIES_STALE_MS ago, by age alone: twice the TTL, which on a worker usually means its refreshes are
- * failing (the warm-up keeps R2 under the TTL), though a refresh may be under way. It is still used, but marked stale.
- */
-function seriesOld(series: { fetchedAt: number }): boolean {
-  return Date.now() - series.fetchedAt > SERIES_STALE_MS;
-}
-
-function withinTtl(series: { fetchedAt: number }): boolean {
-  return Date.now() - series.fetchedAt <= CACHE_TTL_MS;
+/** The Maldives calendar day of a time: Open-Meteo's past_days and forecast_days windows move on at its midnight. */
+function maldivesDay(time: number): number {
+  return Math.floor((time + MALDIVES_OFFSET_MS) / DAY_MS);
 }
 
 /** A cache file's key in the worker's R2 bucket (and its edge copy). */
@@ -492,14 +576,26 @@ export function inFlightKey(options: Pick<FetchOptions, "wait">, key: string): s
  */
 export const REPORT_PAST_DAYS = 16;
 
-async function requestMarine(lat: number, lon: number, past = false): Promise<MarineHour[] | null> {
+async function requestMarine(lat: number, lon: number, past = false): Promise<RequestedSeries<MarineHour> | null> {
   const query = marineQuery(lat, lon, past);
   for (const endpoint of MARINE_ENDPOINTS) {
     const body = await fetchOpenMeteoJson(`${endpoint}?${query}`, "Marine");
     const hours = body == null ? null : marineHoursFromApi(body);
-    if (hours) return hours;
+    if (hours) return { hours, cell: responseCell(body) };
   }
   return null;
+}
+
+/**
+ * The model grid cell a marine response came from: Open-Meteo answers with the centre of the cell it read, so every
+ * point in one cell gets the same latitude and longitude back (and the same hours). Undefined when the body has none.
+ */
+export function responseCell(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const { latitude, longitude } = body as { latitude?: unknown; longitude?: unknown };
+  if (typeof latitude !== "number" || typeof longitude !== "number") return undefined;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return undefined;
+  return pointKey(latitude, longitude);
 }
 
 function marineQuery(lat: number, lon: number, past = false): string {
@@ -541,10 +637,7 @@ export function marineFixtureName(lat: number, lon: number): string {
 }
 
 /** A cache file's text read back: null without a numeric fetch time or without hours. */
-function parsePointCache<T>(
-  raw: string,
-  readHours: PointSource<T>["readHours"],
-): { fetchedAt: number; hours: T[] } | null {
+function parsePointCache<T>(raw: string, readHours: PointSource<T>["readHours"]): Cached<T> | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -552,11 +645,13 @@ function parsePointCache<T>(
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const record = parsed as { fetchedAt?: unknown; hours?: unknown; body?: unknown };
+  const record = parsed as { fetchedAt?: unknown; hours?: unknown; body?: unknown; cell?: unknown };
   if (typeof record.fetchedAt !== "number") return null;
   const hours = readHours(record);
   if (!hours || hours.length === 0) return null;
-  return { fetchedAt: record.fetchedAt, hours };
+  return typeof record.cell === "string"
+    ? { fetchedAt: record.fetchedAt, hours, cell: record.cell }
+    : { fetchedAt: record.fetchedAt, hours };
 }
 
 /**
@@ -594,6 +689,7 @@ const marinePoints = pointFetcher<MarineHour>({
   request: requestMarine,
   readHours: marineCacheHours,
   skipFailedPoints: false,
+  run: { model: "meteofrance_currents", staleAfterMs: SMOC_STALE_MS },
 });
 
 /**
@@ -606,6 +702,7 @@ const marinePastPoints = pointFetcher<MarineHour>({
   request: (lat, lon) => requestMarine(lat, lon, true),
   readHours: marineCacheHours,
   skipFailedPoints: false,
+  run: { model: "meteofrance_currents", staleAfterMs: SMOC_STALE_MS },
 });
 
 /** A point's series from the app's marine cache, read as the app reads it; null when there is none. */

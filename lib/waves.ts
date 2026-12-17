@@ -1,4 +1,11 @@
-import { fetchOpenMeteoJson, marineSeriesStale, pointFetcher, type FetchOptions, type PointFetch } from "./marine";
+import {
+  fetchOpenMeteoJson,
+  marineSeriesStale,
+  pointFetcher,
+  type FetchOptions,
+  type PointFetch,
+  type RequestedSeries,
+} from "./marine";
 
 const WAVE_ENDPOINT = "https://marine-api.open-meteo.com/v1/marine";
 
@@ -18,6 +25,9 @@ export type WaveHour = {
 
 export type WaveFetch = PointFetch<WaveHour>;
 
+/** MFWAM runs every 12 hours, so a series refreshed per run is up to 12 hours old: stale past 18. */
+const MFWAM_STALE_MS = 18 * 60 * 60 * 1000;
+
 /** Wave cache files start with "waves_", so they never collide with a sea-level and current file for the same point. */
 const wavePoints = pointFetcher<WaveHour>({
   prefix: "waves_",
@@ -26,6 +36,8 @@ const wavePoints = pointFetcher<WaveHour>({
   // The sea state is extra on the site page: while the wave host is down a page must not sit through the timeout on
   // every view, so a failed point retries in the background instead of being waited on.
   skipFailedPoints: true,
+  // MFWAM publishes twice a day: a series is refreshed once per run (and per Maldives day), stale once a run is missed.
+  run: { model: "meteofrance_wave", staleAfterMs: MFWAM_STALE_MS },
 });
 
 /**
@@ -37,7 +49,7 @@ export async function fetchWaves(lat: number, lon: number, options: FetchOptions
   return fetched.ok ? { ...fetched, stale: fetched.stale || marineSeriesStale(fetched.hours) } : fetched;
 }
 
-async function requestWaves(lat: number, lon: number): Promise<WaveHour[] | null> {
+async function requestWaves(lat: number, lon: number): Promise<RequestedSeries<WaveHour> | null> {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
@@ -59,7 +71,9 @@ async function requestWaves(lat: number, lon: number): Promise<WaveHour[] | null
     forecast_days: "7",
   });
   const body = await fetchOpenMeteoJson(`${WAVE_ENDPOINT}?${params.toString()}`, "Wave");
-  return body == null ? null : waveHoursFromApi(body);
+  const hours = body == null ? null : waveHoursFromApi(body);
+  // No cell: best match can mix wave models, so one response's grid cell does not vouch for its neighbours.
+  return hours && { hours };
 }
 
 /** Open-Meteo's hourly wave columns as hours, or null when the body is an error or has no time column. */

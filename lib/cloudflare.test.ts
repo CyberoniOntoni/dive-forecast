@@ -484,12 +484,13 @@ describe("on a Cloudflare worker", () => {
       const warmed = await (await import("./marine")).fetchMarine(4, 73, { refreshOlderThanMs: 5 * 60 * 60 * 1000 });
       // R2 is read once: the check before Open-Meteo reuses what this request just read.
       expect(reads).toEqual([key]);
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      // One series request; the warm-up's model-run check (meta.json, free) is apart.
+      expect(seriesRequests(fetchSpy)).toBe(1);
       expect(warmed.ok && warmed.fetchedAt).toBeGreaterThan(due);
       expect(JSON.parse(bucket.objects.get(key)!.text).hours[0].time).toBe("2026-10-30T11:00");
       // Fresh now: a second warm-up leaves Open-Meteo alone.
       await (await import("./marine")).fetchMarine(4, 73, { refreshOlderThanMs: 5 * 60 * 60 * 1000 });
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(seriesRequests(fetchSpy)).toBe(1);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -590,12 +591,14 @@ describe("on a Cloudflare worker", () => {
       expect(await (await import("./marine")).fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: recent });
       expect(reads).toEqual([key, key]);
 
-      // When R2 is as old (its refreshes have been failing), that series is still served, but marked stale.
-      await bucket.put(key, JSON.stringify({ fetchedAt: old, hours }));
-      for (const url of edge.entries.keys()) edge.entries.set(url, JSON.stringify({ fetchedAt: old, hours }));
+      // When R2 is older than a missed SMOC run (its refreshes have been failing), that series is still served, but
+      // marked stale.
+      const missed = Date.now() - 32 * 60 * 60 * 1000;
+      await bucket.put(key, JSON.stringify({ fetchedAt: missed, hours }));
+      for (const url of edge.entries.keys()) edge.entries.set(url, JSON.stringify({ fetchedAt: missed, hours }));
       vi.resetModules();
       newRequest(env);
-      expect(await (await import("./marine")).fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: old, stale: true });
+      expect(await (await import("./marine")).fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: missed, stale: true });
       await Promise.all(background);
     } finally {
       vi.unstubAllGlobals();
@@ -617,8 +620,8 @@ describe("on a Cloudflare worker", () => {
       const hours = [{ time: "2026-10-30T10:00", seaLevelM: 0.4, currentVelocityMs: 0.2, currentDirectionDeg: 90 }];
       const { marineCacheName } = await import("./marine");
       const key = `marine-cache/${marineCacheName(4, 73)}`;
-      // After an outage: R2 and the edge both hold a series past the TTL.
-      const old = Date.now() - 20 * 60 * 60 * 1000;
+      // After an outage: R2 and the edge both hold a series past the TTL, older than a missed SMOC run.
+      const old = Date.now() - 32 * 60 * 60 * 1000;
       await bucket.put(key, JSON.stringify({ fetchedAt: old, hours }));
       vi.resetModules();
       newRequest(env);
@@ -674,3 +677,8 @@ describe("on a Cloudflare worker", () => {
     expect(state()).not.toBe(first);
   });
 });
+
+/** Calls to a fetch spy that asked for a series, leaving out Open-Meteo's model metadata (lib/model-runs.ts). */
+function seriesRequests(spy: { mock: { calls: unknown[][] } }): number {
+  return spy.mock.calls.filter(([url]) => !String(url).includes("/static/meta.json")).length;
+}
