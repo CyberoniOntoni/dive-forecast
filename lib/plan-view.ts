@@ -3,6 +3,7 @@ import { forecastSite } from "./actions";
 import { currentSession } from "./auth";
 import { beyondOpensOn, canReportDive, capital, dayLabel, isPlanId, wallMs, planDateSpan, stopOutlook, type StopOutlook } from "./dive-plan";
 import { toMaldivesWall } from "./forecast";
+import { tideTable } from "./harmonic-tide";
 import { routeArrowBearing, routeWayToward } from "./nowcast-glance";
 import { routeFor } from "./load-site";
 import { ready } from "./ready";
@@ -167,7 +168,8 @@ async function buildPlanView(id: string): Promise<PlanView | null> {
 /** A dive too far from today for the forecast: past, or the date the forecast first reaches it. */
 function farOutlook(date: string, time: string, today: string): StopOutlook {
   if (date < today) return { status: "past" };
-  return { status: "beyond", opensOn: beyondOpensOn(date, time) };
+  // The series reaches 23:00 of its last day with the harmonic tide, 11:00 on the feed's alone.
+  return { status: "beyond", opensOn: beyondOpensOn(date, time, tideTable() ? 23 : 11) };
 }
 
 /** "Incoming, toward NE" at a channel; "Running SW along the reef" at a wall; "Running SW" in a lagoon. */

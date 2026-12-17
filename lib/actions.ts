@@ -8,7 +8,7 @@ import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
 import { flowLeadOf, followNote, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
-import { alongHeadingFor, flowSite, loadSite, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
+import { alongHeadingFor, flowSite, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
 import { flowOutlineShapes, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
@@ -73,8 +73,6 @@ import {
 } from "./types";
 
 const REPORT_HOUR_INDEX = 6;
-/** A full saved tide: 13 slopes (6 hours either side of the dive) and the day's range. */
-const REPORT_TIDE_HOURS = 2 * REPORT_HOUR_INDEX + 2;
 
 export type ReportActionState = {
   success: boolean;
@@ -531,17 +529,13 @@ function pastWindowDeadline() {
   };
 }
 
-/** Hours of a report's saved tide that are known: its slope window's, plus one for the day's range. */
-function tideHoursKnown(tide: ReportTide | null): number {
-  if (!tide) return 0;
-  return tide.slopeWindowM.filter((slope) => slope != null).length + (tide.rangeM != null ? 1 : 0);
-}
-
 /**
- * The tide to save with a report. The week's series holds one past day, and its residual starts 12 hours in, so a
- * dive from before about 7 PM yesterday (the slope window reaches 6 hours back) has no tide there, or only part of its window: such a report could never
- * teach the forecast or be scored. Then the same is read from the long past window (REPORT_PAST_DAYS) instead, when
- * that knows more; `past` says it did, and the prediction is then worked out from that window too.
+ * The tide to save with a report. The week's series holds one past day. Its harmonic tide covers every hour, but the
+ * head across the atoll reads the feed's own tide, which starts 12 hours in, so for a dive from before about 6 PM
+ * yesterday (the window reaches 6 hours back) the week's series has no head there, and earlier still no tide either:
+ * such a report would teach the forecast a head of 0, or nothing at all. Then the same is read from the long past
+ * window (REPORT_PAST_DAYS) instead, when that knows at least as much and its own feed reaches the window, or simply
+ * knows more, and has a head where the week's has (pastWindowBetter); `past` says it did, and the prediction is then worked out from that window too.
  */
 async function reportTideAnyAge(
   site: Site,
@@ -551,11 +545,11 @@ async function reportTideAnyAge(
   const tide = await reportTide(site, time);
   // No tide at all means the week's fetch failed (an old dive still gets a window, of nulls): Open-Meteo is down or
   // the site has never loaded, and a second round of cold fetches for the past window would only wait on it again.
-  // Age empties the window from its start (6 hours before the dive); a hole elsewhere is a gap in the series, which
-  // the past window would not fill, and the dive is still the week's to forecast.
-  if (!tide || tide.slopeWindowM[0] != null || tideHoursKnown(tide) === REPORT_TIDE_HOURS) return { tide, past: false };
+  // Age empties the feed's window from its start (6 hours before the dive); a hole elsewhere is a gap in the series,
+  // which the past window would not fill, and the dive is still the week's to forecast.
+  if (!tide || tide.windowKnown) return { tide, past: false };
   const older = await deadline.within(reportTide(site, time, PAST_WINDOW), null);
-  return tideHoursKnown(older) > tideHoursKnown(tide) ? { tide: older, past: true } : { tide, past: false };
+  return older != null && pastWindowBetter(tide, older) ? { tide: older, past: true } : { tide, past: false };
 }
 
 export async function forecastSite(siteId: string): Promise<SiteForecast> {

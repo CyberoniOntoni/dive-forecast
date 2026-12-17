@@ -8,8 +8,9 @@ import {
   axisReportsOnBearing,
   straitHours,
   forecastHours,
+  feedCoversWindow,
   headWindowAt,
-  residualLevels,
+  tideLevels,
   residualRangeAt,
   residualSlopeWindow,
   sectionInput,
@@ -46,6 +47,7 @@ import type {
   SiteType,
 } from "./types";
 import { readDataFile } from "./data-files";
+import { withHarmonicTide } from "./harmonic-tide";
 import { readCatalog } from "./store";
 
 
@@ -180,10 +182,13 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
           return null;
         }
         // The same shared drift the channel's own forecast uses (checkedMarine).
-        if (marine.fromFallback) return { channel, hours: marine.hours, deg };
+        if (marine.fromFallback) {
+          const hours = channelTide(channel, mates, owner, deg, marine.hours);
+          return { channel, hours, deg, noHead: headElsewhere(marine) };
+        }
         const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, own);
         if (shared.pending) pending = true;
-        return { channel, hours: shared.hours, deg };
+        return { channel, hours: shared.hours, deg, noHead: false };
       }),
     );
     const loadedChannels = fetched.filter((item) => item != null);
@@ -197,7 +202,9 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
     // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
     const sources = balancedSources([
       ...(rim ? openRim(canonical.id, porous, rim) : porous),
-      ...loadedChannels.map((item, index) => channelSource(item.channel, item.hours, item.deg, ring.level, weights[index])),
+      ...loadedChannels.map((item, index) =>
+        channelSource(item.channel, item.hours, item.deg, item.noHead ? undefined : ring.level, weights[index]),
+      ),
     ]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources, reads });
     return { sources, reads };
@@ -267,7 +274,7 @@ async function lagoonLoad(
     sink = lagoonSink(site, rim);
     sinkMemo.set(sinkKey, sink);
   }
-  const residual = residualLevels(marineHours);
+  const residual = tideLevels(marineHours);
   const levels = marineHours.flatMap((hour, index) => {
     const level = residual[index];
     return level == null ? [] : [{ time: hour.time, levelM: level }];
@@ -301,8 +308,27 @@ function replayAllowsHigh(): boolean {
   }
 }
 
+/**
+ * Whether a fallback series' head would be another place's: siteMarineHours puts the harmonic tide at the site's own
+ * seaward point on the atoll's ocean-point series, but the head reads that series' feed level, which can be across the
+ * atoll, up to an hour apart in tide. Such a site runs on the tide and push alone, with no head (as with no ring level).
+ * Without a harmonic tide both are the ocean point's and still agree.
+ */
+function headElsewhere(marine: Extract<MarineFetch, { ok: true }>): boolean {
+  return marine.fromFallback === true && marine.hours.length > 0 && marine.hours.every((hour) => hour.tideM != null);
+}
+
 type CheckedMarine =
-  | { ok: true; bearing: number; bearingSource: BearingSource; hours: MarineHour[]; fetchedAt: number; stale: boolean }
+  | {
+      ok: true;
+      bearing: number;
+      bearingSource: BearingSource;
+      hours: MarineHour[];
+      fetchedAt: number;
+      stale: boolean;
+      /** The head would be another place's (headElsewhere): no ring level for it. */
+      noHead: boolean;
+    }
   | { ok: false; bearing: number | null; bearingSource: BearingSource | null };
 
 /** Inward bearing and marine fetch. No cache is not ok. A stale series still has hours. A missing atoll has no bearing. */
@@ -322,9 +348,11 @@ async function checkedMarine(
   });
   if (!marine.ok) return { ok: false, bearing, bearingSource };
   // Shared only when the hours are from the site's own seaward point: the lenders are weighed by distance from it.
-  const hours = crossesRim(site, mates) && !marine.fromFallback
-    ? (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, marine.fetchedAt, options)).hours
-    : marine.hours;
+  const hours = !crossesRim(site, mates)
+    ? marine.hours
+    : marine.fromFallback
+      ? channelTide(site, mates, atoll, bearing, marine.hours)
+      : (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, marine.fetchedAt, options)).hours;
 
   return {
     ok: true,
@@ -333,6 +361,7 @@ async function checkedMarine(
     hours,
     fetchedAt: marine.fetchedAt,
     stale: marine.stale || marineSeriesStale(marine.hours),
+    noHead: headElsewhere(marine),
   };
 }
 
@@ -414,7 +443,7 @@ export async function loadSite(
     hours: marine.hours,
     inwardBearingDeg: marine.bearing,
     reports: axisReportsOnBearing(reports, marine.bearing),
-    ringLevel: await ringLevelFor(route.route, atoll, options),
+    ringLevel: marine.noHead ? undefined : await ringLevelFor(route.route, atoll, options),
     ...sectionInput(flow),
     ...(allowHigh ? {} : { allowHighConfidence: false }),
   });
@@ -430,7 +459,30 @@ export type ReportTide = {
   throughflowM: number | null;
   /** Head drive round the report hour, aligned with slopeWindowM. Null where the site has no ring level. */
   headWindowM: number[] | null;
+  /**
+   * Whether all of this is known from the window's start: the feed's own tide there and the ring's level from at most
+   * RING_START_GAP_HOURS later (feedCoversWindow), which the head reads, where the site has a ring level; else the first
+   * slope. Not saved.
+   */
+  windowKnown: boolean;
 };
+
+/** Hours of a report's saved tide that are known: its slope window's, plus one for the day's range. */
+function tideHoursKnown(tide: ReportTide | null): number {
+  if (!tide) return 0;
+  return tide.slopeWindowM.filter((slope) => slope != null).length + (tide.rangeM != null ? 1 : 0);
+}
+
+/**
+ * Whether the long past window's tide is the one to save with a report: it knows more hours, or as many and its feed
+ * reaches the window's start. One whose ring level failed to load has no head: it is taken over a week's series that
+ * has one only when it knows more of the tide (a dive from before the week's series, whose head is only zeros).
+ */
+export function pastWindowBetter(week: ReportTide, older: ReportTide): boolean {
+  const known = tideHoursKnown(week);
+  if (older.headWindowM == null && week.headWindowM != null && known >= tideHoursKnown(older)) return false;
+  return tideHoursKnown(older) > known || (older.windowKnown && tideHoursKnown(older) === known);
+}
 
 /** Same fetch as loadSite. The tide saved with a report, or null when there is no series. */
 export async function reportTideForSite(
@@ -445,12 +497,13 @@ export async function reportTideForSite(
   if (!marine.ok) return null;
   const slopeWindowM = residualSlopeWindow(marine.hours, time);
   if (!slopeWindowM) return null;
-  const ring = await ringLevelFor(siteRoute(flow, mates, marine.bearing).route, atoll, options);
+  const ring = marine.noHead ? undefined : await ringLevelFor(siteRoute(flow, mates, marine.bearing).route, atoll, options);
   return {
     headWindowM: headWindowAt(marine.hours, time, ring),
     slopeWindowM,
     rangeM: residualRangeAt(marine.hours, time),
     throughflowM: throughflowAt(marine.hours, time, marine.bearing),
+    windowKnown: ring && ring.length > 0 ? feedCoversWindow(marine.hours, time, ring) : slopeWindowM[0] != null,
   };
 }
 
@@ -520,9 +573,19 @@ export function driftLenders(
   atoll: Atoll,
   own: { lat: number; lon: number },
 ): DriftLender[] {
+  return rimNeighbours(site, mates, atoll).filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
+}
+
+/**
+ * The other catalog channel sites round the site's outline whose pins are within LENDER_PIN_REACH_KM, each with its
+ * sample point, before the drift's limit on how far apart the sample points may be: the drift lenders are these
+ * within DRIFT_SMOOTHING_MAX_KM of the site's sample point, and a channel's pins (channelGroup) are found among all
+ * of them, so two pins in one channel stepped out to very different distances still read one tide.
+ */
+function rimNeighbours(site: Site, mates: readonly Site[], atoll: Atoll): DriftLender[] {
   // An atoll sharing the outline (North and South Ari) is the same sea: its channels lend across the line between them.
   const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
-  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${own.lat}|${own.lon}|${atollMatesKey(atoll, mates, new Set(owners.keys()))}`;
+  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${site.lat}|${site.lon}|${atollMatesKey(atoll, mates, new Set(owners.keys()))}`;
   const kept = lenderMemo.get(key);
   if (kept) return kept;
   const found = mates
@@ -538,8 +601,7 @@ export function driftLenders(
       // Each lender's sample point as its own forecast places it: its own atoll's ocean point and outline.
       const { deg } = bearingOnOwnAtoll(mate, mates, owners, atoll);
       return { pin: mate, point: samplePoint(mate, deg), deg };
-    })
-    .filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
+    });
   if (lenderMemo.size >= LENDER_MEMO_MAX) lenderMemo.clear();
   lenderMemo.set(key, found);
   return found;
@@ -584,8 +646,9 @@ async function sharedDriftHours(
       // nothing this time, until the warm-up or the next request fills it in. A site page, a report's saved prediction
       // and the warm-up wait for it, so what is saved with a report is the forecast the same hour shows a moment later.
       // A lender whose last fetch failed is not waited on again (skipFailed): during an Open-Meteo outage a page would
-      // otherwise sit through one timeout per uncached lender.
-      const marine = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true });
+      // otherwise sit through one timeout per uncached lender. No tide: a lender lends its current, and its sea level
+      // to its channel, whose tide sameChannelLevels works out at the channel's own point.
+      const marine = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true, tide: false });
       if (lendsDrift(marine)) return { pin, point, hours: marine.hours, fetchedAt: marine.fetchedAt };
       if (!marine.ok && marine.pending) pending = true;
       return null;
@@ -595,12 +658,33 @@ async function sharedDriftHours(
   const shares = driftShares(site, loaded.map((item) => item.pin));
   const samples: DriftSample[] = loaded.map((item, index) => ({ point: item.point, hours: item.hours, share: shares.lenders[index] }));
   const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
-  const channel = channelGroup(site, bearing, lenders);
+  const neighbours = rimNeighbours(site, mates, atoll);
+  const channel = channelGroup(site, bearing, neighbours);
   const levelled = sameChannelLevels(
-    { pin: site, hours: smoothed, fetchedAt },
+    { pin: site, hours: smoothed, fetchedAt, point: own },
     loaded.filter((item) => channel.has(item.pin)),
+    neighbours.filter((item) => channel.has(item.pin)),
+    site.sourceUrl !== "user",
   );
   return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+}
+
+/**
+ * A channel site's hours from its atoll's ocean point (its own seaward fetch failed) with its channel's harmonic tide:
+ * the drift is not shared (the lenders are weighed by distance from the site's own sample point), but the tide needs
+ * no feed, so the pin still turns with its channel mates (sameChannelLevels), not a few minutes apart. The replay puts
+ * its fixtures' tide on the same way. A site that does not cross the rim keeps its hours.
+ */
+export function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number, hours: MarineHour[]): MarineHour[] {
+  if (!crossesRim(site, mates)) return hours;
+  const neighbours = rimNeighbours(site, mates, atoll);
+  const channel = channelGroup(site, bearing, neighbours);
+  return sameChannelLevels(
+    { pin: site, hours, fetchedAt: 0, point: samplePoint(site, bearing) },
+    [],
+    neighbours.filter((item) => channel.has(item.pin)),
+    site.sourceUrl !== "user",
+  );
 }
 
 /**
@@ -637,23 +721,58 @@ function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick
  * model a few hours apart move the turn of the tide by up to an hour: three pins in one channel then turned an hour
  * apart, one outgoing while the others were incoming (Himandhoo, North Ari, Dec 2026). An hour the chosen series lacks
  * keeps the site's own level; the current is untouched.
+ *
+ * The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): each pin's is worked out at its own
+ * seaward point, a few minutes apart where one is stepped out further. It does not change with the model run, so it is
+ * not taken from the series fetched last: given the points, every pin works its tide out at the point of the pin with
+ * the lowest id in the channel (`channel`, every pin in it whether or not its series loaded, since the tide needs only
+ * the point; the mates that loaded when it is not given), for every one of its own hours, so the pins agree from
+ * refresh to refresh and where their series start a day apart. Without points, the chosen series' tide is taken only
+ * where it has one at every one of this site's hours, so the site's tide is all one series or all its own.
  */
 export function sameChannelLevels(
-  own: { pin: Pick<Site, "id">; hours: MarineHour[]; fetchedAt: number },
-  mates: readonly { pin: Pick<Site, "id">; hours: readonly MarineHour[]; fetchedAt: number }[],
+  own: ChannelSeries & { hours: MarineHour[] },
+  mates: readonly ChannelSeries[],
+  channel: readonly { pin: Pick<Site, "id">; point: { lat: number; lon: number } }[] = mates.flatMap((mate) =>
+    mate.point ? [{ pin: mate.pin, point: mate.point }] : [],
+  ),
+  ownSetsTide = true,
 ): MarineHour[] {
-  let chosen: { pin: Pick<Site, "id">; hours: readonly MarineHour[]; fetchedAt: number } = own;
+  let chosen: ChannelSeries = own;
   for (const mate of mates) {
     if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
   }
-  if (chosen === own) return own.hours;
+  // A pin added in the app never sets its catalog channel's tide (as it never lends drift): it reads theirs.
+  let tideFrom: { pin: Pick<Site, "id">; point?: { lat: number; lon: number } } = ownSetsTide || channel.length === 0 ? own : channel[0];
+  for (const member of channel) if (member.pin.id < tideFrom.pin.id) tideFrom = member;
   const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
-  return own.hours.map((hour) => {
-    const shared = level.get(hour.time);
-    // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
-    return shared == null ? hour : { ...hour, seaLevelM: shared };
+  const levelled =
+    chosen === own
+      ? own.hours
+      : own.hours.map((hour) => {
+          const shared = level.get(hour.time);
+          // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
+          return shared == null ? hour : { ...hour, seaLevelM: shared };
+        });
+  if (own.point && tideFrom.point) {
+    return tideFrom === own ? levelled : withHarmonicTide(tideFrom.point.lat, tideFrom.point.lon, levelled);
+  }
+  if (chosen === own) return own.hours;
+  const tide = new Map(chosen.hours.map((hour) => [hour.time, hour.tideM]));
+  const shareTide = own.hours.every((hour) => {
+    const shared = tide.get(hour.time);
+    return typeof shared === "number" && Number.isFinite(shared);
   });
+  return shareTide ? levelled.map((hour) => ({ ...hour, tideM: tide.get(hour.time) })) : levelled;
 }
+
+/** A pin's series for sameChannelLevels: `point` is where it was fetched, where its harmonic tide was worked out. */
+type ChannelSeries = {
+  pin: Pick<Site, "id">;
+  hours: readonly MarineHour[];
+  fetchedAt: number;
+  point?: { lat: number; lon: number };
+};
 
 /** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */
 export const PUSH_SHARE_KM = 1.5;

@@ -3,6 +3,7 @@ import path from "path";
 import { appSetting, inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { cacheGet, cachePut } from "./cache-bucket";
 import { edgeRead, edgeWrite } from "./edge-cache";
+import { withHarmonicTide } from "./harmonic-tide";
 import { checkModelRun, checkModelRunWithin, latestRunReadyAt, type MarineModel } from "./model-runs";
 import type { MarineHour } from "./types";
 
@@ -122,17 +123,24 @@ export async function siteMarineHours(
   options: FetchOptions = {},
 ): Promise<MarineFetch> {
   const point = seawardPoint(lat, lon, inwardBearingDeg, options.seawardKm);
+  const tided = (hours: MarineHour[]) => (options.tide === false ? hours : withHarmonicTide(point.lat, point.lon, hours));
   const seaward = await fetchMarine(point.lat, point.lon, options);
   if (!seaward.ok && seaward.pending) return seaward;
   if (seaward.ok && !marineSeriesStale(seaward.hours)) return usableMarine(seaward);
-  const fallback = await fetchMarine(fallbackLat, fallbackLon, options);
-  if (fallback.ok && !marineSeriesStale(fallback.hours)) return { ...usableMarine(fallback), fromFallback: true };
+  // Its tide is worked out at the site's own seaward point below, not at the ocean point.
+  const fallback = await fetchMarine(fallbackLat, fallbackLon, { ...options, tide: false });
+  // The harmonic tide needs no feed, so a site on the atoll's ocean point keeps the tide at its own seaward point: the
+  // ocean point can be across the atoll, where the tide runs up to about an hour apart.
+  if (fallback.ok && !marineSeriesStale(fallback.hours)) {
+    return { ...usableMarine({ ...fallback, hours: tided(fallback.hours) }), fromFallback: true };
+  }
   const points = pointsFor(options);
   const ownCached = await points.readCached(point.lat, point.lon);
   const cached = ownCached ?? (await points.readCached(fallbackLat, fallbackLon));
   // The fallback point may itself still be on its first fetch: then the site is waiting too, not failed.
   if (!cached) return !fallback.ok && fallback.pending ? fallback : { ok: false, unavailable: true };
-  return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: true, ...(ownCached ? {} : { fromFallback: true as const }) };
+  const hours = tided(cached.hours);
+  return { ok: true, hours, fetchedAt: cached.fetchedAt, stale: true, ...(ownCached ? {} : { fromFallback: true as const }) };
 }
 
 /** A series whose hours still reach ahead, keeping the point's stale flag (seriesOld: fetched long ago). */
@@ -165,6 +173,11 @@ export type FetchOptions = {
    * background, as the wave and wind points always do. Set for drift lenders, which are an extra a page can do without.
    */
   skipFailed?: boolean;
+  /**
+   * Leave the harmonic tide off the hours (true by default): for a caller that reads only the current, or that works
+   * the tide out at another point anyway, so its CPU and the tide memos are not spent on a point nobody reads.
+   */
+  tide?: boolean;
   /**
    * The long past window instead of the forecast week: REPORT_PAST_DAYS past days and 2 forecast days (today and
    * tomorrow), cached apart (prefix
@@ -211,7 +224,9 @@ export function addSeriesReads(reads: SeriesReads | undefined, more: SeriesReads
 export async function fetchMarine(lat: number, lon: number, options: FetchOptions = {}): Promise<MarineFetch> {
   const fetched = await pointsFor(options).fetch(lat, lon, options);
   addSeriesReads(options.reads, readOf(fetched));
-  return fetched;
+  // The harmonic tide at this point rides with the hours (MarineHour.tideM): the forecast's tide reads it.
+  if (!fetched.ok || options.tide === false) return fetched;
+  return { ...fetched, hours: withHarmonicTide(lat, lon, fetched.hours) };
 }
 
 /** What one fetch adds to a build's reads. */
@@ -742,8 +757,8 @@ function marineQuery(lat: number, lon: number, past = false): string {
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     past_days: "1",
-    // The residual needs 12 hours on each side, so the last 12 fetched hours are never shown.
-    // Seven days shows about six and a half ahead, for planning a trip. The current runs to the end of it.
+    // Seven days shows six days ahead to the day's end, for planning a trip: the harmonic tide covers every hour
+    // (since model 45; the feed's own tide lost the last 12), and the current runs to the end of it.
     forecast_days: "7",
   });
   if (past) {
@@ -843,8 +858,9 @@ const marinePastPoints = pointFetcher<MarineHour>({
 });
 
 /** A point's series from the app's marine cache, read as the app reads it; null when there is none. */
-export function readCachedHours(lat: number, lon: number): Promise<{ fetchedAt: number; hours: MarineHour[] } | null> {
-  return marinePoints.readCached(lat, lon);
+export async function readCachedHours(lat: number, lon: number): Promise<{ fetchedAt: number; hours: MarineHour[] } | null> {
+  const cached = await marinePoints.readCached(lat, lon);
+  return cached && { fetchedAt: cached.fetchedAt, hours: withHarmonicTide(lat, lon, cached.hours) };
 }
 
 function asNumber(value: unknown): number | null {

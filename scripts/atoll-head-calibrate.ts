@@ -131,7 +131,8 @@ async function loadChannels(): Promise<{ channels: Channel[]; atolls: number }> 
       const marine = await siteMarineHours(site.lat, site.lon, deg, outside.lat, outside.lon, {
         seawardKm: seawardKmFor(site.id),
       });
-      if (!marine.ok) continue;
+      // A fallback series is the ocean point's: its feed level, which the head reads, is not this channel's.
+      if (!marine.ok || marine.fromFallback) continue;
       const residual = residualLevels(marine.hours);
       const head = marine.hours.map((hour, index) => {
         const lagoon = ringAt.get(hour.time);
@@ -214,12 +215,22 @@ function tauSweep(channels: readonly Channel[]): void {
     let awayTotal = 0;
     const turns: number[] = [];
     for (const item of channels) {
+      // Only the hours with a head: in a series' first and last 12 hours (no feed residual) the forecast runs on the
+      // harmonic tide with the head at 0 for every tau, which would only dilute the differences between them.
+      // The ring level too, which may start later or end sooner than the site's own series (headUnknownTimes).
+      const ringAt = new Map(item.ring.map((entry) => [entry.time, entry.levelM]));
+      const withHead = new Set(
+        residualLevels(item.hours).flatMap((level, i) => {
+          const lagoon = ringAt.get(item.hours[i].time);
+          return level == null || lagoon == null || !Number.isFinite(lagoon) ? [] : [item.hours[i].time];
+        }),
+      );
       const forecast = forecastHours({
         hours: item.hours,
         inwardBearingDeg: item.bearing,
         ringLevel: item.ring,
         headTauHours: tau,
-      });
+      }).filter((hour) => withHead.has(hour.time));
       directions.set(item.site.id, new Map(forecast.map((hour) => [hour.time, hour.direction])));
       for (const hour of forecast) {
         bands.set(hour.strength, (bands.get(hour.strength) ?? 0) + 1);

@@ -43,6 +43,12 @@ describe("blendHours", () => {
     expect(hour.currentDirectionDeg).toBeCloseTo(45, 6);
     expect(hour.currentVelocityMs).toBeCloseTo(Math.SQRT1_2, 6);
   });
+
+  it("leaves the harmonic tide out, to be worked out at the blend's own point", () => {
+    const a = [{ time: "t", seaLevelM: 1, currentVelocityMs: 0, currentDirectionDeg: 0, tideM: 0.2 }];
+    const b = [{ time: "t", seaLevelM: 0, currentVelocityMs: 0, currentDirectionDeg: 0, tideM: -0.2 }];
+    expect(blendHours(a, b, 0.75)[0]).not.toHaveProperty("tideM");
+  });
 });
 
 describe("gapFlows", () => {

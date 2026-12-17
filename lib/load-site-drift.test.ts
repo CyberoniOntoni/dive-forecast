@@ -2,7 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
 import { distanceKm } from "./geometry";
 import * as Marine from "./marine";
+import * as AtollRing from "./atoll-ring";
+import { withHarmonicTide } from "./harmonic-tide";
 import type { Atoll, MarineHour, Site } from "./types";
+
+vi.mock("./atoll-ring", async () => {
+  const actual = await vi.importActual<typeof import("./atoll-ring")>("./atoll-ring");
+  return { ...actual, atollRingLevel: vi.fn(actual.atollRingLevel) };
+});
 
 vi.mock("./marine", async () => {
   const actual = await vi.importActual<typeof import("./marine")>("./marine");
@@ -56,6 +63,36 @@ async function throughflowWith(
   const tide = await reportTideForSite(site, mates, atoll, series(0, 0)[48].time);
   return tide?.throughflowM ?? null;
 }
+
+describe("a channel site on its atoll's ocean point", () => {
+  beforeEach(() => {
+    vi.mocked(Marine.siteMarineHours).mockReset();
+    vi.spyOn(Marine, "marineSeriesStale").mockReturnValue(false);
+  });
+
+  // The ring level, flat: the head is the feed's own tide less it.
+  const ring = series(0, 0).map((hour) => ({ time: hour.time, levelM: 0.5 }));
+  const headAt = async (hours: MarineHour[], fromFallback: boolean) => {
+    vi.mocked(AtollRing.atollRingLevel).mockResolvedValue(ring);
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue({
+      ok: true,
+      hours,
+      fetchedAt: Date.now(),
+      stale: false,
+      ...(fromFallback ? { fromFallback: true as const } : {}),
+    });
+    return (await reportTideForSite(site, [site], atoll, hours[48].time))?.headWindowM ?? null;
+  };
+
+  it("has no head when its tide is its own point's but the feed, which the head reads, is the ocean point's", async () => {
+    const own = Marine.seawardPoint(site.lat, site.lon, 220);
+    const tided = withHarmonicTide(own.lat, own.lon, series(0, 0));
+    expect(await headAt(tided, false)).not.toBeNull();
+    expect(await headAt(tided, true)).toBeNull();
+    // Without the harmonic tide both are the ocean point's, and the head stays.
+    expect(await headAt(series(0, 0), true)).not.toBeNull();
+  });
+});
 
 describe("shared drift at a channel site", () => {
   beforeEach(() => {

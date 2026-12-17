@@ -304,18 +304,22 @@ export function bestWindow(site: SiteHours, date: string, want: Direction | unde
 }
 
 /**
- * The forecast fetched on a day runs to 11:00 six days later: 1 past + 7 forecast days, less the last 12 hours, which
- * the residual tide needs on each side (lib/marine.ts). Used for dives too far out to load a series for.
+ * The forecast fetched on a day runs to 23:00 six days later: 1 past + 7 forecast days (lib/marine.ts), to the last
+ * hour since model 45, whose harmonic tide covers every hour (before it the feed's tide lost the last 12, and it ended
+ * at 11:00). Used for dives too far out to load a series for.
  */
 const SERIES_END_DAYS = 6;
-const SERIES_END_HOUR = 11;
 
-/** The first date whose forecast reaches a dive at `time` on `date`: six days before, or five for a dive after 11:00. */
-export function beyondOpensOn(date: string, time: string): string {
-  // The hour the dive is read at, which a dive after 23:30 rounds into the next day.
+/**
+ * The first date whose forecast reaches a dive at `time` on `date`: six days before, or five for a dive after
+ * `lastHour`, the last hour of the series' last day: 23:00 with the harmonic tide, so every hour of a day opens
+ * together, and 11:00 on the feed's tide alone (no tide table), whose last 12 hours have no tide. A dive after 23:30
+ * is read at the next day's 00:00 (diveHour).
+ */
+export function beyondOpensOn(date: string, time: string, lastHour = 23): string {
   const at = diveHour(date, time);
   const hour = Number(at.slice(11, 13));
-  return addDays(at.slice(0, 10), hour > SERIES_END_HOUR ? 1 - SERIES_END_DAYS : -SERIES_END_DAYS);
+  return addDays(at.slice(0, 10), hour > lastHour ? 1 - SERIES_END_DAYS : -SERIES_END_DAYS);
 }
 
 /**

@@ -3,11 +3,12 @@ import path from "path";
 import crypto from "crypto";
 import { inwardBearingDeg } from "../lib/bearing";
 import { sectionInput } from "../lib/forecast";
+import { withHarmonicTide } from "../lib/harmonic-tide";
 import { rimForAtoll } from "../lib/rim";
 import { marineCacheDir, marineCacheName, marineFixtureName, parseMarineCache, seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
 import { replayReports, type BenchmarkMetrics, type ReplayResult } from "../lib/replay";
-import { flowSite } from "../lib/load-site";
+import { channelTide, flowSite } from "../lib/load-site";
 import { siteRoute } from "../lib/site-type";
 import { countedReports, listMergedSites, readCatalog, readStore } from "../lib/store";
 import type { MarineHour, Report } from "../lib/types";
@@ -180,10 +181,13 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
     const seaward = seawardPoint(site.lat, site.lon, bearing, seawardKmFor(site.id));
     const alongHeadingDeg = route === "along-reef" ? (axisDeg ?? undefined) : undefined;
     const benchmarkOnly = options.mode === "benchmark";
-    const hours =
+    const feed =
       cachedHoursAt(seaward.lat, seaward.lon, benchmarkOnly) ??
       cachedHoursAt(atoll.oceanLat, atoll.oceanLon, benchmarkOnly);
-    if (!hours) continue;
+    if (!feed) continue;
+    // The harmonic tide at the site's own seaward point, whichever point's series was read, as siteMarineHours does,
+    // and in a channel the channel's (the seaward point of its lowest-id pin), as the site page reads it.
+    const hours = channelTide(site, catalog.sites, atoll, bearing, withHarmonicTide(seaward.lat, seaward.lon, feed));
 
     // Run replayReports for site with channel constriction support
     const res = replayReports({
@@ -425,7 +429,10 @@ function groupBySiteId(reports: readonly Report[]): Map<string, Report[]> {
   return grouped;
 }
 
-/** Benchmark mode reads only the pinned fixtures, so a live cache cannot change its numbers. */
+/**
+ * Benchmark mode reads only the pinned fixtures, so a live cache cannot change its numbers. The feed's hours as read:
+ * the caller puts the harmonic tide on at the site's seaward point.
+ */
 function cachedHoursAt(lat: number, lon: number, benchmarkOnly = false): MarineHour[] | null {
   const names = [marineFixtureName(lat, lon), marineCacheName(lat, lon)];
   const dirs = benchmarkOnly ? [BENCHMARK_CACHE_DIR] : [marineCacheDir(), BENCHMARK_CACHE_DIR];

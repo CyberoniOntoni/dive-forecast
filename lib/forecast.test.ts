@@ -5,6 +5,7 @@ import {
   constrictionFactor,
   forecastHours,
   REPORT_HALF_LIFE_MS,
+  reportHead,
   reportTemporalWeight,
   residualRangeAt,
   residualSlopeWindow,
@@ -149,6 +150,101 @@ describe("forecastHours", () => {
     expect(
       confidenceWith({ id: "slack", siteId: "s", time: threeDaysBefore, direction: "outgoing", strength: "slack", slopeM: 0.08 }),
     ).toBe("high");
+  });
+
+  it("keeps a channel's call at low confidence where its head across the atoll is unknown", () => {
+    const wave = (index: number) => 0.6 * Math.sin((2 * Math.PI * index) / 12);
+    const hours = marineFromLevels(
+      "2026-07-20T00:00",
+      Array.from({ length: 72 }, (_, index) => 1 + wave(index)),
+    );
+    const target = "2026-07-21T01:00";
+    const reports: Report[] = [1, 2, 3, 4, 5].map((id) => ({
+      id: `in-${id}`,
+      siteId: "s",
+      time: "2026-07-06T01:00",
+      direction: "incoming",
+      strength: "too_strong",
+      slopeM: 0.08,
+    }));
+    // The lagoon level follows the ocean's, so the head is about 0 wherever it is known; one hour has no lagoon level.
+    const ringLevel = hours
+      .map((hour, index) => ({ time: hour.time, levelM: wave(index) }))
+      .filter((item) => item.time !== target);
+    const confidenceAt = (time: string, ring?: typeof ringLevel) =>
+      forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel: ring }).find(
+        (hour) => hour.time === time,
+      )?.confidence;
+    expect(confidenceAt(target)).toBe("high");
+    expect(confidenceAt(target, ringLevel)).toBe("low");
+    // The hour after has both levels, so it keeps its confidence.
+    expect(confidenceAt("2026-07-21T13:00", ringLevel)).toBe(confidenceAt("2026-07-21T13:00"));
+    // With the head switched off, nothing is missing.
+    const headOff = forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel, headTauHours: Infinity });
+    expect(headOff.find((hour) => hour.time === target)?.confidence).toBe("high");
+  });
+
+  it("keeps an hour at low confidence when reports shift its call onto an hour with no head", () => {
+    const wave = (index: number) => 0.6 * Math.sin((2 * Math.PI * index) / 12);
+    const hours = marineFromLevels(
+      "2026-07-20T00:00",
+      Array.from({ length: 96 }, (_, index) => 1 + wave(index)),
+    );
+    // Reports from three divers whose flow runs two hours later than the tide's, so the forecast learns a shift.
+    const reports: Report[] = Array.from({ length: 12 }, (_, step) => {
+      const index = 30 + step;
+      return {
+        id: `r${step}`,
+        siteId: "s",
+        time: hours[index].time,
+        direction: Math.cos((2 * Math.PI * (index + 2)) / 12) > 0 ? "incoming" : "outgoing",
+        strength: "mild",
+        userId: `u${step % 3}`,
+      };
+    });
+    const ring = hours.map((hour, index) => ({ time: hour.time, levelM: wave(index) }));
+    const lowAt = (ringLevel: typeof ring) =>
+      new Set(
+        forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel })
+          .filter((hour) => hour.confidence === "low")
+          .map((hour) => hour.time),
+      );
+    const full = lowAt(ring);
+    const gap = lowAt(ring.filter((item) => item.time !== hours[50].time));
+    const turned = [...gap].filter((time) => !full.has(time)).sort();
+    // The hour with no head, and the hour whose call is read from it.
+    expect(turned).toEqual([hours[48].time, hours[50].time]);
+  });
+
+  it("reads a report's saved head where the series has none, and the series' head elsewhere", () => {
+    const hours = marineFromLevels("2026-07-20T00:00", Array.from({ length: 48 }, () => 1));
+    const saved = Array.from({ length: 13 }, (_, slot) => -0.01 * (slot + 1));
+    const report: Report = {
+      id: "r",
+      siteId: "s",
+      time: "2026-07-20T11:00",
+      direction: "outgoing",
+      strength: "mild",
+      slopeWindowM: Array.from({ length: 13 }, () => 0.02),
+      headWindowM: saved,
+    };
+    const item = classifyReport(report, hours);
+    // The series' first 12 hours have no head (as headUnknownTimes finds them); from 12:00 on it is known.
+    const unknown = new Set(hours.slice(0, 12).map((hour) => hour.time));
+    const head = reportHead(item, hours, hours.map(() => 0.3), unknown);
+    expect(head.slice(0, 7)).toEqual(saved.slice(0, 7));
+    expect(head.slice(7)).toEqual(Array.from({ length: 6 }, () => 0.3));
+    // The saved head is at the default tau (1 h): a sweep at a quarter hour reads it four times as large.
+    const quarter = reportHead(item, hours, hours.map(() => 0.3), unknown, 0.25);
+    quarter.slice(0, 7).forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
+    // A report near the series' start reads its saved head for the window's hours before the series too.
+    const early = classifyReport({ ...report, time: "2026-07-20T02:00" }, hours);
+    expect(reportHead(early, hours, hours.map(() => 0.3), unknown).slice(0, 4)).toEqual(saved.slice(0, 4));
+    // A report outside the series reads its saved head alone, rescaled the same way.
+    const outside = reportHead({ ...item, seriesIndex: -1 }, hours, hours.map(() => 0.3), unknown, 0.25);
+    outside.forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
+    // With the head switched off, so is the saved head.
+    expect(reportHead({ ...item, seriesIndex: -1 }, hours, hours.map(() => 0), unknown, 0).map(Math.abs)).toEqual(saved.map(() => 0));
   });
 
   it("judges strength agreement at each report's own hour, not the hour being scored", () => {
@@ -945,6 +1041,16 @@ describe("forecastHours", () => {
     );
     const residual = hours.map((_, index) => (index === 12 || index === 13 ? 0.1 : null));
     expect(tideWindow(hours, residual, 12).range).toBeNull();
+  });
+
+  it("slides the window inward only at an hour with a tide level of its own", () => {
+    const hours = marineFromLevels("2026-09-23T00:00", Array.from({ length: 72 }, () => 0.4));
+    // The feed's tide: none in the first and last 12 hours.
+    const feed = hours.map((_, index) => (index < 12 || index >= 60 ? null : 0.3 * Math.sin((2 * Math.PI * index) / 12.42)));
+    expect(tideWindow(hours, feed, 3).range).toBeNull();
+    // The harmonic tide has every hour, so hour 3 reads the full window of hour 12.
+    const harmonic = hours.map((_, index) => 0.3 * Math.sin((2 * Math.PI * index) / 12.42));
+    expect(tideWindow(hours, harmonic, 3).range).toBe(tideWindow(hours, harmonic, 12).range);
   });
 
   it("a null slope inside the series is marked failed even when its window has one off-centre slope", () => {

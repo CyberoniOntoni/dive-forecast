@@ -506,6 +506,28 @@ The first check against measured water, not the ocean model or fixtures. UHSLC h
 - Not checked: the ocean current's own timing (no current gauge), and whether a pass's current lags its sea-level slope. Reports will tell.
 - `npm run tide-check` repeats this with the latest 92 days and the model's own slope (`netFlowSeries` with no drift or head), and exits 1 if any gauge's best lag isn't 0 or r drops under 0.95. On 4 Nov 2026 (model 22, gauge data to about mid-September): best lag 0 at all three, r 0.991 / 0.989 / 0.994, sign 99.5 / 98.4 / 99.9 %, size 1.05 / 1.00 / 1.03 (Hanimaadhoo / Malé / Gan). Rerun after any change to the slope or when the feed changes.
 
+### 4.14 A harmonic tide tuned to the gauges (2026-12-17, model 45)
+
+Model 21 put the feed's tide on time; this replaces it with a tide that cannot drift from the gauges. The feed's tide is FES2014 inside an ocean model: its constants are fixed, but the series is re-run daily with its own mean and weather, so the same hour differs between runs and between pins in one cell, and its last 12 hours have no 25-hour mean.
+
+- **Gauge fits.** Each UHSLC gauge fitted for 31 constituents over 1 Nov 2007 to 31 Oct 2026 (Hanimaadhoo 144,184 hours, Malé 163,554, Gan 164,334), least squares with one 5σ clip and refit; 5.9, 5.9 and 5.5 cm rms left over, which is surges, seasons and the like, not tide. M2: Hanimaadhoo 23.0 cm at 197°, Malé 23.4 cm at 226°, Gan 30.0 cm at 252°.
+- **The feed against the gauges.** Open-Meteo's tide, fitted over 99 days at each gauge, is about 17 to 18° early on M2 (Malé 209° against 226°, Hanimaadhoo 179° against 197°, Gan 235° against 252.5°), the 30 to 40 minutes of §4.13, and 20 to 23° early on S2 and K1. Its M2 is 5 % small at Malé.
+- **Across the chain.** On a 0.5° × 0.25° lattice (−1 to 7° N, 72.5 to 74° E, 119 points) the feed's M2 phase changes strongly east to west: at 3.9° N, 190° at 72.7° E and 224° at 73.75° E, about 70 minutes apart. Latitude alone between the gauges would miss that, so each gauge is carried to a point by the feed's own ratio, point over gauge, per species, and the two gauges either side are blended by latitude.
+- **Leave one gauge out.** Predicting each gauge from the other two this way missed its own fit by 2.7 cm rms at Malé, 3.8 at Gan and 2.9 at Hanimaadhoo (M2 7 to 9° off, 15 to 18 minutes), against about 11 cm taking the nearest gauge as it is. A worst case: the gauges are 2.5 to 5° of latitude apart, and a pin is never further than half that from one.
+- **Against the gauges, out of sample.** Constants fitted on 2014 to 2023, 16 Sep to 31 Oct 2026, gauge residual (level less 25-hour mean) and its centred slope:
+
+| Gauge | Hours | Level rms, feed / harmonic | Slope rms, feed / harmonic | Slope r, feed / harmonic |
+|---|---|---|---|---|
+| Malé | 452 | 2.7 / 1.6 cm | 1.32 / 0.95 cm/h | 0.992 / 0.997 |
+| Gan | 573 | 2.4 / 2.0 cm | 1.33 / 1.18 cm/h | 0.995 / 0.996 |
+| Hanimaadhoo | 1,046 | 2.4 / 1.7 cm | 1.49 / 0.89 cm/h | 0.991 / 0.997 |
+
+  The feed's best lag was its built-in half hour (model 21 already had its clock right); the harmonic's is 0 at Malé and Hanimaadhoo and 5 minutes at Gan. So the gain is in the tide's shape and size, not its timing, and what is left is mostly weather, which neither tide holds.
+- **Also.** The whole week has a tide; the tide no longer moves between Open-Meteo runs or between pins in one cell (the case behind model 43's `sameChannelLevels`); a missing feed hour leaves no hole. No requests are added: the lattice and the gauges are fitted offline (`npm run tide-fit`), and a week at a point is a few thousand multiplications.
+- **Kept on the feed.** The head across an atoll (site level less ring level, both from the feed: a harmonic site level against a feed ring would be a head of the two sources' difference). It is 0 in a series' first and last 12 hours.
+- **Not checked.** The east–west shape: all three gauges lie between 73.15 and 73.53° E. A gauge on an east or west rim (none is on UHSLC) or diver reports of slack times would test it. Replay (fixture scenarios, not dives): directions 35 of 40 (was 34), slack 78 minutes off (was 102); with M1 and L2 on a node-only correction it read 36 and 72, one low-confidence scenario at the turn of the tide.
+- `npm run tide-check` now times both tides and fails on the harmonic one. On 17 Dec 2026 (gauge data to about the end of October; the constants include those months, so this is close to in-sample): best lag 0 at all three, r 0.997 / 0.996 at Malé and Gan for the harmonic tide, 0.992 / 0.994 for the feed.
+
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 
 ### 5.1 The Opposite Neighbor Challenge

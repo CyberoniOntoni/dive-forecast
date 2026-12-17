@@ -417,6 +417,12 @@ export type MarineHour = {
   currentVelocityMs: number | null;
   /** Degrees the water is heading toward. 0 is north, 90 is east. */
   currentDirectionDeg: number | null;
+  /**
+   * The harmonic tide at the series' point (lib/harmonic-tide.ts), metres after its 25-hour mean, taken at half past
+   * this hour: half an hour ahead, as the feed's sea level runs, so it reads like the residual the forecast always
+   * took from the feed. The forecast uses it for the tide when every hour of a series has it (FORECAST_MODEL.md § The data).
+   */
+  tideM?: number;
 };
 
 /**
