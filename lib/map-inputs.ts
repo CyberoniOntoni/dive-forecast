@@ -1,7 +1,7 @@
 import { runInBackground } from "./cloudflare";
 import { CORE_DATA_FILES, readDataFileIfPresent, type DataFile } from "./data-files";
 import type { SeriesReads } from "./marine";
-import { checkModelRun, latestRunReadyAt } from "./model-runs";
+import { checkModelRun, checkModelRunWithin, latestRunReadyAt } from "./model-runs";
 
 /**
  * What the map's saved builds (the nowcast list, lib/nowcast-cache.ts, and the flow field, lib/flow-field-cache.ts)
@@ -85,6 +85,18 @@ export function seriesEpoch(now = Date.now()): number | null {
     if (warmAfter(trigger) + WARM_SETTLE_MS <= now && trigger > epoch) epoch = trigger;
   }
   return epoch;
+}
+
+/** How long a check of a saved build waits to learn the newest run, when its isolate does not know it. */
+const RUN_WAIT_MS = 2000;
+
+/**
+ * Learns the newest run if this isolate does not know it, waiting at most RUN_WAIT_MS. A check of a saved build calls
+ * it before judging the build again, so a new isolate does not make current builds again only because it has not
+ * learnt the run yet.
+ */
+export async function learnNewestRun(): Promise<void> {
+  if (latestRunReadyAt("meteofrance_currents") == null) await checkModelRunWithin("meteofrance_currents", RUN_WAIT_MS);
 }
 
 /**

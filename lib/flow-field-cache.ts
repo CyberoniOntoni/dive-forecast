@@ -4,12 +4,13 @@ import { edgeRead, edgeWrite } from "./edge-cache";
 import { flowField } from "./flow-field";
 import type { FlowFieldView } from "./flow-wire";
 import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
-import { dataKey, seriesAsOf, seriesEpoch } from "./map-inputs";
+import { dataKey, learnNewestRun, seriesAsOf, seriesEpoch } from "./map-inputs";
 import { newSeriesReads, type FetchOptions } from "./marine";
 
 /**
  * On Node a field is kept in memory this long. On a worker, the timer for a saved field that read a series older than
- * the newest run or day, or while this isolate has not learnt the newest model run (seriesEpoch is null).
+ * the newest run or day, or a point that gave no series, and while this isolate has not learnt the newest model run
+ * (seriesEpoch is null).
  */
 const FRESH_MS = 5 * 60 * 1000;
 const KEY_PREFIX = "flowfield/";
@@ -47,9 +48,10 @@ export function flowHourInWindow(hour: string, nowMs: number = Date.now()): bool
  * with a copy in the serving data centre, as the map's nowcasts are (lib/nowcast-cache.ts): a saved field is served
  * at once. It reads no reports, only the data files and the ocean model's series, so it is current until a deploy,
  * or until a new model run or Maldives day once it was made from the newest series (lib/map-inputs.ts); a field made
- * from older series for FRESH_MS, and one with outlines or points left out only for PARTIAL_MS, so they join soon. A data centre's copy that is not current is checked against R2 in the
- * background, and rebuilt only when R2 has nothing newer and current. A current field read from R2 is copied to the
- * data centre. The warm-up builds the coming hour's.
+ * from older series, or with a point that gave no series, for FRESH_MS, and one with outlines left out only for
+ * PARTIAL_MS, so they join soon. A data centre's copy that is not current is checked against R2 in the background,
+ * once this isolate has learnt the newest run, and rebuilt only when it is still not current and R2 has nothing newer
+ * and current. A current field read from R2 is copied to the data centre. The warm-up builds the coming hour's.
  */
 export async function mapFlowField(hour: string): Promise<FlowFieldView> {
   const env = workerEnv();
@@ -80,6 +82,9 @@ export async function mapFlowField(hour: string): Promise<FlowFieldView> {
     if (!isFresh(edge, hour) && claimCheck()) {
       runInBackground(
         (async () => {
+          // A new isolate first learns the newest run: the copy may be current after all.
+          await learnNewestRun();
+          if (isFresh(edge, hour)) return;
           // Another data centre, an isolate or the warm-up may have saved a newer field already.
           const text = await cacheGet(env, key).catch(() => null);
           const stored = parseSaved(text);
@@ -98,7 +103,15 @@ export async function mapFlowField(hour: string): Promise<FlowFieldView> {
     // A current field goes to the edge, so the next request here takes the path above. An old one does not: it could
     // land on top of the newer copy a rebuild has just written there.
     if (isFresh(stored, hour)) edgeWrite(key, text, EDGE_SECONDS);
-    else if (claimCheck()) runInBackground(rebuild(hour));
+    else if (claimCheck()) {
+      runInBackground(
+        (async () => {
+          await learnNewestRun();
+          if (isFresh(stored, hour)) return edgeWrite(key, text, EDGE_SECONDS);
+          await rebuild(hour);
+        })(),
+      );
+    }
     return stored.field;
   }
   return rebuild(hour);
@@ -156,18 +169,19 @@ const MODEL_TAG = FORECAST_MODEL_VERSION.split("/").pop();
 const keepFor = (field: FlowFieldView) => ((field.missing ?? 0) > 0 ? PARTIAL_MS : FRESH_MS);
 
 /**
- * A field made by another deploy is not current. A partial one (outlines left out, or a point that gave no series) is
- * current only for PARTIAL_MS from when it was made, even for a coming hour. A complete one until the next run or day
- * when every series it read was fetched after the newest (seriesEpoch); otherwise, and until this isolate learns the
- * newest model run, for FRESH_MS from when it was made or its hour started, whichever is later (the warm-up builds the
- * coming hour's before it starts).
+ * A field made by another deploy is not current. One with outlines left out is current only for PARTIAL_MS from when it
+ * was made, even for a coming hour. One that read every point until the next run or day when every series it read was
+ * fetched after the newest (seriesEpoch); otherwise (a point that gave no series, an older series, or this isolate has
+ * not learnt the newest model run) for FRESH_MS from when it was made or its hour started, whichever is later (the
+ * warm-up builds the coming hour's before it starts). A point with no series makes the whole field again, so it waits
+ * FRESH_MS, not PARTIAL_MS.
  */
 function isFresh(saved: SavedField, hour: string): boolean {
   const now = Date.now();
   if (saved.dataKey !== dataKey()) return false;
-  if ((saved.field.missing ?? 0) > 0 || saved.incomplete) return now - saved.computedAt <= PARTIAL_MS;
+  if ((saved.field.missing ?? 0) > 0) return now - saved.computedAt <= PARTIAL_MS;
   const epoch = seriesEpoch(now);
-  if (epoch != null && saved.seriesAsOf != null && saved.seriesAsOf >= epoch) return true;
+  if (!saved.incomplete && epoch != null && saved.seriesAsOf != null && saved.seriesAsOf >= epoch) return true;
   const hourStart = parseWall(`${hour.slice(0, 13)}:00`) - MALDIVES_OFFSET_MS;
   return now - Math.max(saved.computedAt, hourStart) <= FRESH_MS;
 }

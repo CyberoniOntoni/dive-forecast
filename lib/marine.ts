@@ -119,6 +119,20 @@ export async function siteMarineHours(
   fallbackLon: number,
   options: FetchOptions = {},
 ): Promise<MarineFetch> {
+  // Only the series the hours are made from counts as read: a failed seaward point that the fallback covers does not.
+  const fetched = await siteMarineFetch(lat, lon, inwardBearingDeg, fallbackLat, fallbackLon, { ...options, reads: undefined });
+  addSeriesReads(options.reads, readOf(fetched));
+  return fetched;
+}
+
+async function siteMarineFetch(
+  lat: number,
+  lon: number,
+  inwardBearingDeg: number,
+  fallbackLat: number,
+  fallbackLon: number,
+  options: FetchOptions,
+): Promise<MarineFetch> {
   const point = seawardPoint(lat, lon, inwardBearingDeg, options.seawardKm);
   const seaward = await fetchMarine(point.lat, point.lon, options);
   if (!seaward.ok && seaward.pending) return seaward;
@@ -208,8 +222,13 @@ export function addSeriesReads(reads: SeriesReads | undefined, more: SeriesReads
  */
 export async function fetchMarine(lat: number, lon: number, options: FetchOptions = {}): Promise<MarineFetch> {
   const fetched = await pointsFor(options).fetch(lat, lon, options);
-  addSeriesReads(options.reads, fetched.ok ? { oldest: fetched.fetchedAt, incomplete: false } : { oldest: Infinity, incomplete: true });
+  addSeriesReads(options.reads, readOf(fetched));
   return fetched;
+}
+
+/** What one fetch adds to a build's reads. */
+function readOf(fetched: PointFetch<unknown>): SeriesReads {
+  return fetched.ok ? { oldest: fetched.fetchedAt, incomplete: false } : { oldest: Number.POSITIVE_INFINITY, incomplete: true };
 }
 
 /** The week's points, or the long past window's (options.past). */

@@ -27,6 +27,18 @@ export type SiteNowcast = {
 };
 
 const MAX_NOWCAST_DELTA_MS = 90 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * The hour on the dot a nowcast for this wall shows, as a wall: the nearest, the earlier at half past, as
+ * nearestForecastHour picks from hourly series. The wall as given when it does not parse.
+ */
+export function nowcastHourWall(maldivesWall: string): string {
+  const ms = parseWall(maldivesWall);
+  if (Number.isNaN(ms)) return maldivesWall;
+  const hour = Math.floor(ms / HOUR_MS) * HOUR_MS;
+  return new Date(ms - hour > HOUR_MS / 2 ? hour + HOUR_MS : hour).toISOString().slice(0, 16);
+}
 
 /** Closest hour to a Maldives wall clock. Equal distance keeps the earlier hour. Farther than 90 minutes is none. */
 export function nearestForecastHour(
@@ -67,8 +79,35 @@ export function nowcastInputs(sites: readonly Site[]): NowcastInput[] {
   return sites.map((site, at) => ({
     site,
     reports: reports[at],
-    stamp: stampOf(JSON.stringify(site), JSON.stringify(reports[at])),
+    stamp: stampOf(JSON.stringify(site, forecastFields), JSON.stringify(reports[at])),
   }));
+}
+
+/**
+ * Site fields the forecast never reads: what the site page shows about it (texts, photos, depths, their sources) and
+ * who added it. Left out of the stamp, so an approved edit of the site's text does not make its nowcast again.
+ * sourceUrl stays: "user" marks a diver's pin, which the bearing and drift lenders read. A field missing here only
+ * costs a rebuild; one the forecast reads must never be added.
+ */
+const DISPLAY_ONLY = new Set<string>([
+  "name",
+  "addedBy",
+  "addedAt",
+  "diveTopM",
+  "diveMaxM",
+  "depthSourceUrl",
+  "channelSourceUrl",
+  "channelLeads",
+  "pinPlacement",
+  "pinNote",
+  "description",
+  "howToDive",
+  "photos",
+] satisfies (keyof Site)[]);
+
+/** JSON.stringify's replacer for a site's stamp: its own display-only fields left out. */
+function forecastFields(this: unknown, key: string, value: unknown): unknown {
+  return DISPLAY_ONLY.has(key) && this != null && typeof this === "object" && "atollId" in this ? undefined : value;
 }
 
 export function nowcastSites(

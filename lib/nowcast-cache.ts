@@ -2,9 +2,16 @@ import { cacheGet, cachePut } from "./cache-bucket";
 import { runInBackground, workerEnv, type WorkerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
-import { dataKey, seriesAsOf, seriesEpoch } from "./map-inputs";
+import { dataKey, learnNewestRun, seriesAsOf, seriesEpoch } from "./map-inputs";
 import type { FetchOptions, SeriesReads } from "./marine";
-import { nowcastInputs, nowcastSites, nowcastsFor, type NowcastInput, type SiteNowcast } from "./nowcast";
+import {
+  nowcastHourWall,
+  nowcastInputs,
+  nowcastSites,
+  nowcastsFor,
+  type NowcastInput,
+  type SiteNowcast,
+} from "./nowcast";
 import { readStore } from "./store";
 import type { Atoll, Site, StoreData } from "./types";
 
@@ -23,10 +30,11 @@ const EDGE_SECONDS = 65 * 60;
 const CHECK_EVERY_MS = 60 * 1000;
 
 /**
- * What a site's saved nowcast was made from: its inputs' stamp, when it was built, when the oldest series it read was
- * fetched (seriesAsOf), and whether a point it reads gave no series (still on its first fetch, or failed).
+ * What a site's saved nowcast was made from: its inputs' stamp, the hour it shows (nowcastHourWall: a list is kept
+ * past half past, when the map shows the next hour), when it was built, when the oldest series it read was fetched
+ * (seriesAsOf), and whether a point it reads gave no series (still on its first fetch, or failed).
  */
-type SavedEntry = { stamp: string; builtAt: number; seriesAsOf: number; incomplete?: boolean };
+type SavedEntry = { stamp: string; hour?: string; builtAt: number; seriesAsOf: number; incomplete?: boolean };
 
 /**
  * An hour's list. `entries` runs beside `nowcasts`; a list saved before entries were kept has none, and is served
@@ -73,8 +81,9 @@ function inputsFor(sites: readonly Site[]): NowcastInput[] {
  * is saved with a stamp of the site and the reports its forecast reads, so a new report makes again only the sites
  * that read it; a deploy makes them all again; a site that read a series fetched before the newest model run or
  * Maldives day (seriesEpoch) is made again, and so is one with no hour yet, a stale one, or a point that gave no
- * series, every RETRY_MS until it holds what is there. A list that holds every site asked for is
- * served at once and brought up to date in the background; one that lacks a site is brought up to date first. The
+ * series, every RETRY_MS until it holds what is there; and past half past the hour, when the map shows the next hour,
+ * every site is made again for it. A list that holds every site asked for is served at once and brought up to date in
+ * the background; one that lacks a site is brought up to date first. The
  * scheduled warm-up (lib/warm.ts) saves each hour's list before the hour starts, so the first map of an hour does not
  * build it.
  */
@@ -88,6 +97,12 @@ export async function mapNowcasts(
   const key = hourKey(maldivesWall);
   const inputs = inputsFor(sites);
   const judge = planner(inputs, maldivesWall);
+  // A check in the background first learns the newest run if this isolate does not know it, so a new isolate does not
+  // make every site again only because it has not learnt the run yet (seriesEpoch is null until it has).
+  const settled = async () => {
+    await learnNewestRun();
+    return planner(inputs, maldivesWall);
+  };
   const rebuild = async (plan: Plan | null) =>
     (await saveNowcasts(env, key, inputs, atolls, maldivesWall, plan?.kept ?? new Map())).nowcasts;
   /** True once per CHECK_EVERY_MS per hour's list in this isolate: requests in between leave the check to it. */
@@ -104,11 +119,13 @@ export async function mapNowcasts(
     if (!edgePlan.current && claimCheck()) {
       runInBackground(
         (async () => {
+          const judgeNow = await settled();
           // Another data centre, an isolate or the warm-up may have saved a newer list already.
           const stored = await read(env, key);
-          const storedPlan = stored && stored.saved.computedAt > edge.saved.computedAt ? judge(stored.saved) : null;
+          const storedPlan = stored && stored.saved.computedAt > edge.saved.computedAt ? judgeNow(stored.saved) : null;
           if (stored && storedPlan?.current) return edgeWrite(key, stored.text, EDGE_SECONDS);
-          await rebuild(storedPlan ?? edgePlan);
+          const plan = storedPlan ?? judgeNow(edge.saved);
+          if (!plan.current) await rebuild(plan);
         })(),
       );
     }
@@ -120,10 +137,20 @@ export async function mapNowcasts(
     // A current list goes to the edge, so the next request takes the path above. One that is not does not: it could
     // land on top of the newer copy a rebuild (this one or another request's) has just written there.
     if (storedPlan.current) edgeWrite(key, stored.text, EDGE_SECONDS);
-    else if (claimCheck()) runInBackground(rebuild(storedPlan));
+    else if (claimCheck()) {
+      runInBackground(
+        (async () => {
+          const plan = (await settled())(stored.saved);
+          if (plan.current) edgeWrite(key, stored.text, EDGE_SECONDS);
+          else await rebuild(plan);
+        })(),
+      );
+    }
     return storedPlan.served;
   }
-  return rebuild(storedPlan ?? edgePlan);
+  // A site the list lacks is made before the map is served: the rest are kept as the settled check finds them.
+  const lacking = stored ?? edge;
+  return rebuild(lacking ? (await settled())(lacking.saved) : null);
 }
 
 /**
@@ -153,10 +180,13 @@ async function saveNowcasts(
   options: FetchOptions = { wait: false },
 ): Promise<{ nowcasts: SiteNowcast[]; saved: boolean }> {
   const builtAt = Date.now();
+  const hour = nowcastHourWall(maldivesWall);
   const keptNowcasts = new Map([...kept].map(([id, { nowcast }]) => [id, nowcast]));
-  const made = await nowcastsFor(inputs, atolls, maldivesWall, options, keptNowcasts);
+  const made = await nowcastsFor(inputs, atolls, hour, options, keptNowcasts);
   const nowcasts = made.map(({ nowcast }) => nowcast);
-  const entries = inputs.map(({ site, stamp }, at) => kept.get(site.id)?.entry ?? entryFor(stamp, builtAt, made[at].reads));
+  const entries = inputs.map(
+    ({ site, stamp }, at) => kept.get(site.id)?.entry ?? entryFor(stamp, hour, builtAt, made[at].reads),
+  );
   const list: SavedNowcasts = { computedAt: Date.now(), dataKey: dataKey(), entries, nowcasts };
   const text = JSON.stringify(list);
   const saved = await save(env, key, text);
@@ -165,9 +195,10 @@ async function saveNowcasts(
 }
 
 /** A site's entry for a nowcast just made. With no reads (it was meant to be kept) it is tried again soon. */
-function entryFor(stamp: string, builtAt: number, reads: SeriesReads | null): SavedEntry {
-  if (!reads) return { stamp, builtAt, seriesAsOf: builtAt, incomplete: true };
-  return { stamp, builtAt, seriesAsOf: seriesAsOf(reads, builtAt), ...(reads.incomplete ? { incomplete: true } : {}) };
+function entryFor(stamp: string, hour: string, builtAt: number, reads: SeriesReads | null): SavedEntry {
+  if (!reads) return { stamp, hour, builtAt, seriesAsOf: builtAt, incomplete: true };
+  const asOf = seriesAsOf(reads, builtAt);
+  return { stamp, hour, builtAt, seriesAsOf: asOf, ...(reads.incomplete ? { incomplete: true } : {}) };
 }
 
 /** Holds saved lists against the inputs asked for, as of now. */
@@ -175,13 +206,14 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
   const now = Date.now();
   const data = dataKey();
   const epoch = seriesEpoch(now);
+  const hour = nowcastHourWall(maldivesWall);
   // The warm-up builds an hour's list at :50 of the hour before: a timer counts from the hour's start.
   const recent = (entry: SavedEntry) => now - Math.max(entry.builtAt, hourStartMs(maldivesWall)) <= RETRY_MS;
-  // Current while its inputs are the same: until the next run or day when it read every point and the newest series;
+  // Current while its inputs and the hour it shows are the same: until the next run or day when it read every point and the newest series;
   // otherwise for RETRY_MS, so what was missing or old joins once it is there.
   const isCurrent = (nowcast: SiteNowcast, entry: SavedEntry, input: NowcastInput) => {
-    if (entry.stamp !== input.stamp) return false;
-    const whole = !nowcast.unavailable && !nowcast.stale && !entry.incomplete;
+    if (entry.stamp !== input.stamp || entry.hour !== hour) return false;
+    const whole = nowcast.hour != null && !nowcast.unavailable && !nowcast.stale && !entry.incomplete;
     return (whole && epoch != null && entry.seriesAsOf >= epoch) || recent(entry);
   };
   return (saved) => {

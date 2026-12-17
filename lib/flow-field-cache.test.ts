@@ -44,10 +44,15 @@ vi.mock("./flow-field", () => ({ flowField: (time: string, options?: FetchOption
 // What the saved fields were made from: the deployed data files and the newest series (null: the run is not known yet).
 let data = "d1";
 let epoch: number | null = null;
+// The newest run a check in the background learns when the isolate does not know it yet (null: it learns nothing).
+let learnable: number | null = null;
 vi.mock("./map-inputs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./map-inputs")>()),
   dataKey: () => data,
   seriesEpoch: () => epoch,
+  learnNewestRun: async () => {
+    if (epoch == null) epoch = learnable;
+  },
 }));
 
 const { buildFlowField, flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
@@ -65,6 +70,7 @@ beforeEach(() => {
   onWorker = true;
   data = "d1";
   epoch = null;
+  learnable = null;
   readOldest = null;
   readIncomplete = false;
   vi.stubGlobal("caches", {
@@ -201,19 +207,42 @@ describe("mapFlowField", () => {
     expect(JSON.parse(objects.get(KEY)!).seriesAsOf).toBe(Date.parse("2026-11-26T11:16:00Z"));
   });
 
-  it("rebuilds soon a field whose build found a point with no series yet", async () => {
+  it("rebuilds a field whose build found a point with no series yet after 5 minutes, not every few seconds", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
     epoch = Date.parse("2026-11-26T10:20:00Z");
     readIncomplete = true;
     await buildFlowField(HOUR);
     expect(JSON.parse(objects.get(KEY)!).incomplete).toBe(true);
     readIncomplete = false;
-    vi.setSystemTime(Date.parse("2026-11-26T11:10:30Z"));
+    // The whole field is made again for one point, so it waits as an old field does, not as one with outlines left out.
+    vi.setSystemTime(Date.parse("2026-11-26T11:11:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse("2026-11-26T11:15:30Z"));
     await mapFlowField(HOUR);
     await Promise.all(background);
     await Promise.all(background);
     expect(flowField).toHaveBeenCalledTimes(2);
     expect(JSON.parse(objects.get(KEY)!).incomplete).toBeUndefined();
+  });
+
+  it("in a new isolate, learns the newest run before rebuilding a field it cannot yet judge", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    readOldest = Date.parse("2026-11-26T10:51:00Z");
+    await buildFlowField(HOUR);
+    learnable = Date.parse("2026-11-26T10:20:00Z");
+    vi.setSystemTime(Date.parse("2026-11-26T11:20:00Z"));
+    // From the data centre's copy, and from R2 where this data centre has none.
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    edge.clear();
+    epoch = null;
+    vi.setSystemTime(Date.parse("2026-11-26T11:22:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    expect(edge.size).toBe(1);
   });
 
   it("rebuilds a partial field made by another deploy at once", async () => {

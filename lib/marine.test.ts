@@ -144,7 +144,10 @@ describe("seaward current", () => {
           return new Response(null, { status: 404 });
         },
         async () => {
-          const sampled = await siteMarineHours(lat, lon, bearing, fallbackLat, fallbackLon);
+          const reads = newSeriesReads();
+          const sampled = await siteMarineHours(lat, lon, bearing, fallbackLat, fallbackLon, { reads });
+          // The seaward point gave no series, but the fallback's hours are what the site reads: nothing is missing.
+          expect(reads).toEqual({ oldest: sampled.ok ? sampled.fetchedAt : NaN, incomplete: false });
           expect(sampled.ok).toBe(true);
           if (!sampled.ok) return;
           expect(sampled.stale).toBe(false);

@@ -38,18 +38,25 @@ let unavailable = new Set<string>();
 // What each site's load read: when its oldest series was fetched (default: now) and whether a point gave none.
 const fetchedAt = new Map<string, number>();
 let incomplete = new Set<string>();
-const nowcastOf = (site: Site) => ({ siteId: site.id, unavailable: unavailable.has(site.id) }) as SiteNowcast;
+// The hour each build was asked for, and the nowcast's hour: none for a site that is unavailable.
+const walls: string[] = [];
+const nowcastOf = (site: Site) => {
+  const none = unavailable.has(site.id);
+  return { siteId: site.id, unavailable: none, hour: none ? null : { time: walls.at(-1) } } as SiteNowcast;
+};
 const nowcastSites = vi.fn(async (sites: readonly Site[]) => sites.map(nowcastOf));
-vi.mock("./nowcast", () => ({
+vi.mock("./nowcast", async (importOriginal) => ({
+  nowcastHourWall: (await importOriginal<typeof import("./nowcast")>()).nowcastHourWall,
   nowcastSites: (...args: [readonly Site[]]) => nowcastSites(...args),
   nowcastInputs: (sites: readonly Site[]) => sites.map((site) => ({ site, reports: [], stamp: stamps.get(site.id) ?? "s0" })),
   nowcastsFor: async (
     inputs: readonly { site: Site }[],
     _atolls: unknown,
-    _wall: string,
+    wall: string,
     _options: unknown,
     kept: ReadonlyMap<string, SiteNowcast> = new Map(),
   ) => {
+    walls.push(wall);
     made.push(inputs.filter(({ site }) => !kept.has(site.id)).map(({ site }) => site.id));
     return inputs.map(({ site }) => {
       const same = kept.get(site.id);
@@ -68,10 +75,15 @@ const setStamp = (siteId: string, stamp: string) => {
 // What the saved lists were made from: the deployed data files and the newest series (null: the run is not known yet).
 let data = "d1";
 let epoch: number | null = null;
+// The newest run a check in the background learns when the isolate does not know it yet (null: it learns nothing).
+let learnable: number | null = null;
 vi.mock("./map-inputs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./map-inputs")>()),
   dataKey: () => data,
   seriesEpoch: () => epoch,
+  learnNewestRun: async () => {
+    if (epoch == null) epoch = learnable;
+  },
 }));
 
 const { buildMapNowcasts, mapNowcasts } = await import("./nowcast-cache");
@@ -92,6 +104,8 @@ beforeEach(() => {
   incomplete = new Set();
   data = "d1";
   epoch = null;
+  learnable = null;
+  walls.length = 0;
   nowcastSites.mockClear();
   onWorker = true;
 });
@@ -106,7 +120,7 @@ describe("mapNowcasts", () => {
   it("serves a saved list for the same hour and sites without remaking it", async () => {
     await mapNowcasts(sites, [], WALL);
     expect(made).toEqual([["a", "b"]]);
-    const again = await mapNowcasts(sites, [], "2026-10-30T16:55");
+    const again = await mapNowcasts(sites, [], "2026-10-30T16:29");
     expect(again.map((item) => item.siteId)).toEqual(["a", "b"]);
     expect(made).toHaveLength(1);
     expect(background).toHaveLength(0);
@@ -243,7 +257,7 @@ describe("mapNowcasts", () => {
 
       // Another data centre's rebuild put a newer, current list in R2: the copy here is served, then replaced from R2.
       vi.setSystemTime(at("2026-10-30T11:08:00"));
-      const entry = { stamp: "s0", builtAt: Date.now(), seriesAsOf: Date.now() };
+      const entry = { stamp: "s0", hour: "2026-10-30T16:00", builtAt: Date.now(), seriesAsOf: Date.now() };
       const newer = { computedAt: Date.now(), dataKey: "d1", entries: [entry, entry], nowcasts: [{ siteId: "a" }, { siteId: "b", marker: 1 }] };
       objects.set(KEY, JSON.stringify(newer));
       expect((await mapNowcasts(sites, [], WALL)).map((item) => "marker" in item)).toEqual([false, false]);
@@ -312,6 +326,43 @@ describe("mapNowcasts", () => {
     await Promise.all(background);
     expect(made).toEqual([["a", "b"], ["a"]]);
     expect(JSON.parse(objects.get("nowcast/2026-11-02T16-m" + TAG + ".json")!).entries[0].incomplete).toBeUndefined();
+  });
+
+  it("remakes a list for the next hour past half past, and keeps it for the rest of the hour", async () => {
+    vi.useFakeTimers({ now: at("2026-10-30T11:10:00") });
+    epoch = at("2026-10-30T10:20:00");
+    await mapNowcasts(sites, [], "2026-10-30T16:10");
+    expect(walls).toEqual(["2026-10-30T16:00"]);
+    vi.setSystemTime(at("2026-10-30T11:30:00"));
+    await mapNowcasts(sites, [], "2026-10-30T16:30");
+    expect(background).toHaveLength(0);
+    // From 16:31 the map shows 17:00: the list saved at 16:10 shows 16:00, so every site is made again for 17:00.
+    vi.setSystemTime(at("2026-10-30T11:31:00"));
+    await mapNowcasts(sites, [], "2026-10-30T16:31");
+    await Promise.all(background);
+    expect(walls).toEqual(["2026-10-30T16:00", "2026-10-30T17:00"]);
+    expect(made).toEqual([["a", "b"], ["a", "b"]]);
+    vi.setSystemTime(at("2026-10-30T11:50:00"));
+    const late = await mapNowcasts(sites, [], "2026-10-30T16:50");
+    expect(late.map((item) => item.hour?.time)).toEqual(["2026-10-30T17:00", "2026-10-30T17:00"]);
+    expect(made).toHaveLength(2);
+  });
+
+  it("in a new isolate, learns the newest run before remaking a list it cannot yet judge", async () => {
+    vi.useFakeTimers({ now: at("2026-10-30T11:00:00") });
+    // The list was made at 11:00 from series fetched after the 10:20 run; this isolate has not learnt that run.
+    await mapNowcasts(sites, [], WALL);
+    learnable = at("2026-10-30T10:20:00");
+    vi.setSystemTime(at("2026-10-30T11:06:00"));
+    await mapNowcasts(sites, [], WALL);
+    await Promise.all(background);
+    expect(made).toHaveLength(1);
+    // Once learnt, the list is current: nothing is checked again.
+    background.length = 0;
+    vi.setSystemTime(at("2026-10-30T11:20:00"));
+    await mapNowcasts(sites, [], WALL);
+    expect(background).toHaveLength(0);
+    expect(made).toHaveLength(1);
   });
 
   it("starts one rebuild for a burst of loads that find a list in R2 that is not current", async () => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { nearestForecastHour, nowcastInputs, nowcastsFor, nowcastSites, type SiteNowcast } from "./nowcast";
+import {
+  nearestForecastHour,
+  nowcastHourWall,
+  nowcastInputs,
+  nowcastsFor,
+  nowcastSites,
+  type SiteNowcast,
+} from "./nowcast";
 import { UNSEEDED_ATOLL_ID, type HourForecast } from "./types";
 
 const hours: HourForecast[] = [
@@ -35,6 +42,21 @@ describe("nearestForecastHour", () => {
   });
 });
 
+describe("nowcastHourWall", () => {
+  it("gives the hour a nowcast shows: the nearest, the earlier at half past", () => {
+    expect(nowcastHourWall("2026-09-23T10:20")).toBe("2026-09-23T10:00");
+    expect(nowcastHourWall("2026-09-23T10:30")).toBe("2026-09-23T10:00");
+    expect(nowcastHourWall("2026-09-23T10:31")).toBe("2026-09-23T11:00");
+    expect(nowcastHourWall("2026-09-23T23:45")).toBe("2026-09-24T00:00");
+  });
+
+  it("picks the same hour as nearestForecastHour", () => {
+    for (const wall of ["2026-09-23T10:05", "2026-09-23T10:30", "2026-09-23T10:50"]) {
+      expect(nearestForecastHour(hours, nowcastHourWall(wall))?.time).toBe(nearestForecastHour(hours, wall)?.time);
+    }
+  });
+});
+
 describe("nowcastSites", () => {
   it("gives a site with no atoll no bearing and no forecast", async () => {
     const pin = { id: "pin", name: "Pin", atollId: UNSEEDED_ATOLL_ID, lat: 5.2, lon: 72.95, sourceUrl: "user" };
@@ -61,9 +83,16 @@ describe("nowcastsFor", () => {
     expect(second.reads).toEqual({ oldest: Number.POSITIVE_INFINITY, incomplete: false });
   });
 
-  it("stamps a site by itself and its reports: an edit to the site changes the stamp", () => {
+  it("stamps a site by itself and its reports: an edit to what the forecast reads changes the stamp", () => {
     const [same] = nowcastInputs([pin]);
     expect(nowcastInputs([pin])[0].stamp).toBe(same.stamp);
-    expect(nowcastInputs([{ ...pin, name: "Pin, renamed" }])[0].stamp).not.toBe(same.stamp);
+    expect(nowcastInputs([{ ...pin, lat: 5.21 }])[0].stamp).not.toBe(same.stamp);
+    expect(nowcastInputs([{ ...pin, sourceUrl: "https://example.org" }])[0].stamp).not.toBe(same.stamp);
+  });
+
+  it("leaves what only the site page shows out of the stamp", () => {
+    const [same] = nowcastInputs([pin]);
+    const edited = { ...pin, name: "Pin, renamed", description: "A new text", photos: [], diveMaxM: 30 };
+    expect(nowcastInputs([edited])[0].stamp).toBe(same.stamp);
   });
 });
