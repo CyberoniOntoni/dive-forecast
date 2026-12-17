@@ -55,7 +55,7 @@ describe("sameChannelLevels", () => {
     expect(sameChannelLevels(own, [short]).map((hour) => hour.tideM)).toEqual([0.01, 0.02, 0.03]);
   });
 
-  it("works the site's tide out at the chosen series' point for every hour, though that series starts later", () => {
+  it("works the site's tide out at the lowest pin's point for every hour, though that series starts later", () => {
     const point = { lat: 4.17, lon: 73.51 };
     const day = (start: string): MarineHour[] =>
       Array.from({ length: 48 }, (_, index) => ({
@@ -64,7 +64,8 @@ describe("sameChannelLevels", () => {
         currentVelocityMs: 0.2,
         currentDirectionDeg: 270,
       }));
-    const own = { pin: { id: "b" }, hours: withHarmonicTide(4.3, 73.6, day("2026-12-15T00:00")), fetchedAt: 1 };
+    const ownPoint = { lat: 4.3, lon: 73.6 };
+    const own = { pin: { id: "b" }, point: ownPoint, hours: withHarmonicTide(4.3, 73.6, day("2026-12-15T00:00")), fetchedAt: 1 };
     const newer = { pin: { id: "a" }, point, hours: withHarmonicTide(point.lat, point.lon, day("2026-12-16T00:00")), fetchedAt: 2 };
     const levelled = sameChannelLevels(own, [newer]);
     const atPoint = withHarmonicTide(point.lat, point.lon, own.hours);
@@ -74,6 +75,11 @@ describe("sameChannelLevels", () => {
     // each series' own middle).
     const shared = new Map(newer.hours.map((hour) => [hour.time, hour.tideM]));
     for (const hour of levelled.slice(24)) expect(hour.tideM).toBeCloseTo(shared.get(hour.time) as number, 4);
+    // Which pin was fetched last does not move the tide: with "b" newer, the tide is still "a"'s point's, and "a"
+    // keeps its own.
+    const older = { ...newer, fetchedAt: 0 };
+    expect(sameChannelLevels(own, [older]).map((hour) => hour.tideM)).toEqual(atPoint.map((hour) => hour.tideM));
+    expect(sameChannelLevels(older, [own]).map((hour) => hour.tideM)).toEqual(older.hours.map((hour) => hour.tideM));
   });
 });
 

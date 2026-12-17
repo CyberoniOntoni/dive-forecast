@@ -605,7 +605,7 @@ async function sharedDriftHours(
   const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
   const channel = channelGroup(site, bearing, lenders);
   const levelled = sameChannelLevels(
-    { pin: site, hours: smoothed, fetchedAt },
+    { pin: site, hours: smoothed, fetchedAt, point: own },
     loaded.filter((item) => channel.has(item.pin)),
   );
   return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
@@ -647,27 +647,35 @@ function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick
  * keeps the site's own level; the current is untouched.
  *
  * The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): each pin's is worked out at its own
- * seaward point, a few minutes apart where one is stepped out further. Given the chosen series' point, the site's tide
- * is worked out there for every one of its own hours, so the two agree even where their series start a day apart.
- * Without it, the chosen series' tide is taken only where it has one at every one of this site's hours, so the site's
- * tide is all one series or all its own.
+ * seaward point, a few minutes apart where one is stepped out further. It does not change with the model run, so it is
+ * not taken from the series fetched last: given the points, every pin works its tide out at the point of the pin with
+ * the lowest id of those that loaded, for every one of its own hours, so the pins agree from refresh to refresh and where their series start
+ * a day apart. Without points, the chosen series' tide is taken only where it has one at every one of this site's
+ * hours, so the site's tide is all one series or all its own.
  */
 export function sameChannelLevels(
-  own: { pin: Pick<Site, "id">; hours: MarineHour[]; fetchedAt: number },
+  own: ChannelSeries & { hours: MarineHour[] },
   mates: readonly ChannelSeries[],
 ): MarineHour[] {
   let chosen: ChannelSeries = own;
+  let tideFrom: ChannelSeries = own;
   for (const mate of mates) {
     if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
+    if (mate.pin.id < tideFrom.pin.id) tideFrom = mate;
+  }
+  const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
+  const levelled =
+    chosen === own
+      ? own.hours
+      : own.hours.map((hour) => {
+          const shared = level.get(hour.time);
+          // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
+          return shared == null ? hour : { ...hour, seaLevelM: shared };
+        });
+  if (own.point && tideFrom.point) {
+    return tideFrom === own ? levelled : withHarmonicTide(tideFrom.point.lat, tideFrom.point.lon, levelled);
   }
   if (chosen === own) return own.hours;
-  const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
-  const levelled = own.hours.map((hour) => {
-    const shared = level.get(hour.time);
-    // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
-    return shared == null ? hour : { ...hour, seaLevelM: shared };
-  });
-  if (chosen.point) return withHarmonicTide(chosen.point.lat, chosen.point.lon, levelled);
   const tide = new Map(chosen.hours.map((hour) => [hour.time, hour.tideM]));
   const shareTide = own.hours.every((hour) => {
     const shared = tide.get(hour.time);

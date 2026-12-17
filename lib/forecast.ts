@@ -199,10 +199,11 @@ export function combineDrives(tide: number, push: number): number {
 
 /**
  * The extra slope to add at each hour (flowSeries) so the net flow's slope there is combineDrives of the tide's
- * own slope plus the head drive, and the through-flow. Where the hour has no level before it (the first hour, or
- * one after a gap) the two are added as speeds, but no slope reads that extra: such an hour's own slope is the
- * forward difference (slopeFromResidual), which is the next hour's change and so carries the next hour's
- * combineDrives value. The hour shows the next hour's net flow, as it did before model 39.
+ * own slope plus the head drive, and the through-flow. Where the hour has no level before it the two are added as
+ * speeds, but no slope reads that extra: the series' first hour has no slope at all (slopeFromResidual, since model
+ * 45, also on the feed's tide of a short series), and an hour after a gap takes the forward difference, the next
+ * hour's change, so it carries the next hour's combineDrives value and shows the next hour's net flow, as before
+ * model 39.
  */
 function netExtras(residual: readonly (number | null)[], through: readonly number[], head: readonly number[]): number[] {
   return residual.map((level, index) => {
@@ -235,12 +236,15 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const feedTide = residualSeries(hours);
   const head = headSeries(hours, feedTide, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
   const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
+  const tau = input.headTauHours ?? ATOLL_HEAD_TAU_HOURS;
+  // With the head switched off (an infinite or no tau, as headSeries takes it) nothing is missing.
+  const unknownHead = tau > 0 && Number.isFinite(tau) ? headUnknownTimes(hours, feedTide, input.ringLevel) : new Set<string>();
   const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
   for (const item of classified) {
     item.through = reportThroughflow(item, throughOnly);
-    item.head = reportHead(item, hours, head);
+    item.head = reportHead(item, hours, head, unknownHead);
   }
   const offset = fitPhaseOffset(classified, hours, flow);
   applyPullSlopes(classified, hours, flow, offset);
@@ -260,9 +264,6 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     allowHighConfidence,
     constriction,
   );
-  const tau = input.headTauHours ?? ATOLL_HEAD_TAU_HOURS;
-  // With the head switched off (an infinite or no tau, as headSeries takes it) nothing is missing.
-  const unknownHead = tau > 0 && Number.isFinite(tau) ? headUnknownTimes(hours, feedTide, input.ringLevel) : new Set<string>();
   return unknownHead.size === 0
     ? forecast
     : forecast.map((hour) => (unknownHead.has(hour.time) ? { ...hour, confidence: "low" } : hour));
@@ -645,10 +646,24 @@ function centeredTides(
   residual: readonly (number | null)[],
   flow: readonly (number | null)[],
 ): TideStats[] {
+  const bounds = seriesBounds(hours);
   return hours.map((_, index) => {
-    const tide = tideWindow(hours, residual, index);
-    return { range: tide.range, maxAbs: tideWindow(hours, flow, index).maxAbs, maxAbsTide: tide.maxAbs };
+    const tide = tideWindow(hours, residual, index, bounds);
+    return { range: tide.range, maxAbs: tideWindow(hours, flow, index, bounds).maxAbs, maxAbsTide: tide.maxAbs };
   });
+}
+
+/** The series' first and last times (ms on the wall clock), or null when no hour has one. */
+function seriesBounds(hours: readonly MarineHour[]): { first: number; last: number } | null {
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const hour of hours) {
+    const at = parseWall(hour.time);
+    if (Number.isNaN(at)) continue;
+    first = Math.min(first, at);
+    last = Math.max(last, at);
+  }
+  return first <= last ? { first, last } : null;
 }
 
 /**
@@ -672,17 +687,11 @@ export function tideWindow(
   hours: readonly MarineHour[],
   residual: readonly (number | null)[],
   index: number,
+  bounds: { first: number; last: number } | null = seriesBounds(hours),
 ): TideStats {
   const own = parseWall(hours[index].time);
-  if (Number.isNaN(own)) return { range: null, maxAbs: null };
-  let first = own;
-  let last = own;
-  for (const hour of hours) {
-    const at = parseWall(hour.time);
-    if (Number.isNaN(at)) continue;
-    first = Math.min(first, at);
-    last = Math.max(last, at);
-  }
+  if (Number.isNaN(own) || !bounds) return { range: null, maxAbs: null };
+  const { first, last } = bounds;
   const half = MEAN_HALF_HOURS * HOUR_MS;
   const center = last - first >= 2 * half ? Math.min(last - half, Math.max(first + half, own)) : own;
   const levels: number[] = [];
@@ -1415,19 +1424,30 @@ const NO_HEAD: readonly number[] = new Array<number>(WINDOW_HOURS).fill(0);
  * Head drive round a report, lag -6 to +6. Inside the series it comes from the series; outside, from the window
  * saved with the report. Older reports saved none and count as having none.
  */
-function reportHead(item: ClassifiedReport, hours: readonly MarineHour[], head: readonly number[]): readonly number[] {
+export function reportHead(
+  item: ClassifiedReport,
+  hours: readonly MarineHour[],
+  head: readonly number[],
+  unknownHead: ReadonlySet<string> = new Set(),
+): readonly number[] {
+  const saved = item.report.headWindowM;
+  const savedAt = (slot: number): number | null => {
+    const value = Array.isArray(saved) ? saved[slot] : null;
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  };
   if (item.seriesIndex >= 0) {
+    // Where the series has no head (headUnknownTimes: its first and last 12 hours) the head saved with the report,
+    // read from the long past window, stands in: a report there is scored on its saved tide slope, which that head
+    // goes with.
     return Array.from({ length: WINDOW_HOURS }, (_, slot) => {
       const index = shiftIndex(hours, item.seriesIndex, slot - WINDOW_HALF_HOURS);
-      return index < 0 ? 0 : head[index] ?? 0;
+      if (index < 0) return 0;
+      if (unknownHead.has(hours[index].time)) return savedAt(slot) ?? 0;
+      return head[index] ?? 0;
     });
   }
-  const saved = item.report.headWindowM;
   if (!Array.isArray(saved)) return NO_HEAD;
-  return Array.from({ length: WINDOW_HOURS }, (_, slot) => {
-    const value = saved[slot];
-    return typeof value === "number" && Number.isFinite(value) ? value : 0;
-  });
+  return Array.from({ length: WINDOW_HOURS }, (_, slot) => savedAt(slot) ?? 0);
 }
 
 /**

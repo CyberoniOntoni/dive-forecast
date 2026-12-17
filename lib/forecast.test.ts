@@ -5,6 +5,7 @@ import {
   constrictionFactor,
   forecastHours,
   REPORT_HALF_LIFE_MS,
+  reportHead,
   reportTemporalWeight,
   residualRangeAt,
   residualSlopeWindow,
@@ -181,6 +182,26 @@ describe("forecastHours", () => {
     // With the head switched off, nothing is missing.
     const headOff = forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel, headTauHours: Infinity });
     expect(headOff.find((hour) => hour.time === target)?.confidence).toBe("high");
+  });
+
+  it("reads a report's saved head where the series has none, and the series' head elsewhere", () => {
+    const hours = marineFromLevels("2026-07-20T00:00", Array.from({ length: 48 }, () => 1));
+    const saved = Array.from({ length: 13 }, (_, slot) => -0.01 * (slot + 1));
+    const report: Report = {
+      id: "r",
+      siteId: "s",
+      time: "2026-07-20T11:00",
+      direction: "outgoing",
+      strength: "mild",
+      slopeWindowM: Array.from({ length: 13 }, () => 0.02),
+      headWindowM: saved,
+    };
+    const item = classifyReport(report, hours);
+    // The series' first 12 hours have no head (as headUnknownTimes finds them); from 12:00 on it is known.
+    const unknown = new Set(hours.slice(0, 12).map((hour) => hour.time));
+    const head = reportHead(item, hours, hours.map(() => 0.3), unknown);
+    expect(head.slice(0, 7)).toEqual(saved.slice(0, 7));
+    expect(head.slice(7)).toEqual(Array.from({ length: 6 }, () => 0.3));
   });
 
   it("judges strength agreement at each report's own hour, not the hour being scored", () => {

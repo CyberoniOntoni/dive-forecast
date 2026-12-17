@@ -28,6 +28,8 @@ type NodalKind =
   | "OO1"
   | "Mm"
   | "Mf"
+  | "M1"
+  | "L2"
   | "M4"
   | "M3"
   | "MK3"
@@ -47,7 +49,7 @@ const DEFS: readonly ConstituentDef[] = [
   { name: "Q1", doodson: [1, -2, 0, 1, 0, 0], offsetDeg: -90, nodal: "O1" },
   { name: "rho1", doodson: [1, -2, 2, -1, 0, 0], offsetDeg: -90, nodal: "O1" },
   { name: "O1", doodson: [1, -1, 0, 0, 0, 0], offsetDeg: -90, nodal: "O1" },
-  { name: "M1", doodson: [1, 0, 0, 0, 0, 0], offsetDeg: 90, nodal: "O1" },
+  { name: "M1", doodson: [1, 0, 0, 0, 0, 0], offsetDeg: 90, nodal: "M1" },
   { name: "P1", doodson: [1, 1, -2, 0, 0, 0], offsetDeg: -90, nodal: "none" },
   { name: "S1", doodson: [1, 1, -1, 0, 0, 0], offsetDeg: 180, nodal: "none" },
   { name: "K1", doodson: [1, 1, 0, 0, 0, 0], offsetDeg: 90, nodal: "K1" },
@@ -59,7 +61,7 @@ const DEFS: readonly ConstituentDef[] = [
   { name: "nu2", doodson: [2, -1, 2, -1, 0, 0], offsetDeg: 0, nodal: "M2" },
   { name: "M2", doodson: [2, 0, 0, 0, 0, 0], offsetDeg: 0, nodal: "M2" },
   { name: "lambda2", doodson: [2, 1, -2, 1, 0, 0], offsetDeg: 180, nodal: "M2" },
-  { name: "L2", doodson: [2, 1, 0, -1, 0, 0], offsetDeg: 180, nodal: "none" },
+  { name: "L2", doodson: [2, 1, 0, -1, 0, 0], offsetDeg: 180, nodal: "L2" },
   { name: "T2", doodson: [2, 2, -3, 0, 0, 1], offsetDeg: 0, nodal: "none" },
   { name: "S2", doodson: [2, 2, -2, 0, 0, 0], offsetDeg: 0, nodal: "none" },
   { name: "K2", doodson: [2, 2, 0, 0, 0, 0], offsetDeg: 0, nodal: "K2" },
@@ -86,7 +88,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const J2000_MS = Date.UTC(2000, 0, 1, 12);
 
 /** Mean longitudes in degrees at a UTC instant: τ (lunar time), s, h, p, N′ (= −N), p₁; and N itself for f and u. */
-export function astronomy(utcMs: number): { args: [number, number, number, number, number, number]; nodeDeg: number } {
+export function astronomy(utcMs: number): {
+  args: [number, number, number, number, number, number];
+  nodeDeg: number;
+  perigeeDeg: number;
+} {
   const hours = (utcMs - J2000_MS) / HOUR_MS;
   const T = hours / (24 * 36525);
   const s = 218.3164477 + 481267.88123421 * T;
@@ -96,7 +102,7 @@ export function astronomy(utcMs: number): { args: [number, number, number, numbe
   const p1 = 282.9373481 + 1.7195366 * T;
   // Mean lunar time: the mean sun's hour angle (15° an hour from J2000's noon) plus h − s.
   const tau = 15 * hours + h - s;
-  return { args: [tau, s, h, p, -N, p1], nodeDeg: N };
+  return { args: [tau, s, h, p, -N, p1], nodeDeg: N, perigeeDeg: p };
 }
 
 /** Speed of a constituent, degrees per hour, from its Doodson numbers. */
@@ -108,9 +114,15 @@ export function constituentSpeed(name: string): number {
   return equilibriumArgument(def, b) - equilibriumArgument(def, a);
 }
 
-/** Nodal amplitude factor f and phase correction u (degrees) for the lunar node's longitude N (degrees). */
-function nodal(kind: NodalKind, nodeDeg: number): { f: number; u: number } {
+/**
+ * Nodal amplitude factor f and phase correction u (degrees) for the lunar node's longitude N and the lunar perigee's
+ * p (degrees). M1 and L2 are each a group of lines that beat with the perigee's 8.85-year cycle as well as the node's,
+ * so theirs take p too (Pugh, Tides, Surges and Mean Sea-Level, 1987, table 4.3): M1's f is about 2 here, which its
+ * fitted amplitude takes up.
+ */
+function nodal(kind: NodalKind, nodeDeg: number, perigeeDeg: number): { f: number; u: number } {
   const n = nodeDeg * DEG;
+  const p = perigeeDeg * DEG;
   const c1 = Math.cos(n);
   const c2 = Math.cos(2 * n);
   const c3 = Math.cos(3 * n);
@@ -146,7 +158,19 @@ function nodal(kind: NodalKind, nodeDeg: number): { f: number; u: number } {
       return { f: m2.f * k1.f, u: m2.u + k1.u };
     case "M6":
       return { f: m2.f ** 3, u: 3 * m2.u };
+    case "M1":
+      return polar(2 * Math.cos(p) + 0.4 * Math.cos(p - n), Math.sin(p) + 0.2 * Math.sin(p - n));
+    case "L2":
+      return polar(
+        1 - 0.2505 * Math.cos(2 * p) - 0.1102 * Math.cos(2 * p - n) - 0.0156 * Math.cos(2 * p - 2 * n) - 0.037 * c1,
+        -0.2505 * Math.sin(2 * p) - 0.1102 * Math.sin(2 * p - n) - 0.0156 * Math.sin(2 * p - 2 * n) - 0.037 * s1,
+      );
   }
+}
+
+/** f and u (degrees) from f cos u and f sin u. */
+function polar(cosine: number, sine: number): { f: number; u: number } {
+  return { f: Math.hypot(cosine, sine), u: Math.atan2(sine, cosine) / DEG };
 }
 
 /** V, the constituent's equilibrium argument in degrees, from the mean longitudes. */
@@ -156,11 +180,11 @@ function equilibriumArgument(def: ConstituentDef, args: readonly number[]): numb
 
 /** f and V + u (degrees) of each named constituent at one instant. */
 export function constituentTerms(names: readonly string[], utcMs: number): { f: number; phaseDeg: number }[] {
-  const { args, nodeDeg } = astronomy(utcMs);
+  const { args, nodeDeg, perigeeDeg } = astronomy(utcMs);
   return names.map((name) => {
     const def = BY_NAME.get(name);
     if (!def) throw new Error(`unknown constituent ${name}`);
-    const { f, u } = nodal(def.nodal, nodeDeg);
+    const { f, u } = nodal(def.nodal, nodeDeg, perigeeDeg);
     return { f, phaseDeg: equilibriumArgument(def, args) + u };
   });
 }
@@ -434,11 +458,11 @@ export function tideResiduals(constants: TideConstants, utcMs: readonly number[]
   const start = first - MEAN_HALF_HOURS * HOUR_MS;
   const count = Math.round((last - first) / HOUR_MS) + 2 * MEAN_HALF_HOURS + 1;
   const levels = new Float64Array(count);
-  const middle = astronomy((first + last) / 2).nodeDeg;
+  const middle = astronomy((first + last) / 2);
   const { args } = astronomy(start);
   constants.names.forEach((name, index) => {
     const def = BY_NAME.get(name) as ConstituentDef;
-    const { f, u } = nodal(def.nodal, middle);
+    const { f, u } = nodal(def.nodal, middle.nodeDeg, middle.perigeeDeg);
     const amplitude = f * constants.amplitudeM[index];
     if (amplitude === 0) return;
     const angle = (equilibriumArgument(def, args) + u - constants.phaseDeg[index]) * DEG;

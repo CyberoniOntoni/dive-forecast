@@ -6,6 +6,7 @@
  * no prediction is saved from these, and the forecast for any dive site is untouched.
  */
 import type { AtollRing } from "./atoll-ring";
+import { withHarmonicTide } from "./harmonic-tide";
 import { alongReefHours, forecastHours } from "./forecast";
 import { FLOW_KNOTS, type FlowGap, type FlowReef } from "./flow-wire";
 import { pushedOnSharedBearing } from "./load-site";
@@ -49,7 +50,8 @@ function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
 
 /**
  * Two series blended hour by hour with weights summing to 1: sea level and harmonic tide as weighted means, the
- * current as a weighted mean of its east and north parts. An hour either series lacks takes the other's.
+ * current as a weighted mean of its east and north parts. An hour either series lacks takes the other's. (A gap's
+ * series then takes the harmonic tide at its own point, seriesNear.)
  */
 export function blendHours(a: readonly MarineHour[], b: readonly MarineHour[], weightA: number): MarineHour[] {
   const byTime = new Map(b.map((hour) => [hour.time, hour]));
@@ -92,10 +94,18 @@ function seriesNear(point: { lat: number; lon: number }, ring: AtollRing): Marin
     .filter((item): item is { km: number; hours: MarineHour[] } => item.hours != null && item.hours.length > 0)
     .sort((a, b) => a.km - b.km);
   if (near.length === 0) return null;
-  if (near.length === 1) return near[0].hours;
   const [first, second] = near;
-  const weight = 1 / Math.max(first.km, 0.1) / (1 / Math.max(first.km, 0.1) + 1 / Math.max(second.km, 0.1));
-  return blendHours(first.hours, second.hours, weight);
+  const hours =
+    near.length === 1
+      ? first.hours
+      : blendHours(
+          first.hours,
+          second.hours,
+          1 / Math.max(first.km, 0.1) / (1 / Math.max(first.km, 0.1) + 1 / Math.max(second.km, 0.1)),
+        );
+  // The harmonic tide is known at any point and hour, so it is worked out at the gap itself, not blended: where one
+  // ring series starts a day before the other, a blend would step from one point's tide to the mix (a false slope).
+  return withHarmonicTide(point.lat, point.lon, hours);
 }
 
 /**

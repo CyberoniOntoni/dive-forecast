@@ -105,7 +105,9 @@ export function tideConstantsFor(lat: number, lon: number): TideConstants | null
 
 /**
  * The hours with tideM set at every hour, for the point (lat, lon). Unchanged when there is no table or an hour's
- * time cannot be read (the forecast then reads the feed for the whole series).
+ * time cannot be read (the forecast then reads the feed for the whole series). Each call makes new hours: a copy kept
+ * per cached series would double the marine cache a worker holds, and copying a week's 192 hours costs a few
+ * microseconds, while the tide itself is worked out once per point and span (tidesBySpan).
  */
 export function withHarmonicTide<T extends readonly MarineHour[]>(lat: number, lon: number, hours: T): T | MarineHour[] {
   if (hours.length === 0) return hours;
@@ -117,14 +119,17 @@ export function withHarmonicTide<T extends readonly MarineHour[]>(lat: number, l
 function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float64Array | null {
   const constants = tideConstantsFor(lat, lon);
   if (!constants) return null;
-  const instants = hours.map((hour) => parseWall(hour.time) - MALDIVES_OFFSET_MS + AHEAD_MS);
-  if (instants.some((ms) => !Number.isFinite(ms))) return null;
   // The tide depends only on the point and the hours' times: a refreshed series over the same span shares it. Only a
-  // series with every hour of its span is kept, so its first and last times say which hours it holds.
-  const whole = Math.round((instants[instants.length - 1] - instants[0]) / HOUR_MS) + 1 === hours.length;
+  // series with every hour of its span is kept, so its first and last times say which hours it holds (and a series
+  // seen before costs two time reads, not one a hour).
+  const firstMs = parseWall(hours[0].time);
+  const lastMs = parseWall(hours[hours.length - 1].time);
+  const whole = Number.isFinite(firstMs) && Number.isFinite(lastMs) && Math.round((lastMs - firstMs) / HOUR_MS) + 1 === hours.length;
   const span = whole ? `${pointKey(lat, lon)}|${hours[0].time}|${hours.length}` : null;
   const known = span == null ? undefined : tidesBySpan.get(span);
   if (known) return known;
+  const instants = hours.map((hour) => parseWall(hour.time) - MALDIVES_OFFSET_MS + AHEAD_MS);
+  if (instants.some((ms) => !Number.isFinite(ms))) return null;
   let tide: Float64Array;
   try {
     tide = Float64Array.from(tideResiduals(constants, instants));
