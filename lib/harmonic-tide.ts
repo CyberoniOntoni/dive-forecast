@@ -24,7 +24,7 @@ const CONSTANTS_MAX = 20_000;
 const TIDES_MAX = 4_000;
 
 let table: TideTable | null | undefined;
-const constantsByPoint = new Map<string, TideConstants>();
+const constantsByPoint = new Map<string, TideConstants | null>();
 const tidesBySpan = new Map<string, Float64Array>();
 
 /**
@@ -99,15 +99,20 @@ export function tideConstantsFor(lat: number, lon: number): TideConstants | null
   if (!loaded || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   const key = pointKey(lat, lon);
   let constants = constantsByPoint.get(key);
-  if (!constants) {
+  if (constants !== undefined) {
+    // Used again: to the back of the line, so the points in use are the last to go when it fills.
+    constantsByPoint.delete(key);
+    constantsByPoint.set(key, constants);
+  } else {
     try {
       // Worked out at the key's own point, so every point that shares the key gets the same tide whichever came first.
       constants = tideConstantsAt(loaded, Number(lat.toFixed(3)), Number(lon.toFixed(3)));
     } catch {
       return null;
     }
-    if (!constants.amplitudeM.every(Number.isFinite) || !constants.phaseDeg.every(Number.isFinite)) return null;
-    // Full: the oldest entry goes, not every one, so the points in use stay.
+    // A point the constants do not read through at is kept as none, so it is not worked out again on every call.
+    if (!constants.amplitudeM.every(Number.isFinite) || !constants.phaseDeg.every(Number.isFinite)) constants = null;
+    // Full: the entry used least recently goes, not every one.
     if (constantsByPoint.size >= CONSTANTS_MAX) constantsByPoint.delete(constantsByPoint.keys().next().value as string);
     constantsByPoint.set(key, constants);
   }
@@ -149,7 +154,12 @@ function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float6
   }
   const span = whole ? `${pointKey(lat, lon)}|${hours[0].time}|${hours.length}` : null;
   const known = span == null ? undefined : tidesBySpan.get(span);
-  if (known) return known;
+  if (known && span != null) {
+    // Used again: to the back of the line, as with the constants.
+    tidesBySpan.delete(span);
+    tidesBySpan.set(span, known);
+    return known;
+  }
   const instants = hours.map((hour) => parseWall(hour.time) - MALDIVES_OFFSET_MS + AHEAD_MS);
   if (instants.some((ms) => !Number.isFinite(ms))) return null;
   let tide: Float64Array;
@@ -160,6 +170,7 @@ function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float6
     return null;
   }
   if (span == null) return tide;
+  // Full: the span used least recently goes.
   if (tidesBySpan.size >= TIDES_MAX) tidesBySpan.delete(tidesBySpan.keys().next().value as string);
   tidesBySpan.set(span, tide);
   return tide;

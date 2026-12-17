@@ -1486,17 +1486,14 @@ export function headWindowAt(
 export function feedCoversWindow(hours: readonly MarineHour[], time: string, ringLevel: readonly RingLevel[]): boolean {
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs)) return false;
-  // Every head in the window needs that hour's level, and the ring's (whose series may start later than the site's,
-  // or lack an hour); the hour before only evens it onto real time (onRealTime).
-  const residual = residualSeries(hours);
-  const ring = new Map(ringLevel.map((item) => [item.time, item.levelM]));
-  for (let slot = 0; slot < WINDOW_HOURS; slot += 1) {
-    const index = nearestIndex(hours, reportMs + (slot - WINDOW_HALF_HOURS) * HOUR_MS, HOUR_MATCH_MS);
-    if (index < 0 || residual[index] == null) return false;
-    const lagoon = ring.get(hours[index].time);
-    if (lagoon == null || !Number.isFinite(lagoon)) return false;
-  }
-  return true;
+  // The window's first head needs that hour's level, and the ring's (whose series may start later than the site's);
+  // the hour before only evens it onto real time (onRealTime). Only the start: a report too old for the week's series
+  // misses it there, which the long past window fills, while a hole later in the window (a masked hour) is one the
+  // past window would not fill either, and waiting on it would save a hindcast where the week's forecast stands.
+  const index = nearestIndex(hours, reportMs - WINDOW_HALF_HOURS * HOUR_MS, HOUR_MATCH_MS);
+  if (index < 0 || residualSeries(hours)[index] == null) return false;
+  const lagoon = ringLevel.find((item) => item.time === hours[index].time)?.levelM;
+  return lagoon != null && Number.isFinite(lagoon);
 }
 
 /** Through-flow at the hour nearest `time`, in slope units, to save with a report. Null when that hour is missing. */

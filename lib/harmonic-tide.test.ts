@@ -148,8 +148,8 @@ describe("forecast tide", () => {
     expect(feedCoversWindow(hours, time, ring)).toBe(true);
     expect(feedCoversWindow(hours, time, ring.slice(25))).toBe(false);
     expect(feedCoversWindow(hours, hours[15].time, ring)).toBe(false);
-    // A ring hour missing inside the window counts too, not only at its start.
-    expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(false);
+    // A ring hour missing later in the window does not send the report to the past window, which would lack it too.
+    expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(true);
   });
 
   it("drops another point's tide where it cannot work one out", () => {
