@@ -1492,7 +1492,9 @@ export function feedCoversWindow(hours: readonly MarineHour[], time: string, rin
   // misses it there, which the long past window fills, while a hole later in the window (a masked hour) is one the
   // past window would not fill either, and waiting on it would save a hindcast where the week's forecast stands.
   const index = nearestIndex(hours, reportMs - WINDOW_HALF_HOURS * HOUR_MS, HOUR_MATCH_MS);
-  if (index < 0 || residualSeries(hours)[index] == null) return false;
+  if (index < 0) return false;
+  // The feed's residual starts MEAN_HALF_HOURS in; a hole after that is a masked hour, the past window's too.
+  if (residualSeries(hours)[index] == null && index < MEAN_HALF_HOURS) return false;
   const lagoon = ringLevel.find((item) => item.time === hours[index].time)?.levelM;
   return lagoon != null && Number.isFinite(lagoon);
 }

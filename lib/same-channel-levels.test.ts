@@ -128,5 +128,7 @@ describe("pastWindowBetter", () => {
   it("never takes a past window with no head over a week's series that has one", () => {
     expect(pastWindowBetter(tide(13, true, false), tide(13, false, true))).toBe(false);
     expect(pastWindowBetter(tide(7, false, false), tide(13, false, true))).toBe(true);
+    // A dive from before the week's series: its head is only zeros and it knows no tide, so the past window wins.
+    expect(pastWindowBetter(tide(0, true, false), tide(13, false, true))).toBe(true);
   });
 });

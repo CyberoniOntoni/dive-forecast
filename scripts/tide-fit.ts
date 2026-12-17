@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { parseWall } from "../lib/forecast";
+import { isTideTable } from "../lib/harmonic-tide";
 import { FIT_CONSTITUENTS, fitTide, type TideTable } from "../lib/tide";
 import { GAUGES, gaugeRecord } from "./tide-gauges";
 import { limited, longSeries } from "./long-series";
@@ -113,6 +114,8 @@ async function main() {
     grid,
   };
   const out = path.join(process.cwd(), "data", "tide-constants.json");
+  // The app's own test for the file (a zero amplitude after rounding, say): one it would refuse is never written.
+  if (!isTideTable(JSON.parse(JSON.stringify(table)))) throw new Error("the fitted table does not pass isTideTable");
   if (dry) {
     console.log("--dry: not written");
     return;

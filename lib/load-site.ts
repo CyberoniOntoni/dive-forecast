@@ -449,12 +449,12 @@ function tideHoursKnown(tide: ReportTide | null): number {
 
 /**
  * Whether the long past window's tide is the one to save with a report: it knows more hours, or as many and its feed
- * reaches the window's start. One whose ring level failed to load has no head, and is never taken over a week's
- * series that has one.
+ * reaches the window's start. One whose ring level failed to load has no head: it is taken over a week's series that
+ * has one only when it knows more of the tide (a dive from before the week's series, whose head is only zeros).
  */
 export function pastWindowBetter(week: ReportTide, older: ReportTide): boolean {
-  if (older.headWindowM == null && week.headWindowM != null) return false;
   const known = tideHoursKnown(week);
+  if (older.headWindowM == null && week.headWindowM != null && known >= tideHoursKnown(older)) return false;
   return tideHoursKnown(older) > known || (older.windowKnown && tideHoursKnown(older) === known);
 }
 

@@ -69,6 +69,9 @@ describe("harmonic tide", () => {
     const shortRow = copy();
     shortRow.grid.amplitudeM[0][0].pop();
     expect(isTideTable(shortRow)).toBe(false);
+    const noM2 = copy();
+    noM2.constituents[noM2.constituents.indexOf("M2")] = "Sa";
+    expect(isTideTable(noM2)).toBe(false);
     const zeroCell = copy();
     zeroCell.grid.amplitudeM[0][0][0] = 0;
     expect(isTideTable(zeroCell)).toBe(false);
@@ -148,6 +151,9 @@ describe("forecast tide", () => {
     expect(feedCoversWindow(hours, time, ring)).toBe(true);
     expect(feedCoversWindow(hours, time, ring.slice(25))).toBe(false);
     expect(feedCoversWindow(hours, hours[15].time, ring)).toBe(false);
+    // A masked feed hour at the window's start, past the series' first 12 hours, is not one the past window fills.
+    const masked = hours.map((hour, index) => (index === 24 ? { ...hour, seaLevelM: null } : hour));
+    expect(feedCoversWindow(masked, time, ring)).toBe(true);
     // A ring hour missing later in the window does not send the report to the past window, which would lack it too.
     expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(true);
   });
