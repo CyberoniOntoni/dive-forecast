@@ -69,6 +69,9 @@ describe("harmonic tide", () => {
     const shortRow = copy();
     shortRow.grid.amplitudeM[0][0].pop();
     expect(isTideTable(shortRow)).toBe(false);
+    const zeroCell = copy();
+    zeroCell.grid.amplitudeM[0][0][0] = 0;
+    expect(isTideTable(zeroCell)).toBe(false);
     const noPlace = copy();
     (noPlace.gauges[0] as { lat: unknown }).lat = null;
     expect(isTideTable(noPlace)).toBe(false);
@@ -147,6 +150,13 @@ describe("forecast tide", () => {
     expect(feedCoversWindow(hours, hours[15].time, ring)).toBe(false);
     // A ring hour missing inside the window counts too, not only at its start.
     expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(false);
+  });
+
+  it("drops another point's tide where it cannot work one out", () => {
+    const tided = withHarmonicTide(4.2, 73.45, week());
+    expect(tided.every((hour) => typeof hour.tideM === "number")).toBe(true);
+    const unreadable = tided.map((hour, index) => (index === 5 ? { ...hour, time: "not a time" } : hour));
+    expect(withHarmonicTide(4.2, 73.45, unreadable).some((hour) => hour.tideM !== undefined)).toBe(false);
   });
 
   it("keeps the tide hour by hour for a series with a repeated hour beside a missing one", () => {

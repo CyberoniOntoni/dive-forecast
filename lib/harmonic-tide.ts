@@ -80,11 +80,17 @@ export function isTideTable(value: unknown): value is TideTable {
   const grid = candidate.grid;
   if (!gaugesFit || !grid || !axis(grid.lats) || !axis(grid.lons)) return false;
   if (!Array.isArray(grid.refs) || !grid.refs.every((ref) => KNOWN.has(ref))) return false;
-  const layers = (value: unknown) =>
+  const layers = (value: unknown, positive = false) =>
     Array.isArray(value) &&
     value.length === grid.refs.length &&
-    value.every((layer) => Array.isArray(layer) && layer.length === grid.lats.length && layer.every((row) => numbers(row, grid.lons.length)));
-  return layers(grid.amplitudeM) && layers(grid.phaseDeg);
+    value.every(
+      (layer) =>
+        Array.isArray(layer) &&
+        layer.length === grid.lats.length &&
+        layer.every((row) => numbers(row, grid.lons.length) && (!positive || (row as number[]).every((item) => item > 0))),
+    );
+  // The lattice's amplitudes divide (the ratio carrying a gauge's constants to a point), so none may be 0.
+  return layers(grid.amplitudeM, true) && layers(grid.phaseDeg);
 }
 
 /** Short-period tidal constants at a point (lib/tide.ts tideConstantsAt), or null without the table. */
@@ -100,22 +106,31 @@ export function tideConstantsFor(lat: number, lon: number): TideConstants | null
     } catch {
       return null;
     }
-    if (constantsByPoint.size >= CONSTANTS_MAX) constantsByPoint.clear();
+    if (!constants.amplitudeM.every(Number.isFinite) || !constants.phaseDeg.every(Number.isFinite)) return null;
+    // Full: the oldest entry goes, not every one, so the points in use stay.
+    if (constantsByPoint.size >= CONSTANTS_MAX) constantsByPoint.delete(constantsByPoint.keys().next().value as string);
     constantsByPoint.set(key, constants);
   }
   return constants;
 }
 
 /**
- * The hours with tideM set at every hour, for the point (lat, lon). Unchanged when there is no table or an hour's
- * time cannot be read (the forecast then reads the feed for the whole series). Each call makes new hours: a copy kept
+ * The hours with tideM set at every hour, for the point (lat, lon). Without a tide there (no table, or an hour's time
+ * cannot be read) they carry none, so the forecast reads the feed for the whole series. Each call makes new hours: a copy kept
  * per cached series would double the marine cache a worker holds, and copying a week's 192 hours costs a few
  * microseconds, while the tide itself is worked out once per point and span (tidesBySpan).
  */
 export function withHarmonicTide<T extends readonly MarineHour[]>(lat: number, lon: number, hours: T): T | MarineHour[] {
   if (hours.length === 0) return hours;
   const tide = tideFor(lat, lon, hours);
-  return tide ? hours.map((hour, index) => ({ ...hour, tideM: tide[index] })) : hours;
+  if (tide) return hours.map((hour, index) => ({ ...hour, tideM: tide[index] }));
+  // No tide here: hours that carry another point's (moved to this point) drop it, so the forecast reads the feed.
+  if (!hours.some((hour) => hour.tideM !== undefined)) return hours;
+  return hours.map((hour) => {
+    const bare = { ...hour };
+    delete bare.tideM;
+    return bare;
+  });
 }
 
 /** The harmonic tide for each hour of the series at the point, or null when it cannot be worked out. */
@@ -145,7 +160,7 @@ function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float6
     return null;
   }
   if (span == null) return tide;
-  if (tidesBySpan.size >= TIDES_MAX) tidesBySpan.clear();
+  if (tidesBySpan.size >= TIDES_MAX) tidesBySpan.delete(tidesBySpan.keys().next().value as string);
   tidesBySpan.set(span, tide);
   return tide;
 }

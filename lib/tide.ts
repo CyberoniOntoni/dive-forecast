@@ -389,6 +389,9 @@ function gridValue(grid: TideTable["grid"], ref: number, lat: number, lon: numbe
   return { re: mix((c) => c.re), im: mix((c) => c.im) };
 }
 
+/** The short-period names per table: one array, shared by every point's constants (thousands are memoised). */
+const shortNames = new WeakMap<TideTable, string[]>();
+
 /**
  * The short-period tidal constants at a point. Each gauge's constants are carried to the point by the ratio of the
  * ocean model's tide there to its tide at the gauge (amplitude ratio and phase difference, per species), and the
@@ -397,7 +400,11 @@ function gridValue(grid: TideTable["grid"], ref: number, lat: number, lon: numbe
  * east side of the chain, set to the gauges' size and clock.
  */
 export function tideConstantsAt(table: TideTable, lat: number, lon: number): TideConstants {
-  const names = table.constituents.filter((name) => !LONG_PERIOD.has(name));
+  let names = shortNames.get(table);
+  if (!names) {
+    names = table.constituents.filter((name) => !LONG_PERIOD.has(name));
+    shortNames.set(table, names);
+  }
   const columns = names.map((name) => table.constituents.indexOf(name));
   const refs = names.map((name) => {
     const ref = gridReference(name);
