@@ -49,15 +49,20 @@ function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
 }
 
 /**
- * Two series blended hour by hour with weights summing to 1: sea level and harmonic tide as weighted means, the
- * current as a weighted mean of its east and north parts. An hour either series lacks takes the other's. (A gap's
- * series then takes the harmonic tide at its own point, seriesNear.)
+ * Two series blended hour by hour with weights summing to 1: sea level as a weighted mean, the current as a weighted
+ * mean of its east and north parts. An hour either series lacks takes the other's. The harmonic tide is left off: a
+ * blend of two points' tides steps where one series starts before the other, so the caller works it out at the
+ * blend's own point (withHarmonicTide, as seriesNear does).
  */
 export function blendHours(a: readonly MarineHour[], b: readonly MarineHour[], weightA: number): MarineHour[] {
   const byTime = new Map(b.map((hour) => [hour.time, hour]));
   return a.map((hour) => {
     const other = byTime.get(hour.time);
-    if (!other) return hour;
+    if (!other) {
+      const bare = { ...hour };
+      delete bare.tideM;
+      return bare;
+    }
     const mix = (x: number | null, y: number | null) =>
       x == null ? y : y == null ? x : x * weightA + y * (1 - weightA);
     const parts = (item: MarineHour) =>
@@ -76,13 +81,11 @@ export function blendHours(a: readonly MarineHour[], b: readonly MarineHour[], w
       velocity = Math.hypot(blended[0], blended[1]);
       direction = ((Math.atan2(blended[0], blended[1]) * 180) / Math.PI + 360) % 360;
     }
-    const tide = mix(hour.tideM ?? null, other.tideM ?? null);
     return {
       time: hour.time,
       seaLevelM: mix(hour.seaLevelM, other.seaLevelM),
       currentVelocityMs: velocity,
       currentDirectionDeg: direction,
-      ...(tide == null ? {} : { tideM: tide }),
     };
   });
 }

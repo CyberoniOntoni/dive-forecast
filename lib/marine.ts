@@ -123,6 +123,7 @@ export async function siteMarineHours(
   options: FetchOptions = {},
 ): Promise<MarineFetch> {
   const point = seawardPoint(lat, lon, inwardBearingDeg, options.seawardKm);
+  const tided = (hours: MarineHour[]) => (options.tide === false ? hours : withHarmonicTide(point.lat, point.lon, hours));
   const seaward = await fetchMarine(point.lat, point.lon, options);
   if (!seaward.ok && seaward.pending) return seaward;
   if (seaward.ok && !marineSeriesStale(seaward.hours)) return usableMarine(seaward);
@@ -131,14 +132,14 @@ export async function siteMarineHours(
   // The harmonic tide needs no feed, so a site on the atoll's ocean point keeps the tide at its own seaward point: the
   // ocean point can be across the atoll, where the tide runs up to about an hour apart.
   if (fallback.ok && !marineSeriesStale(fallback.hours)) {
-    return { ...usableMarine({ ...fallback, hours: withHarmonicTide(point.lat, point.lon, fallback.hours) }), fromFallback: true };
+    return { ...usableMarine({ ...fallback, hours: tided(fallback.hours) }), fromFallback: true };
   }
   const points = pointsFor(options);
   const ownCached = await points.readCached(point.lat, point.lon);
   const cached = ownCached ?? (await points.readCached(fallbackLat, fallbackLon));
   // The fallback point may itself still be on its first fetch: then the site is waiting too, not failed.
   if (!cached) return !fallback.ok && fallback.pending ? fallback : { ok: false, unavailable: true };
-  const hours = withHarmonicTide(point.lat, point.lon, cached.hours);
+  const hours = tided(cached.hours);
   return { ok: true, hours, fetchedAt: cached.fetchedAt, stale: true, ...(ownCached ? {} : { fromFallback: true as const }) };
 }
 

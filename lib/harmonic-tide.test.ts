@@ -69,6 +69,9 @@ describe("harmonic tide", () => {
     const shortRow = copy();
     shortRow.grid.amplitudeM[0][0].pop();
     expect(isTideTable(shortRow)).toBe(false);
+    const twiceM2 = copy();
+    twiceM2.constituents[twiceM2.constituents.indexOf("S2")] = "M2";
+    expect(isTideTable(twiceM2)).toBe(false);
     const noM2 = copy();
     noM2.constituents[noM2.constituents.indexOf("M2")] = "Sa";
     expect(isTideTable(noM2)).toBe(false);

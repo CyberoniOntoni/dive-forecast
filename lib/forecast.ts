@@ -264,9 +264,18 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     allowHighConfidence,
     constriction,
   );
-  return unknownHead.size === 0
-    ? forecast
-    : forecast.map((hour) => (unknownHead.has(hour.time) ? { ...hour, confidence: "low" } : hour));
+  if (unknownHead.size === 0) return forecast;
+  // An hour's call is read from the flow `offset` hours away when reports shift the clock (settledHours), so it is
+  // headless when either hour is.
+  const indexByTime = new Map(hours.map((hour, index) => [hour.time, index]));
+  const headless = (time: string) => {
+    if (unknownHead.has(time)) return true;
+    const index = indexByTime.get(time);
+    if (index == null || offset === 0) return false;
+    const shifted = shiftIndex(hours, index, offset);
+    return shifted >= 0 && unknownHead.has(hours[shifted].time);
+  };
+  return forecast.map((hour) => (headless(hour.time) ? { ...hour, confidence: "low" } : hour));
 }
 
 /**

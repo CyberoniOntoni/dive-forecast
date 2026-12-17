@@ -184,6 +184,38 @@ describe("forecastHours", () => {
     expect(headOff.find((hour) => hour.time === target)?.confidence).toBe("high");
   });
 
+  it("keeps an hour at low confidence when reports shift its call onto an hour with no head", () => {
+    const wave = (index: number) => 0.6 * Math.sin((2 * Math.PI * index) / 12);
+    const hours = marineFromLevels(
+      "2026-07-20T00:00",
+      Array.from({ length: 96 }, (_, index) => 1 + wave(index)),
+    );
+    // Reports from three divers whose flow runs two hours later than the tide's, so the forecast learns a shift.
+    const reports: Report[] = Array.from({ length: 12 }, (_, step) => {
+      const index = 30 + step;
+      return {
+        id: `r${step}`,
+        siteId: "s",
+        time: hours[index].time,
+        direction: Math.cos((2 * Math.PI * (index + 2)) / 12) > 0 ? "incoming" : "outgoing",
+        strength: "mild",
+        userId: `u${step % 3}`,
+      };
+    });
+    const ring = hours.map((hour, index) => ({ time: hour.time, levelM: wave(index) }));
+    const lowAt = (ringLevel: typeof ring) =>
+      new Set(
+        forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel })
+          .filter((hour) => hour.confidence === "low")
+          .map((hour) => hour.time),
+      );
+    const full = lowAt(ring);
+    const gap = lowAt(ring.filter((item) => item.time !== hours[50].time));
+    const turned = [...gap].filter((time) => !full.has(time)).sort();
+    // The hour with no head, and the hour whose call is read from it.
+    expect(turned).toEqual([hours[48].time, hours[50].time]);
+  });
+
   it("reads a report's saved head where the series has none, and the series' head elsewhere", () => {
     const hours = marineFromLevels("2026-07-20T00:00", Array.from({ length: 48 }, () => 1));
     const saved = Array.from({ length: 13 }, (_, slot) => -0.01 * (slot + 1));

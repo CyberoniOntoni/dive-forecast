@@ -70,6 +70,8 @@ export function isTideTable(value: unknown): value is TideTable {
   const candidate = value as Partial<TideTable>;
   const names = candidate.constituents;
   if (!Array.isArray(names) || names.length === 0 || !names.every((name) => KNOWN.has(name))) return false;
+  // Each once: the constants are looked up by name, so a second copy would read the first's column and count it twice.
+  if (new Set(names).size !== names.length) return false;
   // Without M2 (the main tide here) the short-period tide would be empty or lopsided: flat slack, not the feed.
   if (!names.includes("M2")) return false;
   const gauges = candidate.gauges;
