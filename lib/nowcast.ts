@@ -1,7 +1,7 @@
 import { parseWall } from "./forecast";
 import { loadSite } from "./load-site";
 import { stampOf } from "./map-inputs";
-import type { FetchOptions } from "./marine";
+import { newSeriesReads, type FetchOptions, type SeriesReads } from "./marine";
 import { forecastReportsForFlows, readCatalog } from "./store";
 import type { Atoll, BearingSource, ForecastRoute, HourForecast, Report, Site } from "./types";
 
@@ -77,12 +77,15 @@ export function nowcastSites(
   maldivesWall: string,
   options: FetchOptions = { wait: false },
 ): Promise<SiteNowcast[]> {
-  return nowcastsFor(nowcastInputs(sites), atolls, maldivesWall, options);
+  return nowcastsFor(nowcastInputs(sites), atolls, maldivesWall, options).then((made) => made.map(({ nowcast }) => nowcast));
 }
 
+/** A nowcast, and what its load read; null for one kept as it was. */
+export type MadeNowcast = { nowcast: SiteNowcast; reads: SeriesReads | null };
+
 /**
- * The nowcasts for the inputs, in their order. `kept` holds nowcasts that are still current, by site id: those sites
- * are not loaded again.
+ * The nowcasts for the inputs, in their order, each with what its load read (lib/map-inputs.ts). `kept` holds nowcasts
+ * that are still current, by site id: those sites are not loaded again.
  */
 export function nowcastsFor(
   inputs: readonly NowcastInput[],
@@ -90,14 +93,17 @@ export function nowcastsFor(
   maldivesWall: string,
   options: FetchOptions = { wait: false },
   kept: ReadonlyMap<string, SiteNowcast> = new Map(),
-): Promise<SiteNowcast[]> {
+): Promise<MadeNowcast[]> {
   const atollById = new Map(atolls.map((atoll) => [atoll.id, atoll]));
   const mates = readCatalog().sites;
   return Promise.all(
-    inputs.map(
-      (input) =>
-        kept.get(input.site.id) ?? nowcastOne(input, mates, atollById.get(input.site.atollId), maldivesWall, options),
-    ),
+    inputs.map(async (input) => {
+      const same = kept.get(input.site.id);
+      if (same) return { nowcast: same, reads: null };
+      const reads = newSeriesReads();
+      const atoll = atollById.get(input.site.atollId);
+      return { nowcast: await nowcastOne(input, mates, atoll, maldivesWall, { ...options, reads }), reads };
+    }),
   );
 }
 

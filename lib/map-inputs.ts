@@ -1,12 +1,14 @@
 import { runInBackground } from "./cloudflare";
 import { CORE_DATA_FILES, readDataFileIfPresent, type DataFile } from "./data-files";
+import type { SeriesReads } from "./marine";
 import { checkModelRun, latestRunReadyAt } from "./model-runs";
 
 /**
  * What the map's saved builds (the nowcast list, lib/nowcast-cache.ts, and the flow field, lib/flow-field-cache.ts)
  * were made from, so a saved build is made again only once one of its inputs has changed, not on a timer:
- * - the deployed data files (dataKey), which only a deploy changes;
- * - the ocean model's series (seriesEpoch), which change once per SMOC run and once per Maldives day;
+ * - the deploy (dataKey): its data files, and the build itself, so new code shows too;
+ * - the ocean model's series (seriesEpoch): a build holds the newest once every series it read was fetched after the
+ *   newest SMOC run was ready and the Maldives day began (seriesAsOf);
  * - per site, the site and the reports its forecast reads (stampOf, in lib/nowcast.ts).
  * The model version is already in each build's key.
  */
@@ -45,12 +47,17 @@ export function stampOf(...parts: readonly string[]): string {
 const fileStamps = new Map<DataFile, { text: string; stamp: string }>();
 
 /**
- * A stamp of the deployed data files every page reads (the catalog, outlines, openings and the rest): only a deploy
- * changes it. A deploy that changes the engine's code alone changes FORECAST_MODEL_VERSION, which is in each build's
- * key, whenever the same inputs would give other output.
+ * Set at build time (next.config.ts): a new one each deploy. Empty where nothing set it (tests, a dev server).
+ */
+const DEPLOY_STAMP = process.env.DEPLOY_STAMP ?? "";
+
+/**
+ * A stamp of this deploy: the build, and the data files every page reads (the catalog, outlines, openings and the
+ * rest). A deploy makes every saved build again, so changed code and data both show at once.
  */
 export function dataKey(): string {
   return stampOf(
+    DEPLOY_STAMP,
     ...CORE_DATA_FILES.map((name) => {
       const text = readDataFileIfPresent(name) ?? "";
       let known = fileStamps.get(name);
@@ -61,35 +68,31 @@ export function dataKey(): string {
 }
 
 /**
- * When the series the map reads last changed, as far as a saved build needs to know: the start of the latest warm-up
- * that refreshed them after a new SMOC run was ready or a Maldives day began (its first run at :50 after either), once
- * WARM_SETTLE_MS has passed since that start. Until then the warm-up may still be fetching, so the epoch before stands.
- * A build holding the series as of this time or later (seriesAsOf, below) holds the newest there are. Null while this
- * isolate has not learnt the newest run: the caller then falls back to a timer, and the run is asked for behind the
- * response.
+ * The time after which every series a current build read must have been fetched: the newest SMOC run's ready time or
+ * the start of the Maldives day, whichever is later, once the warm-up that follows it (its first run at :50) has had
+ * WARM_SETTLE_MS to fetch them. Until then the time before stands, so builds are not made again from series that are
+ * still being fetched. Null while this isolate has not learnt the newest run: the caller then falls back to a timer.
+ * The run is asked for behind every call (at most once per ten minutes, lib/model-runs.ts), so a quiet isolate learns
+ * a new one as a busy one does.
  */
 export function seriesEpoch(now = Date.now()): number | null {
-  const readyAt = latestRunReadyAt("meteofrance_currents");
-  if (readyAt == null) {
-    runInBackground(checkModelRun("meteofrance_currents"));
-    return null;
-  }
+  runInBackground(checkModelRun("meteofrance_currents"));
+  const readyAt = latestRunReadyAt("meteofrance_currents", now);
+  if (readyAt == null) return null;
   const dayStart = Math.floor((now + MALDIVES_OFFSET_MS) / DAY_MS) * DAY_MS - MALDIVES_OFFSET_MS;
   let epoch = Number.NEGATIVE_INFINITY;
   for (const trigger of [readyAt, dayStart, dayStart - DAY_MS]) {
-    const warm = warmAfter(trigger);
-    if (warm + WARM_SETTLE_MS <= now && warm > epoch) epoch = warm;
+    if (warmAfter(trigger) + WARM_SETTLE_MS <= now && trigger > epoch) epoch = trigger;
   }
   return epoch;
 }
 
 /**
- * The time a build started at `builtAt` holds the series as of. The warm-up (`refreshed`: it waits for every due series
- * before building) holds them as of its start. A map request's build reads the series as they are cached, so it is
- * credited with a warm-up that started at least WARM_SETTLE_MS before it, and so has finished.
+ * When a build's series were fetched, as its saved entry keeps it: the oldest it read, or its build time if it read
+ * none. A build holds the newest series when this is at or after seriesEpoch.
  */
-export function seriesAsOf(builtAt: number, refreshed: boolean): number {
-  return refreshed ? builtAt : builtAt - WARM_SETTLE_MS;
+export function seriesAsOf(reads: SeriesReads, builtAt: number): number {
+  return Number.isFinite(reads.oldest) ? reads.oldest : builtAt;
 }
 
 /** The start of the first warm-up at or after `time`: the next :50, or `time` itself if on it. */

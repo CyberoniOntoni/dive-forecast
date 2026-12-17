@@ -29,7 +29,7 @@ import {
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
-import { fetchMarine, inFlightKey, marineSeriesStale, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch } from "./marine";
+import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
 import { DRIFT_SMOOTHING_MAX_KM, smoothedDriftHours, type DriftSample } from "./drift-smoothing";
 import { distanceKm } from "./geometry";
@@ -111,9 +111,11 @@ function openRim(atollId: string, sources: LagoonSource[], rim: RimRing): Lagoon
   const kept = weights;
   return sources.map((source, index) => ({ ...source, weightKm: kept[index] }));
 }
-const lagoonMemo = new Map<string, { at: number; sources: LagoonSource[] }>();
+/** An outline's openings, with what their fetches read (every caller adds it to its own options.reads). */
+type LagoonOpenings = { sources: LagoonSource[]; reads: SeriesReads };
+const lagoonMemo = new Map<string, { at: number } & LagoonOpenings>();
 /** Per request on a worker (perRequest); the memo above holds plain data and is shared. */
-const lagoonLoadsInFlight = inFlightPerRequest<LagoonSource[]>();
+const lagoonLoadsInFlight = inFlightPerRequest<LagoonOpenings>();
 const sinkMemo = new Map<string, LagoonSink>();
 
 /** Forgets every atoll's lagoon openings and every site's drift lenders, so the next load builds them again. The warm-up starts with it. */
@@ -131,13 +133,19 @@ export function clearLagoonMemo(): void {
  * then the next load builds them again with whatever has arrived.
  */
 export async function lagoonSources(atoll: Atoll, mates: readonly Site[], options: FetchOptions): Promise<LagoonSource[]> {
+  const { sources, reads } = await lagoonOpenings(atoll, mates, options);
+  addSeriesReads(options.reads, reads);
+  return sources;
+}
+
+async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: FetchOptions): Promise<LagoonOpenings> {
   // The long past window (options.past) has openings of its own.
   // One lagoon per outline: atolls that share one (outlineAtolls) share its openings, built once.
   // Keyed by the outline and the atolls whose channels open on it: the same for every catalog atoll on one outline.
   const lineUp = outlineAtolls(atoll).map((owner) => owner.id).sort().join(",");
   const memoKey = seriesWindowKey(options, `outline:${rimWayId(atoll) || atoll.id}:${lineUp}`);
   const kept = lagoonMemo.get(memoKey);
-  if (kept && Date.now() - kept.at < LAGOON_MEMO_MS && kept.sources.length > 0) return kept.sources;
+  if (kept && Date.now() - kept.at < LAGOON_MEMO_MS && kept.sources.length > 0) return kept;
   const lagoonLoading = lagoonLoadsInFlight();
   const flightKey = inFlightKey(options, memoKey);
   const running = lagoonLoading.get(flightKey);
@@ -145,9 +153,11 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
   // The ring and rim from the outline's first atoll by id, whichever atoll asks; the channels from the caller and its
   // partners, so an atoll outside the catalog keeps its own (and, by the key, its own memo).
   const [canonical] = [...outlineAtolls(atoll)].sort((a, b) => a.id.localeCompare(b.id));
-  const load = (async () => {
-    const ring = await atollRing(canonical, options);
-    if (ring.level.length === 0) return [];
+  const reads = newSeriesReads();
+  const own = { ...options, reads };
+  const load = (async (): Promise<LagoonOpenings> => {
+    const ring = await atollRing(canonical, own);
+    if (ring.level.length === 0) return { sources: [], reads };
     let pending = (ring.pending ?? 0) > 0;
     const rim = rimForAtoll(canonical);
     // Atolls drawn on one outline share one lagoon: every channel round it is an opening, whichever atoll it is filed
@@ -161,7 +171,7 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
         // A channel whose last fetch failed is not waited on again (skipFailed), as with drift lenders: with every
         // channel round a shared outline (about 30 at Ari) a page in an outage would otherwise wait on each.
         const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
-          ...options,
+          ...own,
           seawardKm: seawardKmFor(channel.id),
           skipFailed: true,
         });
@@ -171,7 +181,7 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
         }
         // The same shared drift the channel's own forecast uses (checkedMarine).
         if (marine.fromFallback) return { channel, hours: marine.hours, deg };
-        const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, options);
+        const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, own);
         if (shared.pending) pending = true;
         return { channel, hours: shared.hours, deg };
       }),
@@ -189,8 +199,8 @@ export async function lagoonSources(atoll: Atoll, mates: readonly Site[], option
       ...(rim ? openRim(canonical.id, porous, rim) : porous),
       ...loadedChannels.map((item, index) => channelSource(item.channel, item.hours, item.deg, ring.level, weights[index])),
     ]);
-    if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources });
-    return sources;
+    if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources, reads });
+    return { sources, reads };
   })().finally(() => lagoonLoading.delete(flightKey));
   lagoonLoading.set(flightKey, load);
   return load;

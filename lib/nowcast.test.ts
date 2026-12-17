@@ -53,9 +53,12 @@ describe("nowcastsFor", () => {
     const other = { ...pin, id: "other" };
     const kept = { siteId: "pin", unavailable: false } as SiteNowcast;
     const [first, second] = await nowcastsFor(nowcastInputs([pin, other]), [], "2026-09-23T10:00", {}, new Map([["pin", kept]]));
-    expect(first).toBe(kept);
-    expect(second.siteId).toBe("other");
-    expect(second.unavailable).toBe(true);
+    expect(first).toEqual({ nowcast: kept, reads: null });
+    expect(first.nowcast).toBe(kept);
+    expect(second.nowcast.siteId).toBe("other");
+    expect(second.nowcast.unavailable).toBe(true);
+    // A made one comes with what its load read: a site with no atoll reads nothing.
+    expect(second.reads).toEqual({ oldest: Number.POSITIVE_INFINITY, incomplete: false });
   });
 
   it("stamps a site by itself and its reports: an edit to the site changes the stamp", () => {

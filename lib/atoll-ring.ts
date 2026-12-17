@@ -1,6 +1,6 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
-import { fetchMarine, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions } from "./marine";
+import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type SeriesReads } from "./marine";
 import { pointInRing, rimForAtoll, rimInwardBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
@@ -192,7 +192,14 @@ const MEMO_MS = 10 * 60 * 1000;
  * counts the samples still waiting on their first fetch (asked not to wait); a ring with any is not kept. A sample
  * whose fetch failed is null but not pending.
  */
-export type AtollRing = { samples: RingSample[]; series: (MarineHour[] | null)[]; level: RingLevel[]; pending?: number };
+export type AtollRing = {
+  samples: RingSample[];
+  series: (MarineHour[] | null)[];
+  level: RingLevel[];
+  pending?: number;
+  /** What its samples' fetches read; every caller adds it to its own options.reads, memo hits too. */
+  reads?: SeriesReads;
+};
 
 const memo = new Map<string, { at: number; ring: AtollRing }>();
 /** Per request on a worker (perRequest); the memo above holds plain data and is shared. */
@@ -206,6 +213,12 @@ const EMPTY: AtollRing = { samples: [], series: [], level: [] };
  * pending their first fetch is not kept, so the next load picks them up instead of a lopsided ring for ten minutes.
  */
 export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promise<AtollRing> {
+  const ring = await loadRing(atoll, options);
+  addSeriesReads(options.reads, ring.reads);
+  return ring;
+}
+
+async function loadRing(atoll: Atoll, options: FetchOptions): Promise<AtollRing> {
   const rim = rimForAtoll(atoll);
   if (!rim) return EMPTY;
   // The long past window (options.past) is another ring: kept apart.
@@ -218,13 +231,15 @@ export async function atollRing(atoll: Atoll, options: FetchOptions = {}): Promi
   if (running) return running;
   const samples = ringSamples(rim);
   const started = Date.now();
-  const load = Promise.all(samples.map((sample) => fetchMarine(sample.seaward.lat, sample.seaward.lon, options)))
+  const reads = newSeriesReads();
+  const own = { ...options, reads };
+  const load = Promise.all(samples.map((sample) => fetchMarine(sample.seaward.lat, sample.seaward.lon, own)))
     .then((fetched) => {
       const series = fetched.map((result) => (result.ok ? result.hours : null));
       const usable = series.filter((hours): hours is MarineHour[] => hours != null);
       const pending = fetched.filter((result) => !result.ok && result.pending).length;
       const level = usable.length >= MIN_RING_POINTS ? ringLevelFromSeries(series) : [];
-      const ring: AtollRing = { samples, series, level, pending };
+      const ring: AtollRing = { samples, series, level, pending, reads };
       if (pending === 0) memo.set(key, { at: Date.now(), ring });
       // Drops only an older ring: a full one a parallel load (the other wait mode) stored meanwhile stays.
       else if ((memo.get(key)?.at ?? 0) < started) memo.delete(key);

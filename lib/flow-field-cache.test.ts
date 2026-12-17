@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowFieldView } from "./flow-wire";
 import { FORECAST_MODEL_VERSION } from "./forecast";
+import type { FetchOptions } from "./marine";
 
 const TAG = FORECAST_MODEL_VERSION.split("/").pop();
 
@@ -30,8 +31,15 @@ vi.mock("@opennextjs/cloudflare", () => ({
     };
   },
 }));
-const flowField = vi.fn(async (time: string): Promise<FlowFieldView> => ({ time, atolls: [] }));
-vi.mock("./flow-field", () => ({ flowField: (time: string) => flowField(time) }));
+// What a build reads: when its oldest series was fetched (null: none read) and whether a point gave none.
+let readOldest: number | null = null;
+let readIncomplete = false;
+const flowField = vi.fn(async (time: string, options?: FetchOptions): Promise<FlowFieldView> => {
+  if (options?.reads && readOldest != null) options.reads.oldest = Math.min(options.reads.oldest, readOldest);
+  if (options?.reads && readIncomplete) options.reads.incomplete = true;
+  return { time, atolls: [] };
+});
+vi.mock("./flow-field", () => ({ flowField: (time: string, options?: FetchOptions) => flowField(time, options) }));
 
 // What the saved fields were made from: the deployed data files and the newest series (null: the run is not known yet).
 let data = "d1";
@@ -42,7 +50,7 @@ vi.mock("./map-inputs", async (importOriginal) => ({
   seriesEpoch: () => epoch,
 }));
 
-const { flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
+const { buildFlowField, flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
 
 const HOUR = "2026-11-26T16:00";
 const KEY = `flowfield/2026-11-26T16-m${TAG}.json`;
@@ -57,6 +65,8 @@ beforeEach(() => {
   onWorker = true;
   data = "d1";
   epoch = null;
+  readOldest = null;
+  readIncomplete = false;
   vi.stubGlobal("caches", {
     default: {
       match: async (url: string) => (edge.has(url) ? new Response(edge.get(url)) : undefined),
@@ -171,6 +181,56 @@ describe("mapFlowField", () => {
     await mapFlowField("2026-11-26T17:00");
     await Promise.all(background);
     expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebuilds a field that read a series older than the newest run every few minutes, not every minute", async () => {
+    // The warm-up after the 10:20 run missed a point: the field still holds its 09:00 series.
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    epoch = Date.parse("2026-11-26T10:20:00Z");
+    objects.set(KEY, saved(Date.now(), "behind", Date.parse("2026-11-26T09:00:00Z")));
+    vi.setSystemTime(Date.parse("2026-11-26T11:14:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.parse("2026-11-26T11:16:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    // The rebuild read the series fetched since: current until the next run or day.
+    expect(JSON.parse(objects.get(KEY)!).seriesAsOf).toBe(Date.parse("2026-11-26T11:16:00Z"));
+  });
+
+  it("rebuilds soon a field whose build found a point with no series yet", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    epoch = Date.parse("2026-11-26T10:20:00Z");
+    readIncomplete = true;
+    await buildFlowField(HOUR);
+    expect(JSON.parse(objects.get(KEY)!).incomplete).toBe(true);
+    readIncomplete = false;
+    vi.setSystemTime(Date.parse("2026-11-26T11:10:30Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(objects.get(KEY)!).incomplete).toBeUndefined();
+  });
+
+  it("rebuilds a partial field made by another deploy at once", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    data = "d2";
+    objects.set(KEY, JSON.stringify({ computedAt: Date.now(), dataKey: "d1", field: { time: HOUR, atolls: [], missing: 1 } }));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds the map's field without waiting, and the warm-up's with its own options", async () => {
+    await buildFlowField(HOUR);
+    expect(flowField.mock.calls[0][1]).toMatchObject({ wait: false });
+    await buildFlowField(HOUR, { refreshOlderThanMs: 1 });
+    expect(flowField.mock.calls[1][1]).not.toHaveProperty("wait");
+    expect(flowField.mock.calls[1][1]).toMatchObject({ refreshOlderThanMs: 1 });
   });
 
   it("on Node, builds an hour once for loads at the same time, and keeps a partial field only briefly", async () => {
