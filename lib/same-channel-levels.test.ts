@@ -86,6 +86,11 @@ describe("sameChannelLevels", () => {
     expect(sameChannelLevels(own, [newer], [unloaded, { pin: newer.pin, point }]).map((hour) => hour.tideM)).toEqual(
       atUnloaded.map((hour) => hour.tideM),
     );
+    // A pin added in the app reads its catalog channel's tide even when its own id sorts first.
+    const added = { ...own, pin: { id: "-" } };
+    expect(sameChannelLevels(added, [], [{ pin: newer.pin, point }], false).map((hour) => hour.tideM)).toEqual(
+      withHarmonicTide(point.lat, point.lon, own.hours).map((hour) => hour.tideM),
+    );
   });
 });
 

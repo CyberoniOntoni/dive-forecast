@@ -1440,7 +1440,8 @@ export function reportHead(
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
   // A saved head was worked out at ATOLL_HEAD_TAU_HOURS, so a sweep at another tau (the calibration scripts) rescales it.
-  const scale = ATOLL_HEAD_TAU_HOURS / tau;
+  // With the head switched off (no positive, finite tau, as headSeries takes it) the saved head is off too.
+  const scale = tau > 0 && Number.isFinite(tau) ? ATOLL_HEAD_TAU_HOURS / tau : 0;
   if (item.seriesIndex >= 0) {
     // Where the series has no head (headUnknownTimes: its first and last 12 hours) the head saved with the report,
     // read from the long past window, stands in: a report there is scored on its saved tide slope, which that head

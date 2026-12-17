@@ -208,6 +208,8 @@ describe("forecastHours", () => {
     // A report outside the series reads its saved head alone, rescaled the same way.
     const outside = reportHead({ ...item, seriesIndex: -1 }, hours, hours.map(() => 0.3), unknown, 0.25);
     outside.forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
+    // With the head switched off, so is the saved head.
+    expect(reportHead({ ...item, seriesIndex: -1 }, hours, hours.map(() => 0), unknown, 0).map(Math.abs)).toEqual(saved.map(() => 0));
   });
 
   it("judges strength agreement at each report's own hour, not the hour being scored", () => {

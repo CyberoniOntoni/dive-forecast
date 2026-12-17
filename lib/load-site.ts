@@ -530,9 +530,19 @@ export function driftLenders(
   atoll: Atoll,
   own: { lat: number; lon: number },
 ): DriftLender[] {
+  return rimNeighbours(site, mates, atoll).filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
+}
+
+/**
+ * The other catalog channel sites round the site's outline whose pins are within LENDER_PIN_REACH_KM, each with its
+ * sample point, before the drift's limit on how far apart the sample points may be: the drift lenders are these
+ * within DRIFT_SMOOTHING_MAX_KM of the site's sample point, and a channel's pins (channelGroup) are found among all
+ * of them, so two pins in one channel stepped out to very different distances still read one tide.
+ */
+function rimNeighbours(site: Site, mates: readonly Site[], atoll: Atoll): DriftLender[] {
   // An atoll sharing the outline (North and South Ari) is the same sea: its channels lend across the line between them.
   const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
-  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${own.lat}|${own.lon}|${atollMatesKey(atoll, mates, new Set(owners.keys()))}`;
+  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${site.lat}|${site.lon}|${atollMatesKey(atoll, mates, new Set(owners.keys()))}`;
   const kept = lenderMemo.get(key);
   if (kept) return kept;
   const found = mates
@@ -548,8 +558,7 @@ export function driftLenders(
       // Each lender's sample point as its own forecast places it: its own atoll's ocean point and outline.
       const { deg } = bearingOnOwnAtoll(mate, mates, owners, atoll);
       return { pin: mate, point: samplePoint(mate, deg), deg };
-    })
-    .filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
+    });
   if (lenderMemo.size >= LENDER_MEMO_MAX) lenderMemo.clear();
   lenderMemo.set(key, found);
   return found;
@@ -605,11 +614,13 @@ async function sharedDriftHours(
   const shares = driftShares(site, loaded.map((item) => item.pin));
   const samples: DriftSample[] = loaded.map((item, index) => ({ point: item.point, hours: item.hours, share: shares.lenders[index] }));
   const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
-  const channel = channelGroup(site, bearing, lenders);
+  const neighbours = rimNeighbours(site, mates, atoll);
+  const channel = channelGroup(site, bearing, neighbours);
   const levelled = sameChannelLevels(
     { pin: site, hours: smoothed, fetchedAt, point: own },
     loaded.filter((item) => channel.has(item.pin)),
-    lenders.filter((lender) => channel.has(lender.pin)),
+    neighbours.filter((item) => channel.has(item.pin)),
+    site.sourceUrl !== "user",
   );
   return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
 }
@@ -620,10 +631,14 @@ async function sharedDriftHours(
  * no feed, so the pin still turns with its channel mates (sameChannelLevels), not a few minutes apart.
  */
 function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number, hours: MarineHour[]): MarineHour[] {
-  const own = samplePoint(site, bearing);
-  const lenders = driftLenders(site, mates, atoll, own);
-  const channel = channelGroup(site, bearing, lenders);
-  return sameChannelLevels({ pin: site, hours, fetchedAt: 0, point: own }, [], lenders.filter((lender) => channel.has(lender.pin)));
+  const neighbours = rimNeighbours(site, mates, atoll);
+  const channel = channelGroup(site, bearing, neighbours);
+  return sameChannelLevels(
+    { pin: site, hours, fetchedAt: 0, point: samplePoint(site, bearing) },
+    [],
+    neighbours.filter((item) => channel.has(item.pin)),
+    site.sourceUrl !== "user",
+  );
 }
 
 /**
@@ -675,12 +690,14 @@ export function sameChannelLevels(
   channel: readonly { pin: Pick<Site, "id">; point: { lat: number; lon: number } }[] = mates.flatMap((mate) =>
     mate.point ? [{ pin: mate.pin, point: mate.point }] : [],
   ),
+  ownSetsTide = true,
 ): MarineHour[] {
   let chosen: ChannelSeries = own;
   for (const mate of mates) {
     if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
   }
-  let tideFrom: { pin: Pick<Site, "id">; point?: { lat: number; lon: number } } = own;
+  // A pin added in the app never sets its catalog channel's tide (as it never lends drift): it reads theirs.
+  let tideFrom: { pin: Pick<Site, "id">; point?: { lat: number; lon: number } } = ownSetsTide || channel.length === 0 ? own : channel[0];
   for (const member of channel) if (member.pin.id < tideFrom.pin.id) tideFrom = member;
   const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
   const levelled =

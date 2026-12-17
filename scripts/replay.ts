@@ -181,10 +181,12 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
     const seaward = seawardPoint(site.lat, site.lon, bearing, seawardKmFor(site.id));
     const alongHeadingDeg = route === "along-reef" ? (axisDeg ?? undefined) : undefined;
     const benchmarkOnly = options.mode === "benchmark";
-    const hours =
+    const feed =
       cachedHoursAt(seaward.lat, seaward.lon, benchmarkOnly) ??
       cachedHoursAt(atoll.oceanLat, atoll.oceanLon, benchmarkOnly);
-    if (!hours) continue;
+    if (!feed) continue;
+    // The harmonic tide at the site's own seaward point, whichever point's series was read, as siteMarineHours does.
+    const hours = withHarmonicTide(seaward.lat, seaward.lon, feed);
 
     // Run replayReports for site with channel constriction support
     const res = replayReports({
@@ -427,8 +429,8 @@ function groupBySiteId(reports: readonly Report[]): Map<string, Report[]> {
 }
 
 /**
- * Benchmark mode reads only the pinned fixtures, so a live cache cannot change its numbers. The harmonic tide goes on
- * at the point read, as lib/marine.ts puts it on a fetched series, so the replay scores the tide the forecast uses.
+ * Benchmark mode reads only the pinned fixtures, so a live cache cannot change its numbers. The feed's hours as read:
+ * the caller puts the harmonic tide on at the site's seaward point.
  */
 function cachedHoursAt(lat: number, lon: number, benchmarkOnly = false): MarineHour[] | null {
   const names = [marineFixtureName(lat, lon), marineCacheName(lat, lon)];
@@ -438,7 +440,7 @@ function cachedHoursAt(lat: number, lon: number, benchmarkOnly = false): MarineH
     for (const candidate of names) {
       try {
         const parsed = parseMarineCache(fs.readFileSync(path.join(dir, candidate), "utf8"));
-        if (parsed) return withHarmonicTide(lat, lon, parsed.hours);
+        if (parsed) return parsed.hours;
       } catch {
         // Continue to next candidate
       }
