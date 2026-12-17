@@ -671,7 +671,8 @@ describe("on a Cloudflare worker", () => {
     );
     try {
       const bucket = fakeBucket();
-      const env = { ASSETS: fakeAssets({}), DATA: bucket, DB: fakeD1(), APP_URL: "https://50bar.app" };
+      // AUTH_SECRET set: the warm-up can run, so a page leaves it the first 75 minutes.
+      const env = { ASSETS: fakeAssets({}), DATA: bucket, DB: fakeD1(), APP_URL: "https://50bar.app", AUTH_SECRET: "secret" };
       const hours = [{ time: "2026-12-16T23:00", seaLevelM: 0.4, currentVelocityMs: 0.2, currentDirectionDeg: 90 }];
       vi.resetModules();
       const { fetchMarine, marineCacheName } = await import("./marine");

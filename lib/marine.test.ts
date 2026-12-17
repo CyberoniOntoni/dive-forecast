@@ -767,6 +767,8 @@ async function withMarineFetch(
   vi.spyOn(fs, "mkdirSync").mockImplementation(() => undefined as unknown as string);
   vi.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    // A page reads the model's metadata behind its response; only the series requests are counted.
+    if (String(input).includes("/static/meta.json")) return new Response("missing", { status: 404 });
     const params = new URL(String(input)).searchParams;
     const lat = Number(params.get("latitude"));
     const lon = Number(params.get("longitude"));

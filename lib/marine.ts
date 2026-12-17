@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
+import { appSetting, inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { cacheGet, cachePut } from "./cache-bucket";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { checkModelRun, checkModelRunWithin, latestRunReadyAt, type MarineModel } from "./model-runs";
@@ -34,15 +34,16 @@ const RUN_CHECK_WAIT_MS = 2000;
 /**
  * A copy that is due is checked against R2 at most this often per point and isolate. Until the warm-up rewrites R2, a
  * copy due by a newer run or a new day finds nothing newer there, so every request would read R2 for it again. Shorter
- * than the map's settle time after a warm-up (WARM_SETTLE_MS, 10 min, lib/map-inputs.ts), so a map rebuilt then reads
- * the warm-up's series.
+ * than the five minutes a saved map nowcast is served without a check (FRESH_MS, lib/nowcast-cache.ts), so a map
+ * rebuilt after the warm-up reads the warm-up's series.
  */
-const R2_RECHECK_MS = 5 * 60 * 1000;
+const R2_RECHECK_MS = 4 * 60 * 1000;
 /**
  * How long a series may be due by a newer run or a new day before a visitor refreshes it behind the response: the
  * hourly warm-up (at :50) refreshes the whole catalog, so a visitor steps in only once it has missed its chance. Before
  * that, every map rebuild would start hundreds of refreshes in visitors' requests, in every isolate, for series the
- * warm-up is about to fetch once. On a worker only: Node has no scheduled warm-up.
+ * warm-up is about to fetch once. Only where a warm-up can run: on a worker with AUTH_SECRET set (the token /api/warm
+ * asks for, lib/warm.ts). Node has no scheduled warm-up.
  */
 const WARM_UP_GRACE_MS = 75 * 60 * 1000;
 /**
@@ -284,8 +285,9 @@ export function pointFetcher<T>(source: PointSource<T>) {
   function overdue(series: { fetchedAt: number }, now = Date.now()): boolean {
     const dueAt = runDueAt(series);
     if (dueAt == null) return now - series.fetchedAt > CACHE_TTL_MS;
-    // Node has no scheduled warm-up to wait for.
-    return now - dueAt > (workerEnv() ? WARM_UP_GRACE_MS : 0);
+    // Without a warm-up (Node, or a worker without the warm-up's token) there is nothing to wait for.
+    const warmUpRuns = workerEnv() != null && appSetting("AUTH_SECRET") != null;
+    return now - dueAt > (warmUpRuns ? WARM_UP_GRACE_MS : 0);
   }
 
   /**
@@ -434,8 +436,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
    */
   function refresh(lat: number, lon: number, maxAgeMs = CACHE_TTL_MS): Promise<Cached<T> | null> {
     const key = fileName(lat, lon);
+    // By age limit too, as in revalidate: a stricter caller must not settle for a cell's series a laxer one accepted.
+    const flightKey = `${key}|${maxAgeMs}`;
     const inFlight = fetchesInFlight();
-    const running = inFlight.get(key);
+    const running = inFlight.get(flightKey);
     if (running) return running;
     const request = fetchSeries(lat, lon, pointCells.get(key), maxAgeMs)
       .then(async (series) => {
@@ -447,8 +451,8 @@ export function pointFetcher<T>(source: PointSource<T>) {
         await writeCached(lat, lon, series);
         return series;
       })
-      .finally(() => inFlight.delete(key));
-    inFlight.set(key, request);
+      .finally(() => inFlight.delete(flightKey));
+    inFlight.set(flightKey, request);
     return request;
   }
 
@@ -489,9 +493,13 @@ export function pointFetcher<T>(source: PointSource<T>) {
   async function knowRun(options: FetchOptions): Promise<void> {
     if (!source.run) return;
     const model = source.run.model;
-    // Node (local runs, scripts, tests) asks only before a refresh it waits on, and then waits for the answer. Its pages
-    // go by age once what it learnt is over RUN_KNOWN_FOR_MS old (lib/model-runs.ts).
-    if (!workerEnv()) return options.refreshOlderThanMs == null ? undefined : void (await checkModelRun(model));
+    // Node (local runs, scripts, tests) waits for the answer before a refresh it waits on; its pages never wait, and
+    // read again behind the response (at most once per ten minutes) so a newer run is noticed.
+    if (!workerEnv()) {
+      if (options.refreshOlderThanMs != null) await checkModelRun(model);
+      else runInBackground(checkModelRun(model));
+      return;
+    }
     // The map waits too, within the request's one deadline: judged by age, a cold isolate would find nearly every
     // series due and read R2 for each.
     await checkModelRunWithin(model, RUN_CHECK_WAIT_MS);
@@ -688,6 +696,9 @@ function marineQuery(lat: number, lon: number, past = false): string {
     latitude: String(lat),
     longitude: String(lon),
     hourly: "sea_level_height_msl,ocean_current_velocity,ocean_current_direction",
+    // Best match, which here is MeteoFrance's SMOC for all three (Open-Meteo's marine docs: "Best match: MeteoFrance
+    // Wave & Currents"), so these series follow SMOC's runs. Unlike the wave request (lib/waves.ts) it does not name the
+    // model: that SMOC by name also serves sea level has not been checked against the live API.
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     past_days: "1",

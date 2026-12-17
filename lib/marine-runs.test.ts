@@ -144,6 +144,19 @@ describe("refresh per SMOC run", () => {
     expect(series).toHaveLength(0);
   });
 
+  it("has a page on Node read the run again behind its response, so a newer run is noticed", async () => {
+    await cachePoint(4.68, 73.68, NOW - 5.5 * HOUR);
+    openMeteo({ runReadyAt: NOW - 8 * HOUR });
+    const { checkModelRun, latestRunReadyAt } = await import("./model-runs");
+    await checkModelRun("meteofrance_currents");
+    // The next run is ready ten minutes on; a page a minute later reads the metadata behind its response.
+    vi.setSystemTime(NOW + 11 * MINUTE);
+    openMeteo({ runReadyAt: NOW + 10 * MINUTE });
+    const { fetchMarine } = await import("./marine");
+    await fetchMarine(4.68, 73.68);
+    await vi.waitFor(() => expect(latestRunReadyAt("meteofrance_currents")).toBe(NOW + 10 * MINUTE));
+  });
+
   it("forgets a run not read for three hours, and goes back to refreshing by age", async () => {
     await cachePoint(4.75, 73.75, NOW - 5.5 * HOUR);
     openMeteo({ runReadyAt: NOW - 8 * HOUR });
