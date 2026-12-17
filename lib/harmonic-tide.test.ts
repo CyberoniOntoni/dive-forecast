@@ -165,6 +165,10 @@ describe("forecast tide", () => {
     // A masked feed hour at the window's start, past the series' first 12 hours, is not one the past window fills.
     const masked = hours.map((hour, index) => (index === 24 ? { ...hour, seaLevelM: null } : hour));
     expect(feedCoversWindow(masked, time, ring)).toBe(true);
+    // With the series' first 8 levels missing the feed's residual starts at the 21st hour: before that it is no hole.
+    const lateStart = hours.map((hour, index) => (index < 8 ? { ...hour, seaLevelM: null } : hour));
+    expect(feedCoversWindow(lateStart, hours[19].time, ring)).toBe(false);
+    expect(feedCoversWindow(lateStart, hours[30].time, ring)).toBe(true);
     // A ring hour missing later in the window does not send the report to the past window, which would lack it too.
     expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(true);
   });

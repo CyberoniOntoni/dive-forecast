@@ -217,7 +217,14 @@ function tauSweep(channels: readonly Channel[]): void {
     for (const item of channels) {
       // Only the hours with a head: in a series' first and last 12 hours (no feed residual) the forecast runs on the
       // harmonic tide with the head at 0 for every tau, which would only dilute the differences between them.
-      const withHead = new Set(residualLevels(item.hours).flatMap((level, i) => (level == null ? [] : [item.hours[i].time])));
+      // The ring level too, which may start later or end sooner than the site's own series (headUnknownTimes).
+      const ringAt = new Map(item.ring.map((entry) => [entry.time, entry.levelM]));
+      const withHead = new Set(
+        residualLevels(item.hours).flatMap((level, i) => {
+          const lagoon = ringAt.get(item.hours[i].time);
+          return level == null || lagoon == null || !Number.isFinite(lagoon) ? [] : [item.hours[i].time];
+        }),
+      );
       const forecast = forecastHours({
         hours: item.hours,
         inwardBearingDeg: item.bearing,

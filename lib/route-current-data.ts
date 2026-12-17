@@ -147,7 +147,8 @@ async function siteSource(site: Site, window: Window): Promise<SiteCurrent | nul
 
 /** The ocean model's current at a grid node. Null while the node has no cached series. */
 async function oceanSource(node: LatLon, window: Window): Promise<RouteCurrentSource | null> {
-  const fetched = await fetchMarine(node.lat, node.lon, { wait: false });
+  // Only the current is read here: no tide.
+  const fetched = await fetchMarine(node.lat, node.lon, { wait: false, tide: false });
   if (!fetched.ok) return null;
   const hours = fetched.hours.flatMap((hour) => oceanHour(hour, window));
   return hours.length > 0 ? { siteId: null, name: "open sea", hours } : null;

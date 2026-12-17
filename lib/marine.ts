@@ -126,7 +126,8 @@ export async function siteMarineHours(
   const seaward = await fetchMarine(point.lat, point.lon, options);
   if (!seaward.ok && seaward.pending) return seaward;
   if (seaward.ok && !marineSeriesStale(seaward.hours)) return usableMarine(seaward);
-  const fallback = await fetchMarine(fallbackLat, fallbackLon, options);
+  // Its tide is worked out at the site's own seaward point below, not at the ocean point.
+  const fallback = await fetchMarine(fallbackLat, fallbackLon, { ...options, tide: false });
   // The harmonic tide needs no feed, so a site on the atoll's ocean point keeps the tide at its own seaward point: the
   // ocean point can be across the atoll, where the tide runs up to about an hour apart.
   if (fallback.ok && !marineSeriesStale(fallback.hours)) {
@@ -171,6 +172,11 @@ export type FetchOptions = {
    * background, as the wave and wind points always do. Set for drift lenders, which are an extra a page can do without.
    */
   skipFailed?: boolean;
+  /**
+   * Leave the harmonic tide off the hours (true by default): for a caller that reads only the current, or that works
+   * the tide out at another point anyway, so its CPU and the tide memos are not spent on a point nobody reads.
+   */
+  tide?: boolean;
   /**
    * The long past window instead of the forecast week: REPORT_PAST_DAYS past days and 2 forecast days (today and
    * tomorrow), cached apart (prefix
@@ -218,7 +224,8 @@ export async function fetchMarine(lat: number, lon: number, options: FetchOption
   const fetched = await pointsFor(options).fetch(lat, lon, options);
   addSeriesReads(options.reads, readOf(fetched));
   // The harmonic tide at this point rides with the hours (MarineHour.tideM): the forecast's tide reads it.
-  return fetched.ok ? { ...fetched, hours: withHarmonicTide(lat, lon, fetched.hours) } : fetched;
+  if (!fetched.ok || options.tide === false) return fetched;
+  return { ...fetched, hours: withHarmonicTide(lat, lon, fetched.hours) };
 }
 
 /** What one fetch adds to a build's reads. */
