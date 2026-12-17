@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkModelRun, clearModelRuns, latestRunReadyAt, modelMetaUrl, runReadyAt } from "./model-runs";
+import { checkModelRun, checkModelRunWithin, clearModelRuns, latestRunReadyAt, modelMetaUrl, runReadyAt } from "./model-runs";
 
 const MINUTE = 60 * 1000;
 
@@ -43,8 +43,30 @@ describe("checkModelRun", () => {
     expect(await checkModelRun("meteofrance_wave", now)).toBe(1_797_400_000_000 + 10 * MINUTE);
   });
 
+  it("never goes back to an older run when a lagging server answers later", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ last_run_availability_time: 1_797_400_000 })));
+    const now = Date.now();
+    await checkModelRun("meteofrance_currents", now);
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ last_run_availability_time: 1_797_300_000 })));
+    expect(await checkModelRun("meteofrance_currents", now + 11 * MINUTE)).toBe(1_797_400_000_000 + 10 * MINUTE);
+    expect(latestRunReadyAt("meteofrance_currents")).toBe(1_797_400_000_000 + 10 * MINUTE);
+  });
+
   it("is null when the metadata was never read", async () => {
     vi.stubGlobal("fetch", async () => new Response("busy", { status: 503 }));
     expect(await checkModelRun("meteofrance_currents")).toBeNull();
+  });
+});
+
+describe("checkModelRunWithin", () => {
+  it("answers with what was known once the wait runs out, and learns the run when the read comes back", async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (answer = resolve)));
+    expect(await checkModelRunWithin("meteofrance_wave", 5)).toBeNull();
+    answer(new Response(JSON.stringify({ last_run_availability_time: 1_797_400_000 })));
+    await vi.waitFor(() => expect(latestRunReadyAt("meteofrance_wave")).toBe(1_797_400_000_000 + 10 * MINUTE));
+    // Known now: answered from memory, with no wait and no new read.
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("not asked")));
+    expect(await checkModelRunWithin("meteofrance_wave", 5)).toBe(1_797_400_000_000 + 10 * MINUTE);
   });
 });

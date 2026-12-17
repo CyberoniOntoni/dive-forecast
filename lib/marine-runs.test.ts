@@ -93,6 +93,18 @@ describe("refresh per SMOC run", () => {
     expect(series).toHaveLength(1);
   });
 
+  it("refreshes behind the response once the Maldives day turns, though the series is inside the TTL", async () => {
+    // 00:30 Maldives time; the series was fetched at 23:30, an hour ago, and holds the newest run.
+    vi.setSystemTime(Date.UTC(2026, 11, 16, 19, 30));
+    await cachePoint(4.35, 73.35, Date.UTC(2026, 11, 16, 18, 30));
+    const series = openMeteo({ runReadyAt: Date.UTC(2026, 11, 16, 6, 0) });
+    await (await import("./model-runs")).checkModelRun("meteofrance_currents");
+    const { fetchMarine } = await import("./marine");
+    // The page gets the copy it has at once; the next day's window comes in behind it, not at the next warm-up.
+    expect(await fetchMarine(4.35, 73.35)).toMatchObject({ ok: true, fetchedAt: Date.UTC(2026, 11, 16, 18, 30) });
+    await vi.waitFor(() => expect(series).toHaveLength(1));
+  });
+
   it("refreshes by age, as before, while the model metadata cannot be read", async () => {
     await cachePoint(4.4, 73.4, NOW - 5.5 * HOUR);
     await cachePoint(4.5, 73.5, NOW - 3 * HOUR);
@@ -154,6 +166,17 @@ describe("one request per grid cell", () => {
     vi.setSystemTime(NOW + 5 * HOUR);
     await fetchMarine(4.07, 73.07, WARM);
     expect(series).toHaveLength(2);
+  });
+
+  it("asks again for a point that shared a fetch whose answer came from another cell", async () => {
+    await cachePoint(4.11, 73.11, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    await cachePoint(4.12, 73.12, NOW - 5.5 * HOUR, "4.0417_73.0417");
+    // Open-Meteo now puts these points in the next cell along.
+    const series = openMeteo({ runReadyAt: null, cell: { latitude: 4.125, longitude: 73.125 } });
+    const { fetchMarine } = await import("./marine");
+    await Promise.all([fetchMarine(4.11, 73.11, WARM), fetchMarine(4.12, 73.12, WARM)]);
+    expect(series).toHaveLength(2);
+    expect(series.map((url) => new URL(url).searchParams.get("latitude")).sort()).toEqual(["4.11", "4.12"]);
   });
 
   it("never shares across points when a response names no cell", async () => {

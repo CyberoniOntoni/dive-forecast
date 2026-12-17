@@ -23,6 +23,11 @@ vi.mock("./sea-state", () => ({
   },
 }));
 
+const runChecks: string[] = [];
+vi.mock("./model-runs", () => ({
+  checkModelRun: async (model: string) => (runChecks.push(model), null),
+}));
+
 const { isWarmRequest, warmCaches, WARM_REFRESH_MS } = await import("./warm");
 const { WARM_HEADER, isWarmPath } = await import("./warm-path");
 

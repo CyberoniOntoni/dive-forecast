@@ -1,4 +1,4 @@
-import { inFlightPerRequest } from "./cloudflare";
+import { inFlightPerRequest, runInBackground } from "./cloudflare";
 import { fetchOpenMeteoJson } from "./marine";
 
 /**
@@ -42,14 +42,38 @@ export function checkModelRun(model: MarineModel, now = Date.now()): Promise<num
   if (running) return running;
   const check = fetchOpenMeteoJson(modelMetaUrl(model), "Model metadata")
     .then((body) => {
-      // A failed read keeps the last run learnt: a run once ready stays ready, so it is still a true lower bound.
-      const readyAt = runReadyAt(body) ?? last?.readyAt ?? null;
+      // A failed read keeps the last run learnt: a run once ready stays ready, so it is still a true lower bound. For the
+      // same reason the known run never goes back: for about ten minutes after a run Open-Meteo's servers disagree, and
+      // one that lags would otherwise make series fetched before the newer run look current again.
+      const readyAt = latest(runReadyAt(body), latestRunReadyAt(model));
       known.set(model, { checkedAt: Date.now(), readyAt });
       return readyAt;
     })
     .finally(() => inFlight.delete(model));
   inFlight.set(model, check);
   return check;
+}
+
+/**
+ * checkModelRun, waiting at most waitMs for it: a request that needs the run (a cold isolate's first page) must not sit
+ * through a slow metadata host's whole timeout. Past waitMs it gets what was known before, null when nothing was (the
+ * caller then refreshes by age, as before runs were known), and the check carries on behind the response.
+ */
+export function checkModelRunWithin(model: MarineModel, waitMs: number, now = Date.now()): Promise<number | null> {
+  const last = known.get(model);
+  if (last && now - last.checkedAt < CHECK_EVERY_MS) return Promise.resolve(last.readyAt);
+  const check = checkModelRun(model, now);
+  runInBackground(check);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<number | null>((resolve) => {
+    timer = setTimeout(() => resolve(latestRunReadyAt(model)), waitMs);
+  });
+  return Promise.race([check, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** The later of two run times, or whichever is known. */
+function latest(a: number | null, b: number | null): number | null {
+  return a == null ? b : b == null ? a : Math.max(a, b);
 }
 
 /** The model's metadata on the marine host (the same host the series come from). */

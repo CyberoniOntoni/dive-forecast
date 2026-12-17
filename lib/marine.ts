@@ -3,7 +3,7 @@ import path from "path";
 import { inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { cacheGet, cachePut } from "./cache-bucket";
 import { edgeRead, edgeWrite } from "./edge-cache";
-import { checkModelRun, latestRunReadyAt, type MarineModel } from "./model-runs";
+import { checkModelRunWithin, latestRunReadyAt, type MarineModel } from "./model-runs";
 import type { MarineHour } from "./types";
 
 const DEFAULT_CACHE_DIR = path.join(process.cwd(), "data", "marine-cache");
@@ -25,6 +25,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const EDGE_KEEP_MS = SMOC_STALE_MS;
 /** A point is checked again behind a response at most this often per isolate. */
 const REVALIDATE_EVERY_MS = 60 * 1000;
+/**
+ * How long a load waits to learn the model's newest run when its isolate does not know it yet. Series on a model run are
+ * normally hours past the 6-hour TTL, so without the run a cold isolate would read R2 for every point (and the warm-up
+ * would fetch them all again); a slow metadata host costs at most this, then the load goes by age.
+ */
+const RUN_CHECK_WAIT_MS = 2000;
 const MALDIVES_OFFSET_MS = 5 * 60 * 60 * 1000;
 const SEAWARD_KM = 3;
 /** Open-Meteo requests running at once. Hundreds of sites must not fire hundreds of requests together. */
@@ -399,40 +405,37 @@ export function pointFetcher<T>(source: PointSource<T>) {
     if (!cell) return ask();
     const inFlight = cellFetchesInFlight();
     const running = inFlight.get(cell);
-    if (running) return running;
+    // The shared answer is this point's only if it came from the cell it was grouped under: a point whose grid cell has
+    // moved (Open-Meteo's sea mask or grid changed) would otherwise be given, and learn, a neighbour's cell.
+    if (running) return running.then((shared) => (shared && shared.cell !== cell ? ask() : shared));
     const request = ask().finally(() => inFlight.delete(cell));
     inFlight.set(cell, request);
     return request;
   }
 
   async function fetchPoint(lat: number, lon: number, options: FetchOptions = {}): Promise<PointFetch<T>> {
+    // Know the model's newest run before judging a copy (the warm-up learns it first, so this is usually memory): a
+    // series is refreshed once per run, not by age, and judged by age alone every copy past the TTL looks due.
+    if (source.run && (workerEnv() || options.refreshOlderThanMs != null)) await checkModelRunWithin(source.run.model, RUN_CHECK_WAIT_MS);
     let cached = await readCached(lat, lon);
     if (cached) {
       const name = fileName(lat, lon);
-      // A copy past the TTL from this data centre's edge or this isolate's memory can be up to EDGE_KEEP_MS old while
-      // R2, which the hourly warm-up keeps under the TTL, holds a far newer one. R2 is read before such a copy is used
-      // (Open-Meteo is still only asked behind the response), so no page or map list is made from it.
+      // A due copy from this data centre's edge or this isolate's memory can be up to EDGE_KEEP_MS old while R2, which
+      // the hourly warm-up keeps current, holds a newer one. R2 is read before such a copy is used (Open-Meteo is still
+      // only asked behind the response), so no page or map list is made from it.
       if (workerEnv() && isDue(cached, CACHE_TTL_MS) && !readFromR2().has(name)) cached = (await readR2(name, cached)) ?? cached;
       const limit = options.refreshOlderThanMs;
-      if (limit != null) {
-        // The warm-up learns the model's newest run first, so it refreshes a series once per run, not by age.
-        if (source.run) await checkModelRun(source.run.model);
-        if (isDue(cached, limit)) {
-          const latest = newest(await revalidate(lat, lon, limit), cached)!;
-          return { ok: true, hours: latest.hours, fetchedAt: latest.fetchedAt, stale: seriesOld(latest) };
-        }
+      if (limit != null && isDue(cached, limit)) {
+        const latest = newest(await revalidate(lat, lon, limit), cached)!;
+        return { ok: true, hours: latest.hours, fetchedAt: latest.fetchedAt, stale: seriesOld(latest) };
       }
       const checkedLately = Date.now() - (lastRevalidated.get(name) ?? 0) < REVALIDATE_EVERY_MS;
-      if (Date.now() - cached.fetchedAt > CACHE_TTL_MS && !checkedLately) {
+      // Behind the response, once a minute per point and isolate, while the copy is due: past the TTL, or for a series on
+      // a model run, once a newer run is ready or the Maldives day has turned. The first visitor after either then
+      // brings the new series in, so later requests stop reading R2 for it well before the next warm-up.
+      if (isDue(cached, CACHE_TTL_MS) && !checkedLately) {
         lastRevalidated.set(name, Date.now());
-        // Behind the response: past the TTL a series is only fetched again if the model has a newer run (or none is known).
-        const behind = cached;
-        runInBackground(
-          (async () => {
-            if (source.run) await checkModelRun(source.run.model);
-            if (isDue(behind, CACHE_TTL_MS)) await revalidate(lat, lon, CACHE_TTL_MS);
-          })(),
-        );
+        runInBackground(revalidate(lat, lon, CACHE_TTL_MS));
       }
       return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: seriesOld(cached) };
     }

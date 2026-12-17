@@ -396,7 +396,7 @@ describe("on a Cloudflare worker", () => {
       newRequest(env);
       // Only DATA has it (before the move): served from there with no Open-Meteo call, and not copied.
       expect(await fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt });
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(seriesRequests(fetchSpy)).toBe(0);
       await Promise.all(background);
       expect(cache.objects.has(key)).toBe(false);
       // A fresh fetch is written to CACHE only.
@@ -448,10 +448,11 @@ describe("on a Cloudflare worker", () => {
       newRequest(env);
       const result = await fetchMarine(4, 73);
       expect(result).toMatchObject({ ok: true, fetchedAt: old });
-      // Past the 6-hour TTL: the refresh runs under waitUntil so the worker keeps it alive after the response.
-      expect(background).toHaveLength(1);
+      // Past the 6-hour TTL (the model's run is unknown, its metadata offline): the refresh runs under waitUntil, beside
+      // the model-run check, so the worker keeps both alive after the response.
+      expect(background).toHaveLength(2);
       await Promise.all(background);
-      expect(fetchSpy).toHaveBeenCalled();
+      expect(seriesRequests(fetchSpy)).toBeGreaterThan(0);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -475,7 +476,7 @@ describe("on a Cloudflare worker", () => {
       await bucket.put(key, JSON.stringify({ fetchedAt: due, hours }));
       newRequest(env);
       expect(await fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: due });
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(seriesRequests(fetchSpy)).toBe(0);
       const reads: string[] = [];
       const get = bucket.get.bind(bucket);
       bucket.get = (name) => (reads.push(name), get(name));
@@ -585,7 +586,7 @@ describe("on a Cloudflare worker", () => {
       expect(await (await import("./marine")).fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: recent, stale: false });
       await Promise.all(background);
       expect(reads).toEqual([key, key]);
-      expect(fetch).not.toHaveBeenCalled();
+      expect(seriesRequests(fetch as unknown as ReturnType<typeof vi.fn>)).toBe(0);
       vi.resetModules();
       newRequest(env);
       expect(await (await import("./marine")).fetchMarine(4, 73)).toMatchObject({ ok: true, fetchedAt: recent });

@@ -13,8 +13,8 @@ const WAVE_ENDPOINT = "https://marine-api.open-meteo.com/v1/marine";
 export type WaveComponent = { heightM: number; fromDeg: number; periodS: number | null };
 
 /**
- * One hour of Open-Meteo's wave model at a point. Open-Meteo's best match around the Maldives is Météo-France MFWAM,
- * about 9 km. Each component is null when the model has no value for that hour.
+ * One hour of Open-Meteo's wave model at a point: Météo-France MFWAM, about 9 km, which is Open-Meteo's best match
+ * around the Maldives. Each component is null when the model has no value for that hour.
  */
 export type WaveHour = {
   time: string;
@@ -64,6 +64,9 @@ async function requestWaves(lat: number, lon: number): Promise<RequestedSeries<W
       "wind_wave_direction",
       "wind_wave_period",
     ].join(","),
+    // Named, not best match: the series is refreshed on MFWAM's runs (wavePoints' run), so every hour must be MFWAM's.
+    // It is what best match gives here for these eight days anyway.
+    models: "meteofrance_wave",
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     // The same days as the current series, so every forecast hour has its sea state.
@@ -72,7 +75,7 @@ async function requestWaves(lat: number, lon: number): Promise<RequestedSeries<W
   });
   const body = await fetchOpenMeteoJson(`${WAVE_ENDPOINT}?${params.toString()}`, "Wave");
   const hours = body == null ? null : waveHoursFromApi(body);
-  // No cell: best match can mix wave models, so one response's grid cell does not vouch for its neighbours.
+  // No cell: eight wave points spread round each outline rarely share one, so grouping them would save little.
   return hours && { hours };
 }
 
