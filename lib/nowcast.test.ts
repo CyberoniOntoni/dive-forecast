@@ -50,7 +50,7 @@ describe("nowcastHourWall", () => {
     expect(nowcastHourWall("2026-09-23T23:45")).toBe("2026-09-24T00:00");
   });
 
-  it("picks the same hour as nearestForecastHour", () => {
+  it("picks the same hour as nearestForecastHour where the series holds every hour", () => {
     for (const wall of ["2026-09-23T10:05", "2026-09-23T10:30", "2026-09-23T10:50"]) {
       expect(nearestForecastHour(hours, nowcastHourWall(wall))?.time).toBe(nearestForecastHour(hours, wall)?.time);
     }

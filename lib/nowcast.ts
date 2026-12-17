@@ -157,7 +157,8 @@ async function nowcastOne(
   // The map never waits for a first fetch (options.wait false): a site with no cache yet shows no forecast until its
   // fetch lands. The scheduled warm-up waits, and refreshes series that are nearly due.
   const loaded = await loadSite(site, mates, atoll, reports, options);
-  const hour = nearestForecastHour(loaded.hours, maldivesWall);
+  // The hour on the dot, as a saved list keeps it (nowcastHourWall), so Node and a worker pick the same one.
+  const hour = nearestForecastHour(loaded.hours, nowcastHourWall(maldivesWall));
   const hasHours = loaded.hours.length > 0;
   return {
     siteId: site.id,
