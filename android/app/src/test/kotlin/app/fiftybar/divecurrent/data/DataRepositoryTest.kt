@@ -88,6 +88,21 @@ class DataRepositoryTest {
   }
 
   @Test
+  fun `asks for the place names once a day, not each time the map opens`() = runTest {
+    val names = """{"attribution":"t","atolls":[{"name":"Baa Atoll","lat":5.2,"lon":73.0}],"islands":[]}"""
+    server.enqueue(reply(200, names))
+    assertFalse(repository.placeNamesLoaded().fromCache)
+    // Opened again: the fresh copy, no request.
+    assertEquals("Baa Atoll", repository.placeNamesLoaded().value.atolls.single().name)
+    assertEquals(1, server.requestCount)
+    // A day old: asked again, and the copy stands in (as no signal) when that fails.
+    dao.rows["place-names"] = CachedBody("place-names", names, savedAt = 1_000L - DataRepository.PLACE_NAMES_FRESH_MS)
+    server.enqueue(reply(503, "down"))
+    assertTrue(repository.placeNamesLoaded().fromCache)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun `keeps each Atlas tile and draws it again without signal`() = runTest {
     server.enqueue(reply(200, "[]"))
     assertEquals("[]", repository.atlasTile("reef-outline", "4.00_73.25.json"))

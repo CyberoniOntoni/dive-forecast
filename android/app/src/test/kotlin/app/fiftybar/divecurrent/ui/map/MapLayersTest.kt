@@ -15,13 +15,13 @@ class MapLayersTest {
     val street = MapLayers(base = BaseMap.Street, overlays = setOf(MapOverlay.Seamarks, MapOverlay.ReefZones, MapOverlay.BottomTypes))
     assertEquals(listOf(STREET_CREDIT, SEAMARKS_CREDIT, AtlasOverlay.CREDIT, DATA_CREDIT), street.credits(imagery = true))
     assertEquals(listOf(DATA_CREDIT), MapLayers(base = BaseMap.None, overlays = emptySet()).credits())
-    // Island names from OpenStreetMap, credited while they show (on by default).
-    val names = MapLayers(overlays = setOf(MapOverlay.Names))
-    // OpenStreetMap only once the file has island names: the atoll names alone are the catalog's.
-    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), names.credits())
-    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT, PLACE_NAMES_CREDIT), names.credits(islandNames = true))
-    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), MapLayers(overlays = emptySet()).credits(islandNames = true))
-    assertEquals(true, MapLayers().names)
+    // Island names from OpenStreetMap, credited while they show (on by default), and only once the file has some: the
+    // atoll names alone are the catalog's.
+    val islands = MapLayers(overlays = setOf(MapOverlay.IslandNames))
+    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), islands.credits())
+    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT, PLACE_NAMES_CREDIT), islands.credits(namesLoaded = true))
+    assertEquals(listOf(SATELLITE_CREDIT, DATA_CREDIT), MapLayers(overlays = setOf(MapOverlay.AtollNames)).credits(namesLoaded = true))
+    assertEquals(true, MapLayers().atollNames && MapLayers().islandNames)
   }
 
   @Test

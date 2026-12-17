@@ -184,12 +184,14 @@ fun MapScreen(
     }
   val flowState by flow.state.collectAsStateWithLifecycle()
   LaunchedEffect(layers.flow) { flow.setOn(layers.flow) }
-  // The island and atoll names, read once the overlay is on. Without signal the phone's copy shows meanwhile (or none),
-  // and the server is asked again every so often while the overlay stays on, so a newer file comes once the phone has
-  // signal; a server without the file (404) is not asked again until the overlay is switched on again.
+  // The island and atoll names, read once either name layer is on (the phone's copy while it is under a day old). Without
+  // signal the phone's copy shows meanwhile (or none), and the server is asked again every so often while a name layer
+  // stays on, so a newer file comes once the phone has signal; a server without the file (404) is not asked again until
+  // a name layer is switched on again.
   var placeNames by remember { mutableStateOf<List<PlaceLabel>>(emptyList()) }
-  LaunchedEffect(layers.names) {
-    while (layers.names) {
+  val namesOn = layers.atollNames || layers.islandNames
+  LaunchedEffect(namesOn) {
+    while (namesOn) {
       try {
         val loaded = repository.placeNamesLoaded()
         placeNames = PlaceNames.labels(loaded.value)
@@ -367,7 +369,7 @@ fun MapScreen(
         onTap = shelter::tap,
         atlas = atlasState.shapes,
         focus = focus,
-        placeNames = if (layers.names) placeNames else emptyList(),
+        placeNames = placeNames.filter { if (it.atoll) layers.atollNames else layers.islandNames },
         // Under the list the map is hidden: its arrows hold still rather than animate unseen.
         reducedMotion = reducedMotion || listShown || covered,
         highlight = peekSite?.siteId ?: highlight,
@@ -393,7 +395,7 @@ fun MapScreen(
             imagery = savedImageryBoxes().isNotEmpty(),
             atlasZoomedOut = atlasState.zoomedOut,
             flow = flowState,
-            islandNames = placeNames.any { !it.atoll },
+            namesLoaded = placeNames.any { !it.atoll },
           )
         }
         if (layers.shelter) {

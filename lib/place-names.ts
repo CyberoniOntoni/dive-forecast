@@ -1,7 +1,7 @@
 /**
- * The map's "Place names" overlay: atoll names zoomed out, island names zoomed in. The names are a static file,
- * public/overlays/place-names.json (npm run place-names), read by the web map (lib/map-layers.ts) and the Android app
- * (domain/PlaceNames.kt), so both show the same names at the same zooms.
+ * The map's two name layers: "Atoll names" zoomed out and "Island names" zoomed in, each switched on or off on its own.
+ * The names are a static file, public/overlays/place-names.json (npm run place-names), read by the web map
+ * (lib/place-names-layer.ts) and the Android app (domain/PlaceNames.kt), so both show the same names at the same zooms.
  */
 
 export const PLACE_NAMES_PATH = "/overlays/place-names.json";
@@ -55,17 +55,23 @@ export function drawableName(name: string): boolean {
   return true;
 }
 
+/** The two name layers: the atolls' names and the islands'. */
+export type PlaceNameKind = "atolls" | "islands";
+
 /**
- * The names a map at `zoom` shows, biggest first (the order the label placement keeps them in when they collide). A file
- * with no island names (one made with `--atolls-only` before any island run) keeps the atoll names at every zoom, so
- * zooming in never empties the map of names. Blank names are left out, as the Android app does.
+ * The names of one layer a map at `zoom` shows, biggest first (the order the label placement keeps them in when they
+ * collide): atoll names below ISLAND_NAMES_FROM_ZOOM, island names from it, each from its own zoom. Blank names are left
+ * out, as the Android app does.
  */
-export function namesAtZoom(names: Pick<PlaceNames, "atolls" | "islands">, zoom: number): (AtollName | IslandName)[] {
-  const islands = names.islands.filter((island) => island.name.trim());
-  if (zoom < ISLAND_NAMES_FROM_ZOOM || islands.length === 0) {
+export function namesAtZoom(names: Pick<PlaceNames, "atolls" | "islands">, kind: PlaceNameKind, zoom: number): (AtollName | IslandName)[] {
+  if (kind === "atolls") {
+    if (zoom >= ISLAND_NAMES_FROM_ZOOM) return [];
     return names.atolls.filter((atoll) => atoll.name.trim()).sort((a, b) => (b.areaHa ?? 0) - (a.areaHa ?? 0));
   }
-  return islands.filter((island) => islandShownFrom(island) <= zoom).sort((a, b) => b.areaHa - a.areaHa);
+  if (zoom < ISLAND_NAMES_FROM_ZOOM) return [];
+  return names.islands
+    .filter((island) => island.name.trim() && islandShownFrom(island) <= zoom)
+    .sort((a, b) => b.areaHa - a.areaHa);
 }
 
 /** The zoom an island name shows from: the file's, kept to the three steps (the Android app keeps it the same way). */
@@ -77,32 +83,71 @@ export function isAtollName(name: AtollName | IslandName): name is AtollName {
   return !("minZoom" in name);
 }
 
+/** Atoll names longer than this are drawn on two lines (the app splits them the same way); island names never are. */
+export const ONE_LINE_CHARS = 16;
+
+/**
+ * The lines a name is drawn on: one, or for a long atoll name two, split at the space nearest its middle
+ * ("Thiladhunmathi and" / "Miladhunmadulu").
+ */
+export function labelLines(name: AtollName | IslandName): string[] {
+  const text = name.name;
+  if (!isAtollName(name) || text.length <= ONE_LINE_CHARS) return [text];
+  let split = -1;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === " " && (split < 0 || Math.abs(index - text.length / 2) < Math.abs(split - text.length / 2))) split = index;
+  }
+  return split < 0 ? [text] : [text.slice(0, split), text.slice(split + 1)];
+}
+
 export type ScreenPoint = { x: number; y: number };
+/** A box on screen, in px from the map's top left corner. */
+export type ScreenBox = { left: number; top: number; right: number; bottom: number };
 export type LabelSize = { width: number; height: number };
 
 /**
- * Keeps the labels that fit on screen without touching one already kept, in the order given (so the first win), each
- * centred on its point and `gap` px clear of the others. A label hanging off the screen's edge is left out too: it would
- * only show part of a name.
+ * How far a label may move off its point, in px: past a pin's or a bubble's half width (22 px) and the 6 px gap labels
+ * keep, so a name whose point a
+ * pin covers (a lagoon's middle, where an atoll's sites merge into one bubble) can sit just above or below it. The app's
+ * map moves its names as far (domain/PlaceNames.kt LABEL_SHIFT_EM).
+ */
+export const LABEL_SHIFT_PX = 28;
+
+/**
+ * Keeps the labels that fit on screen without touching one already kept or anything in `keepClear` (the dive pins and
+ * their bubbles, which always win), in the order given (so the first win), each `gap` px clear of the others. A label
+ * sits centred on its point, else just above it, else just below it (its near edge LABEL_SHIFT_PX off the point), the
+ * first of these that is clear; with none clear it is left out. A label hanging off the screen's edge is left out too:
+ * it would only show part of a name.
  */
 export function placeLabels<T extends { lat: number; lon: number }>(
   items: readonly T[],
   project: (lat: number, lon: number) => ScreenPoint,
   size: (item: T) => LabelSize,
   screen: LabelSize,
+  keepClear: readonly ScreenBox[] = [],
   gap = 6,
-): T[] {
-  const kept: { item: T; left: number; top: number; right: number; bottom: number }[] = [];
+): { item: T; dy: number }[] {
+  const kept: { item: T; dy: number; box: ScreenBox }[] = [];
+  const touches = (box: ScreenBox, other: ScreenBox) =>
+    box.left < other.right + gap && other.left < box.right + gap && box.top < other.bottom + gap && other.top < box.bottom + gap;
+  const clear = (box: ScreenBox) =>
+    box.left >= 0 &&
+    box.top >= 0 &&
+    box.right <= screen.width &&
+    box.bottom <= screen.height &&
+    !keepClear.some((other) => touches(box, other)) &&
+    !kept.some((other) => touches(box, other.box));
   for (const item of items) {
     const at = project(item.lat, item.lon);
     const { width, height } = size(item);
-    const box = { left: at.x - width / 2, top: at.y - height / 2, right: at.x + width / 2, bottom: at.y + height / 2 };
-    if (box.left < 0 || box.top < 0 || box.right > screen.width || box.bottom > screen.height) continue;
-    const clash = kept.some(
-      (other) =>
-        box.left < other.right + gap && other.left < box.right + gap && box.top < other.bottom + gap && other.top < box.bottom + gap,
-    );
-    if (!clash) kept.push({ item, ...box });
+    const shift = height / 2 + LABEL_SHIFT_PX;
+    for (const dy of [0, -shift, shift]) {
+      const box = { left: at.x - width / 2, top: at.y + dy - height / 2, right: at.x + width / 2, bottom: at.y + dy + height / 2 };
+      if (!clear(box)) continue;
+      kept.push({ item, dy, box });
+      break;
+    }
   }
-  return kept.map((entry) => entry.item);
+  return kept.map(({ item, dy }) => ({ item, dy }));
 }
