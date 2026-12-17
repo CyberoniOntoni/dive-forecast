@@ -389,6 +389,22 @@ function gridValue(grid: TideTable["grid"], ref: number, lat: number, lon: numbe
   return { re: mix((c) => c.re), im: mix((c) => c.im) };
 }
 
+/**
+ * The smallest of the lattice's reference amplitudes at the gauges, metres. tideConstantsAt divides by these, so a
+ * gauge in a cell where a reference nearly cancels (M4's phase swings round between nodes near the equator) would
+ * scale that species at every point by however small it is.
+ */
+export function smallestGaugeReference(table: TideTable): number {
+  let smallest = Infinity;
+  for (const gauge of table.gauges) {
+    table.grid.refs.forEach((_, ref) => {
+      const value = gridValue(table.grid, ref, gauge.lat, gauge.lon);
+      smallest = Math.min(smallest, Math.hypot(value.re, value.im));
+    });
+  }
+  return smallest;
+}
+
 /** The short-period names per table: one array, shared by every point's constants (thousands are memoised). */
 const shortNames = new WeakMap<TideTable, string[]>();
 

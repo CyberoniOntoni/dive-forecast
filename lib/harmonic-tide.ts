@@ -1,6 +1,6 @@
 import { dataFileReady, readDataFileIfPresent } from "./data-files";
 import { parseWall } from "./forecast";
-import { FIT_CONSTITUENTS, tideConstantsAt, tideResiduals, type TideConstants, type TideTable } from "./tide";
+import { FIT_CONSTITUENTS, gridReference, smallestGaugeReference, tideConstantsAt, tideResiduals, type TideConstants, type TideTable } from "./tide";
 import type { MarineHour } from "./types";
 
 /**
@@ -61,6 +61,9 @@ const numbers = (value: unknown, length: number) =>
 const axis = (value: unknown) =>
   Array.isArray(value) && value.length > 0 && value.every((item, index) => isNumber(item) && (index === 0 || item > value[index - 1]));
 
+/** The smallest reference amplitude at a gauge a table may have, metres (smallestGaugeReference). */
+const GAUGE_REFERENCE_FLOOR_M = 0.0005;
+
 /** The whole shape the tide is worked out from, so a table that does not fit is never half used. */
 export function isTideTable(value: unknown): value is TideTable {
   if (!value || typeof value !== "object") return false;
@@ -82,6 +85,8 @@ export function isTideTable(value: unknown): value is TideTable {
   const grid = candidate.grid;
   if (!gaugesFit || !grid || !axis(grid.lats) || !axis(grid.lons)) return false;
   if (!Array.isArray(grid.refs) || !grid.refs.every((ref) => KNOWN.has(ref))) return false;
+  // Every species' reference the constants are carried by: one left out would keep a gauge's phase unchanged everywhere.
+  if (!names.every((name) => { const ref = gridReference(name); return ref == null || grid.refs.includes(ref); })) return false;
   const layers = (value: unknown, positive = false) =>
     Array.isArray(value) &&
     value.length === grid.refs.length &&
@@ -92,7 +97,9 @@ export function isTideTable(value: unknown): value is TideTable {
         layer.every((row) => numbers(row, grid.lons.length) && (!positive || (row as number[]).every((item) => item > 0))),
     );
   // The lattice's amplitudes divide (the ratio carrying a gauge's constants to a point), so none may be 0.
-  return layers(grid.amplitudeM, true) && layers(grid.phaseDeg);
+  if (!layers(grid.amplitudeM, true) || !layers(grid.phaseDeg)) return false;
+  // Nor may their interpolated value at a gauge come close to 0 (smallestGaugeReference): 1.5 mm in the fitted table.
+  return smallestGaugeReference(candidate as TideTable) >= GAUGE_REFERENCE_FLOOR_M;
 }
 
 /** Short-period tidal constants at a point (lib/tide.ts tideConstantsAt), or null without the table. */
@@ -150,7 +157,7 @@ function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float6
   const firstMs = parseWall(hours[0].time);
   const lastMs = parseWall(hours[hours.length - 1].time);
   // Whole: every hour of the span once, in order (a repeated hour beside a missing one keeps the count).
-  let whole = Number.isFinite(firstMs) && Number.isFinite(lastMs) && Math.round((lastMs - firstMs) / HOUR_MS) + 1 === hours.length;
+  let whole = Number.isFinite(firstMs) && Number.isFinite(lastMs) && lastMs - firstMs === (hours.length - 1) * HOUR_MS;
   for (let index = 1; whole && index < hours.length - 1; index += 1) {
     whole = parseWall(hours[index].time) - firstMs === index * HOUR_MS;
   }

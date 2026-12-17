@@ -72,6 +72,17 @@ describe("harmonic tide", () => {
     const noM2 = copy();
     noM2.constituents[noM2.constituents.indexOf("M2")] = "Sa";
     expect(isTideTable(noM2)).toBe(false);
+    const noS2Layer = copy();
+    const s2 = noS2Layer.grid.refs.indexOf("S2");
+    noS2Layer.grid.refs.splice(s2, 1);
+    noS2Layer.grid.amplitudeM.splice(s2, 1);
+    noS2Layer.grid.phaseDeg.splice(s2, 1);
+    expect(isTideTable(noS2Layer)).toBe(false);
+    // M4 near 0 all over the lattice: the gauges' M4 would be scaled up at every point.
+    const faintM4 = copy();
+    const m4 = faintM4.grid.refs.indexOf("M4");
+    faintM4.grid.amplitudeM[m4] = faintM4.grid.amplitudeM[m4].map((row) => row.map(() => 0.0001));
+    expect(isTideTable(faintM4)).toBe(false);
     const zeroCell = copy();
     zeroCell.grid.amplitudeM[0][0][0] = 0;
     expect(isTideTable(zeroCell)).toBe(false);
@@ -172,6 +183,17 @@ describe("forecast tide", () => {
     const tided = withHarmonicTide(4.2, 73.45, broken);
     expect(tided[11].tideM).toBe(whole[10].tideM);
     expect(tided[12].tideM).toBe(whole[12].tideM);
+  });
+
+  it("does not share a series' tide with one whose last hour is off the hour", () => {
+    const offEnd = week("2026-10-05T00:00", 2);
+    offEnd[1] = { ...offEnd[1], time: "2026-10-05T01:20" };
+    const off = withHarmonicTide(4.2, 73.45, offEnd)[1].tideM as number;
+    const onHour = withHarmonicTide(4.2, 73.45, week("2026-10-05T00:00", 2))[1].tideM as number;
+    // Within the nodal factors' change between a two-hour span and a week; 20 minutes off is centimetres.
+    const expected = withHarmonicTide(4.2, 73.45, week())[1].tideM as number;
+    expect(onHour).toBeCloseTo(expected, 3);
+    expect(Math.abs(off - expected)).toBeGreaterThan(0.005);
   });
 
   it("falls back to the feed's sea level when any hour lacks the harmonic tide", () => {

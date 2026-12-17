@@ -182,10 +182,13 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
           return null;
         }
         // The same shared drift the channel's own forecast uses (checkedMarine).
-        if (marine.fromFallback) return { channel, hours: channelTide(channel, mates, owner, deg, marine.hours), deg };
+        if (marine.fromFallback) {
+          const hours = channelTide(channel, mates, owner, deg, marine.hours);
+          return { channel, hours, deg, noHead: headElsewhere(marine) };
+        }
         const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, own);
         if (shared.pending) pending = true;
-        return { channel, hours: shared.hours, deg };
+        return { channel, hours: shared.hours, deg, noHead: false };
       }),
     );
     const loadedChannels = fetched.filter((item) => item != null);
@@ -199,7 +202,9 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
     // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
     const sources = balancedSources([
       ...(rim ? openRim(canonical.id, porous, rim) : porous),
-      ...loadedChannels.map((item, index) => channelSource(item.channel, item.hours, item.deg, ring.level, weights[index])),
+      ...loadedChannels.map((item, index) =>
+        channelSource(item.channel, item.hours, item.deg, item.noHead ? undefined : ring.level, weights[index]),
+      ),
     ]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources, reads });
     return { sources, reads };
@@ -303,8 +308,27 @@ function replayAllowsHigh(): boolean {
   }
 }
 
+/**
+ * Whether a fallback series' head would be another place's: siteMarineHours puts the harmonic tide at the site's own
+ * seaward point on the atoll's ocean-point series, but the head reads that series' feed level, which can be across the
+ * atoll, up to an hour apart in tide. Such a site runs on the tide and push alone, with no head (as with no ring level).
+ * Without a harmonic tide both are the ocean point's and still agree.
+ */
+function headElsewhere(marine: Extract<MarineFetch, { ok: true }>): boolean {
+  return marine.fromFallback === true && marine.hours.length > 0 && marine.hours.every((hour) => hour.tideM != null);
+}
+
 type CheckedMarine =
-  | { ok: true; bearing: number; bearingSource: BearingSource; hours: MarineHour[]; fetchedAt: number; stale: boolean }
+  | {
+      ok: true;
+      bearing: number;
+      bearingSource: BearingSource;
+      hours: MarineHour[];
+      fetchedAt: number;
+      stale: boolean;
+      /** The head would be another place's (headElsewhere): no ring level for it. */
+      noHead: boolean;
+    }
   | { ok: false; bearing: number | null; bearingSource: BearingSource | null };
 
 /** Inward bearing and marine fetch. No cache is not ok. A stale series still has hours. A missing atoll has no bearing. */
@@ -337,6 +361,7 @@ async function checkedMarine(
     hours,
     fetchedAt: marine.fetchedAt,
     stale: marine.stale || marineSeriesStale(marine.hours),
+    noHead: headElsewhere(marine),
   };
 }
 
@@ -418,7 +443,7 @@ export async function loadSite(
     hours: marine.hours,
     inwardBearingDeg: marine.bearing,
     reports: axisReportsOnBearing(reports, marine.bearing),
-    ringLevel: await ringLevelFor(route.route, atoll, options),
+    ringLevel: marine.noHead ? undefined : await ringLevelFor(route.route, atoll, options),
     ...sectionInput(flow),
     ...(allowHigh ? {} : { allowHighConfidence: false }),
   });
@@ -471,7 +496,7 @@ export async function reportTideForSite(
   if (!marine.ok) return null;
   const slopeWindowM = residualSlopeWindow(marine.hours, time);
   if (!slopeWindowM) return null;
-  const ring = await ringLevelFor(siteRoute(flow, mates, marine.bearing).route, atoll, options);
+  const ring = marine.noHead ? undefined : await ringLevelFor(siteRoute(flow, mates, marine.bearing).route, atoll, options);
   return {
     headWindowM: headWindowAt(marine.hours, time, ring),
     slopeWindowM,

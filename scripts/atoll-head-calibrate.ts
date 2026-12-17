@@ -131,7 +131,8 @@ async function loadChannels(): Promise<{ channels: Channel[]; atolls: number }> 
       const marine = await siteMarineHours(site.lat, site.lon, deg, outside.lat, outside.lon, {
         seawardKm: seawardKmFor(site.id),
       });
-      if (!marine.ok) continue;
+      // A fallback series is the ocean point's: its feed level, which the head reads, is not this channel's.
+      if (!marine.ok || marine.fromFallback) continue;
       const residual = residualLevels(marine.hours);
       const head = marine.hours.map((hour, index) => {
         const lagoon = ringAt.get(hour.time);
