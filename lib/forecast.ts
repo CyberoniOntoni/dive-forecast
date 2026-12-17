@@ -1493,21 +1493,22 @@ export function headWindowAt(
  * with a report (headWindowAt) is known through it. The harmonic tide covers every hour, but the head is a difference
  * of feed levels, which has no 25-hour mean in a series' first and last 12 hours; there it is taken as 0.
  */
-export function feedCoversWindow(hours: readonly MarineHour[], time: string, ringLevel: readonly RingLevel[]): boolean {
+export function feedCoversWindow(hours: readonly MarineHour[], time: string): boolean {
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs)) return false;
-  // The window's first head needs that hour's level, and the ring's (whose series may start later than the site's);
-  // the hour before only evens it onto real time (onRealTime). Only the start: a report too old for the week's series
-  // misses it there, which the long past window fills, while a hole later in the window (a masked hour) is one the
-  // past window would not fill either, and waiting on it would save a hindcast where the week's forecast stands.
+  // The window's first head needs that hour's level; the hour before only evens it onto real time (onRealTime). Only
+  // the start: a report too old for the week's series misses it there, which the long past window fills, while a hole
+  // later in the window (a masked hour) is one the past window would not fill either, and waiting on it would save a
+  // hindcast where the week's forecast stands. The ring's level is not asked for: its series starts later than the
+  // site's only when the warm-up refreshed the ring points over a new day before the site's own point, and the past
+  // window would then turn a report the week's series forecast into a hindcast, after a wait on cold fetches, for the
+  // first few hours of its head.
   const index = nearestIndex(hours, reportMs - WINDOW_HALF_HOURS * HOUR_MS, HOUR_MATCH_MS);
   if (index < 0) return false;
   // A hole once the feed's residual has begun is a masked hour, the past window's too. Before it (the series' first
   // 12 hours, more when its first levels are missing) the past window has the hour.
   const residual = residualSeries(hours);
-  if (residual[index] == null && !residual.slice(0, index).some((level) => level != null)) return false;
-  const lagoon = ringLevel.find((item) => item.time === hours[index].time)?.levelM;
-  return lagoon != null && Number.isFinite(lagoon);
+  return residual[index] != null || residual.slice(0, index).some((level) => level != null);
 }
 
 /** Through-flow at the hour nearest `time`, in slope units, to save with a report. Null when that hour is missing. */

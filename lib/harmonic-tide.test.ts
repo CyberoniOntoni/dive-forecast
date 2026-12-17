@@ -157,23 +157,19 @@ describe("forecast tide", () => {
     expect(residualRangeAt(hours, hours[0].time)).toBe(residualRangeAt(hours, hours[12].time));
   });
 
-  it("counts a ringed site's window as known only where the ring level reaches its start too", () => {
+  it("counts a ringed site's window as known where the site's own feed reaches its start", () => {
     // The feed here is a tide of its own, so its residual is known from the 13th hour.
     const hours = week().map((hour, index) => ({ ...hour, seaLevelM: 0.5 + 0.3 * Math.sin((2 * Math.PI * index) / 12.42) }));
     const time = hours[30].time;
-    const ring = hours.map((hour) => ({ time: hour.time, levelM: 0 }));
-    expect(feedCoversWindow(hours, time, ring)).toBe(true);
-    expect(feedCoversWindow(hours, time, ring.slice(25))).toBe(false);
-    expect(feedCoversWindow(hours, hours[15].time, ring)).toBe(false);
+    expect(feedCoversWindow(hours, time)).toBe(true);
+    expect(feedCoversWindow(hours, hours[15].time)).toBe(false);
     // A masked feed hour at the window's start, past the series' first 12 hours, is not one the past window fills.
     const masked = hours.map((hour, index) => (index === 24 ? { ...hour, seaLevelM: null } : hour));
-    expect(feedCoversWindow(masked, time, ring)).toBe(true);
+    expect(feedCoversWindow(masked, time)).toBe(true);
     // With the series' first 8 levels missing the feed's residual starts at the 21st hour: before that it is no hole.
     const lateStart = hours.map((hour, index) => (index < 8 ? { ...hour, seaLevelM: null } : hour));
-    expect(feedCoversWindow(lateStart, hours[19].time, ring)).toBe(false);
-    expect(feedCoversWindow(lateStart, hours[30].time, ring)).toBe(true);
-    // A ring hour missing later in the window does not send the report to the past window, which would lack it too.
-    expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(true);
+    expect(feedCoversWindow(lateStart, hours[19].time)).toBe(false);
+    expect(feedCoversWindow(lateStart, hours[30].time)).toBe(true);
   });
 
   it("drops another point's tide where it cannot work one out", () => {
