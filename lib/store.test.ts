@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addReport, addUserSite, findSite, forecastReportsForFlow, listMergedSites, mutateStore, readStore, saveRating, setStoreDir, setStorePath } from "./store";
+import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readStore, saveRating, setStoreDir, setStorePath } from "./store";
 import { UNSEEDED_ATOLL_ID, type Report, type Site } from "./types";
 
 // The store under test lives in a fresh temp dir per test, never in data/ (CLAUDE.md § Tests layout).
@@ -61,6 +61,10 @@ describe("forecastReportsForFlow", () => {
     expect(ids(channel)).toEqual(["a", "b"]);
     expect(ids(follower)).toEqual(["a", "b"]);
     expect(ids(other)).toEqual(["c"]);
+    // For a whole list at once, the same reports in the same order.
+    const pin = { ...sampleSite("pin"), sourceUrl: "user", flowFromSiteId: "channel" };
+    const list = [...sites, pin];
+    expect(forecastReportsForFlows(list, sites)).toEqual(list.map((site) => forecastReportsForFlow(site, sites)));
   });
 });
 

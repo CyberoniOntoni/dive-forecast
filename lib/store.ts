@@ -230,6 +230,34 @@ export function forecastReportsForFlow(site: Site, sites: readonly Site[]): Repo
   return countedReports(readStore()).filter((report) => ids.has(report.siteId));
 }
 
+/**
+ * forecastReportsForFlow for a whole list of sites, in its order: the channels' followers and the counted reports
+ * are found once for the list, not once for each site, so the map can ask for every site's on each load.
+ */
+export function forecastReportsForFlows(list: readonly Site[], sites: readonly Site[]): Report[][] {
+  const followers = new Map<string, string[]>();
+  for (const mate of sites) {
+    const lead = followTarget(mate, sites);
+    if (!lead) continue;
+    const group = followers.get(lead.id);
+    if (group) group.push(mate.id);
+    else followers.set(lead.id, [mate.id]);
+  }
+  const counted = countedReports(readStore());
+  const bySite = new Map<string, Report[]>();
+  for (const report of counted) {
+    const own = bySite.get(report.siteId);
+    if (own) own.push(report);
+    else bySite.set(report.siteId, [report]);
+  }
+  return list.map((site) => {
+    const lead = followTarget(site, sites) ?? site;
+    const ids = new Set([lead.id, site.id, ...(followers.get(lead.id) ?? [])]);
+    if (ids.size === 1) return bySite.get(site.id) ?? [];
+    return counted.filter((report) => ids.has(report.siteId));
+  });
+}
+
 
 /**
  * The site's reports as `viewerId` sees them listed: the store-review account's only to itself, so a reviewer's

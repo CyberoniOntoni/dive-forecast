@@ -1,8 +1,9 @@
 import { parseWall } from "./forecast";
 import { loadSite } from "./load-site";
+import { stampOf } from "./map-inputs";
 import type { FetchOptions } from "./marine";
-import { forecastReportsForFlow, readCatalog } from "./store";
-import type { Atoll, BearingSource, ForecastRoute, HourForecast, Site } from "./types";
+import { forecastReportsForFlows, readCatalog } from "./store";
+import type { Atoll, BearingSource, ForecastRoute, HourForecast, Report, Site } from "./types";
 
 export type SiteNowcast = {
   siteId: string;
@@ -51,20 +52,57 @@ export function nearestForecastHour(
   return closest;
 }
 
-export async function nowcastSites(
+/**
+ * A site with the reports its forecast reads, and a stamp of both. The published catalog (its neighbours, lenders and
+ * channels) and the series are the rest of what its nowcast is made from: for one hour, catalog and series, equal
+ * stamps make equal nowcasts. Only a report at the site or in its channel's group (forecastReportsForFlow) moves it;
+ * the lagoon model and drift sharing read the model before reports.
+ */
+export type NowcastInput = { site: Site; reports: Report[]; stamp: string };
+
+export function nowcastInputs(sites: readonly Site[]): NowcastInput[] {
+  // The map list can include a pin the diver just added. Its neighbours come from the published catalog.
+  const mates = readCatalog().sites;
+  const reports = forecastReportsForFlows(sites, mates);
+  return sites.map((site, at) => ({
+    site,
+    reports: reports[at],
+    stamp: stampOf(JSON.stringify(site), JSON.stringify(reports[at])),
+  }));
+}
+
+export function nowcastSites(
   sites: readonly Site[],
   atolls: readonly Atoll[],
   maldivesWall: string,
   options: FetchOptions = { wait: false },
 ): Promise<SiteNowcast[]> {
+  return nowcastsFor(nowcastInputs(sites), atolls, maldivesWall, options);
+}
+
+/**
+ * The nowcasts for the inputs, in their order. `kept` holds nowcasts that are still current, by site id: those sites
+ * are not loaded again.
+ */
+export function nowcastsFor(
+  inputs: readonly NowcastInput[],
+  atolls: readonly Atoll[],
+  maldivesWall: string,
+  options: FetchOptions = { wait: false },
+  kept: ReadonlyMap<string, SiteNowcast> = new Map(),
+): Promise<SiteNowcast[]> {
   const atollById = new Map(atolls.map((atoll) => [atoll.id, atoll]));
-  // The map list can include a pin the diver just added. The centroid uses the published catalog.
   const mates = readCatalog().sites;
-  return Promise.all(sites.map((site) => nowcastOne(site, mates, atollById.get(site.atollId), maldivesWall, options)));
+  return Promise.all(
+    inputs.map(
+      (input) =>
+        kept.get(input.site.id) ?? nowcastOne(input, mates, atollById.get(input.site.atollId), maldivesWall, options),
+    ),
+  );
 }
 
 async function nowcastOne(
-  site: Site,
+  { site, reports }: NowcastInput,
   mates: readonly Site[],
   atoll: Atoll | undefined,
   maldivesWall: string,
@@ -72,7 +110,7 @@ async function nowcastOne(
 ): Promise<SiteNowcast> {
   // The map never waits for a first fetch (options.wait false): a site with no cache yet shows no forecast until its
   // fetch lands. The scheduled warm-up waits, and refreshes series that are nearly due.
-  const loaded = await loadSite(site, mates, atoll, forecastReportsForFlow(site, mates), options);
+  const loaded = await loadSite(site, mates, atoll, reports, options);
   const hour = nearestForecastHour(loaded.hours, maldivesWall);
   const hasHours = loaded.hours.length > 0;
   return {

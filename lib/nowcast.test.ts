@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestForecastHour, nowcastSites } from "./nowcast";
+import { nearestForecastHour, nowcastInputs, nowcastsFor, nowcastSites, type SiteNowcast } from "./nowcast";
 import { UNSEEDED_ATOLL_ID, type HourForecast } from "./types";
 
 const hours: HourForecast[] = [
@@ -43,5 +43,24 @@ describe("nowcastSites", () => {
     expect(nowcast.bearingSource).toBeNull();
     expect(nowcast.unavailable).toBe(true);
     expect(nowcast.hour).toBeNull();
+  });
+});
+
+describe("nowcastsFor", () => {
+  const pin = { id: "pin", name: "Pin", atollId: UNSEEDED_ATOLL_ID, lat: 5.2, lon: 72.95, sourceUrl: "user" };
+
+  it("hands back a kept nowcast as it is, and makes the rest", async () => {
+    const other = { ...pin, id: "other" };
+    const kept = { siteId: "pin", unavailable: false } as SiteNowcast;
+    const [first, second] = await nowcastsFor(nowcastInputs([pin, other]), [], "2026-09-23T10:00", {}, new Map([["pin", kept]]));
+    expect(first).toBe(kept);
+    expect(second.siteId).toBe("other");
+    expect(second.unavailable).toBe(true);
+  });
+
+  it("stamps a site by itself and its reports: an edit to the site changes the stamp", () => {
+    const [same] = nowcastInputs([pin]);
+    expect(nowcastInputs([pin])[0].stamp).toBe(same.stamp);
+    expect(nowcastInputs([{ ...pin, name: "Pin, renamed" }])[0].stamp).not.toBe(same.stamp);
   });
 });

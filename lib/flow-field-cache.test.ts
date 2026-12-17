@@ -33,6 +33,15 @@ vi.mock("@opennextjs/cloudflare", () => ({
 const flowField = vi.fn(async (time: string): Promise<FlowFieldView> => ({ time, atolls: [] }));
 vi.mock("./flow-field", () => ({ flowField: (time: string) => flowField(time) }));
 
+// What the saved fields were made from: the deployed data files and the newest series (null: the run is not known yet).
+let data = "d1";
+let epoch: number | null = null;
+vi.mock("./map-inputs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./map-inputs")>()),
+  dataKey: () => data,
+  seriesEpoch: () => epoch,
+}));
+
 const { flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
 
 const HOUR = "2026-11-26T16:00";
@@ -46,6 +55,8 @@ beforeEach(() => {
   background.length = 0;
   flowField.mockClear();
   onWorker = true;
+  data = "d1";
+  epoch = null;
   vi.stubGlobal("caches", {
     default: {
       match: async (url: string) => (edge.has(url) ? new Response(edge.get(url)) : undefined),
@@ -61,8 +72,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const saved = (computedAt: number, marker: string) =>
-  JSON.stringify({ computedAt, field: { time: HOUR, atolls: [{ wayId: marker }] } });
+const saved = (computedAt: number, marker: string, seriesAsOf = computedAt - 10 * 60 * 1000) =>
+  JSON.stringify({ computedAt, dataKey: "d1", seriesAsOf, field: { time: HOUR, atolls: [{ wayId: marker }] } });
 
 describe("flowHourInWindow", () => {
   it("takes hours from a day back to the end of the forecast week, and nothing else", () => {
@@ -113,6 +124,43 @@ describe("mapFlowField", () => {
     await Promise.all(background);
     await Promise.all(background);
     expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("once the newest run is known, rebuilds nothing all hour, then once after a new run", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:01:00Z") });
+    epoch = Date.parse("2026-11-26T10:50:00Z");
+    objects.set(KEY, saved(Date.now(), "warm", epoch));
+    for (const minute of [1, 20, 40, 59]) {
+      vi.setSystemTime(Date.parse(`2026-11-26T11:${minute}:00Z`));
+      expect((await mapFlowField(HOUR)).atolls[0].wayId).toBe("warm");
+      await Promise.all(background);
+    }
+    expect(flowField).not.toHaveBeenCalled();
+    epoch = Date.parse("2026-11-26T11:50:00Z");
+    vi.setSystemTime(Date.parse("2026-11-26T12:00:30Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse("2026-11-26T12:05:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebuilds a field made from other data files, and one saved before they were kept", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:01:00Z") });
+    epoch = Date.parse("2026-11-26T10:50:00Z");
+    data = "d2";
+    objects.set(KEY, saved(Date.now(), "old deploy", epoch));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    data = "d1";
+    objects.set(`flowfield/2026-11-26T17-m${TAG}.json`, JSON.stringify({ computedAt: Date.now(), field: { time: "2026-11-26T17:00", atolls: [] } }));
+    await mapFlowField("2026-11-26T17:00");
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
   });
 
   it("rebuilds a coming hour's field soon when outlines were left out of it", async () => {
