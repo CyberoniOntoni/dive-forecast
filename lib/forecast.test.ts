@@ -205,6 +205,9 @@ describe("forecastHours", () => {
     // The saved head is at the default tau (1 h): a sweep at a quarter hour reads it four times as large.
     const quarter = reportHead(item, hours, hours.map(() => 0.3), unknown, 0.25);
     quarter.slice(0, 7).forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
+    // A report near the series' start reads its saved head for the window's hours before the series too.
+    const early = classifyReport({ ...report, time: "2026-07-20T02:00" }, hours);
+    expect(reportHead(early, hours, hours.map(() => 0.3), unknown).slice(0, 4)).toEqual(saved.slice(0, 4));
     // A report outside the series reads its saved head alone, rescaled the same way.
     const outside = reportHead({ ...item, seriesIndex: -1 }, hours, hours.map(() => 0.3), unknown, 0.25);
     outside.forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));

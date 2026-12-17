@@ -1448,7 +1448,8 @@ export function reportHead(
     // goes with.
     return Array.from({ length: WINDOW_HOURS }, (_, slot) => {
       const index = shiftIndex(hours, item.seriesIndex, slot - WINDOW_HALF_HOURS);
-      if (index < 0) return 0;
+      // Before the series starts the head is unknown as well (where any is, so the site has a ring and the head is on).
+      if (index < 0) return unknownHead.size > 0 ? (savedAt(slot) ?? 0) * scale : 0;
       if (unknownHead.has(hours[index].time)) return (savedAt(slot) ?? 0) * scale;
       return head[index] ?? 0;
     });

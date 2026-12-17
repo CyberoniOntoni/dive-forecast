@@ -16,7 +16,8 @@ import { limited, longSeries } from "./long-series";
  *    gauges' constants across it.
  *
  * Rerun every year or two (gauge records grow; the lattice window moves with the season but the tide's shape does
- * not), then check with npm run tide-check. Needs uhslc.soest.hawaii.edu and marine-api.open-meteo.com; takes a few
+ * not), then check with npm run tide-check and bump FORECAST_MODEL_VERSION (new constants change the forecast for the
+ * same inputs). Needs uhslc.soest.hawaii.edu and marine-api.open-meteo.com; takes a few
  * minutes. Usage: npm run tide-fit [-- --dry] (--dry prints and writes nothing).
  */
 
