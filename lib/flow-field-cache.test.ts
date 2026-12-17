@@ -260,6 +260,20 @@ describe("mapFlowField", () => {
     expect(JSON.parse(objects.get(KEY)!).seriesAsOf).toBe(Date.parse("2026-11-25T14:05:00Z"));
   });
 
+  it("retries a coming hour's field with a point still to join 5 minutes after it was made, not after its hour starts", async () => {
+    // 15:05 in the Maldives: a diver looks at 16:00 while a ring point is still on its first fetch.
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T10:05:00Z") });
+    epoch = Date.parse("2026-11-26T09:20:00Z");
+    readIncomplete = true;
+    await buildFlowField(HOUR);
+    readIncomplete = false;
+    vi.setSystemTime(Date.parse("2026-11-26T10:11:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+  });
+
   it("rebuilds a partial field made by another deploy at once", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
     data = "d2";
