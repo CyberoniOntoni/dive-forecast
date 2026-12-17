@@ -451,8 +451,13 @@ const MEAN_HALF_HOURS = 12;
  */
 export function tideResiduals(constants: TideConstants, utcMs: readonly number[]): number[] {
   if (utcMs.length === 0) return [];
-  const first = Math.min(...utcMs);
-  const last = Math.max(...utcMs);
+  // A loop, not Math.min(...utcMs): a spread of a multi-year hourly series overflows the call stack.
+  let first = Infinity;
+  let last = -Infinity;
+  for (const ms of utcMs) {
+    if (ms < first) first = ms;
+    if (ms > last) last = ms;
+  }
   const onGrid = utcMs.every((ms) => Number.isFinite(ms) && (ms - first) % HOUR_MS === 0);
   if (onGrid && last - first >= NODAL_SPAN_MS) {
     // A long span (the calibration scripts' 99 days) in pieces, each with its own nodal factors.

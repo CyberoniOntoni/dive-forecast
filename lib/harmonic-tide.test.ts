@@ -145,6 +145,17 @@ describe("forecast tide", () => {
     expect(feedCoversWindow(hours, time, ring)).toBe(true);
     expect(feedCoversWindow(hours, time, ring.slice(25))).toBe(false);
     expect(feedCoversWindow(hours, hours[15].time, ring)).toBe(false);
+    // A ring hour missing inside the window counts too, not only at its start.
+    expect(feedCoversWindow(hours, time, ring.filter((_, index) => index !== 33))).toBe(false);
+  });
+
+  it("keeps the tide hour by hour for a series with a repeated hour beside a missing one", () => {
+    const whole = withHarmonicTide(4.2, 73.45, week());
+    const broken = week();
+    broken[11] = { ...broken[10] };
+    const tided = withHarmonicTide(4.2, 73.45, broken);
+    expect(tided[11].tideM).toBe(whole[10].tideM);
+    expect(tided[12].tideM).toBe(whole[12].tideM);
   });
 
   it("falls back to the feed's sea level when any hour lacks the harmonic tide", () => {

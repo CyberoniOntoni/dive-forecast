@@ -628,9 +628,11 @@ async function sharedDriftHours(
 /**
  * A channel site's hours from its atoll's ocean point (its own seaward fetch failed) with its channel's harmonic tide:
  * the drift is not shared (the lenders are weighed by distance from the site's own sample point), but the tide needs
- * no feed, so the pin still turns with its channel mates (sameChannelLevels), not a few minutes apart.
+ * no feed, so the pin still turns with its channel mates (sameChannelLevels), not a few minutes apart. The replay puts
+ * its fixtures' tide on the same way. A site that does not cross the rim keeps its hours.
  */
-function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number, hours: MarineHour[]): MarineHour[] {
+export function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number, hours: MarineHour[]): MarineHour[] {
+  if (!crossesRim(site, mates)) return hours;
   const neighbours = rimNeighbours(site, mates, atoll);
   const channel = channelGroup(site, bearing, neighbours);
   return sameChannelLevels(

@@ -48,6 +48,8 @@ export function tideTable(): TideTable | null {
     // Read but not JSON: it will not be any better next time.
   }
   table = isTideTable(parsed) ? parsed : null;
+  // Present but unusable: every series then reads the feed's tide, so say so once rather than forecast on it quietly.
+  if (!table && text != null) console.error("tide-constants.json does not read as a tide table: forecasting on the feed's tide");
   return table;
 }
 
@@ -121,11 +123,15 @@ function tideFor(lat: number, lon: number, hours: readonly MarineHour[]): Float6
   const constants = tideConstantsFor(lat, lon);
   if (!constants) return null;
   // The tide depends only on the point and the hours' times: a refreshed series over the same span shares it. Only a
-  // series with every hour of its span is kept, so its first and last times say which hours it holds (and a series
-  // seen before costs two time reads, not one a hour).
+  // series with every hour of its span, once and in order, is kept, so its first time and length say which hours it
+  // holds.
   const firstMs = parseWall(hours[0].time);
   const lastMs = parseWall(hours[hours.length - 1].time);
-  const whole = Number.isFinite(firstMs) && Number.isFinite(lastMs) && Math.round((lastMs - firstMs) / HOUR_MS) + 1 === hours.length;
+  // Whole: every hour of the span once, in order (a repeated hour beside a missing one keeps the count).
+  let whole = Number.isFinite(firstMs) && Number.isFinite(lastMs) && Math.round((lastMs - firstMs) / HOUR_MS) + 1 === hours.length;
+  for (let index = 1; whole && index < hours.length - 1; index += 1) {
+    whole = parseWall(hours[index].time) - firstMs === index * HOUR_MS;
+  }
   const span = whole ? `${pointKey(lat, lon)}|${hours[0].time}|${hours.length}` : null;
   const known = span == null ? undefined : tidesBySpan.get(span);
   if (known) return known;

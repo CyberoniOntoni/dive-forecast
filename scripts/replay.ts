@@ -8,7 +8,7 @@ import { rimForAtoll } from "../lib/rim";
 import { marineCacheDir, marineCacheName, marineFixtureName, parseMarineCache, seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
 import { replayReports, type BenchmarkMetrics, type ReplayResult } from "../lib/replay";
-import { flowSite } from "../lib/load-site";
+import { channelTide, flowSite } from "../lib/load-site";
 import { siteRoute } from "../lib/site-type";
 import { countedReports, listMergedSites, readCatalog, readStore } from "../lib/store";
 import type { MarineHour, Report } from "../lib/types";
@@ -185,8 +185,9 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       cachedHoursAt(seaward.lat, seaward.lon, benchmarkOnly) ??
       cachedHoursAt(atoll.oceanLat, atoll.oceanLon, benchmarkOnly);
     if (!feed) continue;
-    // The harmonic tide at the site's own seaward point, whichever point's series was read, as siteMarineHours does.
-    const hours = withHarmonicTide(seaward.lat, seaward.lon, feed);
+    // The harmonic tide at the site's own seaward point, whichever point's series was read, as siteMarineHours does,
+    // and in a channel the channel's (the seaward point of its lowest-id pin), as the site page reads it.
+    const hours = channelTide(site, catalog.sites, atoll, bearing, withHarmonicTide(seaward.lat, seaward.lon, feed));
 
     // Run replayReports for site with channel constriction support
     const res = replayReports({

@@ -189,6 +189,9 @@ describe("beyondOpensOn", () => {
     expect(beyondOpensOn("2026-11-30", "23:20")).toBe("2026-11-24");
     // 23:40 is read at 00:00 the next day.
     expect(beyondOpensOn("2026-11-30", "23:40")).toBe("2026-11-25");
+    // On the feed's tide alone the series stops at 11:00, so an afternoon dive opens a day later.
+    expect(beyondOpensOn("2026-11-30", "11:20", 11)).toBe("2026-11-24");
+    expect(beyondOpensOn("2026-11-30", "15:00", 11)).toBe("2026-11-25");
   });
 });
 

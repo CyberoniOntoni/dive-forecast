@@ -311,12 +311,15 @@ export function bestWindow(site: SiteHours, date: string, want: Direction | unde
 const SERIES_END_DAYS = 6;
 
 /**
- * The first date whose forecast reaches a dive at `time` on `date`: six days before. The series reaches 23:00 of its
- * last day, so every hour of a day opens together; a dive after 23:30 is read at the next day's 00:00 (diveHour) and
- * opens a day later.
+ * The first date whose forecast reaches a dive at `time` on `date`: six days before, or five for a dive after
+ * `lastHour`, the last hour of the series' last day: 23:00 with the harmonic tide, so every hour of a day opens
+ * together, and 11:00 on the feed's tide alone (no tide table), whose last 12 hours have no tide. A dive after 23:30
+ * is read at the next day's 00:00 (diveHour).
  */
-export function beyondOpensOn(date: string, time: string): string {
-  return addDays(diveHour(date, time).slice(0, 10), -SERIES_END_DAYS);
+export function beyondOpensOn(date: string, time: string, lastHour = 23): string {
+  const at = diveHour(date, time);
+  const hour = Number(at.slice(11, 13));
+  return addDays(at.slice(0, 10), hour > lastHour ? 1 - SERIES_END_DAYS : -SERIES_END_DAYS);
 }
 
 /**
