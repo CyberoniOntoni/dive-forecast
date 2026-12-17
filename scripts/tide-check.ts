@@ -124,8 +124,11 @@ async function checkGauge(gauge: Gauge): Promise<GaugeCheck | string> {
     hours.map((hour) => hour.time),
     levels,
   );
-  const harmonic = LAGS.map((lag) => compare(modelSlopes(harmonicHours), observed, lag));
-  const feed = LAGS.map((lag) => compare(modelSlopes(feedHours), observed, lag));
+  // Once each, not per lag: the slopes run quadratic passes over the 99 days.
+  const harmonicSlopes = modelSlopes(harmonicHours);
+  const feedSlopes = modelSlopes(feedHours);
+  const harmonic = LAGS.map((lag) => compare(harmonicSlopes, observed, lag));
+  const feed = LAGS.map((lag) => compare(feedSlopes, observed, lag));
   if (harmonic.every((row) => row.pairs < 48)) {
     const last = [...levels.keys()].sort().at(-1);
     return `${gauge.name}: under two days where the gauge (last hour ${last}) and the model overlap`;

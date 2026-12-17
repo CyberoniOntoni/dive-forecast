@@ -645,8 +645,9 @@ async function sharedDriftHours(
       // nothing this time, until the warm-up or the next request fills it in. A site page, a report's saved prediction
       // and the warm-up wait for it, so what is saved with a report is the forecast the same hour shows a moment later.
       // A lender whose last fetch failed is not waited on again (skipFailed): during an Open-Meteo outage a page would
-      // otherwise sit through one timeout per uncached lender.
-      const marine = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true });
+      // otherwise sit through one timeout per uncached lender. No tide: a lender lends its current, and its sea level
+      // to its channel, whose tide sameChannelLevels works out at the channel's own point.
+      const marine = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true, tide: false });
       if (lendsDrift(marine)) return { pin, point, hours: marine.hours, fetchedAt: marine.fetchedAt };
       if (!marine.ok && marine.pending) pending = true;
       return null;
