@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowFieldView } from "./flow-wire";
 import { FORECAST_MODEL_VERSION } from "./forecast";
+import type { FetchOptions } from "./marine";
 
 const TAG = FORECAST_MODEL_VERSION.split("/").pop();
 
@@ -30,10 +31,31 @@ vi.mock("@opennextjs/cloudflare", () => ({
     };
   },
 }));
-const flowField = vi.fn(async (time: string): Promise<FlowFieldView> => ({ time, atolls: [] }));
-vi.mock("./flow-field", () => ({ flowField: (time: string) => flowField(time) }));
+// What a build reads: when its oldest series was fetched (null: none read) and whether a point gave none.
+let readOldest: number | null = null;
+let readIncomplete = false;
+const flowField = vi.fn(async (time: string, options?: FetchOptions): Promise<FlowFieldView> => {
+  if (options?.reads && readOldest != null) options.reads.oldest = Math.min(options.reads.oldest, readOldest);
+  if (options?.reads && readIncomplete) options.reads.incomplete = true;
+  return { time, atolls: [] };
+});
+vi.mock("./flow-field", () => ({ flowField: (time: string, options?: FetchOptions) => flowField(time, options) }));
 
-const { flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
+// What the saved fields were made from: the deployed data files and the newest series (null: the run is not known yet).
+let data = "d1";
+let epoch: number | null = null;
+// The newest run a check in the background learns when the isolate does not know it yet (null: it learns nothing).
+let learnable: number | null = null;
+vi.mock("./map-inputs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./map-inputs")>()),
+  dataKey: () => data,
+  seriesEpoch: () => epoch,
+  learnNewestRun: async () => {
+    if (epoch == null) epoch = learnable;
+  },
+}));
+
+const { buildFlowField, flowHourInWindow, mapFlowField } = await import("./flow-field-cache");
 
 const HOUR = "2026-11-26T16:00";
 const KEY = `flowfield/2026-11-26T16-m${TAG}.json`;
@@ -46,6 +68,11 @@ beforeEach(() => {
   background.length = 0;
   flowField.mockClear();
   onWorker = true;
+  data = "d1";
+  epoch = null;
+  learnable = null;
+  readOldest = null;
+  readIncomplete = false;
   vi.stubGlobal("caches", {
     default: {
       match: async (url: string) => (edge.has(url) ? new Response(edge.get(url)) : undefined),
@@ -61,8 +88,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const saved = (computedAt: number, marker: string) =>
-  JSON.stringify({ computedAt, field: { time: HOUR, atolls: [{ wayId: marker }] } });
+const saved = (computedAt: number, marker: string, seriesAsOf = computedAt - 10 * 60 * 1000) =>
+  JSON.stringify({ computedAt, dataKey: "d1", seriesAsOf, field: { time: HOUR, atolls: [{ wayId: marker }] } });
 
 describe("flowHourInWindow", () => {
   it("takes hours from a day back to the end of the forecast week, and nothing else", () => {
@@ -115,6 +142,43 @@ describe("mapFlowField", () => {
     expect(flowField).toHaveBeenCalledTimes(1);
   });
 
+  it("once the newest run is known, rebuilds nothing all hour, then once after a new run", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:01:00Z") });
+    epoch = Date.parse("2026-11-26T10:50:00Z");
+    objects.set(KEY, saved(Date.now(), "warm", epoch));
+    for (const minute of [1, 20, 40, 59]) {
+      vi.setSystemTime(Date.parse(`2026-11-26T11:${minute}:00Z`));
+      expect((await mapFlowField(HOUR)).atolls[0].wayId).toBe("warm");
+      await Promise.all(background);
+    }
+    expect(flowField).not.toHaveBeenCalled();
+    epoch = Date.parse("2026-11-26T11:50:00Z");
+    vi.setSystemTime(Date.parse("2026-11-26T12:00:30Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse("2026-11-26T12:05:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebuilds a field made from other data files, and one saved before they were kept", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:01:00Z") });
+    epoch = Date.parse("2026-11-26T10:50:00Z");
+    data = "d2";
+    objects.set(KEY, saved(Date.now(), "old deploy", epoch));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    data = "d1";
+    objects.set(`flowfield/2026-11-26T17-m${TAG}.json`, JSON.stringify({ computedAt: Date.now(), field: { time: "2026-11-26T17:00", atolls: [] } }));
+    await mapFlowField("2026-11-26T17:00");
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+  });
+
   it("rebuilds a coming hour's field soon when outlines were left out of it", async () => {
     // 16:40 in the Maldives: a partial 17:00 field saved before the hour.
     vi.useFakeTimers({ now: Date.parse("2026-11-26T11:40:00Z") });
@@ -123,6 +187,108 @@ describe("mapFlowField", () => {
     await mapFlowField("2026-11-26T17:00");
     await Promise.all(background);
     expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebuilds a field that read a series older than the newest run every few minutes, not every minute", async () => {
+    // The warm-up after the 10:20 run missed a point: the field still holds its 09:00 series.
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    epoch = Date.parse("2026-11-26T10:20:00Z");
+    objects.set(KEY, saved(Date.now(), "behind", Date.parse("2026-11-26T09:00:00Z")));
+    vi.setSystemTime(Date.parse("2026-11-26T11:14:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.parse("2026-11-26T11:16:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    // The rebuild read the series fetched since: current until the next run or day.
+    expect(JSON.parse(objects.get(KEY)!).seriesAsOf).toBe(Date.parse("2026-11-26T11:16:00Z"));
+  });
+
+  it("rebuilds a field whose build found a point with no series yet after 5 minutes, not every few seconds", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    epoch = Date.parse("2026-11-26T10:20:00Z");
+    readIncomplete = true;
+    await buildFlowField(HOUR);
+    expect(JSON.parse(objects.get(KEY)!).incomplete).toBe(true);
+    readIncomplete = false;
+    // The whole field is made again for one point, so it waits as an old field does, not as one with outlines left out.
+    vi.setSystemTime(Date.parse("2026-11-26T11:11:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse("2026-11-26T11:15:30Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(objects.get(KEY)!).incomplete).toBeUndefined();
+  });
+
+  it("in a new isolate, learns the newest run before rebuilding a field it cannot yet judge", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    readOldest = Date.parse("2026-11-26T10:51:00Z");
+    await buildFlowField(HOUR);
+    learnable = Date.parse("2026-11-26T10:20:00Z");
+    vi.setSystemTime(Date.parse("2026-11-26T11:20:00Z"));
+    // From the data centre's copy, and from R2 where this data centre has none.
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    edge.clear();
+    epoch = null;
+    vi.setSystemTime(Date.parse("2026-11-26T11:22:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+    expect(edge.size).toBe(1);
+  });
+
+  it("rebuilds a field for a later hour after a new run, not only once its hour starts", async () => {
+    // A diver looks at tomorrow's 16:00 a day ahead; the field is built from the series of the day.
+    vi.useFakeTimers({ now: Date.parse("2026-11-25T08:00:00Z") });
+    readOldest = Date.parse("2026-11-25T07:00:00Z");
+    await buildFlowField(HOUR);
+    vi.setSystemTime(Date.parse("2026-11-25T14:10:00Z"));
+    epoch = Date.parse("2026-11-25T13:30:00Z");
+    readOldest = Date.parse("2026-11-25T14:05:00Z");
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(objects.get(KEY)!).seriesAsOf).toBe(Date.parse("2026-11-25T14:05:00Z"));
+  });
+
+  it("retries a coming hour's field with a point still to join 5 minutes after it was made, not after its hour starts", async () => {
+    // 15:05 in the Maldives: a diver looks at 16:00 while a ring point is still on its first fetch.
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T10:05:00Z") });
+    epoch = Date.parse("2026-11-26T09:20:00Z");
+    readIncomplete = true;
+    await buildFlowField(HOUR);
+    readIncomplete = false;
+    vi.setSystemTime(Date.parse("2026-11-26T10:11:00Z"));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+  });
+
+  it("rebuilds a partial field made by another deploy at once", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:10:00Z") });
+    data = "d2";
+    objects.set(KEY, JSON.stringify({ computedAt: Date.now(), dataKey: "d1", field: { time: HOUR, atolls: [], missing: 1 } }));
+    await mapFlowField(HOUR);
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds the map's field without waiting, and the warm-up's with its own options", async () => {
+    await buildFlowField(HOUR);
+    expect(flowField.mock.calls[0][1]).toMatchObject({ wait: false });
+    await buildFlowField(HOUR, { refreshOlderThanMs: 1 });
+    expect(flowField.mock.calls[1][1]).not.toHaveProperty("wait");
+    expect(flowField.mock.calls[1][1]).toMatchObject({ refreshOlderThanMs: 1 });
   });
 
   it("on Node, builds an hour once for loads at the same time, and keeps a partial field only briefly", async () => {

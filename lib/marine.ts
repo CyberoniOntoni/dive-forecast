@@ -110,6 +110,8 @@ type HourlyColumns = {
  * When both fail or their hours are stale, the last cached series is used and marked stale.
  * A seaward point still pending its first fetch (wait: false) is unavailable, not failed: the fallback point's tide
  * and drift would show as the site's own.
+ * Every point it fetches counts in options.reads: a fallback taken because the seaward point failed leaves the read
+ * incomplete, so a saved build tries the site again soon and its own series joins once the point is back.
  */
 export async function siteMarineHours(
   lat: number,
@@ -178,7 +180,27 @@ export type FetchOptions = {
    * whose refresh already failed in this request is not tried again by it.
    */
   refreshOlderThanMs?: number;
+  /**
+   * Where a build records what it read (lib/map-inputs.ts): each point's series, or that a point gave none. Reads
+   * that share a memo or a load in flight (the atoll ring, the lagoon openings) are added to it as well.
+   */
+  reads?: SeriesReads;
 };
+
+/** What a build read: when its oldest series was fetched (Infinity while none), and whether a point gave none. */
+export type SeriesReads = { oldest: number; incomplete: boolean };
+
+/** No reads yet. */
+export function newSeriesReads(): SeriesReads {
+  return { oldest: Number.POSITIVE_INFINITY, incomplete: false };
+}
+
+/** Adds `more` to `reads`. Adding the same reads twice changes nothing, so a load's reads may be added by every caller. */
+export function addSeriesReads(reads: SeriesReads | undefined, more: SeriesReads | undefined): void {
+  if (!reads || !more) return;
+  reads.oldest = Math.min(reads.oldest, more.oldest);
+  reads.incomplete ||= more.incomplete;
+}
 
 /**
  * Hours for one point. A cached series is returned at once; if it is due (a newer SMOC run or a new Maldives day, or
@@ -186,8 +208,15 @@ export type FetchOptions = {
  * asked in the background once the warm-up has missed it, so a page never waits on Open-Meteo for a point it has seen
  * before. A point with no cache at all waits for its first fetch, unless the caller asked not to wait.
  */
-export function fetchMarine(lat: number, lon: number, options: FetchOptions = {}): Promise<MarineFetch> {
-  return pointsFor(options).fetch(lat, lon, options);
+export async function fetchMarine(lat: number, lon: number, options: FetchOptions = {}): Promise<MarineFetch> {
+  const fetched = await pointsFor(options).fetch(lat, lon, options);
+  addSeriesReads(options.reads, readOf(fetched));
+  return fetched;
+}
+
+/** What one fetch adds to a build's reads. */
+function readOf(fetched: PointFetch<unknown>): SeriesReads {
+  return fetched.ok ? { oldest: fetched.fetchedAt, incomplete: false } : { oldest: Number.POSITIVE_INFINITY, incomplete: true };
 }
 
 /** The week's points, or the long past window's (options.past). */

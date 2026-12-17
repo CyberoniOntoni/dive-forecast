@@ -3,6 +3,10 @@ import { SECURITY_HEADERS } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  env: {
+    // A new stamp each build, so the map's saved builds are made again after a deploy (lib/map-inputs.ts dataKey).
+    DEPLOY_STAMP: process.env.DEPLOY_STAMP ?? Date.now().toString(36),
+  },
   experimental: {
     // A site photo is shrunk in the browser to at most 1.5 MB (lib/site-photos.ts MAX_PHOTO_BYTES); room for the form.
     serverActions: { bodySizeLimit: "2mb" },

@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { atollRing, clearRingMemo, ringSamples, RING_POINTS } from "./atoll-ring";
-import { marineCacheDir } from "./marine";
+import { marineCacheDir, newSeriesReads } from "./marine";
 import { rimForAtoll } from "./rim";
 import type { Atoll, MarineHour } from "./types";
 
@@ -53,6 +53,19 @@ describe("atollRing", () => {
     // A complete ring is kept.
     fs.rmSync(cacheFile(samples[0].seaward.lat, samples[0].seaward.lon));
     expect(await atollRing(atoll, { wait: false })).toBe(full);
+  });
+
+  it("tells every caller what the ring read: one that finds it in flight, or kept, as well as the one that loaded it", async () => {
+    ringSamples(rimForAtoll(atoll)!).forEach((sample) => cachePoint(sample.seaward));
+    const first = newSeriesReads();
+    const joiner = newSeriesReads();
+    await Promise.all([atollRing(atoll, { wait: false, reads: first }), atollRing(atoll, { wait: false, reads: joiner })]);
+    expect(first.incomplete).toBe(false);
+    expect(first.oldest).toBeLessThanOrEqual(Date.now());
+    expect(joiner).toEqual(first);
+    const kept = newSeriesReads();
+    await atollRing(atoll, { wait: false, reads: kept });
+    expect(kept).toEqual(first);
   });
 });
 

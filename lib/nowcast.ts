@@ -1,8 +1,9 @@
 import { parseWall } from "./forecast";
 import { loadSite } from "./load-site";
-import type { FetchOptions } from "./marine";
-import { forecastReportsForFlow, readCatalog } from "./store";
-import type { Atoll, BearingSource, ForecastRoute, HourForecast, Site } from "./types";
+import { stampOf } from "./map-inputs";
+import { newSeriesReads, type FetchOptions, type SeriesReads } from "./marine";
+import { forecastReportsForFlows, readCatalog } from "./store";
+import type { Atoll, BearingSource, ForecastRoute, HourForecast, Report, Site } from "./types";
 
 export type SiteNowcast = {
   siteId: string;
@@ -26,6 +27,18 @@ export type SiteNowcast = {
 };
 
 const MAX_NOWCAST_DELTA_MS = 90 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * The hour on the dot a nowcast for this wall shows, as a wall: the nearest, the earlier at half past, as
+ * nearestForecastHour picks from hourly series. The wall as given when it does not parse.
+ */
+export function nowcastHourWall(maldivesWall: string): string {
+  const ms = parseWall(maldivesWall);
+  if (Number.isNaN(ms)) return maldivesWall;
+  const hour = Math.floor(ms / HOUR_MS) * HOUR_MS;
+  return new Date(ms - hour > HOUR_MS / 2 ? hour + HOUR_MS : hour).toISOString().slice(0, 16);
+}
 
 /** Closest hour to a Maldives wall clock. Equal distance keeps the earlier hour. Farther than 90 minutes is none. */
 export function nearestForecastHour(
@@ -51,20 +64,91 @@ export function nearestForecastHour(
   return closest;
 }
 
-export async function nowcastSites(
+/**
+ * A site with the reports its forecast reads, and a stamp of both. The published catalog (its neighbours, lenders and
+ * channels) and the series are the rest of what its nowcast is made from: for one hour, catalog and series, equal
+ * stamps make equal nowcasts. Only a report at the site or in its channel's group (forecastReportsForFlow) moves it;
+ * the lagoon model and drift sharing read the model before reports.
+ */
+export type NowcastInput = { site: Site; reports: Report[]; stamp: string };
+
+export function nowcastInputs(sites: readonly Site[], stamped = true): NowcastInput[] {
+  // The map list can include a pin the diver just added. Its neighbours come from the published catalog.
+  const mates = readCatalog().sites;
+  const reports = forecastReportsForFlows(sites, mates);
+  return sites.map((site, at) => ({
+    site,
+    reports: reports[at],
+    stamp: stamped ? stampOf(JSON.stringify(site, forecastFields), JSON.stringify(reports[at])) : "",
+  }));
+}
+
+/**
+ * Site fields the forecast never reads: what the site page shows about it (texts, photos, depths, their sources) and
+ * who added it. Left out of the stamp, so an approved edit of the site's text does not make its nowcast again.
+ * sourceUrl stays: "user" marks a diver's pin, which the bearing and drift lenders read. A field missing here only
+ * costs a rebuild; one the forecast reads must never be added.
+ */
+const DISPLAY_ONLY = new Set<string>([
+  "name",
+  "addedBy",
+  "addedAt",
+  "diveTopM",
+  "diveMaxM",
+  "depthSourceUrl",
+  "channelSourceUrl",
+  "channelLeads",
+  "pinPlacement",
+  "pinNote",
+  "description",
+  "howToDive",
+  "photos",
+] satisfies (keyof Site)[]);
+
+/** JSON.stringify's replacer for a site's stamp: its own display-only fields left out. */
+function forecastFields(this: unknown, key: string, value: unknown): unknown {
+  return DISPLAY_ONLY.has(key) && this != null && typeof this === "object" && "atollId" in this ? undefined : value;
+}
+
+export function nowcastSites(
   sites: readonly Site[],
   atolls: readonly Atoll[],
   maldivesWall: string,
   options: FetchOptions = { wait: false },
 ): Promise<SiteNowcast[]> {
+  // Nothing here keeps a list, so its inputs are not stamped.
+  return nowcastsFor(nowcastInputs(sites, false), atolls, maldivesWall, options).then((made) => made.map(({ nowcast }) => nowcast));
+}
+
+/** A nowcast, and what its load read; null for one kept as it was. */
+export type MadeNowcast = { nowcast: SiteNowcast; reads: SeriesReads | null };
+
+/**
+ * The nowcasts for the inputs, in their order, each with what its load read (lib/map-inputs.ts). `kept` holds nowcasts
+ * that are still current, by site id: those sites are not loaded again.
+ */
+export function nowcastsFor(
+  inputs: readonly NowcastInput[],
+  atolls: readonly Atoll[],
+  maldivesWall: string,
+  options: FetchOptions = { wait: false },
+  kept: ReadonlyMap<string, SiteNowcast> = new Map(),
+): Promise<MadeNowcast[]> {
   const atollById = new Map(atolls.map((atoll) => [atoll.id, atoll]));
-  // The map list can include a pin the diver just added. The centroid uses the published catalog.
   const mates = readCatalog().sites;
-  return Promise.all(sites.map((site) => nowcastOne(site, mates, atollById.get(site.atollId), maldivesWall, options)));
+  return Promise.all(
+    inputs.map(async (input) => {
+      const same = kept.get(input.site.id);
+      if (same) return { nowcast: same, reads: null };
+      const reads = newSeriesReads();
+      const atoll = atollById.get(input.site.atollId);
+      return { nowcast: await nowcastOne(input, mates, atoll, maldivesWall, { ...options, reads }), reads };
+    }),
+  );
 }
 
 async function nowcastOne(
-  site: Site,
+  { site, reports }: NowcastInput,
   mates: readonly Site[],
   atoll: Atoll | undefined,
   maldivesWall: string,
@@ -72,8 +156,9 @@ async function nowcastOne(
 ): Promise<SiteNowcast> {
   // The map never waits for a first fetch (options.wait false): a site with no cache yet shows no forecast until its
   // fetch lands. The scheduled warm-up waits, and refreshes series that are nearly due.
-  const loaded = await loadSite(site, mates, atoll, forecastReportsForFlow(site, mates), options);
-  const hour = nearestForecastHour(loaded.hours, maldivesWall);
+  const loaded = await loadSite(site, mates, atoll, reports, options);
+  // The hour on the dot, as a saved list keeps it (nowcastHourWall), so Node and a worker pick the same one.
+  const hour = nearestForecastHour(loaded.hours, nowcastHourWall(maldivesWall));
   const hasHours = loaded.hours.length > 0;
   return {
     siteId: site.id,

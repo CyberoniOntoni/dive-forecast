@@ -9,6 +9,7 @@ import {
   marineHoursFromApi,
   marineRequestsInFlight,
   marineSeriesStale,
+  newSeriesReads,
   parseMarineCache,
   seawardPoint,
   siteMarineHours,
@@ -143,7 +144,10 @@ describe("seaward current", () => {
           return new Response(null, { status: 404 });
         },
         async () => {
-          const sampled = await siteMarineHours(lat, lon, bearing, fallbackLat, fallbackLon);
+          const reads = newSeriesReads();
+          const sampled = await siteMarineHours(lat, lon, bearing, fallbackLat, fallbackLon, { reads });
+          // The seaward point gave no series: the fallback stands in, and the read is incomplete so the site is tried again.
+          expect(reads).toEqual({ oldest: sampled.ok ? sampled.fetchedAt : NaN, incomplete: true });
           expect(sampled.ok).toBe(true);
           if (!sampled.ok) return;
           expect(sampled.stale).toBe(false);
@@ -351,6 +355,34 @@ describe("marine fetch", () => {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
       forgetMarineCache(lat, lon);
+    }
+  });
+
+  it("records in options.reads when each series was fetched, and a point that gave none", async () => {
+    const lat = 1.0909;
+    const lon = 73.0909;
+    const body = marineApiBody([maldivesWall(Date.now())], [0.42], [0.1], [10]);
+    vi.spyOn(fs, "readFileSync").mockImplementation(() => {
+      throw new Error("cache miss");
+    });
+    vi.spyOn(fs, "mkdirSync").mockImplementation(() => undefined as unknown as string);
+    vi.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
+    const reads = newSeriesReads();
+    let answer: Response | null = jsonResponse(body);
+    vi.stubGlobal("fetch", async () => answer ?? new Response("down", { status: 503 }));
+    try {
+      const before = Date.now();
+      await fetchMarine(lat, lon, { reads });
+      expect(reads.incomplete).toBe(false);
+      expect(reads.oldest).toBeGreaterThanOrEqual(before);
+      answer = null;
+      await fetchMarine(1.0919, 73.0919, { wait: false, reads });
+      expect(reads.incomplete).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      forgetMarineCache(lat, lon);
+      forgetMarineCache(1.0919, 73.0919);
     }
   });
 
