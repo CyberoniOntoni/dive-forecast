@@ -378,12 +378,18 @@ export function brandName(name: string): boolean {
 
 /**
  * The island's own name: the first of its name tags that is not a resort's brand and that the map's font can draw, with
- * a backtick typed for an apostrophe ("Eh`mafushi") put right. A resort island known only by its brand gets none.
+ * a backtick typed for an apostrophe ("Eh`mafushi") put right and a stray one at either end ("Vilimale'") left off. The
+ * apostrophes inside a name ("Maamin'gili") are the official Latin spelling's and stay. A resort island known only by
+ * its brand gets none.
  */
 export function islandName(tags: Record<string, string> | undefined): string | null {
   if (!tags) return null;
   for (const key of NAME_KEYS) {
-    const value = tags[key]?.replace(/`/g, "'").replace(/\s+/g, " ").trim();
+    const value = tags[key]
+      ?.replace(/`/g, "'")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^['’]+|['’]+$/g, "");
     if (value && !brandName(value) && drawableName(value)) return value;
   }
   return null;

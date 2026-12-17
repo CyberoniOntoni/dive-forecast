@@ -385,6 +385,8 @@ describe("island names", () => {
     expect(islandName({ name: "Nalaguraidhoo", "name:en": "Sun Island" })).toBe("Nalaguraidhoo");
     expect(islandName({ name: "ހުރާ", "name:en": "Huraa" })).toBe("Huraa");
     expect(islandName({ name: "Eh`mafushi" })).toBe("Eh'mafushi");
+    expect(islandName({ name: "Vilimale'" })).toBe("Vilimale");
+    expect(islandName({ name: "Maamin'gili" })).toBe("Maamin'gili");
     // Known only by its brand: no name at all.
     expect(islandName({ name: "Cheval Blanc Spa" })).toBeNull();
     expect(islandName({ name: "SAii Lagoon Maldives, Curio Collection by Hilton" })).toBeNull();
