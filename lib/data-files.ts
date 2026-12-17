@@ -15,6 +15,7 @@ export const DATA_FILES = [
   "rim-reefs.json",
   "shelter-grid.json",
   "seaward-floor.json",
+  "tide-constants.json",
   "replay.json",
 ] as const;
 
@@ -78,6 +79,15 @@ export function readDataFile(name: DataFile): string {
     throw Object.assign(new Error(`ENOENT: data/${name} is not in this build`), { code: "ENOENT" });
   }
   return text;
+}
+
+/**
+ * Whether data/<name> can be read now: always on Node; on a worker once preloadDataFiles has fetched it. For an
+ * optional extra that a path without ready() may meet (the harmonic tide on a series fetched by a test or a script),
+ * which should then go without rather than throw.
+ */
+export function dataFileReady(name: DataFile): boolean {
+  return !workerEnv() || loaded.has(name);
 }
 
 /** The text of data/<name>, or null when the file is missing. Any other read error throws. */

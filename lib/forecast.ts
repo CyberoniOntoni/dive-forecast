@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/44";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/45";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -229,10 +229,10 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const hours = currentForNudge(input.hours);
   const constriction = constrictionFactor(input.channelWidthM, input.channelDepthM);
   // The tide alone: the level shown under the slider and the day's range.
-  const residual = residualSeries(hours);
+  const residual = tideSeries(hours);
   // Tide with the head, combined with the through-flow (combineDrives): everything that decides direction and strength reads its slope.
   const throughOnly = throughflowSeries(hours, input.inwardBearingDeg);
-  const head = headSeries(hours, residual, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
+  const head = headSeries(hours, residualSeries(hours), input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
   const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
   const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
@@ -345,7 +345,7 @@ export type AlongReefInput = {
 export function alongReefHours(input: AlongReefInput): HourForecast[] {
   const hours = input.hours;
   const drift = currentForNudge(hours);
-  const residual = residualSeries(hours);
+  const residual = tideSeries(hours);
   const forecast: HourForecast[] = [];
   const parts = hours.map((hour, index) => {
     const total = alongComponent(hour, input.alongHeadingDeg);
@@ -406,7 +406,7 @@ export function straitFlow(
 ): { time: string; speedMs: number; slope: number; levelM: number }[] {
   const hours = input.hours;
   const drift = currentForNudge(hours);
-  const residual = residualSeries(hours);
+  const residual = tideSeries(hours);
   // The tide pushes east: its share along the axis.
   const eastShare = Math.cos(((input.axisDeg - 90) * Math.PI) / 180);
   const flow: { time: string; speedMs: number; slope: number; levelM: number }[] = [];
@@ -543,9 +543,9 @@ function alongComponent(hour: MarineHour, headingDeg: number): number {
  */
 export function netFlowSeries(input: ForecastInput): (number | null)[] {
   const hours = currentForNudge(input.hours);
-  const residual = residualSeries(hours);
+  const residual = tideSeries(hours);
   const through = throughflowSeries(hours, input.inwardBearingDeg);
-  const head = headSeries(hours, residual, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
+  const head = headSeries(hours, residualSeries(hours), input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
   const flow = flowSeries(residual, netExtras(residual, through, head));
   return flow.map((level, index) => (level == null ? null : slopeFromResidual(flow, index)));
 }
@@ -758,11 +758,11 @@ export function toMaldivesWall(value: string): string {
   return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}`;
 }
 
-/** Residual sea-level change over the hour nearest `time`, or null when that hour is missing. */
+/** The tide's change over the hour nearest `time` (tideSeries), or null when that hour is missing. */
 export function seaLevelSlopeAt(hours: readonly MarineHour[], time: string): number | null {
   const index = nearestIndex(hours, parseWall(time));
   if (index < 0) return null;
-  return slopeFromResidual(residualSeries(hours), index);
+  return slopeFromResidual(tideSeries(hours), index);
 }
 
 /**
@@ -772,7 +772,7 @@ export function seaLevelSlopeAt(hours: readonly MarineHour[], time: string): num
 export function residualSlopeWindow(hours: readonly MarineHour[], time: string): (number | null)[] | null {
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs) || hours.length === 0) return null;
-  const residual = residualSeries(hours);
+  const residual = tideSeries(hours);
   const window: (number | null)[] = [];
   for (let lag = -WINDOW_HALF_HOURS; lag <= WINDOW_HALF_HOURS; lag += 1) {
     const index = nearestIndex(hours, reportMs + lag * HOUR_MS, HOUR_MATCH_MS);
@@ -781,11 +781,11 @@ export function residualSlopeWindow(hours: readonly MarineHour[], time: string):
   return window;
 }
 
-/** Residual range over the 25 hours around `time`, or null when that hour is missing or has no full window. */
+/** The tide's range (tideSeries) over the 25 hours around `time`, or null when that hour is missing or has no full window. */
 export function residualRangeAt(hours: readonly MarineHour[], time: string): number | null {
   const index = nearestIndex(hours, parseWall(time), HOUR_MATCH_MS);
   if (index < 0) return null;
-  return tideWindow(hours, residualSeries(hours), index).range;
+  return tideWindow(hours, tideSeries(hours), index).range;
 }
 
 function fitPhaseOffset(
@@ -1405,6 +1405,19 @@ export function headWindowAt(
   return window;
 }
 
+/**
+ * Whether the feed's own tide (residualLevels) reaches the start of the report window round `time`, so the head saved
+ * with a report (headWindowAt) is known through it. The harmonic tide covers every hour, but the head is a difference
+ * of feed levels, which has no 25-hour mean in a series' first and last 12 hours; there it is taken as 0.
+ */
+export function feedCoversWindow(hours: readonly MarineHour[], time: string): boolean {
+  const reportMs = parseWall(time);
+  if (Number.isNaN(reportMs)) return false;
+  // The window's first head reads that hour and the one before (onRealTime).
+  const index = nearestIndex(hours, reportMs - (WINDOW_HALF_HOURS + 1) * HOUR_MS, HOUR_MATCH_MS);
+  return index >= 0 && residualSeries(hours)[index] != null;
+}
+
 /** Through-flow at the hour nearest `time`, in slope units, to save with a report. Null when that hour is missing. */
 export function throughflowAt(hours: readonly MarineHour[], time: string, inwardBearingDeg: number): number | null {
   const drifted = currentForNudge(hours);
@@ -1413,8 +1426,31 @@ export function throughflowAt(hours: readonly MarineHour[], time: string, inward
   return throughflowFor(drifted[index], inwardBearingDeg);
 }
 
-/** Sea level less its 25-hour mean, per hour; null where there is no full window. */
+/**
+ * The feed's sea level less its 25-hour mean, per hour; null where there is no full window. The head across an atoll
+ * reads this (site against ring, both from the feed), never the harmonic tide: a difference of two sources would be
+ * a head of their own making.
+ */
 export function residualLevels(hours: readonly MarineHour[]): (number | null)[] {
+  return residualSeries(hours);
+}
+
+/** The tide the forecast reads (tideSeries), per hour: the level shown under the slider. */
+export function tideLevels(hours: readonly MarineHour[]): (number | null)[] {
+  return tideSeries(hours);
+}
+
+/**
+ * The tide less its 25-hour mean, per hour, half an hour ahead of the hour (so slopeFromResidual's change from the
+ * hour before is the slope centred on the hour). The harmonic tide (MarineHour.tideM, lib/harmonic-tide.ts) when
+ * every hour has it: tuned to the Maldives gauges, the same for every pin and model run, and known at every hour,
+ * the week's last 12 included. Else the feed's sea level (residualSeries), whose 25-hour mean leaves the first and
+ * last 12 hours empty. FORECAST_MODEL.md § The data.
+ */
+function tideSeries(hours: readonly MarineHour[]): (number | null)[] {
+  if (hours.length > 0 && hours.every((hour) => typeof hour.tideM === "number" && Number.isFinite(hour.tideM))) {
+    return hours.map((hour) => hour.tideM as number);
+  }
   return residualSeries(hours);
 }
 
@@ -1462,7 +1498,8 @@ function reachesMeanSpan(times: readonly number[]): boolean {
 }
 
 /**
- * The rate of change of a residual (or flow) series at this hour, in metres per hour, on real Maldives time.
+ * The rate of change of a residual (or flow) series at this hour, in metres per hour, on real Maldives time. The
+ * harmonic tide is taken half an hour ahead on purpose (tideSeries), so the same difference is centred for it too.
  *
  * Open-Meteo's sea level runs about half an hour ahead of the real tide: against the UHSLC tide gauges at Malé (108),
  * Gan (109) and Hanimaadhoo (117), August to September 2026, its levels match the gauges 30 to 40 minutes later, at

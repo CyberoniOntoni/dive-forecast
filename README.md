@@ -8,7 +8,7 @@ The forecast uses [Open-Meteo](https://open-meteo.com/) sea level and ocean curr
 - **Outer walls** with land or solid reef behind them: a compass direction along the reef, turning with the tide, with the monsoon drift making one way stronger or longer.
 - **Lagoon sites**: a compass direction from the water moving in and out through the rim and channels: inward on the flood, back out on the ebb, across the lagoon with the monsoon.
 
-Strength follows the flow hour by hour, so each run eases in from slack, peaks and eases out. A dive report can pull the next few hours at a channel, and it stores what the model said so the forecast can be scored and corrected later. A site rating does not change the current. The model in full, with its constants and limits, is in [FORECAST_MODEL.md](FORECAST_MODEL.md); the version the site shows and every saved report records is `FORECAST_MODEL_VERSION` in `lib/forecast.ts` (now 38).
+Strength follows the flow hour by hour, so each run eases in from slack, peaks and eases out. A dive report can pull the next few hours at a channel, and it stores what the model said so the forecast can be scored and corrected later. A site rating does not change the current. The model in full, with its constants and limits, is in [FORECAST_MODEL.md](FORECAST_MODEL.md); the version the site shows and every saved report records is `FORECAST_MODEL_VERSION` in `lib/forecast.ts` (now 45).
 
 The forecast is a planning aid. Every site forecast carries "A forecast to plan with, not a guarantee", the boat route always says it is not for navigation, and a first visit opens a welcome card on how to read the forecast, its limits, and to check with a dive guide or local operator before diving. The wording lives in `lib/safety-copy.ts` (the app's `SafetyCopy.kt` keeps a copy) and must stay true to `/terms`.
 
@@ -95,7 +95,7 @@ Channel depths in `data/sites.json` (`gridDepthMeanM`, `gridDepthMaxM`) are meas
 
 Dive site positions in `data/sites.json` come mostly from the Maldives dive guide on SeaSketch; others from OpenStreetMap (© OpenStreetMap contributors, ODbL), [Wannadive](https://www.wannadive.net/), [Dive Planner Pro](https://diveplannerpro.com/) and PADI, each named in the site's `sourceUrl`. 25 Gaafu Alif and Raa sites come from the owner's own guiding (an empty `sourceUrl`; see `data/sources/gaafu-alif-divesites.json`). Sites marked `pinPlacement: "imagery"` are named by their source but placed on the channel by hand from satellite imagery; the site page says "position approximate".
 
-The seaward sample point is checked against the GEBCO 2026 grid (GEBCO Compilation Group, doi:[10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa); `data/seaward-floor.json`, rebuilt by `npm run sample-floors`) so it falls in open water outside the reef. The model's tide timing is checked against the University of Hawaii Sea Level Center (UHSLC) tide gauges (`npm run tide-check`).
+The seaward sample point is checked against the GEBCO 2026 grid (GEBCO Compilation Group, doi:[10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa); `data/seaward-floor.json`, rebuilt by `npm run sample-floors`) so it falls in open water outside the reef. The model's tide is fitted to the University of Hawaii Sea Level Center (UHSLC) tide gauges (`npm run tide-fit`, `data/tide-constants.json`) and its timing checked against them (`npm run tide-check`).
 
 `data/marine-cache` holds fetched Open-Meteo hours and is not part of the repo. `data/store.json` holds reports, ratings, and sites added in the app.
 
@@ -117,7 +117,7 @@ It groups results by model version and warns while there are too few reports to 
 
 The model's constants were set from the ocean model's own data and the owner's experience, not yet from dives. The calibration scripts that produced them (`throughflow-calibrate`, `along-reef-calibrate`, `atoll-head-calibrate`, `strength-calibrate`, `lagoon-calibrate`) print the tables behind each choice; see [FORECAST_MODEL.md](FORECAST_MODEL.md#constants) and `HYDRODYNAMICS_PLAN.md` §4.5–4.10.
 
-`npm run tide-check` times the model's tide against the UHSLC gauges at Hanimaadhoo, Malé and Gan (best lag should be 0), and `npm run audit-sites` flags pins that disagree with the outlines, the islands or each other.
+`npm run tide-check` times the model's tide against the UHSLC gauges at Hanimaadhoo, Malé and Gan (best lag should be 0), `npm run tide-fit` refits the tide's constants to them, and `npm run audit-sites` flags pins that disagree with the outlines, the islands or each other.
 
 ## More documentation
 

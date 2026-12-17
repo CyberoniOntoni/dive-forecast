@@ -356,6 +356,15 @@ describe("addReport saves the prediction", () => {
     expect(fresh.predicted?.hindcast).toBeUndefined();
   });
 
+  it("reads a dive from yesterday morning from the long past window, where the week's series has its tide but no head", async () => {
+    seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
+    seedSyntheticSeries("kandooma-thila", "past_", "2026-09-11T00:00", 19 * 24);
+    // The week's series starts at midnight on the 26th: its harmonic tide covers 04:00 to 16:00, its feed only from noon.
+    const morning = await addReport({ siteId: "kandooma-thila", time: "2026-09-26T10:00", direction: "incoming", strength: "strong" });
+    expect(morning.slopeWindowM?.every((slope) => typeof slope === "number")).toBe(true);
+    expect(morning.predicted?.hindcast).toBe(true);
+  });
+
   it("refreshes a long past window cached days ago before reading a late report's tide from it", async () => {
     seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
     // Fetched on 16 Sep, so it ends on 18 Sep: before the dive. Nothing warms the past window.
@@ -380,12 +389,13 @@ describe("addReport saves the prediction", () => {
   });
 
   it("does not try the long past window for a recent dive whose window has a gap in the series", async () => {
-    // The week's series with one sea level missing two hours after the dive: the past window would not fill it.
+    // The week's series with one hour missing two hours after the dive: the past window would not fill it. (A missing
+    // sea level alone leaves no gap since model 45: the harmonic tide is known at every hour.)
     seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
     const point = samplePointFor("kandooma-thila");
     const file = path.join(marineCacheDir(), `${point.lat.toFixed(4)}_${point.lon.toFixed(4)}.`);
     const cached = JSON.parse(fs.readFileSync(file, "utf8")) as { fetchedAt: number; hours: { time: string; seaLevelM: number | null }[] };
-    cached.hours.find((hour) => hour.time === "2026-09-27T22:00")!.seaLevelM = null;
+    cached.hours = cached.hours.filter((hour) => hour.time !== "2026-09-27T22:00");
     fs.writeFileSync(file, JSON.stringify(cached));
     const fetchSpy = pastWindowFetch("2026-09-11T00:00", 19 * 24);
     vi.stubGlobal("fetch", fetchSpy);

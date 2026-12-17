@@ -48,8 +48,8 @@ function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
 }
 
 /**
- * Two series blended hour by hour with weights summing to 1: sea level as a weighted mean, the current as a weighted
- * mean of its east and north parts. An hour either series lacks takes the other's.
+ * Two series blended hour by hour with weights summing to 1: sea level and harmonic tide as weighted means, the
+ * current as a weighted mean of its east and north parts. An hour either series lacks takes the other's.
  */
 export function blendHours(a: readonly MarineHour[], b: readonly MarineHour[], weightA: number): MarineHour[] {
   const byTime = new Map(b.map((hour) => [hour.time, hour]));
@@ -74,7 +74,14 @@ export function blendHours(a: readonly MarineHour[], b: readonly MarineHour[], w
       velocity = Math.hypot(blended[0], blended[1]);
       direction = ((Math.atan2(blended[0], blended[1]) * 180) / Math.PI + 360) % 360;
     }
-    return { time: hour.time, seaLevelM: mix(hour.seaLevelM, other.seaLevelM), currentVelocityMs: velocity, currentDirectionDeg: direction };
+    const tide = mix(hour.tideM ?? null, other.tideM ?? null);
+    return {
+      time: hour.time,
+      seaLevelM: mix(hour.seaLevelM, other.seaLevelM),
+      currentVelocityMs: velocity,
+      currentDirectionDeg: direction,
+      ...(tide == null ? {} : { tideM: tide }),
+    };
   });
 }
 

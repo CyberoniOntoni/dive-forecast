@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import { inwardBearingDeg } from "../lib/bearing";
 import { sectionInput } from "../lib/forecast";
+import { withHarmonicTide } from "../lib/harmonic-tide";
 import { rimForAtoll } from "../lib/rim";
 import { marineCacheDir, marineCacheName, marineFixtureName, parseMarineCache, seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
@@ -425,7 +426,10 @@ function groupBySiteId(reports: readonly Report[]): Map<string, Report[]> {
   return grouped;
 }
 
-/** Benchmark mode reads only the pinned fixtures, so a live cache cannot change its numbers. */
+/**
+ * Benchmark mode reads only the pinned fixtures, so a live cache cannot change its numbers. The harmonic tide goes on
+ * at the point read, as lib/marine.ts puts it on a fetched series, so the replay scores the tide the forecast uses.
+ */
 function cachedHoursAt(lat: number, lon: number, benchmarkOnly = false): MarineHour[] | null {
   const names = [marineFixtureName(lat, lon), marineCacheName(lat, lon)];
   const dirs = benchmarkOnly ? [BENCHMARK_CACHE_DIR] : [marineCacheDir(), BENCHMARK_CACHE_DIR];
@@ -434,7 +438,7 @@ function cachedHoursAt(lat: number, lon: number, benchmarkOnly = false): MarineH
     for (const candidate of names) {
       try {
         const parsed = parseMarineCache(fs.readFileSync(path.join(dir, candidate), "utf8"));
-        if (parsed) return parsed.hours;
+        if (parsed) return withHarmonicTide(lat, lon, parsed.hours);
       } catch {
         // Continue to next candidate
       }

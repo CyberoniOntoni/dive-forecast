@@ -1,6 +1,8 @@
 import { netFlowSeries, residualLevels, toMaldivesWall } from "../lib/forecast";
+import { withHarmonicTide } from "../lib/harmonic-tide";
 import type { MarineHour } from "../lib/types";
 import { limited, longSeries } from "./long-series";
+import { GAUGES, gaugeRecord, type Gauge } from "./tide-gauges";
 
 /**
  * Checks the timing and size of the model's tide slope against the Maldives tide gauges (HYDRODYNAMICS_PLAN §4.13).
@@ -13,44 +15,34 @@ import { limited, longSeries } from "./long-series";
  * - the gauge's real slope centred on the hour: half the change from the hour before to the hour after, of the
  *   gauge's residual (level less its 25 h mean, as the app does).
  *
+ * It does this twice: with the harmonic tide from data/tide-constants.json, which the forecast uses since model 45,
+ * and with the feed's own sea level, which it falls back to without the table. The feed's row shows whether the
+ * ocean model's tide has moved; the harmonic row is the one in use. The harmonic constants were fitted to these same
+ * gauges, so a fresh check of them is close to an in-sample one: it catches a broken clock or table, not a fit gone
+ * stale (re-fit with npm run tide-fit when the gauges' constants are a few years old).
+ *
  * At lags from −3 to +3 h it prints the correlation, how often the two agree on the sign while the gauge's water is
  * moving (|slope| ≥ 2 cm/h), and the model's size against the gauge's (least-squares ratio). The model is on time when
  * the best lag is 0; a lag of +1 means the model's slope at an hour matches the gauge an hour later (the model is
- * early), as v20 was. It exits 1 if any gauge's best lag is not 0 or its correlation there is under 0.95, so it can
- * run after a change to the slope or to the feed.
+ * early), as v20 was. It exits 1 if any gauge's best lag with the harmonic tide is not 0 or its correlation there is
+ * under 0.95, so it can run after a change to the slope, the feed or the constants.
  *
  * Usage: npm run tide-check. Needs marine-api.open-meteo.com and uhslc.soest.hawaii.edu.
  */
-
-type Gauge = { id: number; name: string; lat: number; lon: number };
-
-/** UHSLC hourly gauges in the Maldives. The ids are UHSLC's (Gan is 109; 103 is another station). */
-const GAUGES: Gauge[] = [
-  { id: 117, name: "Hanimaadhoo", lat: 6.764, lon: 73.1725 },
-  { id: 108, name: "Malé", lat: 4.187, lon: 73.525 },
-  { id: 109, name: "Gan (Addu)", lat: -0.6878, lon: 73.152 },
-];
 
 const LAGS = [-3, -2, -1, 0, 1, 2, 3];
 /** Gauge slope the sign test counts: below this the water is close to turning. */
 const MOVING_M_PER_H = 0.02;
 const MIN_CORRELATION = 0.95;
-/** UHSLC's missing value, in millimetres. */
-const MISSING_MM = -32767;
 
-/** Gauge levels by Maldives wall time (YYYY-MM-DDTHH:00), metres. The CSV is year, month, day, hour (GMT), mm. */
+/** Gauge levels by Maldives wall time (YYYY-MM-DDTHH:00), metres. */
 async function gaugeLevels(gauge: Gauge): Promise<Map<string, number> | null> {
-  const response = await fetch(`https://uhslc.soest.hawaii.edu/data/csv/fast/hourly/h${gauge.id}.csv`);
-  if (!response.ok) return null;
+  const record = await gaugeRecord(gauge);
+  if (!record) return null;
   const levels = new Map<string, number>();
-  for (const line of (await response.text()).split("\n")) {
-    const parts = line.split(",").map((part) => Number(part.trim()));
-    if (parts.length < 5 || parts.some((part) => !Number.isFinite(part))) continue;
-    const [year, month, day, hour, mm] = parts;
-    if (mm === MISSING_MM) continue;
-    const utc = new Date(Date.UTC(year, month - 1, day, hour)).toISOString().slice(0, 19) + "Z";
-    levels.set(toMaldivesWall(utc), mm / 1000);
-  }
+  record.utcMs.forEach((ms, index) => {
+    levels.set(toMaldivesWall(new Date(ms).toISOString().slice(0, 19) + "Z"), record.levelsM[index]);
+  });
   return levels;
 }
 
@@ -119,25 +111,45 @@ function compare(model: readonly (number | null)[], gauge: readonly (number | nu
   };
 }
 
-async function checkGauge(gauge: Gauge): Promise<{ gauge: Gauge; rows: LagRow[] } | string> {
+type GaugeCheck = { gauge: Gauge; harmonic: LagRow[]; feed: LagRow[] };
+
+async function checkGauge(gauge: Gauge): Promise<GaugeCheck | string> {
   const [levels, hours] = await Promise.all([gaugeLevels(gauge), longSeries(gauge.lat, gauge.lon)]);
   if (!levels || levels.size === 0) return `${gauge.name}: no gauge data from UHSLC`;
   if (!hours || hours.length === 0) return `${gauge.name}: no Open-Meteo sea level`;
-  const model = modelSlopes(hours);
+  const feedHours: MarineHour[] = hours;
+  const harmonicHours = withHarmonicTide(gauge.lat, gauge.lon, feedHours);
+  if (!harmonicHours.every((hour) => hour.tideM != null)) return `${gauge.name}: no harmonic tide (data/tide-constants.json)`;
   const observed = gaugeSlopes(
     hours.map((hour) => hour.time),
     levels,
   );
-  const rows = LAGS.map((lag) => compare(model, observed, lag));
-  if (rows.every((row) => row.pairs < 48)) {
+  const harmonic = LAGS.map((lag) => compare(modelSlopes(harmonicHours), observed, lag));
+  const feed = LAGS.map((lag) => compare(modelSlopes(feedHours), observed, lag));
+  if (harmonic.every((row) => row.pairs < 48)) {
     const last = [...levels.keys()].sort().at(-1);
     return `${gauge.name}: under two days where the gauge (last hour ${last}) and the model overlap`;
   }
-  return { gauge, rows };
+  return { gauge, harmonic, feed };
 }
 
 const pct = (value: number) => (Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "  -  ");
 const fixed = (value: number, digits = 3) => (Number.isFinite(value) ? value.toFixed(digits) : "  -  ");
+
+/** Prints one tide's rows and its best lag; true when that lag is 0 with r at least MIN_CORRELATION. */
+function report(label: string, rows: readonly LagRow[]): boolean {
+  console.log(`  ${label}`);
+  console.log("  lag h     r     sign   size");
+  for (const row of rows) {
+    console.log(`  ${String(row.lag).padStart(5)}  ${fixed(row.r)}  ${pct(row.sign).padStart(6)}  ${fixed(row.ratio, 2)}`);
+  }
+  // A lag with no pairs has r NaN; it never wins, and if every lag is NaN the check fails.
+  const best = rows.reduce((top, row) => (Number.isFinite(row.r) && !(row.r <= top.r) ? row : top));
+  const onTime = best.lag === 0 && Number.isFinite(best.r) && best.r >= MIN_CORRELATION;
+  const timing = best.lag === 0 ? "on time" : best.lag > 0 ? `${best.lag} h early` : `${-best.lag} h late`;
+  console.log(`  best lag ${best.lag} h (${timing}), r ${fixed(best.r)}: ${onTime ? "ok" : "CHECK"}`);
+  return onTime;
+}
 
 async function main() {
   const results = await limited(GAUGES.map((gauge) => () => checkGauge(gauge)));
@@ -148,18 +160,11 @@ async function main() {
       failed = true;
       continue;
     }
-    const { gauge, rows } = result;
-    console.log(`\n${gauge.name} (UHSLC ${gauge.id}), ${rows.find((row) => row.lag === 0)?.pairs ?? 0} hours`);
-    console.log("  lag h     r     sign   size");
-    for (const row of rows) {
-      console.log(`  ${String(row.lag).padStart(5)}  ${fixed(row.r)}  ${pct(row.sign).padStart(6)}  ${fixed(row.ratio, 2)}`);
-    }
-    // A lag with no pairs has r NaN; it never wins, and if every lag is NaN the check fails below.
-    const best = rows.reduce((top, row) => (Number.isFinite(row.r) && !(row.r <= top.r) ? row : top));
-    const onTime = best.lag === 0 && Number.isFinite(best.r) && best.r >= MIN_CORRELATION;
-    if (!onTime) failed = true;
-    const timing = best.lag === 0 ? "on time" : best.lag > 0 ? `${best.lag} h early` : `${-best.lag} h late`;
-    console.log(`  best lag ${best.lag} h (${timing}), r ${fixed(best.r)}: ${onTime ? "ok" : "CHECK"}`);
+    const { gauge, harmonic, feed } = result;
+    console.log(`\n${gauge.name} (UHSLC ${gauge.id}), ${harmonic.find((row) => row.lag === 0)?.pairs ?? 0} hours`);
+    if (!report("harmonic tide (in use)", harmonic)) failed = true;
+    // The feed is only the fallback: its timing is shown, not checked.
+    report("feed's own sea level (fallback)", feed);
   }
   console.log(failed ? "\nRESULT: CHECK (see above)" : "\nRESULT: PASS: the model's tide slope is on time at every gauge");
   process.exitCode = failed ? 1 : 0;

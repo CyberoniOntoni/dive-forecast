@@ -3,6 +3,7 @@ import path from "path";
 import { appSetting, inFlightPerRequest, perRequest, runInBackground, workerEnv } from "./cloudflare";
 import { cacheGet, cachePut } from "./cache-bucket";
 import { edgeRead, edgeWrite } from "./edge-cache";
+import { withHarmonicTide } from "./harmonic-tide";
 import { checkModelRun, checkModelRunWithin, latestRunReadyAt, type MarineModel } from "./model-runs";
 import type { MarineHour } from "./types";
 
@@ -132,7 +133,9 @@ export async function siteMarineHours(
   const cached = ownCached ?? (await points.readCached(fallbackLat, fallbackLon));
   // The fallback point may itself still be on its first fetch: then the site is waiting too, not failed.
   if (!cached) return !fallback.ok && fallback.pending ? fallback : { ok: false, unavailable: true };
-  return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: true, ...(ownCached ? {} : { fromFallback: true as const }) };
+  const at = ownCached ? point : { lat: fallbackLat, lon: fallbackLon };
+  const hours = withHarmonicTide(at.lat, at.lon, cached.hours);
+  return { ok: true, hours, fetchedAt: cached.fetchedAt, stale: true, ...(ownCached ? {} : { fromFallback: true as const }) };
 }
 
 /** A series whose hours still reach ahead, keeping the point's stale flag (seriesOld: fetched long ago). */
@@ -211,7 +214,8 @@ export function addSeriesReads(reads: SeriesReads | undefined, more: SeriesReads
 export async function fetchMarine(lat: number, lon: number, options: FetchOptions = {}): Promise<MarineFetch> {
   const fetched = await pointsFor(options).fetch(lat, lon, options);
   addSeriesReads(options.reads, readOf(fetched));
-  return fetched;
+  // The harmonic tide at this point rides with the hours (MarineHour.tideM): the forecast's tide reads it.
+  return fetched.ok ? { ...fetched, hours: withHarmonicTide(lat, lon, fetched.hours) } : fetched;
 }
 
 /** What one fetch adds to a build's reads. */
@@ -843,8 +847,9 @@ const marinePastPoints = pointFetcher<MarineHour>({
 });
 
 /** A point's series from the app's marine cache, read as the app reads it; null when there is none. */
-export function readCachedHours(lat: number, lon: number): Promise<{ fetchedAt: number; hours: MarineHour[] } | null> {
-  return marinePoints.readCached(lat, lon);
+export async function readCachedHours(lat: number, lon: number): Promise<{ fetchedAt: number; hours: MarineHour[] } | null> {
+  const cached = await marinePoints.readCached(lat, lon);
+  return cached && { fetchedAt: cached.fetchedAt, hours: withHarmonicTide(lat, lon, cached.hours) };
 }
 
 function asNumber(value: unknown): number | null {

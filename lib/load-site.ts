@@ -8,8 +8,9 @@ import {
   axisReportsOnBearing,
   straitHours,
   forecastHours,
+  feedCoversWindow,
   headWindowAt,
-  residualLevels,
+  tideLevels,
   residualRangeAt,
   residualSlopeWindow,
   sectionInput,
@@ -267,7 +268,7 @@ async function lagoonLoad(
     sink = lagoonSink(site, rim);
     sinkMemo.set(sinkKey, sink);
   }
-  const residual = residualLevels(marineHours);
+  const residual = tideLevels(marineHours);
   const levels = marineHours.flatMap((hour, index) => {
     const level = residual[index];
     return level == null ? [] : [{ time: hour.time, levelM: level }];
@@ -430,6 +431,8 @@ export type ReportTide = {
   throughflowM: number | null;
   /** Head drive round the report hour, aligned with slopeWindowM. Null where the site has no ring level. */
   headWindowM: number[] | null;
+  /** Whether the feed's own tide, which the head reads, reaches the window's start (feedCoversWindow). Not saved. */
+  feedCoversWindow: boolean;
 };
 
 /** Same fetch as loadSite. The tide saved with a report, or null when there is no series. */
@@ -451,6 +454,7 @@ export async function reportTideForSite(
     slopeWindowM,
     rangeM: residualRangeAt(marine.hours, time),
     throughflowM: throughflowAt(marine.hours, time, marine.bearing),
+    feedCoversWindow: feedCoversWindow(marine.hours, time),
   };
 }
 

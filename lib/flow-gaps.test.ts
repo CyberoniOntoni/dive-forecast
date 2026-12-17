@@ -43,6 +43,15 @@ describe("blendHours", () => {
     expect(hour.currentDirectionDeg).toBeCloseTo(45, 6);
     expect(hour.currentVelocityMs).toBeCloseTo(Math.SQRT1_2, 6);
   });
+
+  it("blends the harmonic tide like the sea level, and keeps it when only one side has it", () => {
+    const a = [{ time: "t", seaLevelM: 1, currentVelocityMs: 0, currentDirectionDeg: 0, tideM: 0.2 }];
+    const b = [{ time: "t", seaLevelM: 0, currentVelocityMs: 0, currentDirectionDeg: 0, tideM: -0.2 }];
+    expect(blendHours(a, b, 0.75)[0].tideM).toBeCloseTo(0.1, 9);
+    const bare = [{ time: "t", seaLevelM: 0, currentVelocityMs: 0, currentDirectionDeg: 0 }];
+    expect(blendHours(bare, a, 0.5)[0].tideM).toBeCloseTo(0.2, 9);
+    expect(blendHours(bare, bare, 0.5)[0]).not.toHaveProperty("tideM");
+  });
 });
 
 describe("gapFlows", () => {
