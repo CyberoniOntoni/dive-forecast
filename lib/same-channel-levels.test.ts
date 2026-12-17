@@ -80,6 +80,12 @@ describe("sameChannelLevels", () => {
     const older = { ...newer, fetchedAt: 0 };
     expect(sameChannelLevels(own, [older]).map((hour) => hour.tideM)).toEqual(atPoint.map((hour) => hour.tideM));
     expect(sameChannelLevels(older, [own]).map((hour) => hour.tideM)).toEqual(older.hours.map((hour) => hour.tideM));
+    // A channel pin whose series did not load still sets the point: the tide needs only where it is.
+    const unloaded = { pin: { id: "0" }, point: { lat: 4.1, lon: 73.45 } };
+    const atUnloaded = withHarmonicTide(unloaded.point.lat, unloaded.point.lon, own.hours);
+    expect(sameChannelLevels(own, [newer], [unloaded, { pin: newer.pin, point }]).map((hour) => hour.tideM)).toEqual(
+      atUnloaded.map((hour) => hour.tideM),
+    );
   });
 });
 

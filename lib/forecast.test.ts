@@ -202,6 +202,9 @@ describe("forecastHours", () => {
     const head = reportHead(item, hours, hours.map(() => 0.3), unknown);
     expect(head.slice(0, 7)).toEqual(saved.slice(0, 7));
     expect(head.slice(7)).toEqual(Array.from({ length: 6 }, () => 0.3));
+    // The saved head is at the default tau (1 h): a sweep at a quarter hour reads it four times as large.
+    const quarter = reportHead(item, hours, hours.map(() => 0.3), unknown, 0.25);
+    quarter.slice(0, 7).forEach((value, slot) => expect(value).toBeCloseTo(saved[slot] * 4, 12));
   });
 
   it("judges strength agreement at each report's own hour, not the hour being scored", () => {
@@ -998,6 +1001,16 @@ describe("forecastHours", () => {
     );
     const residual = hours.map((_, index) => (index === 12 || index === 13 ? 0.1 : null));
     expect(tideWindow(hours, residual, 12).range).toBeNull();
+  });
+
+  it("slides the window inward only at an hour with a tide level of its own", () => {
+    const hours = marineFromLevels("2026-09-23T00:00", Array.from({ length: 72 }, () => 0.4));
+    // The feed's tide: none in the first and last 12 hours.
+    const feed = hours.map((_, index) => (index < 12 || index >= 60 ? null : 0.3 * Math.sin((2 * Math.PI * index) / 12.42)));
+    expect(tideWindow(hours, feed, 3).range).toBeNull();
+    // The harmonic tide has every hour, so hour 3 reads the full window of hour 12.
+    const harmonic = hours.map((_, index) => 0.3 * Math.sin((2 * Math.PI * index) / 12.42));
+    expect(tideWindow(hours, harmonic, 3).range).toBe(tideWindow(hours, harmonic, 12).range);
   });
 
   it("a null slope inside the series is marked failed even when its window has one off-centre slope", () => {

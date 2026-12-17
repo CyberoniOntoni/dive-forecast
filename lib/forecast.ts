@@ -244,7 +244,7 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
   for (const item of classified) {
     item.through = reportThroughflow(item, throughOnly);
-    item.head = reportHead(item, hours, head, unknownHead);
+    item.head = reportHead(item, hours, head, unknownHead, tau);
   }
   const offset = fitPhaseOffset(classified, hours, flow);
   applyPullSlopes(classified, hours, flow, offset);
@@ -693,7 +693,10 @@ export function tideWindow(
   if (Number.isNaN(own) || !bounds) return { range: null, maxAbs: null };
   const { first, last } = bounds;
   const half = MEAN_HALF_HOURS * HOUR_MS;
-  const center = last - first >= 2 * half ? Math.min(last - half, Math.max(first + half, own)) : own;
+  // Only an hour with a level of its own slides (the harmonic tide's): the feed's tide has none in a series' first and
+  // last 12 hours, and a range there would come from other hours.
+  const slide = residual[index] != null && last - first >= 2 * half;
+  const center = slide ? Math.min(last - half, Math.max(first + half, own)) : own;
   const levels: number[] = [];
   let maxAbs = -1;
   let slots = 0;
@@ -1429,6 +1432,7 @@ export function reportHead(
   hours: readonly MarineHour[],
   head: readonly number[],
   unknownHead: ReadonlySet<string> = new Set(),
+  tau: number = ATOLL_HEAD_TAU_HOURS,
 ): readonly number[] {
   const saved = item.report.headWindowM;
   const savedAt = (slot: number): number | null => {
@@ -1438,11 +1442,12 @@ export function reportHead(
   if (item.seriesIndex >= 0) {
     // Where the series has no head (headUnknownTimes: its first and last 12 hours) the head saved with the report,
     // read from the long past window, stands in: a report there is scored on its saved tide slope, which that head
-    // goes with.
+    // goes with. It was saved at ATOLL_HEAD_TAU_HOURS, so a sweep at another tau (the calibration scripts) rescales it.
+    const scale = ATOLL_HEAD_TAU_HOURS / tau;
     return Array.from({ length: WINDOW_HOURS }, (_, slot) => {
       const index = shiftIndex(hours, item.seriesIndex, slot - WINDOW_HALF_HOURS);
       if (index < 0) return 0;
-      if (unknownHead.has(hours[index].time)) return savedAt(slot) ?? 0;
+      if (unknownHead.has(hours[index].time)) return (savedAt(slot) ?? 0) * scale;
       return head[index] ?? 0;
     });
   }

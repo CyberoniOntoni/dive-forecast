@@ -30,6 +30,7 @@ type NodalKind =
   | "Mf"
   | "M1"
   | "L2"
+  | "MSf"
   | "M4"
   | "M3"
   | "MK3"
@@ -44,7 +45,7 @@ const DEFS: readonly ConstituentDef[] = [
   { name: "Sa", doodson: [0, 0, 1, 0, 0, 0], offsetDeg: 0, nodal: "none" },
   { name: "Ssa", doodson: [0, 0, 2, 0, 0, 0], offsetDeg: 0, nodal: "none" },
   { name: "Mm", doodson: [0, 1, 0, -1, 0, 0], offsetDeg: 0, nodal: "Mm" },
-  { name: "MSf", doodson: [0, 2, -2, 0, 0, 0], offsetDeg: 0, nodal: "M2" },
+  { name: "MSf", doodson: [0, 2, -2, 0, 0, 0], offsetDeg: 0, nodal: "MSf" },
   { name: "Mf", doodson: [0, 2, 0, 0, 0, 0], offsetDeg: 0, nodal: "Mf" },
   { name: "Q1", doodson: [1, -2, 0, 1, 0, 0], offsetDeg: -90, nodal: "O1" },
   { name: "rho1", doodson: [1, -2, 2, -1, 0, 0], offsetDeg: -90, nodal: "O1" },
@@ -84,6 +85,8 @@ export const LONG_PERIOD: ReadonlySet<string> = new Set(["Sa", "Ssa", "Mm", "MSf
 
 const DEG = Math.PI / 180;
 const HOUR_MS = 60 * 60 * 1000;
+/** The longest stretch tideResiduals takes one set of nodal factors for: 10 days. */
+const NODAL_SPAN_MS = 10 * 24 * HOUR_MS;
 /** J2000.0, 2000-01-01 12:00 UT: the epoch of the mean longitudes below. The mean sun's hour angle is 0 there. */
 const J2000_MS = Date.UTC(2000, 0, 1, 12);
 
@@ -158,6 +161,9 @@ function nodal(kind: NodalKind, nodeDeg: number, perigeeDeg: number): { f: numbe
       return { f: m2.f * k1.f, u: m2.u + k1.u };
     case "M6":
       return { f: m2.f ** 3, u: 3 * m2.u };
+    case "MSf":
+      // S2 less M2: M2's f, and its u the other way.
+      return { f: m2.f, u: -m2.u };
     case "M1":
       return polar(2 * Math.cos(p) + 0.4 * Math.cos(p - n), Math.sin(p) + 0.2 * Math.sin(p - n));
     case "L2":
@@ -439,14 +445,31 @@ const MEAN_HALF_HOURS = 12;
 /**
  * The tide less its 25-hour mean (the hourly samples from 12 hours before to 12 after) at each UTC instant, metres.
  * Instants that share one hourly grid (all whole hours, or all half past) are evaluated on that grid by rotating each
- * constituent's phase an hour at a time, so a week costs a few thousand multiplications rather than as many cosines;
- * nodal factors are taken at the middle of the span (they move well under a degree in a month).
+ * constituent's phase an hour at a time, so a week costs a few thousand multiplications rather than as many cosines.
+ * Nodal factors are taken at the middle of each NODAL_SPAN_MS of the span: the node's move well under a degree in that
+ * time, and M1's and L2's, which follow the lunar perigee (about 3.4° a month, L2 twice that), about a degree.
  */
 export function tideResiduals(constants: TideConstants, utcMs: readonly number[]): number[] {
   if (utcMs.length === 0) return [];
   const first = Math.min(...utcMs);
   const last = Math.max(...utcMs);
   const onGrid = utcMs.every((ms) => Number.isFinite(ms) && (ms - first) % HOUR_MS === 0);
+  if (onGrid && last - first >= NODAL_SPAN_MS) {
+    // A long span (the calibration scripts' 99 days) in pieces, each with its own nodal factors.
+    const out = new Array<number>(utcMs.length);
+    const pieces = new Map<number, number[]>();
+    utcMs.forEach((ms, index) => {
+      const piece = Math.floor((ms - first) / NODAL_SPAN_MS);
+      const list = pieces.get(piece);
+      if (list) list.push(index);
+      else pieces.set(piece, [index]);
+    });
+    for (const indices of pieces.values()) {
+      const values = tideResiduals(constants, indices.map((index) => utcMs[index]));
+      indices.forEach((index, k) => (out[index] = values[k]));
+    }
+    return out;
+  }
   if (!onGrid) {
     return utcMs.map((ms) => {
       const window = Array.from({ length: 2 * MEAN_HALF_HOURS + 1 }, (_, k) => ms + (k - MEAN_HALF_HOURS) * HOUR_MS);

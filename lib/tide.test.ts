@@ -87,6 +87,18 @@ describe("tide residuals", () => {
     const levels = predictTide(constants, window);
     expect(direct[k]).toBeCloseTo(levels[12] - levels.reduce((sum, level) => sum + level, 0) / 25, 9);
   });
+
+  it("takes fresh nodal factors every 10 days over a long span, with no step where they change", () => {
+    const withPerigee: TideConstants = { names: ["M2", "K1", "M1", "L2"], amplitudeM: [0.23, 0.09, 0.004, 0.01], phaseDeg: [226, 166, 30, 200] };
+    const times = hourly(24 * 99);
+    const long = tideResiduals(withPerigee, times);
+    // Each 10-day piece is what that piece gives alone.
+    const piece = times.slice(24 * 30, 24 * 40);
+    expect(long.slice(24 * 30, 24 * 40)).toEqual(tideResiduals(withPerigee, piece));
+    // And worked out directly (nodal factors at each instant) the whole span is within a fraction of a millimetre.
+    const direct = tideResiduals(withPerigee, [...times, times[0] + 60_000]).slice(0, times.length);
+    long.forEach((value, k) => expect(Math.abs(value - direct[k])).toBeLessThan(0.0005));
+  });
 });
 
 describe("tide constants across the chain", () => {

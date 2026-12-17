@@ -607,6 +607,7 @@ async function sharedDriftHours(
   const levelled = sameChannelLevels(
     { pin: site, hours: smoothed, fetchedAt, point: own },
     loaded.filter((item) => channel.has(item.pin)),
+    lenders.filter((lender) => channel.has(lender.pin)),
   );
   return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
 }
@@ -649,20 +650,24 @@ function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick
  * The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): each pin's is worked out at its own
  * seaward point, a few minutes apart where one is stepped out further. It does not change with the model run, so it is
  * not taken from the series fetched last: given the points, every pin works its tide out at the point of the pin with
- * the lowest id of those that loaded, for every one of its own hours, so the pins agree from refresh to refresh and where their series start
- * a day apart. Without points, the chosen series' tide is taken only where it has one at every one of this site's
- * hours, so the site's tide is all one series or all its own.
+ * the lowest id in the channel (`channel`, every pin in it whether or not its series loaded, since the tide needs only
+ * the point; the mates that loaded when it is not given), for every one of its own hours, so the pins agree from
+ * refresh to refresh and where their series start a day apart. Without points, the chosen series' tide is taken only
+ * where it has one at every one of this site's hours, so the site's tide is all one series or all its own.
  */
 export function sameChannelLevels(
   own: ChannelSeries & { hours: MarineHour[] },
   mates: readonly ChannelSeries[],
+  channel: readonly { pin: Pick<Site, "id">; point: { lat: number; lon: number } }[] = mates.flatMap((mate) =>
+    mate.point ? [{ pin: mate.pin, point: mate.point }] : [],
+  ),
 ): MarineHour[] {
   let chosen: ChannelSeries = own;
-  let tideFrom: ChannelSeries = own;
   for (const mate of mates) {
     if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
-    if (mate.pin.id < tideFrom.pin.id) tideFrom = mate;
   }
+  let tideFrom: { pin: Pick<Site, "id">; point?: { lat: number; lon: number } } = own;
+  for (const member of channel) if (member.pin.id < tideFrom.pin.id) tideFrom = member;
   const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
   const levelled =
     chosen === own
