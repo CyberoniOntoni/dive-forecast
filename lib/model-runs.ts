@@ -16,16 +16,20 @@ const READY_AFTER_AVAILABLE_MS = 10 * 60 * 1000;
 /** How often an isolate asks again which run is newest. The metadata calls are free: they count toward no limit. */
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 /**
- * What an isolate learnt is trusted this long after it last asked: a newer run may be out since, and an isolate that
- * stopped asking (on Node, pages never ask) goes back to refreshing by age rather than holding on to an old run.
+ * What an isolate learnt is trusted this long after its last good read: a newer run may be out since, and an isolate
+ * that stopped reading (a metadata outage, or on Node, where pages never ask) goes back to refreshing by age rather than
+ * holding on to an old run. Three warm-ups' worth, so one failed read at a quiet isolate's hourly warm-up does not send
+ * the whole catalog back to age (every series a day old would look due).
  */
-const RUN_KNOWN_FOR_MS = 60 * 60 * 1000;
+const RUN_KNOWN_FOR_MS = 3 * 60 * 60 * 1000;
 
 /**
  * What this isolate last learnt per model: plain values, shared across requests (promises stay per request). checkedAt
  * is the last read, good or failed (it spaces the reads out); learntAt the last good one (it says how far to trust it).
  */
 const known = new Map<MarineModel, { checkedAt: number; learntAt: number; readyAt: number | null }>();
+/** Models whose unread metadata this isolate has already logged. */
+const warned = new Set<MarineModel>();
 /** Per request on a worker (perRequest): one metadata fetch in flight per model. */
 const checksInFlight = inFlightPerRequest<number | null>();
 /** Per request on a worker: when each model's wait (checkModelRunWithin) runs out, so a request waits once in all. */
@@ -59,6 +63,11 @@ export function checkModelRun(model: MarineModel, now = Date.now()): Promise<num
       // for about ten minutes after a run Open-Meteo's servers disagree, and one that lags would otherwise make series
       // fetched before the newer run look current again.
       const read = runReadyAt(body);
+      // Said once per model and isolate: without the run every series quietly goes back to refreshing by age.
+      if (read == null && !warned.has(model)) {
+        warned.add(model);
+        console.warn(`Model metadata for ${model} unread; refreshing its series by age`);
+      }
       const previous = known.get(model);
       const checkedAt = Date.now();
       known.set(model, {
@@ -126,5 +135,6 @@ export function runReadyAt(body: unknown): number | null {
 /** Forgets what was learnt. For tests. */
 export function clearModelRuns(): void {
   known.clear();
+  warned.clear();
   waitDeadlines().clear();
 }

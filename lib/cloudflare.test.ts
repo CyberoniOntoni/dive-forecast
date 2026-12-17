@@ -651,7 +651,50 @@ describe("on a Cloudflare worker", () => {
     }
   });
 
-  it("waits for a model's run once per request, however many loads ask, and not at all for the map", async () => {
+  it("leaves a series due by the day's turn to the warm-up, and refreshes it behind a page once the warm-up missed it", async () => {
+    // 00:30 Maldives time; R2 holds a series fetched at 23:30 that holds the newest SMOC run.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 16, 19, 30) });
+    const series: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.includes("/static/meta.json")) return new Response(JSON.stringify({ last_run_availability_time: Date.UTC(2026, 11, 16, 5, 50) / 1000 }));
+        series.push(url);
+        return new Response(
+          JSON.stringify({
+            hourly_units: { ocean_current_velocity: "m/s" },
+            hourly: { time: ["2026-12-17T00:00"], sea_level_height_msl: [0.5], ocean_current_velocity: [0.3], ocean_current_direction: [80] },
+          }),
+        );
+      }),
+    );
+    try {
+      const bucket = fakeBucket();
+      const env = { ASSETS: fakeAssets({}), DATA: bucket, DB: fakeD1(), APP_URL: "https://50bar.app" };
+      const hours = [{ time: "2026-12-16T23:00", seaLevelM: 0.4, currentVelocityMs: 0.2, currentDirectionDeg: 90 }];
+      vi.resetModules();
+      const { fetchMarine, marineCacheName } = await import("./marine");
+      const fetchedAt = Date.UTC(2026, 11, 16, 18, 30);
+      await bucket.put(`marine-cache/${marineCacheName(4.2, 73.2)}`, JSON.stringify({ fetchedAt, hours }));
+      newRequest(env);
+      expect(await fetchMarine(4.2, 73.2)).toMatchObject({ ok: true, fetchedAt });
+      await Promise.all(background);
+      // The warm-up at :50 brings the next day's window in: a page does not refresh it before then.
+      expect(series).toHaveLength(0);
+      // 01:20, and the warm-up has not refreshed it: the page gets the copy it has, and the refresh runs behind it.
+      vi.setSystemTime(Date.UTC(2026, 11, 16, 20, 20));
+      newRequest(env);
+      expect(await fetchMarine(4.2, 73.2)).toMatchObject({ ok: true, fetchedAt });
+      await Promise.all(background);
+      await vi.waitFor(() => expect(series).toHaveLength(1));
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("waits for a model's run once per request, however many loads ask", async () => {
     // The metadata host hangs: a request waits out one deadline, then goes on without the run.
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
     try {
@@ -670,12 +713,6 @@ describe("on a Cloudflare worker", () => {
       const next = Date.now();
       expect(await checkModelRunWithin("meteofrance_currents", 60)).toBeNull();
       expect(Date.now() - next).toBeGreaterThanOrEqual(50);
-      // The map's loads (wait: false) learn the run behind the response and never wait.
-      newRequest(env);
-      const { fetchMarine } = await import("./marine");
-      const map = Date.now();
-      await fetchMarine(4, 73, { wait: false });
-      expect(Date.now() - map).toBeLessThan(500);
     } finally {
       vi.unstubAllGlobals();
     }

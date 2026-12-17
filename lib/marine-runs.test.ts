@@ -93,19 +93,13 @@ describe("refresh per SMOC run", () => {
     expect(series).toHaveLength(1);
   });
 
-  it("leaves a series due by the day's turn to the warm-up, and refreshes it behind a page once the warm-up missed it", async () => {
+  it("refreshes behind a page once the Maldives day turns on Node, which has no warm-up to wait for", async () => {
     // 00:30 Maldives time; the series was fetched at 23:30, an hour ago, and holds the newest run.
     vi.setSystemTime(Date.UTC(2026, 11, 16, 19, 30));
     await cachePoint(4.35, 73.35, Date.UTC(2026, 11, 16, 18, 30));
     const series = openMeteo({ runReadyAt: Date.UTC(2026, 11, 16, 6, 0) });
     await (await import("./model-runs")).checkModelRun("meteofrance_currents");
     const { fetchMarine } = await import("./marine");
-    // The warm-up at :50 brings the next day's window in: a page does not start a refresh of its own before then.
-    expect(await fetchMarine(4.35, 73.35)).toMatchObject({ ok: true, fetchedAt: Date.UTC(2026, 11, 16, 18, 30) });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(series).toHaveLength(0);
-    // 01:20, and the warm-up has not refreshed it: the page gets the copy it has, and the refresh runs behind it.
-    vi.setSystemTime(Date.UTC(2026, 11, 16, 20, 20));
     expect(await fetchMarine(4.35, 73.35)).toMatchObject({ ok: true, fetchedAt: Date.UTC(2026, 11, 16, 18, 30) });
     await vi.waitFor(() => expect(series).toHaveLength(1));
   });
@@ -150,19 +144,14 @@ describe("refresh per SMOC run", () => {
     expect(series).toHaveLength(0);
   });
 
-  it("asks for SMOC by name", async () => {
-    const series = openMeteo({});
-    const { fetchMarine } = await import("./marine");
-    await fetchMarine(4.67, 73.67);
-    expect(new URL(series[0]).searchParams.get("models")).toBe("meteofrance_currents");
-  });
-
-  it("forgets a run learnt over an hour ago, and goes back to refreshing by age", async () => {
+  it("forgets a run not read for three hours, and goes back to refreshing by age", async () => {
     await cachePoint(4.75, 73.75, NOW - 5.5 * HOUR);
     openMeteo({ runReadyAt: NOW - 8 * HOUR });
     const { checkModelRun, latestRunReadyAt } = await import("./model-runs");
     await checkModelRun("meteofrance_currents");
-    vi.setSystemTime(NOW + 61 * MINUTE);
+    vi.setSystemTime(NOW + 179 * MINUTE);
+    expect(latestRunReadyAt("meteofrance_currents")).toBe(NOW - 8 * HOUR);
+    vi.setSystemTime(NOW + 181 * MINUTE);
     expect(latestRunReadyAt("meteofrance_currents")).toBeNull();
   });
 });

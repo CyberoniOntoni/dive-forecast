@@ -83,15 +83,15 @@ describe("checkModelRunWithin", () => {
 });
 
 describe("a metadata outage", () => {
-  it("keeps the run learnt for an hour from the last good read, then falls back to age", async () => {
+  it("keeps the run learnt for three hours from the last good read, then falls back to age", async () => {
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ last_run_availability_time: 1_797_400_000 })));
     const now = Date.now();
     await checkModelRun("meteofrance_currents", now);
     vi.stubGlobal("fetch", async () => new Response("down", { status: 503 }));
-    vi.useFakeTimers({ toFake: ["Date"], now: now + 30 * MINUTE });
+    vi.useFakeTimers({ toFake: ["Date"], now: now + 150 * MINUTE });
     try {
       expect(await checkModelRun("meteofrance_currents")).toBe(1_797_400_000_000 + 10 * MINUTE);
-      vi.setSystemTime(now + 61 * MINUTE);
+      vi.setSystemTime(now + 181 * MINUTE);
       expect(await checkModelRun("meteofrance_currents")).toBeNull();
       expect(latestRunReadyAt("meteofrance_currents")).toBeNull();
     } finally {

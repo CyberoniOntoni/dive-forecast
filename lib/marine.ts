@@ -42,7 +42,7 @@ const R2_RECHECK_MS = 5 * 60 * 1000;
  * How long a series may be due by a newer run or a new day before a visitor refreshes it behind the response: the
  * hourly warm-up (at :50) refreshes the whole catalog, so a visitor steps in only once it has missed its chance. Before
  * that, every map rebuild would start hundreds of refreshes in visitors' requests, in every isolate, for series the
- * warm-up is about to fetch once.
+ * warm-up is about to fetch once. On a worker only: Node has no scheduled warm-up.
  */
 const WARM_UP_GRACE_MS = 75 * 60 * 1000;
 /**
@@ -283,7 +283,9 @@ export function pointFetcher<T>(source: PointSource<T>) {
    */
   function overdue(series: { fetchedAt: number }, now = Date.now()): boolean {
     const dueAt = runDueAt(series);
-    return dueAt == null ? now - series.fetchedAt > CACHE_TTL_MS : now - dueAt > WARM_UP_GRACE_MS;
+    if (dueAt == null) return now - series.fetchedAt > CACHE_TTL_MS;
+    // Node has no scheduled warm-up to wait for.
+    return now - dueAt > (workerEnv() ? WARM_UP_GRACE_MS : 0);
   }
 
   /**
@@ -490,8 +492,8 @@ export function pointFetcher<T>(source: PointSource<T>) {
     // Node (local runs, scripts, tests) asks only before a refresh it waits on, and then waits for the answer. Its pages
     // go by age once what it learnt is over RUN_KNOWN_FOR_MS old (lib/model-runs.ts).
     if (!workerEnv()) return options.refreshOlderThanMs == null ? undefined : void (await checkModelRun(model));
-    // The map never waits: it learns the run for its next load.
-    if (options.wait === false) return void runInBackground(checkModelRun(model));
+    // The map waits too, within the request's one deadline: judged by age, a cold isolate would find nearly every
+    // series due and read R2 for each.
     await checkModelRunWithin(model, RUN_CHECK_WAIT_MS);
   }
 
@@ -686,9 +688,6 @@ function marineQuery(lat: number, lon: number, past = false): string {
     latitude: String(lat),
     longitude: String(lon),
     hourly: "sea_level_height_msl,ocean_current_velocity,ocean_current_direction",
-    // SMOC by name, not best match: the series is refreshed on SMOC's runs, and points share a request by the grid cell
-    // the response names, so every value and the cell must be SMOC's.
-    models: "meteofrance_currents",
     cell_selection: "sea",
     timezone: "Indian/Maldives",
     past_days: "1",
