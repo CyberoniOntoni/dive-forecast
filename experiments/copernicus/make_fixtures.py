@@ -82,8 +82,8 @@ for fname in sorted(os.listdir(fixdir)):
     # current matches the fixture best: the one Open-Meteo served.
     step = 1 / 12
     candidates = []
-    for dlat in (-step, 0, step):
-        for dlon in (-step, 0, step):
+    for dlat in (-2 * step, -step, 0, step, 2 * step):
+        for dlon in (-2 * step, -step, 0, step, 2 * step):
             c = ds.sel(latitude=lat + dlat, longitude=lon + dlon, method="nearest")
             x = utc.astype("datetime64[ns]")
             du = c["utotal"].interp(time=x).values - fu
