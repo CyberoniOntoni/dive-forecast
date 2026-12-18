@@ -14,7 +14,8 @@
   "rimOpenings": 61,
   "sillSources": {
    "owner": 4,
-   "default": 55,
+   "default": 49,
+   "chart Pub. 173": 6,
    "looked up": 2
   },
   "lagoons": {
@@ -23,6 +24,6 @@
     "source": "assumed: Huvadhoo lagoon is deep (70-80 m+ in places); no measured mean in the repo"
    }
   },
-  "lagoonAreaKm2": 2931
+  "lagoonAreaKm2": 2928
  }
 }

@@ -12,7 +12,7 @@ def rows():
     for key, r in data.runs().items():
         atolls = set(r["atolls"])
         mine = [o for o in ops if atolls & set(o["atollIds"])]
-        src = Counter(data.sill_for(o["sites"], by_id, cfg)[1].split(" (")[0] for o in mine)
+        src = Counter(data.sill_for(o["sites"], by_id, cfg, o)[1].split(" (")[0] for o in mine)
         named = [o for o in mine if o["sites"]]
         lag = [data.lagoon_depth(a, cat, cfg) for a in r["atolls"]]
         sites = [s for s in cat["sites"] if s["atollId"] in atolls]

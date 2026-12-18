@@ -1,5 +1,7 @@
 """Everything flowsim reads from the repo: atolls, outlines, sites, rim openings, reef zones, channel depths."""
+import functools
 import json
+import math
 import os
 
 PKG = os.path.dirname(os.path.abspath(__file__))
@@ -59,6 +61,25 @@ def looked_up():
         return json.load(f)["sites"]
 
 
+@functools.lru_cache(maxsize=None)
+def pub173():
+    """Pass depths from the archived NGA Pub. 173 Sector 5, each tied by hand to one rim opening."""
+    with open(os.path.join(TOOL, "pub173.json"), encoding="utf-8") as f:
+        return tuple(json.load(f)["passes"])
+
+
+def chart_for(opening, max_m=300):
+    """The Pub. 173 pass matched to this opening (its position within max_m), or None."""
+    if not opening:
+        return None
+    for p in pub173():
+        dy = (p["opening"]["lat"] - opening["lat"]) * 111200
+        dx = (p["opening"]["lon"] - opening["lon"]) * 111200 * math.cos(math.radians(opening["lat"]))
+        if math.hypot(dx, dy) <= max_m:
+            return p
+    return None
+
+
 def _norm(name):
     return "".join(ch for ch in name.lower().split("(")[0] if ch.isalnum())
 
@@ -68,7 +89,7 @@ def channel_table():
     return {_norm(c["name"]): c for c in catalog().get("channels", []) if c.get("depthM")}
 
 
-def sill_for(site_ids, sites_by_id, cfg):
+def sill_for(site_ids, sites_by_id, cfg, opening=None):
     """Sill depth for a rim opening and where it came from, best source first."""
     owner = cfg["sills"]; web = looked_up(); chans = channel_table()
     for sid in site_ids:
@@ -81,6 +102,9 @@ def sill_for(site_ids, sites_by_id, cfg):
         c = chans.get(_norm(s.get("name", "")))
         if c and c.get("depthKind") in ("mean", "typical", "range", "least", "max") and c["depthM"] <= 80:
             return float(c["depthM"]), f"published channel table ({c['id']}, {c['depthKind']})"
+    p = chart_for(opening)
+    if p:
+        return float(p["sillM"]), f"chart Pub. 173 ({p['id']}, {p['depthKind']})"
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         if s.get("gridDepthMeanM") and s.get("gridDepthConfidence") == "ok":

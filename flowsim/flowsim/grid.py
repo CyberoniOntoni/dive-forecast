@@ -7,8 +7,9 @@ Sources, finest first (every one already in the repo except the terrarium tiles,
   * Lagoon floor: terrarium zoom 10 (ETOPO/GEBCO class), held at least the atoll's lagoon depth (channel_depths.json,
     then data/sites.json lagoonMeanDepthM, then a default).
   * Rim openings: data/openings.json mouths. Open water in a mouth gets the opening's sill depth from, in order:
-    your depths (channel_depths.json), a published section, a satellite grid crossing rated ok, the dive max depth of
-    a pass in it, the default. Other open water within RIM_BAND_M of the outline is held to the default sill, so an
+    your depths (channel_depths.json), a published section, the least depth in NGA Pub. 173 (pub173.json), a
+    satellite grid crossing rated ok, a depth looked up (looked_up.json), the dive max depth of a pass in it, the
+    default. Other open water within RIM_BAND_M of the outline is held to the default sill, so an
     unmapped gap is never a lagoon-deep hole through the rim.
   * Hand-traced and Atlas rim reefs (data/rim-reefs.json) and mapped shoals (data/shoals.json): reef flats and
     shallows the zone map misses.
@@ -306,7 +307,7 @@ def build(run, dx, cache, log=print):
     for o in data.openings():
         if not (g.domain["south"] < o["lat"] < g.domain["north"] and g.domain["west"] < o["lon"] < g.domain["east"]):
             continue
-        s, src = data.sill_for(o["sites"], sites_by_id, cfg)
+        s, src = data.sill_for(o["sites"], sites_by_id, cfg, o)
         cx, cy = g.px(o["lat"], o["lon"], d)
         r = (o["widthM"] / 2 + 300) / d
         j0, j1 = int(max(cx - r, 0)), int(min(cx + r + 1, fx)); i0, i1 = int(max(cy - r, 0)), int(min(cy + r + 1, fy))

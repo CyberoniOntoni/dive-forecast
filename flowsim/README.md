@@ -42,7 +42,9 @@ what it took from each one.
 * Atoll outlines and lagoon floor: `data/rims.json`, terrain tiles (GEBCO class), held at least the lagoon depth in
   `channel_depths.json` or `data/sites.json`.
 * Rim openings (`data/openings.json`): sill depth from your depths first (`channel_depths.json`), then a published
-  section (on the site, or the channel table in `data/sites.json`), a satellite crossing rated ok, a depth looked up
+  section (on the site, or the channel table in `data/sites.json`), a least depth from the old NGA Pub. 173 sailing
+  directions (`pub173.json`: 39 passes tied by hand to a gap, the passes it couldn't place listed with why), a
+  satellite crossing rated ok, a depth looked up
   on the web (`looked_up.json`, with its source), a pass's dive max depth, else 30 m. A pass that no opening lists
   gets its own sill.
 * Every dive site (`data/sites.json`) is a depth point: thilas and giris rise to their top depth (dive top, then

@@ -1,0 +1,706 @@
+{
+ "source": "NGA Pub. 173, Sailing Directions (Enroute) India and the Bay of Bengal, Sector 5 (older edition, archived)",
+ "url": "https://permanent.access.gpo.gov/websites/pollux/pollux.nss.nima.mil/NAV_PUBS/SD/pub173/173sec05.pdf",
+ "caution": "Old British Admiralty soundings, many from surveys a century old or reports from 1963 to 1987; reef growth may have changed them.",
+ "how": "Each entry was matched by hand to one gap in data/openings.json from the islands the text names; opening.lat/lon is that gap. sillM is the least depth, or the middle of a range of fairway depths.",
+ "passes": [
+  {
+   "id": "vilingili-north",
+   "atoll": "gaafu-alif",
+   "pub173": "Passage N of Kudu (between Wiringili and Kudu)",
+   "said": "The N passage is about 0.2 mile wide with a least depth of 22m",
+   "depthKind": "least",
+   "depthsM": [
+    22
+   ],
+   "sillM": 22,
+   "chartWidthM": 370,
+   "opening": {
+    "lat": 0.7443,
+    "lon": 73.4381
+   }
+  },
+  {
+   "id": "kooddoo-south",
+   "atoll": "gaafu-alif",
+   "pub173": "Passage S of Kudu",
+   "said": "the S passage is about 0.3 mile wide with a least depth of 24m",
+   "depthKind": "least",
+   "depthsM": [
+    24
+   ],
+   "sillM": 24,
+   "chartWidthM": 556,
+   "opening": {
+    "lat": 0.724,
+    "lon": 73.4401
+   },
+   "note": "Owner's 33 m is kept for Kooddoo; the chart's 24 m least depth is shown alongside."
+  },
+  {
+   "id": "kanduhulhudhoo",
+   "atoll": "gaafu-dhaalu",
+   "pub173": "Passage between Kandu Huludu and Huluwarolu",
+   "said": "A passage, about 0.5 mile wide, with depths of 12.8 to 14.6m in the fairway",
+   "depthKind": "range",
+   "depthsM": [
+    12.8,
+    14.6
+   ],
+   "sillM": 13.7,
+   "chartWidthM": 926,
+   "opening": {
+    "lat": 0.3425,
+    "lon": 73.5302
+   }
+  },
+  {
+   "id": "gan-channel-gdh",
+   "atoll": "gaafu-dhaalu",
+   "pub173": "Gan Channel, W of Gan",
+   "said": "Gan Channel, W of Gan, is about 1.5 miles wide, with a least depth of 55m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    55
+   ],
+   "sillM": 55,
+   "chartWidthM": 2778,
+   "opening": {
+    "lat": 0.2676,
+    "lon": 73.4075
+   }
+  },
+  {
+   "id": "rasfanu-kuri",
+   "atoll": "gaafu-dhaalu",
+   "pub173": "Channel between Rasfanu and Kuri",
+   "said": "The channel between Rasfanu, 6 miles W of Gan, and Kuri, about 1.8 miles farther W, has a least depth of 37m",
+   "depthKind": "least",
+   "depthsM": [
+    37
+   ],
+   "sillM": 37,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 0.2554,
+    "lon": 73.3137
+   }
+  },
+  {
+   "id": "vaadhoo-west",
+   "atoll": "gaafu-dhaalu",
+   "pub173": "Channel close W of the reef extending WSW of Wadu",
+   "said": "The channel into the lagoon, close W of the latter reef, has a least depth of 12.8m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    12.8
+   ],
+   "sillM": 12.8,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 0.1941,
+    "lon": 73.2361
+   }
+  },
+  {
+   "id": "kandudu-channel",
+   "atoll": "gaafu-dhaalu",
+   "pub173": "Kandudu Channel, between Madaveli and Kandudu",
+   "said": "It is about 0.8 mile wide, with a least depth of 11m",
+   "depthKind": "least",
+   "depthsM": [
+    11
+   ],
+   "sillM": 11,
+   "chartWidthM": 1482,
+   "opening": {
+    "lat": 0.4702,
+    "lon": 72.9938
+   }
+  },
+  {
+   "id": "maabaidhoo-south",
+   "atoll": "laamu",
+   "pub173": "Passage S of Mabadu",
+   "said": "the S passage is about 0.2 mile wide, with depths of 14.6m",
+   "depthKind": "least",
+   "depthsM": [
+    14.6
+   ],
+   "sillM": 14.6,
+   "chartWidthM": 370,
+   "opening": {
+    "lat": 2.0208,
+    "lon": 73.5362
+   }
+  },
+  {
+   "id": "gaadhoo-east",
+   "atoll": "laamu",
+   "pub173": "S opening, E passage (Gadu side)",
+   "said": "The E passage has a least depth of 55m",
+   "depthKind": "least",
+   "depthsM": [
+    55
+   ],
+   "sillM": 55,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 1.8195,
+    "lon": 73.4277
+   }
+  },
+  {
+   "id": "gaadhoo-west",
+   "atoll": "laamu",
+   "pub173": "S opening, W passage (Hitadu side)",
+   "said": "the W passage has a least charted depth of 27m",
+   "depthKind": "least",
+   "depthsM": [
+    27
+   ],
+   "sillM": 27,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 1.8187,
+    "lon": 73.4145
+   },
+   "note": "Matched to the gap nearer Hithadhoo's reef; the chart's three islets make this match less certain."
+  },
+  {
+   "id": "buruni-east",
+   "atoll": "thaa",
+   "pub173": "Channel close E of Buruni",
+   "said": "Buruni ... has a channel close E with a depth of 12.8m",
+   "depthKind": "least",
+   "depthsM": [
+    12.8
+   ],
+   "sillM": 12.8,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.5591,
+    "lon": 73.1186
+   }
+  },
+  {
+   "id": "koragandu-west",
+   "atoll": "thaa",
+   "pub173": "Opening close W of Koragandu",
+   "said": "Another opening, about 2.5 miles E and close W of Koragandu, has a least charted depth of 29m",
+   "depthKind": "least",
+   "depthsM": [
+    29
+   ],
+   "sillM": 29,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.5487,
+    "lon": 73.1604
+   }
+  },
+  {
+   "id": "olhugiri-east",
+   "atoll": "thaa",
+   "pub173": "E entrance close E of Olugeri",
+   "said": "The E entrance on the N side of the atoll lies close E of Olugeri, and has a least charted depth of 9.1m",
+   "depthKind": "least",
+   "depthsM": [
+    9.1
+   ],
+   "sillM": 9.1,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.5069,
+    "lon": 73.2649
+   }
+  },
+  {
+   "id": "dhiyamigili-sw",
+   "atoll": "thaa",
+   "pub173": "Channel close SW of Diyagili",
+   "said": "A good channel, about 0.7 mile between the reefs and with a least depth of 14.6m",
+   "depthKind": "least",
+   "depthsM": [
+    14.6
+   ],
+   "sillM": 14.6,
+   "chartWidthM": 1296,
+   "opening": {
+    "lat": 2.3302,
+    "lon": 73.3296
+   }
+  },
+  {
+   "id": "thimarafushi-west",
+   "atoll": "thaa",
+   "pub173": "Channel close W of Timafuri",
+   "said": "The channel close W of Timafuri has a least charted depth of 68m",
+   "depthKind": "least",
+   "depthsM": [
+    68
+   ],
+   "sillM": 68,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.1988,
+    "lon": 73.136
+   }
+  },
+  {
+   "id": "thimarafushi-west-2",
+   "atoll": "thaa",
+   "pub173": "Channel about 1 mile farther W",
+   "said": "it has a least depth of 11m",
+   "depthKind": "least",
+   "depthsM": [
+    11
+   ],
+   "sillM": 11,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.1935,
+    "lon": 73.1233
+   }
+  },
+  {
+   "id": "kandumaa-vaanee",
+   "atoll": "dhaalu",
+   "pub173": "Opening between Kandimas and Wani",
+   "said": "A narrow opening on the reef, between Kandimas and Wani ... has a least depth of 37m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    37
+   ],
+   "sillM": 37,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.7285,
+    "lon": 73.0077
+   }
+  },
+  {
+   "id": "maimbudhoo-ne",
+   "atoll": "dhaalu",
+   "pub173": "Opening about 2.8 miles farther SW, NE of Maimbudu",
+   "said": "has a least depth of 12.8m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    12.8
+   ],
+   "sillM": 12.8,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.7,
+    "lon": 72.975
+   }
+  },
+  {
+   "id": "kudahuvadhoo-east",
+   "atoll": "dhaalu",
+   "pub173": "Opening E of Kuda Huvadu",
+   "said": "about 1.5 miles wide with a least depth of 16.5m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    16.5
+   ],
+   "sillM": 16.5,
+   "chartWidthM": 2778,
+   "opening": {
+    "lat": 2.6702,
+    "lon": 72.9141
+   }
+  },
+  {
+   "id": "hulhudheli-south",
+   "atoll": "dhaalu",
+   "pub173": "Opening S of Huludali",
+   "said": "about 0.2 mile wide between the edges of the reef, has a least charted depth of 27m",
+   "depthKind": "least",
+   "depthsM": [
+    27
+   ],
+   "sillM": 27,
+   "chartWidthM": 370,
+   "opening": {
+    "lat": 2.8526,
+    "lon": 72.8439
+   }
+  },
+  {
+   "id": "hulhudheli-north",
+   "atoll": "dhaalu",
+   "pub173": "Opening between Huludali and Madali",
+   "said": "about 0.8 mile wide between the reefs, and has a least depth of 35m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    35
+   ],
+   "sillM": 35,
+   "chartWidthM": 1482,
+   "opening": {
+    "lat": 2.87,
+    "lon": 72.8424
+   }
+  },
+  {
+   "id": "nilandhoo-south",
+   "atoll": "faafu",
+   "pub173": "S opening, E of Nilandu",
+   "said": "is 1 mile wide with depths of 12.8 to 37m in the fairway",
+   "depthKind": "range",
+   "depthsM": [
+    12.8,
+    37
+   ],
+   "sillM": 24.9,
+   "chartWidthM": 1852,
+   "opening": {
+    "lat": 3.0523,
+    "lon": 72.903
+   }
+  },
+  {
+   "id": "himithi-north",
+   "atoll": "faafu",
+   "pub173": "Opening N of Hemiti",
+   "said": "An opening, with a depth of 24m, lies N of Hemiti",
+   "depthKind": "least",
+   "depthsM": [
+    24
+   ],
+   "sillM": 24,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 3.2876,
+    "lon": 72.8186
+   }
+  },
+  {
+   "id": "dhiggaru-se-1",
+   "atoll": "meemu",
+   "pub173": "Channels close SE of Digaru and Maduwari",
+   "said": "channels about 45.7m wide, with a least depth of 9.1m",
+   "depthKind": "least",
+   "depthsM": [
+    9.1
+   ],
+   "sillM": 9.1,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 3.1131,
+    "lon": 73.5712
+   }
+  },
+  {
+   "id": "dhiggaru-se-2",
+   "atoll": "meemu",
+   "pub173": "Channels close SE of Digaru and Maduwari",
+   "said": "channels about 45.7m wide, with a least depth of 9.1m",
+   "depthKind": "least",
+   "depthsM": [
+    9.1
+   ],
+   "sillM": 9.1,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 3.1067,
+    "lon": 73.5773
+   }
+  },
+  {
+   "id": "thuvaru-south",
+   "atoll": "meemu",
+   "pub173": "Opening close S of Tuvaru",
+   "said": "An opening, close S of the islet, forms a good channel with depths 55m",
+   "depthKind": "least",
+   "depthsM": [
+    55
+   ],
+   "sillM": 55,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 2.8901,
+    "lon": 73.3759
+   }
+  },
+  {
+   "id": "fulidhoo-east",
+   "atoll": "vaavu",
+   "pub173": "Opening 1.5 miles E of Fulidu",
+   "said": "has a least charted depth of 9.1m in the fairways. In 1987, it was reported that patches with minimum depth of 6m existed",
+   "depthKind": "least",
+   "depthsM": [
+    9.1
+   ],
+   "sillM": 9.1,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 3.6804,
+    "lon": 73.4432
+   }
+  },
+  {
+   "id": "ariyadhoo-west",
+   "atoll": "ari-south",
+   "pub173": "Channel W of Ariyaddu (between Mamigili and Ariyaddu)",
+   "said": "the W channel a least depth of 48m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    48
+   ],
+   "sillM": 48,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 3.4704,
+    "lon": 72.8487
+   }
+  },
+  {
+   "id": "ariyadhoo-east",
+   "atoll": "ari-south",
+   "pub173": "Channel E of Ariyaddu",
+   "said": "The E channel has a least depth of 51m",
+   "depthKind": "least",
+   "depthsM": [
+    51
+   ],
+   "sillM": 51,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 3.4743,
+    "lon": 72.864
+   }
+  },
+  {
+   "id": "veligandu-north",
+   "atoll": "rasdhoo",
+   "pub173": "Opening about 1 mile N of Weligandu",
+   "said": "has a least depth of 14.6m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    14.6
+   ],
+   "sillM": 14.6,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 4.3171,
+    "lon": 73.0088
+   }
+  },
+  {
+   "id": "embudu-kandu",
+   "atoll": "south-male",
+   "pub173": "Passage about 1 mile S of Huras (Eboodhoofinolhu)",
+   "said": "A good passage, with a depth of 20m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    20
+   ],
+   "sillM": 20,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 4.0875,
+    "lon": 73.5337
+   }
+  },
+  {
+   "id": "olhahali-east",
+   "atoll": "north-male",
+   "pub173": "Major channel close E of Olahali",
+   "said": "there appeared to be a least depth of 50m in the center of the channel (1974)",
+   "depthKind": "least",
+   "depthsM": [
+    50
+   ],
+   "sillM": 50,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 4.6969,
+    "lon": 73.4624
+   }
+  },
+  {
+   "id": "helengeli-north",
+   "atoll": "north-male",
+   "pub173": "N opening at Helengili",
+   "said": "the N opening was narrow and appeared to have a least depth of 20m (1974)",
+   "depthKind": "least",
+   "depthsM": [
+    20
+   ],
+   "sillM": 20,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 4.6404,
+    "lon": 73.5644
+   }
+  },
+  {
+   "id": "giraavaru-south",
+   "atoll": "north-male",
+   "pub173": "Channel S of Giravaru",
+   "said": "A good, easily discernible channel, S of Giravaru, with a least depth of 48m in its center",
+   "depthKind": "least",
+   "depthsM": [
+    48
+   ],
+   "sillM": 48,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 4.1874,
+    "lon": 73.4081
+   }
+  },
+  {
+   "id": "ihavandhippolhu-ne",
+   "atoll": "ihavandhippolhu",
+   "pub173": "North Eastern Entrance, between Ulegama and Murdu",
+   "said": "North Eastern Entrance has a least depth of 35m midway between the islands",
+   "depthKind": "least",
+   "depthsM": [
+    35
+   ],
+   "sillM": 35,
+   "chartWidthM": null,
+   "opening": {
+    "lat": 7.068,
+    "lon": 72.9416
+   },
+   "note": "Position from Uligan's known place; matched to the nearest gap."
+  },
+  {
+   "id": "addu-gan-channel",
+   "atoll": "addu",
+   "pub173": "Gan Channel",
+   "said": "Gan Channel is about 0.4 mile wide, with depths of 16.5 to 18.3m in the fairway",
+   "depthKind": "range",
+   "depthsM": [
+    16.5,
+    18.3
+   ],
+   "sillM": 17.4,
+   "chartWidthM": 741,
+   "opening": {
+    "lat": -0.6977,
+    "lon": 73.1781
+   }
+  },
+  {
+   "id": "addu-wilingili-channel",
+   "atoll": "addu",
+   "pub173": "Wilingili Channel",
+   "said": "about 0.4 mile wide between the reefs, has a least depth of 18.3m",
+   "depthKind": "least",
+   "depthsM": [
+    18.3
+   ],
+   "sillM": 18.3,
+   "chartWidthM": 741,
+   "opening": {
+    "lat": -0.6661,
+    "lon": 73.1942
+   }
+  },
+  {
+   "id": "addu-maa-kandu",
+   "atoll": "addu",
+   "pub173": "Man Kanda Channel",
+   "said": "about 0.2 mile wide ... has a least depth of 12.2m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    12.2
+   ],
+   "sillM": 12.2,
+   "chartWidthM": 370,
+   "opening": {
+    "lat": -0.6093,
+    "lon": 73.1519
+   }
+  },
+  {
+   "id": "addu-kuda-kandu",
+   "atoll": "addu",
+   "pub173": "Kuda Kanda Channel",
+   "said": "about 0.1 mile wide between the fringing reefs, has a least depth of 24m in the fairway",
+   "depthKind": "least",
+   "depthsM": [
+    24
+   ],
+   "sillM": 24,
+   "chartWidthM": 185,
+   "opening": {
+    "lat": -0.6137,
+    "lon": 73.138
+   },
+   "note": "Taken as the gap W of Maa Kandu."
+  }
+ ],
+ "notMatched": [
+  {
+   "pub173": "Narrow passage SW of Gadu (Gadhdhoo, Huvadhoo)",
+   "said": "least depth of 3.6m in the fairway",
+   "why": "no reef gap in the map there; it is a reef-top boat passage"
+  },
+  {
+   "pub173": "Channel between Matoda and Fiori (Huvadhoo)",
+   "said": "A deep channel, about 0.3 mile wide",
+   "why": "no number given"
+  },
+  {
+   "pub173": "Opening between Vevaru and Muli (Mulaku)",
+   "said": "There is a deep channel through the opening, but the entrance is intricate, with a least depth of 5.5m in places",
+   "why": "5.5 m are patches beside a deep channel, not the channel's floor"
+  },
+  {
+   "pub173": "14 openings N of Kureli (Mulaku W side)",
+   "said": "none has a depth of less than 18.3m",
+   "why": "no positions"
+  },
+  {
+   "pub173": "Opening W of Ari Faro (North Nilandu)",
+   "said": "depths of 27 to 37m",
+   "why": "Ari Faro's present name and place not found"
+  },
+  {
+   "pub173": "Narrow passage S of Farna (North Nilandu)",
+   "said": "charted depth of 5.5m",
+   "why": "Farna's present name and place not found"
+  },
+  {
+   "pub173": "Channel at the SW end of South Male",
+   "said": "0.5 mile wide with a least depth of 37m",
+   "why": "two gaps fit and Rocky Islet may have gone"
+  },
+  {
+   "pub173": "S opening at Helengili (North Male)",
+   "said": "broader, with a least depth of 40m (1974)",
+   "why": "no gap south of the island in the map"
+  },
+  {
+   "pub173": "Opening between Lankanfushifinolu and Kaduoigiri (North Male)",
+   "said": "depths of 54m ... but a bank with depths of less than 29m extends 1.3 miles N into the channel",
+   "why": "a sounding and a bank, no least depth across the opening"
+  },
+  {
+   "pub173": "Dorukandu (Horsburgh/Goidhoo)",
+   "said": "about 183m wide, with a least depth of 18.3m",
+   "why": "old island names do not line up with the map's gaps"
+  },
+  {
+   "pub173": "Opening between Maduni Faro and Wadu (North Malosmadulu)",
+   "said": "depths of 37 to 44m",
+   "why": "Maduni Faro's place not found"
+  },
+  {
+   "pub173": "North Rock Passage and other entrances (Ihavandiffulu)",
+   "said": "not less than 18.3m / 20.1m",
+   "why": "lower bounds only, places unclear"
+  },
+  {
+   "pub173": "Openings in Moresby Channel, NW of Giravaru, Olugeri (S Malosmadulu), Hulhule piers",
+   "said": "over 183m / 3.4m patch / 12.8m rock / 1.5m",
+   "why": "channel between atolls, single shoals or a boat channel, not a rim sill"
+  }
+ ]
+}
