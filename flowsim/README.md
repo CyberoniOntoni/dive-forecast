@@ -46,7 +46,10 @@ what it took from each one.
   directions (`pub173.json`: 39 passes tied by hand to a gap, the passes it couldn't place listed with why), a
   satellite crossing rated ok, a depth looked up
   on the web (`looked_up.json`, with its source), a pass's dive max depth, else 30 m. A pass that no opening lists
-  gets its own sill.
+  gets its own sill. Where the chart's least depth and another measured depth for the same pass differ (Kooddoo
+  24 m and 33 m, Embudu 20 m and 30 m, Addu's Maa Kandu 12.2 m and a 20 m dive), both are kept: the shallower is the
+  crest where the fairway crosses the rim, the floor drops to the deeper one along the channel over half the
+  opening's width, and rises back to the crest depth at the gap's edges.
 * Every dive site (`data/sites.json`) is a depth point: thilas and giris rise to their top depth (dive top, then
   looked up, then 10 m for a thila and 3 m for a giri), walls and corners reach their dive max depth.
 * Open sea: outer slope model, then the GEBCO 2026 seaward profiles (`data/seaward-floor.json`) where they exist.

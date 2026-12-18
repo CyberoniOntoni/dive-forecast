@@ -119,6 +119,37 @@ def sill_for(site_ids, sites_by_id, cfg, opening=None):
     return float(cfg["defaultSillM"]), "default"
 
 
+def bed_for(site_ids, sites_by_id, cfg, opening):
+    """Where the chart's least depth and another measured depth for the same pass differ, both are kept: the
+    bottom is not flat. Returns (crest, bed, source) with the shallower as the sill crest on the fairway and the
+    deeper as the channel bed off the crest, or None. A dive max counts only when deeper than the chart (divers
+    went below the least depth); a satellite crossing never does (it cannot see past about 20 m)."""
+    p = chart_for(opening)
+    if not p:
+        return None
+    other = None
+    owner = cfg["sills"]; web = looked_up(); chans = channel_table()
+    for sid in site_ids:
+        s = sites_by_id.get(sid, {})
+        c = chans.get(_norm(s.get("name", "")))
+        if sid in owner:
+            other = (float(owner[sid]["depthM"]), f"owner ({sid})")
+        elif s.get("channelDepthM") and s.get("channelDepthKind") in ("mean", "typical", "range") and s["channelDepthM"] <= 80:
+            other = (float(s["channelDepthM"]), f"published section ({sid})")
+        elif c and c.get("depthKind") in ("mean", "typical", "range", "least", "max") and c["depthM"] <= 80:
+            other = (float(c["depthM"]), f"published channel table ({c['id']})")
+        elif web.get(sid, {}).get("sillM"):
+            other = (float(web[sid]["sillM"]), f"looked up ({sid})")
+        elif s.get("diveMaxM") and s.get("siteType") in ("pass", "channel-thila", "corner") and min(s["diveMaxM"], 40) > p["sillM"]:
+            other = (float(min(s["diveMaxM"], 40)), f"dive max depth ({sid})")
+        if other:
+            break
+    if not other or abs(other[0] - p["sillM"]) < 1:
+        return None
+    lo, hi = sorted((float(p["sillM"]), other[0]))
+    return lo, hi, f"chart Pub. 173 ({p['id']}) {p['sillM']:g} m and {other[1]} {other[0]:g} m"
+
+
 def lagoon_depth(atoll, cat, cfg):
     a = next((x for x in cat["atolls"] if x["id"] == atoll), {})
     if atoll in cfg["lagoonDepthM"]:

@@ -311,7 +311,29 @@ def build(run, dx, cache, log=print):
         cx, cy = g.px(o["lat"], o["lon"], d)
         r = (o["widthM"] / 2 + 300) / d
         j0, j1 = int(max(cx - r, 0)), int(min(cx + r + 1, fx)); i0, i1 = int(max(cy - r, 0)), int(min(cy + r + 1, fy))
-        disc = (Xf[None, j0:j1] - cx) ** 2 + (Yf[i0:i1, None] - cy) ** 2 <= r * r
+        r2 = (Xf[None, j0:j1] - cx) ** 2 + (Yf[i0:i1, None] - cy) ** 2
+        disc = r2 <= r * r
+        bed = data.bed_for(o["sites"], sites_by_id, cfg, o)
+        if bed:
+            # Two measured depths for one pass: the bottom is not flat. The shallower is the crest where the fairway
+            # crosses the rim line, the deeper the channel bed. Along the channel the floor drops from the crest to
+            # the bed over half the opening's width (150 to 600 m); across it the bed rises back to the crest depth
+            # at the gap's edges.
+            crest, deep, src = bed
+            half = o["widthM"] / 2
+            s_m = rim_d[np.arange(i0, i1)[:, None] // SUB, np.arange(j0, j1)[None, :] // SUB]
+            s_m = np.minimum(s_m, np.sqrt(r2) * d)
+            t_m = np.sqrt(np.maximum(r2 * d * d - s_m * s_m, 0))
+            along = np.clip(s_m / np.clip(half, 150, 600), 0, 1)
+            across = np.clip(t_m / max(half, d), 0, 1)
+            centre = crest + (deep - crest) * along
+            shaped = crest + (centre - crest) * (1 - across ** 2)
+            m = disc & deepenable[i0:i1, j0:j1]
+            sill[i0:i1, j0:j1][m] = shaped[m]
+            s = crest
+            mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": crest, "bedM": deep,
+                           "meanM": round(float(shaped[m].mean()), 1) if m.any() else None, "source": src, "sites": o["sites"]})
+            continue
         sill[i0:i1, j0:j1][disc & deepenable[i0:i1, j0:j1]] = s
         mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
     # A pass, corner or channel thila that no rim opening lists gets its own sill disc.
