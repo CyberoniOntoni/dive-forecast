@@ -1,0 +1,251 @@
+"""Build the still-water depth grid for one run (an atoll, or two that share a lagoon) and the sea round it.
+
+Sources, finest first (every one already in the repo except the terrarium tiles, which are downloaded once):
+  * Land: OSM island outlines (data/islands.json) plus terrarium zoom-12 land, inner islands included.
+  * Reefs: Allen Coral Atlas zones (public/overlays/reef-zones), each zone a typical depth: crests and flats block
+    and steer the flow, inner faros and lagoon patches included.
+  * Lagoon floor: terrarium zoom 10 (ETOPO/GEBCO class), held at least the atoll's lagoon depth (channel_depths.json,
+    then data/sites.json lagoonMeanDepthM, then a default).
+  * Rim openings: data/openings.json mouths. Open water in a mouth gets the opening's sill depth from, in order:
+    your depths (channel_depths.json), a published section, a satellite grid crossing rated ok, the dive max depth of
+    a pass in it, the default. Other open water within RIM_BAND_M of the outline is held to the default sill, so an
+    unmapped gap is never a lagoon-deep hole through the rim.
+  * Outside: the outer slope falls from 30 m at the reef at 0.3 m per m, capped at MAX_DEPTH_M.
+Neighbouring atolls inside the domain are included with their own lagoons and reefs.
+"""
+import glob
+import math
+import os
+import sys
+import time
+import urllib.request
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from . import data
+
+SUB = 4  # subcells per cell side
+ZONE_DEPTH_M = {"Reef Crest": 0.4, "Outer Reef Flat": 0.6, "Inner Reef Flat": 0.8, "Reef Slope": 12.0,
+                "Sheltered Reef Slope": 10.0, "Back Reef Slope": 6.0, "Plateau": 10.0, "Shallow Lagoon": 3.0,
+                "Deep Lagoon": 12.0}
+DEEPENABLE = ("Reef Slope", "Sheltered Reef Slope", "Back Reef Slope", "Plateau", "Deep Lagoon")
+MARGIN_DEG = 0.12  # open sea round the outline (about 13 km)
+RIM_BAND_M = 900.0
+OUTER_SLOPE_TOP_M, OUTER_SLOPE, MAX_DEPTH_M = 30.0, 0.3, 250.0
+TERRAIN_ZOOM, LAND_ZOOM = 10, 12
+TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+
+
+class Grid:
+    def __init__(self, domain, dx):
+        self.domain, self.dx = domain, dx
+        self.lat0 = (domain["south"] + domain["north"]) / 2
+        self.kx = 111_320.0 * math.cos(math.radians(self.lat0))
+        self.ky = 110_574.0
+        self.ny = int(round((domain["north"] - domain["south"]) * self.ky / dx))
+        self.nx = int(round((domain["east"] - domain["west"]) * self.kx / dx))
+
+    def lonlat(self, i, j):
+        return (self.domain["west"] + (np.asarray(j) + 0.5) * self.dx / self.kx,
+                self.domain["south"] + (np.asarray(i) + 0.5) * self.dx / self.ky)
+
+    def cell(self, lat, lon):
+        return ((lat - self.domain["south"]) * self.ky / self.dx - 0.5, (lon - self.domain["west"]) * self.kx / self.dx - 0.5)
+
+    def px(self, lat, lon, d):
+        return (np.asarray(lon) - self.domain["west"]) * self.kx / d, (np.asarray(lat) - self.domain["south"]) * self.ky / d
+
+
+def domain_for(run):
+    ring = np.asarray(data.outlines()[run["way"]])
+    return {"south": float(ring[:, 0].min() - MARGIN_DEG), "north": float(ring[:, 0].max() + MARGIN_DEG),
+            "west": float(ring[:, 1].min() - MARGIN_DEG), "east": float(ring[:, 1].max() + MARGIN_DEG)}
+
+
+def tiles(domain, z):
+    def xy(lat, lon):
+        n = 2**z
+        return int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+    x0, y0 = xy(domain["north"], domain["west"]); x1, y1 = xy(domain["south"], domain["east"])
+    return [(z, x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+
+
+def fetch_tiles(domain, cache):
+    os.makedirs(cache, exist_ok=True)
+    todo = [t for t in tiles(domain, TERRAIN_ZOOM) + tiles(domain, LAND_ZOOM)
+            if not os.path.exists(os.path.join(cache, "%d_%d_%d.png" % t))]
+    for k, (z, x, y) in enumerate(todo):
+        for attempt in range(4):
+            try:
+                body = urllib.request.urlopen(TILE_URL.format(z=z, x=x, y=y), timeout=60).read(); break
+            except OSError:
+                if attempt == 3: raise
+                time.sleep(2**attempt)
+        with open(os.path.join(cache, f"{z}_{x}_{y}.png"), "wb") as f:
+            f.write(body)
+        if k % 20 == 0:
+            print(f"  terrain tiles {k + 1}/{len(todo)}", file=sys.stderr, flush=True)
+
+
+def mosaic(cache, domain, z):
+    keys = tiles(domain, z)
+    xs = sorted({k[1] for k in keys}); ys = sorted({k[2] for k in keys})
+    m = np.zeros((256 * len(ys), 256 * len(xs)), dtype=np.float32)
+    for _, x, y in keys:
+        a = np.asarray(Image.open(os.path.join(cache, f"{z}_{x}_{y}.png")).convert("RGB")).astype(np.float32)
+        m[(y - ys[0]) * 256:(y - ys[0] + 1) * 256, (x - xs[0]) * 256:(x - xs[0] + 1) * 256] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+    return m, xs[0], ys[0], z
+
+
+def sample(mos, lon, lat):
+    m, x0, y0, z = mos
+    n = 2**z * 256
+    px = (lon + 180) / 360 * n - x0 * 256 - 0.5
+    py = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n - y0 * 256 - 0.5
+    i0 = np.clip(np.floor(py).astype(int), 0, m.shape[0] - 2); j0 = np.clip(np.floor(px).astype(int), 0, m.shape[1] - 2)
+    fy = np.clip(py - i0, 0, 1); fx = np.clip(px - j0, 0, 1)
+    return (m[i0, j0] * (1 - fy) * (1 - fx) + m[i0 + 1, j0] * fy * (1 - fx) + m[i0, j0 + 1] * (1 - fy) * fx + m[i0 + 1, j0 + 1] * fy * fx)
+
+
+def decode_ring(flat):
+    return np.cumsum(np.asarray(flat[0::2], dtype=np.int64)) / 1e5, np.cumsum(np.asarray(flat[1::2], dtype=np.int64)) / 1e5
+
+
+def polygon_mask(shape, rings_px):
+    img = Image.new("1", (shape[1], shape[0]), 0); draw = ImageDraw.Draw(img)
+    for px, py in rings_px:
+        if len(px) >= 3:
+            draw.polygon(list(zip(px, py)), fill=1)
+    return np.asarray(img, dtype=bool)
+
+
+def zone_raster(g, shape, d):
+    index = data.load("public/overlays/reef-zones/index.json")
+    classes = index["classes"]; ny, nx = shape; dom = g.domain
+    zones = np.full(shape, -1, dtype=np.int8); count = 0
+    for tile in index["tiles"]:
+        if tile["east"] < dom["west"] or tile["west"] > dom["east"] or tile["north"] < dom["south"] or tile["south"] > dom["north"]:
+            continue
+        for cls, *rings in data.load(f"public/overlays/reef-zones/{tile['file']}"):
+            pix = [g.px(lat, lon, d) for lon, lat in (decode_ring(f) for f in rings)]
+            c0 = max(int(pix[0][0].min()) - 1, 0); c1 = min(int(pix[0][0].max()) + 2, nx)
+            r0 = max(int(pix[0][1].min()) - 1, 0); r1 = min(int(pix[0][1].max()) + 2, ny)
+            if c1 <= c0 or r1 <= r0:
+                continue
+            img = Image.new("1", (c1 - c0, r1 - r0), 0); draw = ImageDraw.Draw(img)
+            for k, (px, py) in enumerate(pix):
+                if len(px) >= 3:
+                    draw.polygon(list(zip(px - c0, py - r0)), fill=0 if k else 1)
+            zones[r0:r1, c0:c1][np.asarray(img, dtype=bool)] = cls
+            count += 1
+    return zones, classes, count
+
+
+def dist_to_polyline(X, Y, px, py):
+    out = np.full(X.shape, np.inf, dtype=np.float32)
+    bx, by = np.roll(px, -1), np.roll(py, -1)
+    for k in range(len(px)):
+        dx, dy = bx[k] - px[k], by[k] - py[k]
+        L2 = dx * dx + dy * dy or 1e-9
+        t = np.clip(((X - px[k]) * dx + (Y - py[k]) * dy) / L2, 0, 1)
+        np.minimum(out, np.hypot(X - px[k] - t * dx, Y - py[k] - t * dy), out=out)
+    return out
+
+
+def dilate_steps(mask, steps):
+    dist = np.where(mask, 0, steps + 1).astype(np.int16); cur = mask.copy()
+    for s in range(1, steps + 1):
+        n = cur.copy(); n[1:] |= cur[:-1]; n[:-1] |= cur[1:]; n[:, 1:] |= cur[:, :-1]; n[:, :-1] |= cur[:, 1:]
+        dist[n & ~cur] = s; cur = n
+    return dist
+
+
+def build(run, dx, cache, log=print):
+    """Returns (grid, arrays dict, inputs record)."""
+    g = Grid(domain_for(run), dx)
+    cat = data.catalog(); cfg = data.config(); ways = data.outlines()
+    sites_by_id = {s["id"]: s for s in cat["sites"]}
+    fetch_tiles(g.domain, cache)
+    d = dx / SUB; fy, fx = g.ny * SUB, g.nx * SUB
+    rec = {"domain": g.domain, "dxM": dx, "cells": [g.ny, g.nx]}
+
+    # Fine subcell fields, in row bands so a 50 m grid of a big atoll fits in memory.
+    lon = g.domain["west"] + (np.arange(fx) + 0.5) * d / g.kx
+    lat = g.domain["south"] + (np.arange(fy) + 0.5) * d / g.ky
+    LON, LAT = np.meshgrid(lon, lat)
+    sea = -sample(mosaic(cache, g.domain, TERRAIN_ZOOM), LON, LAT)
+    land = sample(mosaic(cache, g.domain, LAND_ZOOM), LON, LAT) >= 1.0
+    del LON, LAT
+    isl = [r for r in data.load("data/islands.json")["islands"]
+           if g.domain["south"] < r["ring"][0][0] < g.domain["north"] and g.domain["west"] < r["ring"][0][1] < g.domain["east"]]
+    land |= polygon_mask((fy, fx), [g.px(np.array(r["ring"])[:, 0], np.array(r["ring"])[:, 1], d) for r in isl])
+    zones, classes, nz = zone_raster(g, (fy, fx), d)
+    rec["islands"] = len(isl); rec["reefShapes"] = nz
+
+    # Lagoons of every outline in the domain, each with its own depth.
+    depth = None; inside_any = np.zeros((fy, fx), bool); lagoons = {}
+    atoll_of_way = {}
+    for a in cat["atolls"]:
+        atoll_of_way.setdefault((a.get("rimSourceUrl") or "").rstrip("/").split("/")[-1], []).append(a["id"])
+    lag_floor = np.zeros((fy, fx), np.float32)
+    for way, ring in ways.items():
+        ring = np.asarray(ring)
+        if ring[:, 0].max() < g.domain["south"] or ring[:, 0].min() > g.domain["north"] or ring[:, 1].max() < g.domain["west"] or ring[:, 1].min() > g.domain["east"]:
+            continue
+        m = polygon_mask((fy, fx), [g.px(ring[:, 0], ring[:, 1], d)])
+        ids = atoll_of_way.get(way, [way])
+        ld, said = max((data.lagoon_depth(a, cat, cfg) for a in ids), key=lambda x: x[0])
+        lag_floor[m] = ld; inside_any |= m
+        lagoons[",".join(ids)] = {"depthM": ld, "source": said}
+    rec["lagoons"] = lagoons
+    reefy = zones >= 0
+    steps = int((MAX_DEPTH_M - OUTER_SLOPE_TOP_M) / OUTER_SLOPE / d) + 1
+    ocean_floor = np.minimum(OUTER_SLOPE_TOP_M + OUTER_SLOPE * dilate_steps(reefy | inside_any | land, steps) * d, MAX_DEPTH_M)
+    depth = np.where(inside_any, np.maximum(sea, lag_floor), np.maximum(sea, ocean_floor)).astype(np.float32)
+    del ocean_floor, sea, lag_floor
+    for k, name in enumerate(classes):
+        depth[zones == k] = ZONE_DEPTH_M[name]
+    deepenable = (np.isin(zones, [classes.index(n) for n in DEEPENABLE]) | (zones < 0)) & ~land
+
+    # Rim band of the run's own outline (and any other outline in the domain), then the mouths.
+    Xc, Yc = np.meshgrid((np.arange(g.nx) + 0.5) * SUB, (np.arange(g.ny) + 0.5) * SUB)
+    rim_d = np.full((g.ny, g.nx), np.inf, np.float32)
+    for way, ring in ways.items():
+        ring = np.asarray(ring)
+        if ring[:, 0].max() < g.domain["south"] or ring[:, 0].min() > g.domain["north"] or ring[:, 1].max() < g.domain["west"] or ring[:, 1].min() > g.domain["east"]:
+            continue
+        px, py = g.px(ring[:, 0], ring[:, 1], d)
+        rim_d = np.minimum(rim_d, dist_to_polyline(Xc, Yc, px, py) * d)
+    rim_fine = np.repeat(np.repeat(rim_d < RIM_BAND_M, SUB, 0), SUB, 1)
+    default = float(cfg["defaultSillM"])
+    sill = np.where(rim_fine & deepenable, default, np.nan).astype(np.float32)
+    mouths = []
+    Xf = np.arange(fx) + 0.5; Yf = np.arange(fy) + 0.5
+    for o in data.openings():
+        if not (g.domain["south"] < o["lat"] < g.domain["north"] and g.domain["west"] < o["lon"] < g.domain["east"]):
+            continue
+        s, src = data.sill_for(o["sites"], sites_by_id, cfg)
+        cx, cy = g.px(o["lat"], o["lon"], d)
+        r = (o["widthM"] / 2 + 300) / d
+        j0, j1 = int(max(cx - r, 0)), int(min(cx + r + 1, fx)); i0, i1 = int(max(cy - r, 0)), int(min(cy + r + 1, fy))
+        disc = (Xf[None, j0:j1] - cx) ** 2 + (Yf[i0:i1, None] - cy) ** 2 <= r * r
+        sill[i0:i1, j0:j1][disc & deepenable[i0:i1, j0:j1]] = s
+        mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
+    depth = np.minimum(np.where(np.isfinite(sill), sill, depth), MAX_DEPTH_M)
+    rec["mouths"] = mouths
+    del sill, rim_fine, deepenable
+
+    def coarsen(a):
+        return a.reshape(g.ny, SUB, g.nx, SUB).mean(axis=(1, 3))
+    land_frac = coarsen(land.astype(np.float32)); wet = ~land
+    wet_depth = coarsen(np.where(wet, depth, 0)) / np.maximum(coarsen(wet.astype(np.float32)), 1e-6)
+    h = np.where(land_frac > 0.5, -2.0, wet_depth).astype(np.float32)
+    reef_frac = coarsen(np.isin(zones, [classes.index(n) for n in ("Reef Crest", "Outer Reef Flat", "Inner Reef Flat")]).astype(np.float32))
+    rough = reef_frac >= 0.5
+    inside = coarsen(inside_any.astype(np.float32)) > 0.5
+    lag = h[inside & (h > 20)]
+    log(f"grid {g.ny} x {g.nx} at {dx:.0f} m ({g.ny * g.nx / 1e6:.2f} M cells): {int((h < 0).sum())} land cells,"
+        f" {int(((h >= 0) & (h < 2)).sum())} reef-flat cells, {len(isl)} islands, {nz} reef shapes, {len(mouths)} rim openings")
+    rec["landCells"] = int((h < 0).sum()); rec["lagoonAreaKm2"] = round(lag.size * dx * dx / 1e6)
+    return g, {"h": h, "rough": rough, "inside": inside}, rec

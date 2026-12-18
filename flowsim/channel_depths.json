@@ -1,0 +1,16 @@
+{
+  "note": "Channel sill depths you know, metres, by site id (data/sites.json). These beat every other depth source. Edit and rerun.",
+  "sills": {
+    "kooddoo-kandu": {"depthM": 33, "said": "Aleksandr, Dec 18: about 32-34 m"},
+    "kondey-kandu": {"depthM": 30, "said": "Aleksandr, Dec 18: about 30 m"},
+    "dhandhoo-channel": {"depthM": 30, "said": "Aleksandr, Dec 18: about 30 m"},
+    "gemanafushi-channel": {"depthM": 27, "said": "Aleksandr, Dec 18: middle 25-30 m, sheltered side 12-18 m"}
+  },
+  "defaultSillM": 30,
+  "defaultSillSaid": "Aleksandr, Dec 18: most Maldives channels are about 30 m or less",
+  "lagoonDepthM": {
+    "gaafu-alif": {"depthM": 60, "said": "assumed: Huvadhoo lagoon is deep (70-80 m+ in places); no measured mean in the repo"},
+    "gaafu-dhaalu": {"depthM": 60, "said": "assumed, as Gaafu Alifu"}
+  },
+  "defaultLagoonM": 40
+}

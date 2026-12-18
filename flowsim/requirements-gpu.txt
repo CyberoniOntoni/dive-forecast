@@ -1,0 +1,2 @@
+# NVIDIA GPU (RTX 4070 and other CUDA 12 cards). Needs a current NVIDIA driver; no CUDA toolkit install needed.
+cupy-cuda12x>=13

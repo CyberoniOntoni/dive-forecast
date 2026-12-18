@@ -1,0 +1,52 @@
+"""python -m flowsim <command>
+
+  run ATOLL [--start YYYY-MM-DD] [--days N] [--dx METRES] [--no-wind]
+      Simulate one atoll (with its shared-lagoon partner) and write out/<run>_<start>_<days>d_<dx>m.json.gz.
+  all [--start ...] [--days N] [--dx METRES]
+      Every atoll in turn.
+  inventory
+      Which atolls have which depth data, and the gaps.
+  atolls
+      List the runs and the atolls in each.
+"""
+import argparse
+import datetime as dt
+import os
+import sys
+
+from . import data
+
+TOOL = data.TOOL
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m flowsim", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("run", "all"):
+        q = sub.add_parser(name)
+        if name == "run":
+            q.add_argument("atoll")
+        q.add_argument("--start", default=(dt.date.today() + dt.timedelta(days=1)).isoformat(), help="first day kept (a day of spin-up runs before it)")
+        q.add_argument("--days", type=int, default=2)
+        q.add_argument("--dx", type=float, default=100.0, help="cell size in metres (100 is the default; 50 for detail, 200 for a quick look)")
+        q.add_argument("--no-wind", action="store_true")
+        q.add_argument("--hours", type=int, help=argparse.SUPPRESS)
+        q.add_argument("--out", default=os.path.join(TOOL, "out"))
+    sub.add_parser("inventory"); sub.add_parser("atolls")
+    a = p.parse_args(argv)
+    cache = os.path.join(TOOL, "cache")
+    if a.cmd == "atolls":
+        for k, r in data.runs().items():
+            print(f"{k:40s} {', '.join(r['atolls'])}")
+    elif a.cmd == "inventory":
+        from .inventory import report
+        report()
+    else:
+        from .run import run
+        names = [a.atoll] if a.cmd == "run" else list(data.runs())
+        for n in names:
+            run(n, a.start, a.days, a.dx, a.out, cache, wind=not a.no_wind, log=lambda s: print(s, flush=True), max_hours=a.hours)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

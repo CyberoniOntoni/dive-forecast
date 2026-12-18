@@ -1,0 +1,66 @@
+# flowsim: whole-atoll tidal flow simulation for 50Bar
+
+Simulates how water fills and leaves each Maldives atoll: the whole lagoon, every rim opening, inner islands, faros and
+lagoon reefs, and the open sea round it, driven by the tide and the open-ocean current. It writes one results file per
+atoll that the forecast can be checked against. Research tool: nothing here changes the live forecast.
+
+## Setup (Windows 11, once)
+
+1. Install Python 3.10 or newer from python.org (tick "Add python.exe to PATH").
+2. In this `flowsim` folder, double-click `setup.bat` (or run it in a terminal). It makes a private `.venv`, installs
+   NumPy and Pillow, and CuPy if it finds an NVIDIA GPU. At the end it prints which device it will use
+   (your RTX 4070 should show by name; if it says CPU, update the NVIDIA driver and run setup again).
+
+## Run
+
+```
+run.bat gaafu-alif
+```
+
+That simulates Gaafu Alifu with Gaafu Dhaalu (one lagoon) for two days from tomorrow at 100 m cells, after a day of
+spin-up. The first run downloads map tiles and ocean data (a few minutes) and caches them. Options:
+
+```
+run.bat gaafu-alif --start 2026-12-18 --days 2 --dx 50
+run.bat all --dx 100
+run.bat inventory
+```
+
+`--dx` is the cell size: 200 m for a quick look, 100 m for normal use, 50 m to resolve narrow passes (4 times the
+cells and twice the steps, so about 8 times longer). Results go to `out\<run>_<start>_<days>d_<dx>m.json.gz`; send
+that file back to Claude. A `_maps.npz` beside it holds hourly maps of the whole domain at 200 m.
+
+## What it uses
+
+All from this repo unless noted:
+
+* Land and inner islands: OSM island outlines (`data/islands.json`) plus terrain tiles.
+* Reefs: Allen Coral Atlas zones (crest, flats, slopes, lagoon patches), each with a typical depth.
+* Atoll outlines and lagoon floor: `data/rims.json`, terrain tiles (GEBCO class, downloaded once), held at least the
+  lagoon depth in `channel_depths.json` or `data/sites.json`.
+* Rim openings (`data/openings.json`): sill depth from your measured depths first (`channel_depths.json`), then a
+  published section, a satellite crossing rated ok, a pass's dive max depth, else 30 m. `run.bat inventory` lists
+  which atolls rest on defaults; add a depth to `channel_depths.json` and the next run uses it.
+* Ocean: sea level (tide included) and current along all four edges from Open-Meteo's marine API (Meteo-France SMOC,
+  the same feed the app uses). Wind from Open-Meteo's forecast API when reachable, otherwise the run goes on without it.
+
+## Solver, and why
+
+2-D depth-averaged nonlinear shallow-water equations on a uniform grid over the whole atoll and 13 km of sea round it:
+C-grid, explicit forward-backward stepping, upwind advection, Manning friction (rougher on reef flats), Coriolis,
+wetting and drying, Flather open boundaries carrying the ocean's level and current, and a sponge. It is the same
+physics as the October Male test, vectorised so one code runs on the GPU (CuPy) or the CPU (NumPy), in single
+precision.
+
+Why this and not a big package (Delft3D, MIKE, ROMS, ADCIRC): the flow through atoll passes is mostly a barotropic
+tide and drift problem, which a depth-averaged model captures; the big packages need Linux builds, mesh tools and days
+of setup, and the uncertainty here is the sill and lagoon depths, not the solver. A uniform grid over the whole atoll
+(instead of nesting) keeps every lagoon reef and inner island in the same model. Check a result by running at 200 m
+and 100 m: if the pass speeds barely change, the coarser grid is enough.
+
+## Results file
+
+`json.gz`, format 1: run, atolls, device, cell size, time step, clock (Maldives local time, as in the app), the
+forcing summary, every input assumption (each lagoon's depth and source, each rim opening's sill and source), then
+for every dive site 10-minute east and north current and level after spin-up, its main flow axis and summary
+(peak, mean, share of time over 1 and 1.5 kn), current at each rim opening, and the lagoon's net inflow in m3/s.
