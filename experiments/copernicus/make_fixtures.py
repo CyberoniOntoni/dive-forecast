@@ -76,9 +76,23 @@ for fname in sorted(os.listdir(fixdir)):
     d = json.load(open(os.path.join(fixdir, fname)))
     times, fu, fv = read_fixture(d)
     lat, lon = CELL[key]
-    cell = ds.sel(latitude=lat, longitude=lon, method="nearest")
     # Fixture times are Maldives wall clock (UTC+5).
     utc = np.array(times, dtype="datetime64[m]") - np.timedelta64(5, "h")
+    # Open-Meteo names a cell half a grid step off Copernicus's centres, so take the neighbouring SMOC cell whose total
+    # current matches the fixture best: the one Open-Meteo served.
+    step = 1 / 12
+    candidates = []
+    for dlat in (-step, 0, step):
+        for dlon in (-step, 0, step):
+            c = ds.sel(latitude=lat + dlat, longitude=lon + dlon, method="nearest")
+            x = utc.astype("datetime64[ns]")
+            du = c["utotal"].interp(time=x).values - fu
+            dv = c["vtotal"].interp(time=x).values - fv
+            err = float(np.sqrt(np.nanmean(du ** 2 + dv ** 2)))
+            if np.isfinite(err):
+                candidates.append((err, float(c.latitude), float(c.longitude)))
+    _, clat, clon = min(candidates)
+    cell = ds.sel(latitude=clat, longitude=clon)
 
     def at(var, lag_h=0):
         series = cell[var]
