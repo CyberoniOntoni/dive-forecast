@@ -32,17 +32,29 @@ that file back to Claude. A `_maps.npz` beside it holds hourly maps of the whole
 
 ## What it uses
 
-All from this repo unless noted:
+Every hydrographic dataset in this repo. Each model's record (inside the results file and `models\index.json`) lists
+what it took from each one.
 
-* Land and inner islands: OSM island outlines (`data/islands.json`) plus terrain tiles.
-* Reefs: Allen Coral Atlas zones (crest, flats, slopes, lagoon patches), each with a typical depth.
-* Atoll outlines and lagoon floor: `data/rims.json`, terrain tiles (GEBCO class, downloaded once), held at least the
-  lagoon depth in `channel_depths.json` or `data/sites.json`.
-* Rim openings (`data/openings.json`): sill depth from your measured depths first (`channel_depths.json`), then a
-  published section, a satellite crossing rated ok, a pass's dive max depth, else 30 m. `run.bat inventory` lists
-  which atolls rest on defaults; add a depth to `channel_depths.json` and the next run uses it.
-* Ocean: sea level (tide included) and current along all four edges from Open-Meteo's marine API (Meteo-France SMOC,
-  the same feed the app uses). Wind from Open-Meteo's forecast API when reachable, otherwise the run goes on without it.
+* Land and inner islands: OSM island outlines (`data/islands.json`) plus terrain tiles (downloaded once).
+* Reefs: Allen Coral Atlas zones (`public/overlays/reef-zones`, each zone a typical depth), the rim reefs including
+  the hand-traced ones (`data/rim-reefs.json`), and mapped shoals (`data/shoals.json`, reef shoals as reef flat,
+  shallow shoals at 3 m).
+* Atoll outlines and lagoon floor: `data/rims.json`, terrain tiles (GEBCO class), held at least the lagoon depth in
+  `channel_depths.json` or `data/sites.json`.
+* Rim openings (`data/openings.json`): sill depth from your depths first (`channel_depths.json`), then a published
+  section (on the site, or the channel table in `data/sites.json`), a satellite crossing rated ok, a depth looked up
+  on the web (`looked_up.json`, with its source), a pass's dive max depth, else 30 m. A pass that no opening lists
+  gets its own sill.
+* Every dive site (`data/sites.json`) is a depth point: thilas and giris rise to their top depth (dive top, then
+  looked up, then 10 m for a thila and 3 m for a giri), walls and corners reach their dive max depth.
+* Open sea: outer slope model, then the GEBCO 2026 seaward profiles (`data/seaward-floor.json`) where they exist.
+* Bed roughness: Allen Coral Atlas bottom types (`public/overlays/bottom-types`), a Manning value per type.
+* Tide: the app's own gauge-fitted harmonic tide (`data/tide-constants.json`), ported line for line from
+  `lib/tide.ts`. On top of it, the slow sea level and the ocean current along all four edges from Open-Meteo's marine
+  API (Meteo-France SMOC, the feed the app uses). Wind from Open-Meteo's forecast API when reachable.
+
+`run.bat inventory` lists which atolls still rest on defaults. Add a depth to `channel_depths.json` and the next
+model uses it.
 
 ## Solver, and why
 

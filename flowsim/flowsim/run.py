@@ -9,7 +9,7 @@ import time
 
 import numpy as np
 
-from . import data, forcing, grid, solver
+from . import data, forcing, grid, models, solver
 from .xp import GPU, device_name, to_host, xp
 
 SAMPLE_S = 600  # site series every 10 minutes
@@ -70,7 +70,13 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
     end = t_start + dt.timedelta(days=days)  # last day fetched; runs to 00:00 of it
     log(f"run {key}: {start} for {days} days at {dx:.0f} m on {device_name()}")
 
-    g, arr, rec = grid.build(r, dx, os.path.join(cache, "terrain"), log=log)
+    built = models.load(key, dx)
+    if built:
+        g, arr, rec = built
+        log(f"atoll model {os.path.basename(models.path(key, dx))}: {g.ny} x {g.nx} cells, {len(rec['mouths'])} rim openings")
+    else:
+        log(f"no ready model for {key} at {dx:.0f} m, building it from the repo data (downloads map tiles once)")
+        g, arr, rec = grid.build(r, dx, os.path.join(cache, "terrain"), log=log)
     h = arr["h"]
     F = forcing.build(g.domain, spin_from.isoformat(), end.isoformat(), cache, wind=wind)
     hours = (end - spin_from).days * 24  # forcing has 24 more hours (the last fetched day); we stop at its 00:00
@@ -88,7 +94,7 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
         wind_table = (bilinear_weights(row_lat, wl), bilinear_weights(col_lon, wo).T,
                       catmull(wu[:hours + 1], ntab, per).astype(np.float32), catmull(wv[:hours + 1], ntab, per).astype(np.float32))
 
-    m = solver.Model(h, arr["rough"], dx, g.lat0, tabs, wind_table, TAB_DT)
+    m = solver.Model(h, arr["n"], dx, g.lat0, tabs, wind_table, TAB_DT)
     cat = data.catalog()
     sites = [s for s in cat["sites"] if s["atollId"] in r["atolls"]]
     cells = site_cells(g, h, sites)

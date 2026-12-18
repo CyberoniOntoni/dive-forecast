@@ -33,7 +33,7 @@ def stable_dt(h, dx, cfl=0.5, divides=600.0):
 
 class Model:
     def __init__(self, h, rough, dx, lat0, edge_tables, wind_table=None, tab_dt=600.0):
-        """h: still depth (m, land < 0); rough: reef-flat mask; edge_tables: dict edge -> (eta, u, v) arrays
+        """h: still depth (m, land < 0); rough: Manning n per cell (or a reef-flat mask); edge_tables: dict edge -> (eta, u, v) arrays
         [ntab, n_along] on the 600 s table; wind_table: (lat_weights [ny, n], lon_weights [n, nx], wu, wv [ntab, n, n]) or None."""
         ny, nx = h.shape
         self.ny, self.nx, self.dx = ny, nx, F32(dx)
@@ -41,7 +41,9 @@ class Model:
         self.f = F32(2 * 7.2921e-5 * math.sin(math.radians(lat0)))
         self.h = xp.asarray(h, dtype=F32)
         self.land = self.h < 0
-        self.n2 = xp.asarray(np.where(rough, MANNING_REEF**2, MANNING**2), dtype=F32)
+        rough = np.asarray(rough)
+        n = np.where(rough, MANNING_REEF, MANNING) if rough.dtype == bool else rough
+        self.n2 = xp.asarray(n.astype(np.float32) ** 2, dtype=F32)
         self.tab_dt, self.tabs = tab_dt, {k: tuple(xp.asarray(a, dtype=F32) for a in v) for k, v in edge_tables.items()}
         self.ntab = next(iter(edge_tables.values()))[0].shape[0]
         self.wind = None if wind_table is None else tuple(xp.asarray(a, dtype=F32) for a in wind_table)

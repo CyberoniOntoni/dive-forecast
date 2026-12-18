@@ -4,6 +4,8 @@
       Simulate one atoll (with its shared-lagoon partner) and write out/<run>_<start>_<days>d_<dx>m.json.gz.
   all [--start ...] [--days N] [--dx METRES]
       Every atoll in turn.
+  models [ATOLL ...] [--dx METRES]
+      Build the ready atoll models in models/ (already shipped at 100 m; only needed after the data changes).
   inventory
       Which atolls have which depth data, and the gaps.
   atolls
@@ -33,11 +35,15 @@ def main(argv=None):
         q.add_argument("--hours", type=int, help=argparse.SUPPRESS)
         q.add_argument("--out", default=os.path.join(TOOL, "out"))
     sub.add_parser("inventory"); sub.add_parser("atolls")
+    q = sub.add_parser("models"); q.add_argument("atolls", nargs="*"); q.add_argument("--dx", type=float, default=100.0)
     a = p.parse_args(argv)
     cache = os.path.join(TOOL, "cache")
     if a.cmd == "atolls":
         for k, r in data.runs().items():
             print(f"{k:40s} {', '.join(r['atolls'])}")
+    elif a.cmd == "models":
+        from .models import build_all
+        build_all(a.dx, os.path.join(cache, "terrain"), a.atolls or None, log=lambda s: print(s, flush=True))
     elif a.cmd == "inventory":
         from .inventory import report
         report()

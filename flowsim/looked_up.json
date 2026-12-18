@@ -1,0 +1,14 @@
+{
+  "note": "Depths looked up on the web (Dec 18) for sites the repo had none for. Below your own depths (channel_depths.json) and the repo's published and satellite depths; above dive max depths and defaults. Ranges are what dive operators list, so read them as typical, not surveyed.",
+  "sites": {
+    "meradhoo-kandu": {"sillM": 30, "topM": 10, "said": "Maldives Magazine (Huvadhoo atoll page): reef top about 10 m, goes down to 30 m; resortlife.travel: 10-30 m",
+                       "url": "https://maldives-magazine.com/diving/huvadhoo-atoll.htm"},
+    "nilandhoo-kandu": {"sillM": 30, "said": "resortlife.travel Nilandhoo Kandu: 10-30 m", "url": "https://resortlife.travel/dive-sites/nilandhoo-kandu-gaafu-dhaalu"},
+    "vaadhoo-thila": {"topM": 5, "baseM": 30, "said": "resortlife.travel Vadhoo Thila: rises from about 30 m to within 5 m of the surface (listed range 12-30 m)",
+                      "url": "https://resortlife.travel/dive-sites/vadhoo-thila-gaafu-dhaalu"},
+    "hafsa-thila": {"topM": 6, "baseM": 30, "said": "Maldives Magazine: Kuda Hafsa Thila reef starts at 10 m, a coral block comes up to 6 m; small site. Assumed to be the repo's Hafsa Thila",
+                    "url": "https://maldives-magazine.com/diving/huvadhoo-atoll.htm"},
+    "maafushi-beyru": {"maxM": 40, "said": "Maldives Magazine: reef from 5 m, slope to about 15 m, then drops to 40 m",
+                       "url": "https://maldives-magazine.com/diving/huvadhoo-atoll.htm"}
+  }
+}

@@ -1,9 +1,12 @@
 """Open-boundary and surface forcing, hourly, Maldives wall clock (the app's own clock).
 
-* Sea level and ocean current at every 1/12-degree ocean-model cell along all four edges of the domain, from
-  Open-Meteo's marine API (Meteo-France SMOC: tide plus the large-scale current, the same feed the app reads).
-  The level carries the tide and the slope the monsoon drift leaves; the current is the open-ocean flow that the
-  boundary lets in and out (Flather), so the drift past and through the atoll is in the model, not only the tide.
+* Tide at every 1/12-degree point along all four edges from the app's own gauge-fitted harmonic tide
+  (data/tide-constants.json: Male, Gan and Hanimaadhoo gauges, carried across the chain by the ocean model's tidal
+  shape), the same tide the forecast uses. The feed's tide runs 30 to 40 minutes early, so it isn't used for timing.
+* On top of it, the slow part of the ocean model's sea level (its 25-hour mean: the slope the monsoon drift leaves
+  across the chain), and the ocean current at the same points, from Open-Meteo's marine API (Meteo-France SMOC, the
+  feed the app reads). The boundary lets that current in and out (Flather), so the drift past and through the
+  atoll is in the model, not only the tide.
 * Wind at 10 m on a coarse grid over the domain (Open-Meteo forecast API). Optional: when it can't be fetched the
   run goes on without wind and says so in the results.
 Everything is cached under cache/ so a rerun of the same window costs no calls.
@@ -17,7 +20,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import datetime as dt
+
 import numpy as np
+
+from .tide import Table
 
 CELL = 1 / 12
 MARINE = "https://marine-api.open-meteo.com/v1/marine"
@@ -90,6 +97,11 @@ def build(domain, start, end, cache, wind=True):
         if k % 20 == 0:
             print(f"  ocean edge points {k + 1}/{len(pts)}", file=sys.stderr, flush=True)
     times = got["w"][0][0]
+    # Wall clock (Maldives, UTC+5) to UTC for the tide.
+    utc = [dt.datetime.fromisoformat(t).replace(tzinfo=dt.timezone.utc) - dt.timedelta(hours=5) for t in times]
+    table = Table()
+    coords = {"w": [(la, w_lon) for la in lats], "e": [(la, e_lon) for la in lats],
+              "s": [(s_lat, lo) for lo in lons], "n": [(n_lat, lo) for lo in lons]}
     out = {"times": times, "lats": lats, "lons": lons, "edges": {}}
     for edge, ps in got.items():
         eta = np.array([p[1] for p in ps]).T  # [t, point]
@@ -99,12 +111,17 @@ def build(domain, start, end, cache, wind=True):
         if bad.any():  # a land-locked cell: take the edge mean there
             eta[:, bad] = np.nanmean(eta[:, ~bad], axis=1)[:, None]
         eta = np.where(np.isnan(eta), np.nanmean(eta, axis=1, keepdims=True), eta)
+        # Keep only the ocean model's slow level (25-hour running mean); the tide itself comes from the gauge fit.
+        pad = np.pad(eta, ((12, 12), (0, 0)), mode="edge")
+        slow = np.stack([pad[k:k + 25].mean(0) for k in range(eta.shape[0])])
+        tide = np.array([table.tide(la, lo, utc) for la, lo in coords[edge]]).T
+        eta = slow + tide
         out["edges"][edge] = {"eta": eta, "u": np.array([p[2] for p in ps]).T, "v": np.array([p[3] for p in ps]).T}
     out["wind"] = wind_points(domain, start, end, cache) if wind else None
     e = out["edges"]
     allu = np.concatenate([e[k]["u"] for k in e], 1); allv = np.concatenate([e[k]["v"] for k in e], 1)
     out["summary"] = {
-        "hours": len(times), "from": times[0], "to": times[-1], "edgePoints": len(pts),
+        "hours": len(times), "from": times[0], "to": times[-1], "edgePoints": len(pts), "tide": "gauge-fitted harmonic tide (data/tide-constants.json)",
         "tideRangeM": [round(float(e["e"]["eta"].mean(1).min()), 2), round(float(e["e"]["eta"].mean(1).max()), 2)],
         "oceanCurrentMeanMs": round(float(np.hypot(allu, allv).mean()), 2),
         "oceanCurrentTowardDeg": round(math.degrees(math.atan2(allu.mean(), allv.mean())) % 360),

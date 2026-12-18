@@ -54,9 +54,23 @@ def openings():
     return load("data/openings.json")["openings"]
 
 
+def looked_up():
+    with open(os.path.join(TOOL, "looked_up.json"), encoding="utf-8") as f:
+        return json.load(f)["sites"]
+
+
+def _norm(name):
+    return "".join(ch for ch in name.lower().split("(")[0] if ch.isalnum())
+
+
+def channel_table():
+    """Published channel sections in data/sites.json "channels", by normalised name (they carry no position)."""
+    return {_norm(c["name"]): c for c in catalog().get("channels", []) if c.get("depthM")}
+
+
 def sill_for(site_ids, sites_by_id, cfg):
     """Sill depth for a rim opening and where it came from, best source first."""
-    owner = cfg["sills"]
+    owner = cfg["sills"]; web = looked_up(); chans = channel_table()
     for sid in site_ids:
         if sid in owner:
             return float(owner[sid]["depthM"]), f"owner ({sid})"
@@ -64,10 +78,16 @@ def sill_for(site_ids, sites_by_id, cfg):
         s = sites_by_id.get(sid, {})
         if s.get("channelDepthM") and s.get("channelDepthKind") in ("mean", "typical", "range") and s["channelDepthM"] <= 80:
             return float(s["channelDepthM"]), f"published section ({sid})"
+        c = chans.get(_norm(s.get("name", "")))
+        if c and c.get("depthKind") in ("mean", "typical", "range", "least", "max") and c["depthM"] <= 80:
+            return float(c["depthM"]), f"published channel table ({c['id']}, {c['depthKind']})"
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         if s.get("gridDepthMeanM") and s.get("gridDepthConfidence") == "ok":
             return float(s["gridDepthMeanM"]), f"satellite grid crossing ({sid})"
+    for sid in site_ids:
+        if web.get(sid, {}).get("sillM"):
+            return float(web[sid]["sillM"]), f"looked up ({sid})"
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         if s.get("diveMaxM") and s.get("siteType") in ("pass", "channel-thila", "corner"):

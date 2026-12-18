@@ -1,0 +1,28 @@
+{
+ "gaafu-alif+gaafu-dhaalu_100m": {
+  "run": "gaafu-alif+gaafu-dhaalu",
+  "atolls": [
+   "gaafu-alif",
+   "gaafu-dhaalu"
+  ],
+  "dxM": 100.0,
+  "cells": [
+   1084,
+   932
+  ],
+  "islands": 249,
+  "rimOpenings": 61,
+  "sillSources": {
+   "owner": 4,
+   "default": 55,
+   "looked up": 2
+  },
+  "lagoons": {
+   "gaafu-alif,gaafu-dhaalu": {
+    "depthM": 60.0,
+    "source": "assumed: Huvadhoo lagoon is deep (70-80 m+ in places); no measured mean in the repo"
+   }
+  },
+  "lagoonAreaKm2": 2931
+ }
+}
