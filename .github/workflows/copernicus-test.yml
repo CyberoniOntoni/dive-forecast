@@ -1,0 +1,47 @@
+# Experiment only (branch copernicus-test, not for main): replay the benchmark with the fixtures' current as is, and
+# with the tide taken out of it (drift only, as Copernicus's split currents would give the through-flow).
+name: Copernicus test
+
+on:
+  push:
+    branches: [copernicus-test]
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Replay, fixtures as committed
+        run: |
+          npx tsx scripts/replay-cli.ts --benchmark --quiet || true
+          cp data/benchmark-results.json /tmp/base.json
+      - name: Replay, current with the tide taken out
+        run: |
+          cp experiments/copernicus/fixtures-drift-only/*.json data/benchmark-marine-cache/
+          npx tsx scripts/replay-cli.ts --benchmark --quiet || true
+          cp data/benchmark-results.json /tmp/drift-only.json
+      - name: Compare
+        run: |
+          node -e '
+            const a = require("/tmp/base.json"), b = require("/tmp/drift-only.json");
+            const m = (r) => ({ ok: r.ok, total: r.metrics.totalReports, dirPct: r.metrics.directionalAccuracyPct, slackMins: r.metrics.slackTimingDeviationMins, slackN: r.metrics.slackReports, falseHigh: r.metrics.falseHighConfidenceRatePct });
+            console.log("BASE      ", JSON.stringify(m(a)));
+            console.log("DRIFT-ONLY", JSON.stringify(m(b)));
+            for (const s of a.siteResults) {
+              const t = b.siteResults.find((x) => x.siteId === s.siteId) || {};
+              console.log(s.siteId, "hits", s.directionalMatches, "->", t.directionalMatches, "of", s.evaluatedReports, "| slack min", s.slackTimingDeviationMins, "->", t.slackTimingDeviationMins);
+            }'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: copernicus-replay
+          path: /tmp/*.json
+          retention-days: 14
