@@ -1,7 +1,7 @@
 """python -m flowsim <command>
 
   run ATOLL [--start YYYY-MM-DD] [--days N] [--dx METRES] [--no-wind]
-      Simulate one atoll (with its shared-lagoon partner) and write out/<run>_<start>_<days>d_<dx>m.json.gz.
+      Simulate one atoll (with its shared-lagoon partner) and write out/<run>_<start>_<days>d_<dx>m.json.
   all [--start ...] [--days N] [--dx METRES]
       Every atoll in turn.
   models [ATOLL ...] [--dx METRES]

@@ -1,6 +1,5 @@
 """One simulation run: grid, forcing, time stepping, results file."""
 import datetime as dt
-import gzip
 import json
 import math
 import os
@@ -186,8 +185,8 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
     }
     os.makedirs(out_dir, exist_ok=True)
     stem = f"{key}_{start}_{days}d_{int(dx)}m"
-    path = os.path.join(out_dir, stem + ".json.gz")
-    with gzip.open(path, "wt", encoding="utf-8") as f:
+    path = os.path.join(out_dir, stem + ".json")  # plain JSON so it can be sent from the phone app as is
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(res, f, separators=(",", ":"))
     np.savez_compressed(os.path.join(out_dir, stem + "_maps.npz"), fields=fields[s0 // per_s:], coarsen=co, dx=dx,
                         domain=json.dumps(g.domain), h=h[:cy * co, :cx * co].reshape(cy, co, cx, co).mean(axis=(1, 3)))

@@ -27,7 +27,7 @@ run.bat inventory
 ```
 
 `--dx` is the cell size: 200 m for a quick look, 100 m for normal use, 50 m to resolve narrow passes (4 times the
-cells and twice the steps, so about 8 times longer). Results go to `out\<run>_<start>_<days>d_<dx>m.json.gz`; send
+cells and twice the steps, so about 8 times longer). Results go to `out\<run>_<start>_<days>d_<dx>m.json`; send
 that file back to Claude. A `_maps.npz` beside it holds hourly maps of the whole domain at 200 m.
 
 ## What it uses
@@ -77,7 +77,7 @@ and 100 m: if the pass speeds barely change, the coarser grid is enough.
 
 ## Results file
 
-`json.gz`, format 1: run, atolls, device, cell size, time step, clock (Maldives local time, as in the app), the
+`.json`, format 1: run, atolls, device, cell size, time step, clock (Maldives local time, as in the app), the
 forcing summary, every input assumption (each lagoon's depth and source, each rim opening's sill and source), then
 for every dive site 10-minute east and north current and level after spin-up, its main flow axis and summary
 (peak, mean, share of time over 1 and 1.5 kn), current at each rim opening, and the lagoon's net inflow in m3/s.
