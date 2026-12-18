@@ -130,13 +130,55 @@ export function sectionInput(
   site: Pick<
     Site,
     "channelWidthM" | "channelDepthM" | "channelDepthKind" | "gridWidthM" | "gridDepthMeanM" | "gridDepthConfidence"
-  >,
+  > &
+    Partial<Pick<Site, "gridDepthMaxM" | "diveMaxM">>,
+  fill: DepthFill = "none",
 ): { channelWidthM?: number; channelDepthM?: number } {
   if (site.channelDepthKind != null && HYDRAULIC_DEPTH_KINDS.includes(site.channelDepthKind)) {
     return { channelWidthM: site.channelWidthM, channelDepthM: site.channelDepthM };
   }
   if (site.gridDepthConfidence === "ok") return { channelWidthM: site.gridWidthM, channelDepthM: site.gridDepthMeanM };
+  if (fill !== "none" && "gridDepthMaxM" in site) {
+    const depth = filledGridDepth(site as FillSite, fill);
+    if (depth != null) return { channelWidthM: site.gridWidthM, channelDepthM: depth };
+  }
   return {};
+}
+
+/**
+ * TEST ONLY (branch claude/depth-fill-test, not live): how a "low" grid crossing's deep middle is filled.
+ * "none": as on main. "30": the part past the satellite limit is taken as 30 m. "divemax": the site's dive max
+ * there, else 30 m.
+ */
+export type DepthFill = "none" | "30" | "divemax";
+
+/** The fill depth when nothing says otherwise: most Maldives channels are about 30 m or less. */
+export const DEPTH_FILL_DEFAULT_M = 30;
+/** The grid's satellite depths stop near here (scripts/channel-depths.ts SATURATED_M). */
+const GRID_SATURATED_M = 20;
+/** Divers going this much deeper than the crossing's floor means the floor is the satellite limit (channel-depths.ts). */
+const GRID_DIVE_DEEPER_M = 5;
+
+type FillSite = Pick<Site, "gridWidthM" | "gridDepthMeanM" | "gridDepthMaxM" | "gridDepthConfidence" | "diveMaxM">;
+
+/**
+ * TEST ONLY. A "low" crossing whose floor stopped at the satellite limit (deepest point under 20 m, or divers go 5 m
+ * or more deeper) keeps its satellite shoulders and gets its deep middle filled. Only the crossing's width, mean and
+ * deepest depth are stored, not its profile, so the profile is read as a flat floor with straight shoulders: the
+ * share of the width on the floor is f = 2·mean/max − 1, the shoulders average max/2, and the floor is replaced by
+ * the fill depth. Returns null for a crossing that is low for any other reason (ocean slope, open lagoon), or ok.
+ */
+export function filledGridDepth(site: FillSite, fill: DepthFill): number | null {
+  const { gridWidthM: width, gridDepthMeanM: mean, gridDepthMaxM: max } = site;
+  if (fill === "none" || site.gridDepthConfidence !== "low") return null;
+  if (width == null || mean == null || max == null || !(width > 0) || !(mean > 0) || !(max > 0)) return null;
+  const saturated = max < GRID_SATURATED_M;
+  const divesDeeper = site.diveMaxM != null && site.diveMaxM >= max + GRID_DIVE_DEEPER_M;
+  if (!saturated && !divesDeeper) return null;
+  const fillDepth =
+    fill === "divemax" && site.diveMaxM != null ? Math.max(site.diveMaxM, max) : Math.max(DEPTH_FILL_DEFAULT_M, max);
+  const floorShare = Math.min(1, Math.max(0, (2 * mean) / max - 1));
+  return (1 - floorShare) * (max / 2) + floorShare * fillDepth;
 }
 
 export function constrictionFactor(channelWidthM?: number, channelDepthM?: number): number {

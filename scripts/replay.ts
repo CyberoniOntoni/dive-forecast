@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { inwardBearingDeg } from "../lib/bearing";
-import { sectionInput } from "../lib/forecast";
+import { sectionInput, type DepthFill } from "../lib/forecast";
 import { withHarmonicTide } from "../lib/harmonic-tide";
 import { rimForAtoll } from "../lib/rim";
 import { marineCacheDir, marineCacheName, marineFixtureName, parseMarineCache, seawardPoint } from "../lib/marine";
@@ -194,7 +194,7 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       hours,
       inwardBearingDeg: bearing,
       reports: siteReports,
-      ...sectionInput(site),
+      ...sectionInput(site, depthFillFromEnv()),
       alongHeadingDeg,
     });
 
@@ -477,3 +477,9 @@ export function writeAtomicJson(targetPath: string, data: unknown): void {
 }
 
 
+
+/** TEST ONLY: DEPTH_FILL=30 or DEPTH_FILL=divemax replays with a filled deep middle on low grid crossings. */
+function depthFillFromEnv(): DepthFill {
+  const value = process.env.DEPTH_FILL;
+  return value === "30" || value === "divemax" ? value : "none";
+}
