@@ -1,5 +1,5 @@
 import { ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGOON_BANDS, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
 import { readIslands } from "../lib/islands";
 import { seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
@@ -139,11 +139,13 @@ async function main(): Promise<void> {
         const axis = (mainAxisDeg(list) * Math.PI) / 180;
         const along = list.map((u) => u.east * Math.sin(axis) + u.north * Math.cos(axis));
         turns.push((along.slice(1).filter((v, i) => Math.sign(v) !== Math.sign(along[i])).length * 24) / along.length);
-        for (const v of along) hourly.push(Math.abs(v));
+        // The forecast bands the flow after the floor's factor (lagoonDepthFactor), so the bands are fitted to it too.
+        const floor = lagoonDepthFactor(site.gridFloorDepthM);
+        for (const v of along) hourly.push(Math.abs(v) * floor);
         const days = new Map<string, number>();
         [...byTime.keys()].forEach((time, index) => {
           const day = time.slice(0, 10);
-          days.set(day, Math.max(days.get(day) ?? 0, Math.abs(along[index])));
+          days.set(day, Math.max(days.get(day) ?? 0, Math.abs(along[index]) * floor));
         });
         peaks.push(...days.values());
         for (const u of list) {
