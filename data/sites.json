@@ -2624,7 +2624,7 @@
       "lon": 72.932923,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual"
     },
     {
       "id": "coral-garden-4",
