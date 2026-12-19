@@ -5,6 +5,9 @@ import { nowcastGlance } from "./nowcast-glance";
 import {
   CHANNEL_WEIGHT_KM,
   channelWeights,
+  GRID_FLOOR_LIMIT_M,
+  LAGOON_REF_DEPTH_M,
+  lagoonDepthFactor,
   lagoonHours,
   lagoonSink,
   lagoonStrength,
@@ -145,6 +148,39 @@ describe("lagoonHours", () => {
     const rank = { slack: 0, mild: 1, strong: 2, too_strong: 3 } as const;
     expect(fixed.hours.every((hour, index) => rank[hour.strength] <= rank[free.hours[index].strength])).toBe(true);
     expect(fixed.hours.some((hour, index) => rank[hour.strength] < rank[free.hours[index].strength])).toBe(true);
+  });
+});
+
+describe("lagoon floor depth", () => {
+  it("slows a deep floor, never below half, and keeps 1 with no reading", () => {
+    expect(lagoonDepthFactor(undefined)).toBe(1);
+    expect(lagoonDepthFactor(LAGOON_REF_DEPTH_M)).toBe(1);
+    expect(lagoonDepthFactor(2 * LAGOON_REF_DEPTH_M)).toBeCloseTo(0.5);
+    expect(lagoonDepthFactor(200)).toBe(0.5);
+  });
+
+  it("reads a floor under the grid's satellite limit as that limit, so a saturated reading never runs fast", () => {
+    expect(lagoonDepthFactor(12)).toBe(lagoonDepthFactor(GRID_FLOOR_LIMIT_M));
+    expect(lagoonDepthFactor(GRID_FLOOR_LIMIT_M)).toBeCloseTo(LAGOON_REF_DEPTH_M / GRID_FLOOR_LIMIT_M);
+  });
+
+  it("scales strength, not direction", () => {
+    const times = Array.from({ length: 24 }, (_, index) => `2026-09-01T${String(index).padStart(2, "0")}:00`);
+    const sources = ringSamples(RIM).map((sample) => ({
+      lat: sample.on.lat,
+      lon: sample.on.lon,
+      weightKm: 7,
+      flow: new Map(times.map((time, index) => [time, 0.2 * Math.sin((2 * Math.PI * index) / 12.42)])),
+    }));
+    const levels = times.map((time) => ({ time, levelM: 0 }));
+    const sink = lagoonSink(nearWest, RIM);
+    const plain = lagoonHours(nearWest, sources, levels, sink);
+    const deep = lagoonHours(nearWest, sources, levels, sink, undefined, 0.5);
+    const rank = { slack: 0, mild: 1, strong: 2, too_strong: 3 } as const;
+    expect(deep.axisDeg).toBe(plain.axisDeg);
+    expect(deep.hours.map((hour) => hour.direction)).toEqual(plain.hours.map((hour) => hour.direction));
+    expect(deep.hours.every((hour, index) => rank[hour.strength] <= rank[plain.hours[index].strength])).toBe(true);
+    expect(deep.hours.some((hour, index) => rank[hour.strength] < rank[plain.hours[index].strength])).toBe(true);
   });
 });
 
