@@ -107,6 +107,12 @@ export type Site = {
    * under 20 m as 20 m, since the grid's satellite depths stop there.
    */
   gridFloorDepthM?: number;
+  /**
+   * Seabed off an outer wall on the Rasheed et al. (2021) grid (`npm run wall-depths`): the median depth 100-500 m
+   * seaward of the pin, 250 m either side along the reef, metres. Catalog data: the forecast never reads it. The grid
+   * interpolates sparse chart soundings there, so it shows a slope where the real wall drops near vertically.
+   */
+  gridSeabedDepthM?: number;
   /** Channel records that bear on this site but are not its section. Catalog data: the factor never reads them. */
   channelLeads?: ChannelLead[];
   /**

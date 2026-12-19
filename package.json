@@ -24,6 +24,7 @@
     "channel-widths": "tsx scripts/channel-widths.ts",
     "channel-depths": "tsx scripts/channel-depths.ts",
     "lagoon-depths": "tsx scripts/lagoon-depths.ts",
+    "wall-depths": "tsx scripts/wall-depths.ts",
     "atoll-openings": "tsx scripts/atoll-openings.ts",
     "audit-sites": "tsx scripts/audit-sites.ts",
     "extract-dive-guide": "tsx scripts/extract-dive-guide.ts",
