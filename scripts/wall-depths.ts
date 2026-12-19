@@ -30,7 +30,9 @@ function main(): void {
   const catalog = readCatalog();
   const input = catalog.sites.flatMap((site) => {
     const atoll = catalog.atolls.find((item) => item.id === site.atollId);
-    if (!atoll || routeFor(site, catalog.sites, atoll)?.route !== "along-reef") return [];
+    const route = routeFor(site, catalog.sites, atoll)?.route;
+    // Outer walls and the strait walls of Vaadhoo Kandu, both read along the reef.
+    if (!atoll || (route !== "along-reef" && route !== "strait")) return [];
     const inward = resolveBearing(site, catalog.sites, { lat: atoll.oceanLat, lon: atoll.oceanLon }, rimForAtoll(atoll)).deg;
     return [{ id: site.id, atollId: site.atollId, lat: site.lat, lon: site.lon, inward }];
   });
@@ -52,7 +54,7 @@ function main(): void {
     else row.gridSeabedDepthM = seabedM;
   }
   if (!write) return;
-  // A site no longer on the along-reef route keeps no stale reading.
+  // A site no longer a wall keeps no stale reading.
   const kept = new Set<string>(input.map((site) => site.id));
   for (const row of stored) if (!kept.has(row.id)) delete row.gridSeabedDepthM;
   writeSites(stored);

@@ -9,7 +9,9 @@ import netCDF4
 import numpy as np
 
 GRID = Path(__file__).resolve().parents[1] / "data" / "sources" / "rasheed-2021" / "Surface0_35s.nc"
-HALF_M = 2500
+# Half-lengths of the crossing tried in turn: a wide channel or a thila in open lagoon water does not close within the
+# first, so its wider crossing is taken (such a channel is too big to constrict the flow, so the forecast is unchanged).
+HALF_MS = (2500, 6000)
 STEP_M = 10
 # Shallower than this is reef top; the satellite depths in the grid reach the reef flat reliably.
 REEF_M = 5.0
@@ -19,7 +21,7 @@ TURNS_DEG = range(-60, 61, 5)
 # A pin on the outer slope at a pass mouth crosses only open water: step the crossing inward along the bearing, up to
 # this far, until one closes on reef both sides. A crossing at the pin itself is always kept when it closes.
 INWARD_STEPS_M = range(0, 1501, 250)
-BOX_DEG = 0.045
+BOX_DEG = 0.075
 M_PER_DEG_LAT = 111_320
 
 
@@ -43,25 +45,35 @@ def main() -> None:
 
         m_per_deg_lon = M_PER_DEG_LAT * math.cos(math.radians(site["lat"]))
         best = None
-        for step in INWARD_STEPS_M:
-            inward = math.radians(site["inward"])
-            lat_c = site["lat"] + step * math.cos(inward) / M_PER_DEG_LAT
-            lon_c = site["lon"] + step * math.sin(inward) / m_per_deg_lon
-            for turn in TURNS_DEG:
-                rad = math.radians(site["inward"] + 90 + turn)
-                profile = np.array(
-                    [
-                        at(lat_c + d * math.cos(rad) / M_PER_DEG_LAT, lon_c + d * math.sin(rad) / m_per_deg_lon)
-                        for d in range(-HALF_M, HALF_M + 1, STEP_M)
-                    ]
-                )
-                section = gap_section(profile)
-                if section and (best is None or section["widthM"] < best["widthM"]):
-                    best = {**section, "inwardM": step}
+        for half in HALF_MS:
+            best = crossing(site, at, m_per_deg_lon, half)
             if best is not None:
                 break
         out.append({"id": site["id"], **(best or {})})
     json.dump(out, sys.stdout)
+
+
+def crossing(site: dict, at, m_per_deg_lon: float, half_m: int) -> dict | None:
+    """The narrowest closed crossing at the pin, or stepped inward from it, with transects half_m long each side."""
+    best = None
+    for step in INWARD_STEPS_M:
+        inward = math.radians(site["inward"])
+        lat_c = site["lat"] + step * math.cos(inward) / M_PER_DEG_LAT
+        lon_c = site["lon"] + step * math.sin(inward) / m_per_deg_lon
+        for turn in TURNS_DEG:
+            rad = math.radians(site["inward"] + 90 + turn)
+            profile = np.array(
+                [
+                    at(lat_c + d * math.cos(rad) / M_PER_DEG_LAT, lon_c + d * math.sin(rad) / m_per_deg_lon)
+                    for d in range(-half_m, half_m + 1, STEP_M)
+                ]
+            )
+            section = gap_section(profile)
+            if section and (best is None or section["widthM"] < best["widthM"]):
+                best = {**section, "inwardM": step}
+        if best is not None:
+            break
+    return best
 
 
 def gap_section(profile: np.ndarray) -> dict | None:

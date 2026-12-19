@@ -582,7 +582,8 @@
       "channelDepthKind": "max",
       "channelSourceUrl": "https://os.copernicus.org/articles/17/319/2021/",
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 116
     },
     {
       "id": "fulidhoo-caves",
@@ -1573,7 +1574,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 309
     },
     {
       "id": "old-shark-point",
@@ -1592,7 +1594,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 173
     },
     {
       "id": "lions-head",
@@ -1615,7 +1618,8 @@
       "gridWidthM": 1870,
       "gridDepthMeanM": 24,
       "gridDepthMaxM": 35,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gridSeabedDepthM": 148
     },
     {
       "id": "bandos",
@@ -1980,7 +1984,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 118
     },
     {
       "id": "vaadhoo-housereef",
@@ -2035,7 +2040,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 85
     },
     {
       "id": "cathedral",
@@ -2054,7 +2060,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 253
     },
     {
       "id": "embudhu-thila",
@@ -2564,7 +2571,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4110,
+      "gridDepthMeanM": 25,
+      "gridDepthMaxM": 32,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maa-thila",
@@ -2787,7 +2798,11 @@
       "lon": 72.723351,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4780,
+      "gridDepthMeanM": 33,
+      "gridDepthMaxM": 45,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "enmas-thila",
@@ -2814,7 +2829,11 @@
       "lon": 72.754819,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 3910,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 27,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "himendhoo-dhekunu-kandu",
@@ -3063,7 +3082,11 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4890,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 21,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "fushifaru-thila",
@@ -3207,7 +3230,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 4240,
+      "gridDepthMeanM": 47,
+      "gridDepthMaxM": 64,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "kudadhoo-etheru-faru",
@@ -3245,7 +3272,11 @@
       "lon": 72.845228,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 3520,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 46,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maamigili-faru",
@@ -3360,7 +3391,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 5170,
+      "gridDepthMeanM": 25,
+      "gridDepthMaxM": 31,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "pineapple-thila",
@@ -3950,7 +3985,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4880,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 24,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "hulhudhoo",
