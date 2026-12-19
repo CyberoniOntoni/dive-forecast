@@ -362,7 +362,14 @@ def build(run, dx, cache, log=print):
             mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": crest, "bedM": deep,
                            "meanM": round(float(shaped[m].mean()), 1) if m.any() else None, "source": src, "sites": o["sites"]})
             continue
-        sill[i0:i1, j0:j1][disc & deepenable_rim[i0:i1, j0:j1]] = s
+        m = disc & deepenable_rim[i0:i1, j0:j1]
+        if src.startswith("bathymetry grid") and deep_grid is not None:
+            # The sill came from this grid's deepest way across, so cells the grid's soundings put deeper than the sill
+            # keep their depth: the crest is a line across the gap, not a plateau the size of the disc.
+            gd = np.where(deep_grid[i0:i1, j0:j1], gb[i0:i1, j0:j1], 0)
+            sill[i0:i1, j0:j1][m] = np.minimum(np.maximum(s, gd[m]), MAX_DEPTH_M)
+        else:
+            sill[i0:i1, j0:j1][m] = s
         mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
     # A pass, corner or channel thila that no rim opening lists gets its own sill disc.
     listed = {sid for o in mouths for sid in o["sites"]}; extra = []

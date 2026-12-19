@@ -13,7 +13,9 @@ from .xp import GPU, device_name, to_host, xp
 
 SAMPLE_S = 600  # site series every 10 minutes
 TAB_DT = 600.0
-SPINUP_H = 24
+# Two days from rest: the tide settles within hours, but the slow circulation of a deep lagoon (friction time H / (Cd U),
+# about 60 m / (0.0025 x 0.1 m/s), a few days) needs longer; one day left it still moving toward its mean state.
+SPINUP_H = 48
 KN = 1.943844
 
 
@@ -65,7 +67,7 @@ def principal_axis(u, v):
 def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=None):
     key, r = data.find_run(name)
     t_start = dt.date.fromisoformat(start)
-    spin_from = t_start - dt.timedelta(days=1)
+    spin_from = t_start - dt.timedelta(hours=SPINUP_H)
     end = t_start + dt.timedelta(days=days)  # last day fetched; runs to 00:00 of it
     log(f"run {key}: {start} for {days} days at {dx:.0f} m on {device_name()}")
 
@@ -116,8 +118,20 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
     flat = [c for w in win for c in w]
     ci = xp.asarray([c[0] for c in flat]); cj = xp.asarray([c[1] for c in flat])
     mouths = rec["mouths"]
-    mc = [g.cell(o["lat"], o["lon"]) for o in mouths]
-    mi = xp.asarray([min(max(int(round(a)), 0), g.ny - 1) for a, _ in mc]); mj = xp.asarray([min(max(int(round(b)), 0), g.nx - 1) for _, b in mc])
+    # Each rim opening is read at the water cell nearest its centre that is at least about as deep as its sill
+    # (80 %, at least 1 m), within its half width (at least 150 m): the centre of a gap often falls on a reef flat
+    # or bank, where the current is near nil, while the deepest cell nearby is often open sea or another channel.
+    mcell = []
+    for o in mouths:
+        fi, fj = g.cell(o["lat"], o["lon"]); i0, j0 = int(round(fi)), int(round(fj))
+        rad = max(1, int(round(max(o["widthM"] / 2, 150) / dx))); need = max(1.0, 0.8 * float(o["sillM"])); best = None
+        for i in range(max(i0 - rad, 0), min(i0 + rad + 1, g.ny)):
+            for j in range(max(j0 - rad, 0), min(j0 + rad + 1, g.nx)):
+                r_ = math.hypot(i - fi, j - fj)
+                if r_ <= rad + 0.5 and h[i, j] >= need and (best is None or r_ < best[0]):
+                    best = (r_, i, j)
+        mcell.append(best[1:] if best else (min(max(i0, 0), g.ny - 1), min(max(j0, 0), g.nx - 1)))
+    mi = xp.asarray([c[0] for c in mcell]); mj = xp.asarray([c[1] for c in mcell])
     inside = xp.asarray(arr["inside"])
     cell_area = dx * dx
 
@@ -173,7 +187,7 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
             "peakKn": round(float(sp.max()), 2), "meanKn": round(float(sp.mean()), 2),
             "shareOver1Kn": round(float((sp > 1).mean()), 3), "shareOver1_5Kn": round(float((sp > 1.5).mean()), 3),
             "u": [round(float(x), 3) for x in u], "v": [round(float(x), 3) for x in v], "eta": [round(float(x), 3) for x in e]})
-    mouth_out = [{**o, "u": [round(float(x), 3) for x in M["u"][s0:, k]], "v": [round(float(x), 3) for x in M["v"][s0:, k]]}
+    mouth_out = [{**o, "cell": list(mcell[k]), "cellDepthM": round(float(h[mcell[k]]), 1), "cellsAcross": round(o["widthM"] / dx, 1), "u": [round(float(x), 3) for x in M["u"][s0:, k]], "v": [round(float(x), 3) for x in M["v"][s0:, k]]}
                  for k, o in enumerate(mouths)]
     dv = np.gradient(vol[s0:], SAMPLE_S)
     res = {
