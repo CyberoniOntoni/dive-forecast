@@ -2620,11 +2620,15 @@
       "id": "beyru-thila",
       "name": "Beyru Thila",
       "atollId": "north-ari",
-      "lat": 4.152232,
-      "lon": 72.932923,
-      "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
+      "lat": 4.1405,
+      "lon": 72.9315,
+      "sourceUrl": "https://www.diveconnect.io/dive-sites/beyru-thila-248cc1",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 7690,
+      "gridDepthMeanM": 39,
+      "gridDepthMaxM": 51,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "coral-garden-4",
