@@ -2,6 +2,7 @@
 models/, so a PC only runs the simulation. A model holds the still-water depth of every cell (land negative), the
 reef-flat mask (rougher bed), the lagoon mask, and the record of every input and assumption it was built from.
 """
+import hashlib
 import json
 import os
 
@@ -17,7 +18,23 @@ def path(run, dx):
     return os.path.join(DIR, f"{run}_{int(dx)}m.npz")
 
 
+def inputs(run):
+    """A fingerprint of the files a model is built from: the depth tables, the grid extract and the build code. A
+    model whose fingerprint differs is rebuilt before a run, so an edit to channel_depths.json takes effect."""
+    h = hashlib.sha256()
+    files = ["channel_depths.json", "looked_up.json", "pub173.json", "grid_sills.json", os.path.join("bathy", f"{run}.npz"),
+             os.path.join("flowsim", "grid.py"), os.path.join("flowsim", "data.py")]
+    for rel in files:
+        p = os.path.join(data.TOOL, rel)
+        h.update(rel.replace(os.sep, "/").encode())
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                h.update(f.read().replace(b"\r\n", b"\n"))  # same on a Windows checkout with CRLF
+    return h.hexdigest()[:16]
+
+
 def save(run, g, arr, rec):
+    rec["inputs"] = inputs(run)
     os.makedirs(DIR, exist_ok=True)
     np.savez_compressed(path(run, g.dx), h=np.round(arr["h"] * 10).astype(np.int16), rough=arr["rough"], inside=arr["inside"],
                         n=np.round(arr["n"] * 1e4).astype(np.uint16),

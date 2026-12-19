@@ -41,13 +41,23 @@ what it took from each one.
 * Reefs: Allen Coral Atlas zones (`public/overlays/reef-zones`, each zone a typical depth), the rim reefs including
   the hand-traced ones (`data/rim-reefs.json`), and mapped shoals (`data/shoals.json`, reef shoals as reef flat,
   shallow shoals at 3 m).
-* Atoll outlines and lagoon floor: `data/rims.json`, terrain tiles (GEBCO class), held at least the lagoon depth in
-  `channel_depths.json` or `data/sites.json`.
+* Bathymetry: the Rasheed et al. (2021) 10 m Maldives grid (doi:10.1029/2020EA001207: satellite depths to about 20 m,
+  chart soundings from 20 to 200 m, GEBCO deeper), read once into `bathy/<run>.npz` (about 50 m) and
+  `grid_sills.json` by `run.bat bathy` where the 3 GB `data/sources/rasheed-2021/Surface0_35s.nc` is; both are
+  committed, so your PC doesn't need the big file. Where it is 20 m or deeper it is the floor of the open sea, the
+  lagoon and the rim. Shallower readings come from satellite depths, which stop short of floors deeper than about
+  15 to 20 m, so they aren't used for the floor.
+* Atoll outlines and lagoon floor elsewhere: `data/rims.json`, terrain tiles (GEBCO class), held at least the lagoon
+  depth in `channel_depths.json` or `data/sites.json`.
 * Rim openings (`data/openings.json`): sill depth from your depths first (`channel_depths.json`), then a published
   section (on the site, or the channel table in `data/sites.json`), a least depth from the old NGA Pub. 173 sailing
-  directions (`pub173.json`: 39 passes tied by hand to a gap, the passes it couldn't place listed with why), a
-  satellite crossing rated ok, a depth looked up
-  on the web (`looked_up.json`, with its source), a pass's dive max depth, else 30 m. A pass that no opening lists
+  directions (`pub173.json`: 39 passes tied by hand to a gap, the passes it couldn't place listed with why), the
+  bathymetry grid's sill where it is 20 m or deeper (the deepest way across the rim within the gap, `grid_sills.json`),
+  a satellite crossing rated ok, a depth looked up
+  on the web (`looked_up.json`, with its source), a pass's dive max depth, the grid's sill when it is under 10 m (a
+  reef-top gap the satellite sees clearly), else 30 m. Grid sills between 10 and 20 m are left out: that is where the
+  satellite depths stop, and your Kondey, Dhandhoo, Gemanafushi and Kooddoo read 14 to 17 m on the grid against your
+  27 to 33 m. A pass that no opening lists
   gets its own sill. Where the chart's least depth and another measured depth for the same pass differ (Kooddoo
   24 m and 33 m, Embudu 20 m and 30 m, Addu's Maa Kandu 12.2 m and a 20 m dive), both are kept: the shallower is the
   crest where the fairway crosses the rim, the floor drops to the deeper one along the channel over half the
@@ -61,7 +71,8 @@ what it took from each one.
   API (Meteo-France SMOC, the feed the app uses). Wind from Open-Meteo's forecast API when reachable.
 
 `run.bat inventory` lists which atolls still rest on defaults. Add a depth to `channel_depths.json` and the next
-model uses it.
+run uses it: a run rebuilds the ready model when the depth tables or the build code have changed since it was made
+(that downloads the map tiles once).
 
 ## Solver, and why
 

@@ -25,10 +25,11 @@ def rows():
 
 def report():
     rs = rows()
-    print(f"{'run':38s} sites passes openings  your  pub  sat  dive  default  lagoon")
+    print(f"{'run':38s} sites passes openings  your  pub chart grid  sat  dive  default  lagoon")
     for x in rs:
         s = x["sills"]
         print(f"{x['run']:38s} {x['sites']:5d} {x['passes']:6d} {x['openings']:8d} {s.get('owner', 0):5d} {s.get('published section', 0):4d}"
+              f" {s.get('chart Pub. 173', 0):5d} {s.get('bathymetry grid', 0):4d}"
               f" {s.get('satellite grid crossing', 0):4d} {s.get('dive max depth', 0):5d} {s.get('default', 0):8d}  {x['lagoonM']:.0f} m ({x['lagoonSource'][:40]})")
     tot = Counter()
     for x in rs:

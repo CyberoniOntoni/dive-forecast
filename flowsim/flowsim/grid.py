@@ -5,8 +5,11 @@ subcell fields are built whole, so a 50 m grid of a big atoll needs several GB o
   * Land: OSM island outlines (data/islands.json) plus terrarium zoom-12 land, inner islands included.
   * Reefs: Allen Coral Atlas zones (public/overlays/reef-zones), each zone a typical depth: crests and flats block
     and steer the flow, inner faros and lagoon patches included.
-  * Lagoon floor: terrarium zoom 10 (ETOPO/GEBCO class), held at least the atoll's lagoon depth (channel_depths.json,
-    then data/sites.json lagoonMeanDepthM, then a default).
+  * Rasheed et al. (2021) bathymetry grid (bathy/<run>.npz, about 50 m, from `python -m flowsim bathy`): where it is
+    20 m or deeper (chart soundings and GEBCO) it is the floor of the open sea, the lagoon and the rim band. Shallower
+    readings come from satellite depths that can stop short of the floor, so there the rules below apply.
+  * Lagoon floor elsewhere: terrarium zoom 10 (ETOPO/GEBCO class), held at least the atoll's lagoon depth
+    (channel_depths.json, then data/sites.json lagoonMeanDepthM, then a default).
   * Rim openings: data/openings.json mouths. Open water in a mouth gets the opening's sill depth from, in order:
     your depths (channel_depths.json), a published section, the least depth in NGA Pub. 173 (pub173.json), a
     satellite grid crossing rated ok, a depth looked up (looked_up.json), the dive max depth of a pass in it, the
@@ -34,7 +37,7 @@ import urllib.request
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import data
+from . import bathy, data
 
 SUB = 4  # subcells per cell side
 ZONE_DEPTH_M = {"Reef Crest": 0.4, "Outer Reef Flat": 0.6, "Inner Reef Flat": 0.8, "Reef Slope": 12.0,
@@ -72,6 +75,10 @@ class Grid:
 
     def px(self, lat, lon, d):
         return (np.asarray(lon) - self.domain["west"]) * self.kx / d, (np.asarray(lat) - self.domain["south"]) * self.ky / d
+
+
+def key_of(run):
+    return "+".join(run["atolls"])
 
 
 def domain_for(run):
@@ -250,10 +257,20 @@ def build(run, dx, cache, log=print):
     ocean_floor = np.minimum(OUTER_SLOPE_TOP_M + OUTER_SLOPE * dilate_steps(reefy | inside_any | land, steps) * d, MAX_DEPTH_M)
     depth = np.where(inside_any, np.maximum(sea, lag_floor), np.maximum(sea, ocean_floor)).astype(np.float32)
     del ocean_floor, sea, lag_floor
+    used = {}
+    bb = bathy.load(key_of(run))
+    if bb is not None:
+        gb = bathy.sample(bb, lat[:, None], lon[None, :])
+        deep_grid = np.isfinite(gb) & (gb >= bathy.SATURATED_M)
+        depth = np.where(deep_grid, np.minimum(gb, MAX_DEPTH_M), depth).astype(np.float32)
+        used["Rasheed 2021 grid"] = (f"floor where 20 m or deeper ({deep_grid.mean() * 100:.0f}% of the domain); "
+                                     "shallower satellite readings not used for the floor")
+    else:
+        gb = deep_grid = None
     for k, name in enumerate(classes):
         depth[zones == k] = ZONE_DEPTH_M[name]
     flat = np.isin(zones, [classes.index(n) for n in ("Reef Crest", "Outer Reef Flat", "Inner Reef Flat")])
-    dom = g.domain; used = {}
+    dom = g.domain
 
     # Rim reefs (Allen crest and flats plus hand-traced reefs where the Atlas has holes).
     polys = []
@@ -281,6 +298,8 @@ def build(run, dx, cache, log=print):
     # GEBCO 2026 seaward profiles: measured open-sea floor off each site, where it is shallower than the slope model.
     sf = data.load("data/seaward-floor.json")["sites"]; n_sf = 0
     open_sea = (zones < 0) & ~inside_any & ~land
+    if deep_grid is not None:
+        open_sea &= ~deep_grid  # the grid's own sounding-based floor wins
     for prof in sf.values():
         for st in prof.get("steps", []):
             if not in_domain(dom, st["lat"], st["lon"]) or st["elevationM"] >= 0:
@@ -309,6 +328,8 @@ def build(run, dx, cache, log=print):
     del near
     default = float(cfg["defaultSillM"])
     sill = np.where(rim_fine & deepenable, default, np.nan).astype(np.float32)
+    if deep_grid is not None:  # on the rim band, a sounding-based grid depth beats the default sill
+        sill = np.where(rim_fine & deepenable & deep_grid, np.minimum(gb, MAX_DEPTH_M), sill).astype(np.float32)
     mouths = []
     Xf = np.arange(fx) + 0.5; Yf = np.arange(fy) + 0.5
     for o in data.openings():
@@ -356,7 +377,7 @@ def build(run, dx, cache, log=print):
         extra.append({"id": st["id"], "sillM": s_, "source": src})
     depth = np.minimum(np.where(np.isfinite(sill), sill, depth), MAX_DEPTH_M)
     rec["mouths"] = mouths; rec["passSills"] = extra
-    del sill, rim_fine, deepenable_rim
+    del sill, rim_fine, deepenable_rim, gb, deep_grid
 
     # Every dive site as a depth point.
     web = data.looked_up(); points = []

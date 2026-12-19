@@ -70,12 +70,17 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
     log(f"run {key}: {start} for {days} days at {dx:.0f} m on {device_name()}")
 
     built = models.load(key, dx)
+    if built and built[2].get("inputs") != models.inputs(key):
+        log("the depth tables or build code changed since the ready model was made: rebuilding it")
+        built = None
     if built:
         g, arr, rec = built
         log(f"atoll model {os.path.basename(models.path(key, dx))}: {g.ny} x {g.nx} cells, {len(rec['mouths'])} rim openings")
     else:
-        log(f"no ready model for {key} at {dx:.0f} m, building it from the repo data (downloads map tiles once)")
+        log(f"building the {key} model at {dx:.0f} m from the repo data (downloads map tiles once)")
         g, arr, rec = grid.build(r, dx, os.path.join(cache, "terrain"), log=log)
+        if os.access(models.DIR, os.W_OK):
+            models.save(key, g, arr, rec)
     h = arr["h"]
     F = forcing.build(g.domain, spin_from.isoformat(), end.isoformat(), cache, wind=wind)
     hours = (end - spin_from).days * 24  # forcing has 24 more hours (the last fetched day); we stop at its 00:00

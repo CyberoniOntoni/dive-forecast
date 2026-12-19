@@ -105,6 +105,9 @@ def sill_for(site_ids, sites_by_id, cfg, opening=None):
     p = chart_for(opening)
     if p:
         return float(p["sillM"]), f"chart Pub. 173 ({p['id']}, {p['depthKind']})"
+    gs = grid_sill(opening)
+    if gs and gs.get("confidence") == "ok":
+        return float(gs["sillM"]), f"bathymetry grid (Rasheed 2021, chart-based, {gs['sillM']:g} m)"
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         if s.get("gridDepthMeanM") and s.get("gridDepthConfidence") == "ok":
@@ -116,7 +119,22 @@ def sill_for(site_ids, sites_by_id, cfg, opening=None):
         s = sites_by_id.get(sid, {})
         if s.get("diveMaxM") and s.get("siteType") in ("pass", "channel-thila", "corner"):
             return float(min(s["diveMaxM"], 40)), f"dive max depth ({sid})"
+    if gs and gs.get("sillM") is not None and gs["sillM"] < GRID_SHALLOW_TRUST_M:
+        return float(gs["sillM"]), f"bathymetry grid (Rasheed 2021, satellite, shallow gap {gs['sillM']:g} m)"
     return float(cfg["defaultSillM"]), "default"
+
+
+# A satellite reading shallower than this is taken as a real shallow gap (the satellite sees that deep reliably);
+# between this and 20 m it may stop short of the floor, so the default is kept.
+GRID_SHALLOW_TRUST_M = 10.0
+
+
+def grid_sill(opening):
+    """The opening's sill on the Rasheed 2021 grid (grid_sills.json), or None."""
+    if not opening:
+        return None
+    from . import bathy
+    return bathy.sills().get(bathy.sill_key(opening))
 
 
 def bed_for(site_ids, sites_by_id, cfg, opening):
