@@ -17,7 +17,7 @@ import { writeSites } from "./sites-file";
  *   npm run wall-depths -- --write   also store gridSeabedDepthM in data/sites.json
  *
  * Catalog data: the forecast does not read it. Seaward of a wall the grid interpolates sparse chart soundings, so it
- * shows a slope where the wall drops near vertically (only 17 of 81 walls reach 50 m within 100 m on it). A seabed
+ * shows a slope where the wall drops near vertically (only 17 of 81 walls reached 50 m within 100 m on it in Dec 2026). A seabed
  * shallower than 20 m flags a pin on a reef flat or faro, or a bearing that does not point out to sea: check it.
  */
 const DEPTHS_PY = path.join(process.cwd(), "scripts", "wall-depths.py");

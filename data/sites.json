@@ -429,9 +429,12 @@
       "diveTopM": 13,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/kuda-faru/",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 13
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 3110,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "kuredu-express",
@@ -1825,9 +1828,9 @@
       "diveTopM": 4,
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 5
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 13
     },
     {
       "id": "west-point",
@@ -1939,9 +1942,12 @@
       "diveTopM": 3,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 6
+      "siteType": "pass",
+      "siteTypeSource": "manual",
+      "gridWidthM": 860,
+      "gridDepthMeanM": 18,
+      "gridDepthMaxM": 24,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "olhahali-caves",
@@ -2257,9 +2263,9 @@
       "diveTopM": 5,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 17
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 11
     },
     {
       "id": "lhohi-faru-thila",
@@ -2308,9 +2314,9 @@
       "diveTopM": 5,
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 10
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 11
     },
     {
       "id": "lhohi-housereef",
@@ -2895,9 +2901,9 @@
       "lat": 5.543858,
       "lon": 73.463275,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 4
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 14
     },
     {
       "id": "latheef-reef",
@@ -3774,9 +3780,12 @@
       "lat": 5.28006,
       "lon": 73.133735,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 4
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 1750,
+      "gridDepthMeanM": 39,
+      "gridDepthMaxM": 58,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "aidhoo",
@@ -3785,9 +3794,12 @@
       "lat": 5.188125,
       "lon": 73.163968,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived",
-      "gridSeabedDepthM": 10
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 930,
+      "gridDepthMeanM": 24,
+      "gridDepthMaxM": 29,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "bodu-thila-3",
