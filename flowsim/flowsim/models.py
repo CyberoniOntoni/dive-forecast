@@ -18,14 +18,22 @@ def path(run, dx):
     return os.path.join(DIR, f"{run}_{int(dx)}m.npz")
 
 
+# The repo's own data files a model reads (the Atlas tile folders are left out: thousands of files that rarely change).
+REPO_FILES = ("data/sites.json", "data/openings.json", "data/rims.json", "data/islands.json", "data/rim-reefs.json",
+              "data/shoals.json", "data/seaward-floor.json")
+
+
 def inputs(run):
-    """A fingerprint of the files a model is built from: the depth tables, the grid extract and the build code. A
-    model whose fingerprint differs is rebuilt before a run, so an edit to channel_depths.json takes effect."""
+    """A fingerprint of the files a model is built from: the depth tables, the grid extract, the repo's data files and
+    the build code. A model whose fingerprint differs is rebuilt before a run, so an edit to channel_depths.json (or a
+    newer catalog merged in) takes effect."""
     h = hashlib.sha256()
-    files = ["channel_depths.json", "looked_up.json", "pub173.json", "grid_sills.json", os.path.join("bathy", f"{run}.npz"),
-             os.path.join("flowsim", "grid.py"), os.path.join("flowsim", "data.py")]
-    for rel in files:
-        p = os.path.join(data.TOOL, rel)
+    files = [os.path.join(data.TOOL, rel) for rel in (
+        "channel_depths.json", "looked_up.json", "pub173.json", "grid_sills.json", os.path.join("bathy", f"{run}.npz"),
+        os.path.join("flowsim", "grid.py"), os.path.join("flowsim", "data.py"), os.path.join("flowsim", "bathy.py"))]
+    files += [os.path.join(data.REPO, *rel.split("/")) for rel in REPO_FILES]
+    for p in files:
+        rel = os.path.relpath(p, data.REPO)
         h.update(rel.replace(os.sep, "/").encode())
         if os.path.exists(p):
             with open(p, "rb") as f:

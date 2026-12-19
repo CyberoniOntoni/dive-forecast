@@ -3,7 +3,8 @@ rem One-time setup on Windows: a private Python environment with NumPy, Pillow a
 rem with its CUDA libraries. Rerun it after changing Python or the driver.
 cd /d "%~dp0"
 where py >nul 2>nul && (set PY=py -3) || (set PY=python)
-%PY% -m venv .venv || goto :fail
+rem --clear: a fresh environment each time, so a newer Python never meets packages built for an older one.
+%PY% -m venv --clear .venv || goto :fail
 call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt || goto :fail
