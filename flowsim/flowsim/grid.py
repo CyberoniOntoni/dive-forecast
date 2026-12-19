@@ -18,8 +18,8 @@ subcell fields are built whole, so a 50 m grid of a big atoll needs several GB o
     RIM_OUTSIDE_M outside the outline the outer slope is left as it is: the outer reef drops off steeply.
   * Hand-traced and Atlas rim reefs (data/rim-reefs.json) and mapped shoals (data/shoals.json): reef flats and
     shallows the zone map misses.
-  * Outside: the outer slope falls from 30 m at the reef at 0.3 m per m, capped at MAX_DEPTH_M; then the GEBCO 2026
-    seaward profiles (data/seaward-floor.json) where they are shallower than that.
+  * Outside: a near-vertical outer wall, 5 m at the reef falling 2 m per m, capped at MAX_DEPTH_M; the grid or the
+    GEBCO 2026 seaward profiles (data/seaward-floor.json) where they are deeper.
   * Every dive site (data/sites.json) is a depth point: thilas and giris rise to their top depth (diveTopM, then a
     looked-up top, then 10 m for a thila and 3 m for a giri), walls and corners reach their dive max depth, and a
     pass that no rim opening lists gets its own sill.
@@ -51,8 +51,12 @@ SITE_DISC_M = 150.0
 DEEPENABLE = ("Reef Slope", "Sheltered Reef Slope", "Back Reef Slope", "Plateau", "Deep Lagoon")
 MARGIN_DEG = 0.12  # open sea round the outline (about 13 km)
 RIM_BAND_M = 900.0  # lagoon side
-RIM_OUTSIDE_M = 150.0  # ocean side: past this the bed is the outer slope, not a sill
-OUTER_SLOPE_TOP_M, OUTER_SLOPE, MAX_DEPTH_M = 30.0, 0.3, 250.0
+RIM_OUTSIDE_M = 50.0  # ocean side: past this the bed is the outer wall, not a sill (half a 100 m cell)
+# Outer walls: Maldives outer reefs drop from about 5 m to 100 m and more almost vertically (owner, Dec 19). Modelled
+# as 5 m at the reef edge falling 2 m per metre (about 63 degrees), so the first 100 m cell off the reef is already
+# deep. The grid's soundings are sparse there and smooth the wall into a gentle slope, so outside the atoll the
+# deeper of the two is kept.
+OUTER_SLOPE_TOP_M, OUTER_SLOPE, MAX_DEPTH_M = 5.0, 2.0, 250.0
 TERRAIN_ZOOM, LAND_ZOOM = 10, 12
 TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
@@ -256,6 +260,7 @@ def build(run, dx, cache, log=print):
     steps = int((MAX_DEPTH_M - OUTER_SLOPE_TOP_M) / OUTER_SLOPE / d) + 1
     ocean_floor = np.minimum(OUTER_SLOPE_TOP_M + OUTER_SLOPE * dilate_steps(reefy | inside_any | land, steps) * d, MAX_DEPTH_M)
     depth = np.where(inside_any, np.maximum(sea, lag_floor), np.maximum(sea, ocean_floor)).astype(np.float32)
+    wall = ocean_floor.astype(np.float32)
     del ocean_floor, sea, lag_floor
     used = {}
     bb = bathy.load(key_of(run))
@@ -310,7 +315,10 @@ def build(run, dx, cache, log=print):
             sl, r = D; m = (r <= 1500 / d) & open_sea[sl]
             depth[sl][m] = np.clip(-st["elevationM"], OUTER_SLOPE_TOP_M, MAX_DEPTH_M); n_sf += 1
     used["data/seaward-floor.json"] = f"{n_sf} GEBCO 2026 open-sea floor samples"
-    del open_sea
+    # The outer wall: open sea outside the outline never shallower than the steep wall model (rim sills come later).
+    open_sea = (zones < 0) & ~inside_any & ~land
+    depth = np.where(open_sea, np.maximum(depth, wall), depth).astype(np.float32)
+    del open_sea, wall
 
     # Rim band of the run's own outline (and any other outline in the domain), then the mouths.
     Xc, Yc = np.meshgrid((np.arange(g.nx) + 0.5) * SUB, (np.arange(g.ny) + 0.5) * SUB)
