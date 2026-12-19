@@ -31,7 +31,7 @@ def main(argv=None):
         q = sub.add_parser(name)
         if name == "run":
             q.add_argument("atoll")
-        q.add_argument("--start", default=(dt.date.today() + dt.timedelta(days=1)).isoformat(), help="first day kept (a day of spin-up runs before it)")
+        q.add_argument("--start", default=(dt.date.today() + dt.timedelta(days=1)).isoformat(), help="first day kept (two days of spin-up run before it)")
         q.add_argument("--days", type=int, default=2)
         q.add_argument("--dx", type=float, default=100.0, help="cell size in metres (100 is the default; 50 for detail, 200 for a quick look)")
         q.add_argument("--no-wind", action="store_true")

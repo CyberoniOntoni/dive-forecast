@@ -19,7 +19,7 @@ atoll that the forecast can be checked against. Research tool: nothing here chan
 run.bat gaafu-alif
 ```
 
-That simulates Gaafu Alifu with Gaafu Dhaalu (one lagoon) for two days from tomorrow at 100 m cells, after a day of
+That simulates Gaafu Alifu with Gaafu Dhaalu (one lagoon) for two days from tomorrow at 100 m cells, after two days of
 spin-up. The first run downloads map tiles and ocean data (a few minutes) and caches them. Options:
 
 ```
