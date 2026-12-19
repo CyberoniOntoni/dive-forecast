@@ -24,6 +24,7 @@ DIR = os.path.join(data.TOOL, "bathy")
 SILLS = os.path.join(data.TOOL, "grid_sills.json")
 SATURATED_M = 20.0
 BLOCK = 5  # 5 x 0.35" = about 52 m
+CAP_DM = 2600  # 260 m, in decimetres
 CREDIT = ("Rasheed, Warder, Plancherel and Piggott (2021), An Improved Gridded Bathymetric Data Set and Tidal Model "
           "for the Maldives Archipelago, Earth and Space Science 8, e2020EA001207")
 
@@ -116,7 +117,8 @@ def extract(names=None, log=print):
         blk = d[:ny, :nx].reshape(ny // BLOCK, BLOCK, nx // BLOCK, BLOCK)
         cnt = np.isfinite(blk).sum(axis=(1, 3))
         mean = np.where(cnt > 0, np.nansum(blk, axis=(1, 3)) / np.maximum(cnt, 1), np.nan)
-        dm = np.where(np.isfinite(mean), np.clip(np.round(mean * 10), -32000, 32000), np.iinfo(np.int16).min).astype(np.int16)
+        # The models stop at 250 m (grid.MAX_DEPTH_M); deeper water is kept as 260 m, which makes the file far smaller.
+        dm = np.where(np.isfinite(mean), np.clip(np.round(mean * 10), -32000, CAP_DM), np.iinfo(np.int16).min).astype(np.int16)
         c0 = (BLOCK - 1) / 2
         np.savez_compressed(path(key), depth_dm=dm, lat0=lat0 + (i0 + c0) * dlat, lon0=lon0 + (j0 + c0) * dlon,
                             dlat=dlat * BLOCK, dlon=dlon * BLOCK, credit=CREDIT)

@@ -820,6 +820,6914 @@
    "sillM": 49.0,
    "confidence": "ok",
    "note": "chart-based depth"
+  },
+  "4.4692,73.7109": {
+   "lat": 4.46923,
+   "lon": 73.71092,
+   "widthM": 612,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.4749,73.6953": {
+   "lat": 4.47489,
+   "lon": 73.69534,
+   "widthM": 1232,
+   "sites": [
+    "cave-corner",
+    "meeru-corner"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.4801,73.6972": {
+   "lat": 4.48006,
+   "lon": 73.69725,
+   "widthM": 920,
+   "sites": [
+    "prisca-head",
+    "meeru-corner"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.4898,73.6862": {
+   "lat": 4.48978,
+   "lon": 73.6862,
+   "widthM": 1813,
+   "sites": [
+    "prisca-corner"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 25.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.5016,73.6741": {
+   "lat": 4.50157,
+   "lon": 73.67412,
+   "widthM": 188,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.5239,73.6582": {
+   "lat": 4.52391,
+   "lon": 73.65825,
+   "widthM": 275,
+   "sites": [
+    "kuda-kandu-2"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.5476,73.6195": {
+   "lat": 4.54763,
+   "lon": 73.61952,
+   "widthM": 1043,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 42.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.6818,73.5143": {
+   "lat": 4.68182,
+   "lon": 73.51431,
+   "widthM": 2806,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.6969,73.4624": {
+   "lat": 4.69686,
+   "lon": 73.46236,
+   "widthM": 2245,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 46.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.6150,73.4023": {
+   "lat": 4.61496,
+   "lon": 73.40226,
+   "widthM": 1478,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "4.4582,73.3697": {
+   "lat": 4.45818,
+   "lon": 73.36972,
+   "widthM": 197,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "4.4463,73.3762": {
+   "lat": 4.44628,
+   "lon": 73.37621,
+   "widthM": 2469,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 16.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.4242,73.3580": {
+   "lat": 4.4242,
+   "lon": 73.35795,
+   "widthM": 622,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3111,73.5803": {
+   "lat": 4.31113,
+   "lon": 73.58031,
+   "widthM": 823,
+   "sites": [
+    "hp-reef"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 26.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.3610,73.6354": {
+   "lat": 4.36096,
+   "lon": 73.63543,
+   "widthM": 1134,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3747,73.6582": {
+   "lat": 4.37471,
+   "lon": 73.65817,
+   "widthM": 623,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.5255,73.3731": {
+   "lat": 4.52547,
+   "lon": 73.37308,
+   "widthM": 798,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "4.1716,73.4806": {
+   "lat": 4.1716,
+   "lon": 73.48061,
+   "widthM": 399,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 33.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1693,73.4943": {
+   "lat": 4.16929,
+   "lon": 73.49426,
+   "widthM": 1428,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 40.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1713,73.5207": {
+   "lat": 4.17126,
+   "lon": 73.52069,
+   "widthM": 471,
+   "sites": [
+    "maldive-victory"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 35.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.2459,73.5496": {
+   "lat": 4.24591,
+   "lon": 73.54957,
+   "widthM": 732,
+   "sites": [
+    "furana-south",
+    "club-med-corner"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.2664,73.5522": {
+   "lat": 4.26635,
+   "lon": 73.5522,
+   "widthM": 3268,
+   "sites": [
+    "lankan-caves",
+    "furana-north",
+    "furana-thila"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 53.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.3145,73.5888": {
+   "lat": 4.31447,
+   "lon": 73.58879,
+   "widthM": 653,
+   "sites": [
+    "middle-point"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 33.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.3463,73.6151": {
+   "lat": 4.34629,
+   "lon": 73.61512,
+   "widthM": 518,
+   "sites": [
+    "kani-corner"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 18.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.5290,73.6507": {
+   "lat": 4.52899,
+   "lon": 73.6507,
+   "widthM": 850,
+   "sites": [
+    "miyaru-thila"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 23.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.5875,73.5980": {
+   "lat": 4.5875,
+   "lon": 73.59797,
+   "widthM": 841,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 30.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.5942,73.5901": {
+   "lat": 4.59424,
+   "lon": 73.59013,
+   "widthM": 794,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 38.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.6339,73.5690": {
+   "lat": 4.63391,
+   "lon": 73.56902,
+   "widthM": 802,
+   "sites": [
+    "helengeli-thila"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 39.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.6404,73.5644": {
+   "lat": 4.64039,
+   "lon": 73.56436,
+   "widthM": 665,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.6998,73.5076": {
+   "lat": 4.69984,
+   "lon": 73.50756,
+   "widthM": 736,
+   "sites": [
+    "kagi-kandu"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 36.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.7030,73.4771": {
+   "lat": 4.70299,
+   "lon": 73.47709,
+   "widthM": 671,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.6803,73.4377": {
+   "lat": 4.68027,
+   "lon": 73.4377,
+   "widthM": 1503,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 12.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.6477,73.4133": {
+   "lat": 4.64773,
+   "lon": 73.41331,
+   "widthM": 649,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.6318,73.3958": {
+   "lat": 4.63181,
+   "lon": 73.39575,
+   "widthM": 1191,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 27.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.6174,73.3882": {
+   "lat": 4.61741,
+   "lon": 73.38821,
+   "widthM": 1213,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 19.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.5568,73.3755": {
+   "lat": 4.5568,
+   "lon": 73.37553,
+   "widthM": 3214,
+   "sites": [
+    "ziyaarai-thila",
+    "kuda-thila"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 25.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.4785,73.3669": {
+   "lat": 4.47851,
+   "lon": 73.36687,
+   "widthM": 2901,
+   "sites": [
+    "madi-thila"
+   ],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 25.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.3807,73.3457": {
+   "lat": 4.38067,
+   "lon": 73.34571,
+   "widthM": 1732,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 43.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.3377,73.3419": {
+   "lat": 4.33765,
+   "lon": 73.34189,
+   "widthM": 1380,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3260,73.3419": {
+   "lat": 4.32604,
+   "lon": 73.34187,
+   "widthM": 603,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 7.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3030,73.3437": {
+   "lat": 4.30298,
+   "lon": 73.34372,
+   "widthM": 1423,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 17.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.2670,73.3543": {
+   "lat": 4.26703,
+   "lon": 73.35427,
+   "widthM": 1886,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 18.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.2383,73.3671": {
+   "lat": 4.23835,
+   "lon": 73.36707,
+   "widthM": 2202,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 26.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.2061,73.3899": {
+   "lat": 4.20606,
+   "lon": 73.38987,
+   "widthM": 1504,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 40.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1874,73.4081": {
+   "lat": 4.18743,
+   "lon": 73.40814,
+   "widthM": 730,
+   "sites": [],
+   "atolls": [
+    "north-male"
+   ],
+   "sillM": 39.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.7846,73.4323": {
+   "lat": 4.78463,
+   "lon": 73.43227,
+   "widthM": 1659,
+   "sites": [],
+   "atolls": [
+    "gaafaru"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.7850,73.4228": {
+   "lat": 4.78499,
+   "lon": 73.42279,
+   "widthM": 311,
+   "sites": [],
+   "atolls": [
+    "gaafaru"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.7829,73.4102": {
+   "lat": 4.7829,
+   "lon": 73.41021,
+   "widthM": 1747,
+   "sites": [],
+   "atolls": [
+    "gaafaru"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.7664,73.3895": {
+   "lat": 4.76639,
+   "lon": 73.38951,
+   "widthM": 2866,
+   "sites": [],
+   "atolls": [
+    "gaafaru"
+   ],
+   "sillM": 13.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.7280,73.4780": {
+   "lat": 4.72797,
+   "lon": 73.47801,
+   "widthM": 520,
+   "sites": [],
+   "atolls": [
+    "gaafaru"
+   ],
+   "sillM": 4.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.7788,73.4633": {
+   "lat": 4.77877,
+   "lon": 73.46326,
+   "widthM": 415,
+   "sites": [],
+   "atolls": [
+    "gaafaru"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.0452,73.5422": {
+   "lat": 4.0452,
+   "lon": 73.54224,
+   "widthM": 179,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "4.0875,73.5337": {
+   "lat": 4.08751,
+   "lon": 73.53375,
+   "widthM": 807,
+   "sites": [
+    "embudhoo-express",
+    "embudhu-thila"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 20.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1238,73.4770": {
+   "lat": 4.12378,
+   "lon": 73.47702,
+   "widthM": 479,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.1242,73.4477": {
+   "lat": 4.12421,
+   "lon": 73.4477,
+   "widthM": 1874,
+   "sites": [
+    "coral-garden-3"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 28.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.0829,73.3978": {
+   "lat": 4.08289,
+   "lon": 73.39775,
+   "widthM": 2120,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "4.0701,73.3871": {
+   "lat": 4.07015,
+   "lon": 73.38709,
+   "widthM": 1481,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8914,73.4683": {
+   "lat": 3.8914,
+   "lon": 73.46828,
+   "widthM": 923,
+   "sites": [
+    "lhosfushi-kandu",
+    "guraidhoo-corner"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 30.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9087,73.4773": {
+   "lat": 3.90867,
+   "lon": 73.47731,
+   "widthM": 741,
+   "sites": [
+    "kandooma-thila",
+    "cocoa-corner",
+    "kandooma-caves"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.9570,73.5005": {
+   "lat": 3.95703,
+   "lon": 73.50052,
+   "widthM": 1659,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.9895,73.5148": {
+   "lat": 3.98951,
+   "lon": 73.51479,
+   "widthM": 347,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 11.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8152,73.3840": {
+   "lat": 3.81523,
+   "lon": 73.38403,
+   "widthM": 2782,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 43.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.8290,73.3716": {
+   "lat": 3.82902,
+   "lon": 73.37161,
+   "widthM": 559,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 7.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8673,73.3621": {
+   "lat": 3.8673,
+   "lon": 73.36211,
+   "widthM": 3450,
+   "sites": [
+    "lhohi-faru-thila",
+    "lhohi-paradise"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 18.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8954,73.3542": {
+   "lat": 3.89545,
+   "lon": 73.35416,
+   "widthM": 753,
+   "sites": [
+    "ran-faru"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 11.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.9092,73.3529": {
+   "lat": 3.90924,
+   "lon": 73.3529,
+   "widthM": 492,
+   "sites": [
+    "rannalhi-faru"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 20.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9429,73.3530": {
+   "lat": 3.94289,
+   "lon": 73.35301,
+   "widthM": 1313,
+   "sites": [
+    "balcony",
+    "vaagili-bodu-thila"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.9519,73.3535": {
+   "lat": 3.95194,
+   "lon": 73.35349,
+   "widthM": 692,
+   "sites": [
+    "vaagili-bodu-thila",
+    "vaagili-caves"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.0173,73.3655": {
+   "lat": 4.01729,
+   "lon": 73.36548,
+   "widthM": 754,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.0556,73.3755": {
+   "lat": 4.05559,
+   "lon": 73.37546,
+   "widthM": 676,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.0988,73.3911": {
+   "lat": 4.09884,
+   "lon": 73.39113,
+   "widthM": 508,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.1060,73.3956": {
+   "lat": 4.10604,
+   "lon": 73.39557,
+   "widthM": 585,
+   "sites": [],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.9818,73.5098": {
+   "lat": 3.98176,
+   "lon": 73.50981,
+   "widthM": 985,
+   "sites": [
+    "dhigu-thila"
+   ],
+   "atolls": [
+    "south-male"
+   ],
+   "sillM": 13.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8534,72.9501": {
+   "lat": 3.85339,
+   "lon": 72.95014,
+   "widthM": 476,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.9428,72.9495": {
+   "lat": 3.94284,
+   "lon": 72.94947,
+   "widthM": 2154,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 24.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9980,72.9542": {
+   "lat": 3.99801,
+   "lon": 72.9542,
+   "widthM": 1459,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 28.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.0923,72.9452": {
+   "lat": 4.09228,
+   "lon": 72.9452,
+   "widthM": 1178,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 27.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1091,72.9419": {
+   "lat": 4.10913,
+   "lon": 72.94189,
+   "widthM": 1971,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 27.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1209,72.7274": {
+   "lat": 4.12093,
+   "lon": 72.72741,
+   "widthM": 2707,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 35.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.8156,72.7061": {
+   "lat": 3.8156,
+   "lon": 72.70606,
+   "widthM": 248,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.7856,72.7043": {
+   "lat": 3.78561,
+   "lon": 72.70432,
+   "widthM": 1072,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 16.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.7033,72.7026": {
+   "lat": 3.70335,
+   "lon": 72.70259,
+   "widthM": 156,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5008,72.7324": {
+   "lat": 3.50076,
+   "lon": 72.73241,
+   "widthM": 497,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4962,72.7398": {
+   "lat": 3.49615,
+   "lon": 72.73976,
+   "widthM": 320,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4864,72.8873": {
+   "lat": 3.48637,
+   "lon": 72.88726,
+   "widthM": 278,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6147,72.9555": {
+   "lat": 3.61473,
+   "lon": 72.95554,
+   "widthM": 632,
+   "sites": [
+    "viligilivaru-thila"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.6651,72.9714": {
+   "lat": 3.66508,
+   "lon": 72.97141,
+   "widthM": 720,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 30.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.7235,72.9746": {
+   "lat": 3.72345,
+   "lon": 72.97457,
+   "widthM": 847,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 49.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.7410,72.9628": {
+   "lat": 3.74101,
+   "lon": 72.96276,
+   "widthM": 489,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.8438,72.9562": {
+   "lat": 3.8438,
+   "lon": 72.95623,
+   "widthM": 698,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4704,72.8487": {
+   "lat": 3.47042,
+   "lon": 72.84865,
+   "widthM": 1044,
+   "sites": [
+    "ariyadhoo"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 37.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.4743,72.8640": {
+   "lat": 3.4743,
+   "lon": 72.86395,
+   "widthM": 1531,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 45.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.5576,72.9406": {
+   "lat": 3.55764,
+   "lon": 72.94055,
+   "widthM": 4254,
+   "sites": [
+    "broken-rock",
+    "dhigurah-thila",
+    "dhangethi-thila",
+    "thinfushi-ethere-thila"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 75.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.6347,72.9671": {
+   "lat": 3.63474,
+   "lon": 72.96709,
+   "widthM": 1038,
+   "sites": [
+    "vilamendhoo-thila"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6773,72.9768": {
+   "lat": 3.67732,
+   "lon": 72.97684,
+   "widthM": 587,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 19.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6940,72.9797": {
+   "lat": 3.69397,
+   "lon": 72.97965,
+   "widthM": 1057,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 23.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.7502,72.9756": {
+   "lat": 3.75018,
+   "lon": 72.97564,
+   "widthM": 1686,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 42.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.7642,72.9728": {
+   "lat": 3.76416,
+   "lon": 72.97275,
+   "widthM": 1241,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 34.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.7833,72.9691": {
+   "lat": 3.78335,
+   "lon": 72.96908,
+   "widthM": 1910,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 29.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.7997,72.9663": {
+   "lat": 3.79972,
+   "lon": 72.96625,
+   "widthM": 1534,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 30.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.8257,72.9631": {
+   "lat": 3.82574,
+   "lon": 72.96312,
+   "widthM": 1371,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 27.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.8529,72.9597": {
+   "lat": 3.85286,
+   "lon": 72.9597,
+   "widthM": 610,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8693,72.9592": {
+   "lat": 3.86935,
+   "lon": 72.95919,
+   "widthM": 737,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8825,72.9583": {
+   "lat": 3.88252,
+   "lon": 72.95831,
+   "widthM": 948,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 22.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.8999,72.9570": {
+   "lat": 3.89991,
+   "lon": 72.95695,
+   "widthM": 896,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 28.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9177,72.9571": {
+   "lat": 3.91771,
+   "lon": 72.95706,
+   "widthM": 869,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 23.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9374,72.9567": {
+   "lat": 3.93736,
+   "lon": 72.9567,
+   "widthM": 1139,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 24.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9565,72.9562": {
+   "lat": 3.95652,
+   "lon": 72.95625,
+   "widthM": 989,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 28.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9703,72.9566": {
+   "lat": 3.97026,
+   "lon": 72.95659,
+   "widthM": 780,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 31.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9821,72.9569": {
+   "lat": 3.98214,
+   "lon": 72.95686,
+   "widthM": 837,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 30.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.0229,72.9581": {
+   "lat": 4.02288,
+   "lon": 72.95811,
+   "widthM": 409,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.0415,72.9575": {
+   "lat": 4.04145,
+   "lon": 72.95746,
+   "widthM": 1509,
+   "sites": [
+    "bodu-thila"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 21.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.0675,72.9541": {
+   "lat": 4.06749,
+   "lon": 72.9541,
+   "widthM": 2375,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 31.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.2301,72.8701": {
+   "lat": 4.23007,
+   "lon": 72.87006,
+   "widthM": 1091,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 23.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.1671,72.7432": {
+   "lat": 4.16714,
+   "lon": 72.74319,
+   "widthM": 3601,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 28.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.0590,72.7206": {
+   "lat": 4.05901,
+   "lon": 72.72064,
+   "widthM": 801,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.0423,72.7154": {
+   "lat": 4.04228,
+   "lon": 72.71541,
+   "widthM": 1704,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 20.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9959,72.7125": {
+   "lat": 3.99589,
+   "lon": 72.71252,
+   "widthM": 1634,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 24.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9642,72.7152": {
+   "lat": 3.96417,
+   "lon": 72.71519,
+   "widthM": 4295,
+   "sites": [
+    "dhonkalo-thila"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 65.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.9122,72.7145": {
+   "lat": 3.91219,
+   "lon": 72.71454,
+   "widthM": 2336,
+   "sites": [
+    "himandhoo-thila",
+    "enmas-thila",
+    "himendhoo-dhekunu-kandu"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 21.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.8819,72.7105": {
+   "lat": 3.88188,
+   "lon": 72.71047,
+   "widthM": 739,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.8057,72.7092": {
+   "lat": 3.80569,
+   "lon": 72.70919,
+   "widthM": 1206,
+   "sites": [
+    "panettone",
+    "thundufushi-thila"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.7568,72.7088": {
+   "lat": 3.75676,
+   "lon": 72.70885,
+   "widthM": 4197,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 27.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.6578,72.7075": {
+   "lat": 3.65781,
+   "lon": 72.70747,
+   "widthM": 4652,
+   "sites": [
+    "dhigu-thila-3"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.5952,72.7244": {
+   "lat": 3.59522,
+   "lon": 72.72444,
+   "widthM": 705,
+   "sites": [
+    "rangali-madivaru",
+    "rangali-south"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5607,72.7160": {
+   "lat": 3.56074,
+   "lon": 72.71595,
+   "widthM": 1588,
+   "sites": [
+    "huruelhi-kandu"
+   ],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 25.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.5358,72.7208": {
+   "lat": 3.53581,
+   "lon": 72.72081,
+   "widthM": 425,
+   "sites": [],
+   "atolls": [
+    "north-ari",
+    "south-ari"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3306,72.9710": {
+   "lat": 4.33057,
+   "lon": 72.97096,
+   "widthM": 519,
+   "sites": [],
+   "atolls": [
+    "rasdhoo"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3163,72.9404": {
+   "lat": 4.31634,
+   "lon": 72.94039,
+   "widthM": 185,
+   "sites": [],
+   "atolls": [
+    "rasdhoo"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.2627,72.9874": {
+   "lat": 4.26267,
+   "lon": 72.98742,
+   "widthM": 352,
+   "sites": [
+    "kuramathi"
+   ],
+   "atolls": [
+    "rasdhoo"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "4.2646,72.9967": {
+   "lat": 4.26462,
+   "lon": 72.99673,
+   "widthM": 482,
+   "sites": [
+    "rasdhoo-madivaru"
+   ],
+   "atolls": [
+    "rasdhoo"
+   ],
+   "sillM": 17.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.3171,73.0088": {
+   "lat": 4.31706,
+   "lon": 73.00876,
+   "widthM": 1978,
+   "sites": [],
+   "atolls": [
+    "rasdhoo"
+   ],
+   "sillM": 16.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5096,73.5320": {
+   "lat": 3.50963,
+   "lon": 73.53198,
+   "widthM": 808,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6289,73.3632": {
+   "lat": 3.62889,
+   "lon": 73.36315,
+   "widthM": 1329,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.5783,73.3318": {
+   "lat": 3.57826,
+   "lon": 73.33181,
+   "widthM": 2787,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 9.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3088,73.4800": {
+   "lat": 3.30876,
+   "lon": 73.47997,
+   "widthM": 2176,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3215,73.5097": {
+   "lat": 3.32145,
+   "lon": 73.50975,
+   "widthM": 550,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3320,73.5175": {
+   "lat": 3.33203,
+   "lon": 73.51752,
+   "widthM": 398,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3452,73.5353": {
+   "lat": 3.34524,
+   "lon": 73.53533,
+   "widthM": 313,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3476,73.5462": {
+   "lat": 3.34759,
+   "lon": 73.5462,
+   "widthM": 275,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.3576,73.6158": {
+   "lat": 3.35761,
+   "lon": 73.61579,
+   "widthM": 794,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3584,73.6364": {
+   "lat": 3.35844,
+   "lon": 73.63639,
+   "widthM": 421,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3645,73.6686": {
+   "lat": 3.36455,
+   "lon": 73.66857,
+   "widthM": 380,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3897,73.7542": {
+   "lat": 3.38966,
+   "lon": 73.75425,
+   "widthM": 229,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 4.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3929,73.7557": {
+   "lat": 3.39294,
+   "lon": 73.7557,
+   "widthM": 253,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4072,73.7590": {
+   "lat": 3.40718,
+   "lon": 73.75896,
+   "widthM": 417,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4137,73.7593": {
+   "lat": 3.41367,
+   "lon": 73.75934,
+   "widthM": 253,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3165,73.4576": {
+   "lat": 3.31648,
+   "lon": 73.45759,
+   "widthM": 830,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 16.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3442,73.4318": {
+   "lat": 3.34417,
+   "lon": 73.43177,
+   "widthM": 1218,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 12.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3651,73.4190": {
+   "lat": 3.36511,
+   "lon": 73.419,
+   "widthM": 1013,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 12.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3938,73.3982": {
+   "lat": 3.39376,
+   "lon": 73.39823,
+   "widthM": 383,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4062,73.3891": {
+   "lat": 3.40623,
+   "lon": 73.38908,
+   "widthM": 797,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 13.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4153,73.3811": {
+   "lat": 3.41528,
+   "lon": 73.38114,
+   "widthM": 807,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4528,73.3311": {
+   "lat": 3.45284,
+   "lon": 73.33105,
+   "widthM": 616,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 11.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4541,73.3208": {
+   "lat": 3.45414,
+   "lon": 73.32085,
+   "widthM": 549,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 12.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5104,73.2849": {
+   "lat": 3.51043,
+   "lon": 73.28494,
+   "widthM": 493,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 11.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5340,73.2954": {
+   "lat": 3.53404,
+   "lon": 73.29544,
+   "widthM": 1095,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 13.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5461,73.3012": {
+   "lat": 3.54607,
+   "lon": 73.30125,
+   "widthM": 648,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 13.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5580,73.3074": {
+   "lat": 3.55802,
+   "lon": 73.30739,
+   "widthM": 725,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 13.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5807,73.3193": {
+   "lat": 3.58071,
+   "lon": 73.31932,
+   "widthM": 508,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 8.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6008,73.3327": {
+   "lat": 3.60081,
+   "lon": 73.33273,
+   "widthM": 595,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 11.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6277,73.3521": {
+   "lat": 3.62775,
+   "lon": 73.35215,
+   "widthM": 794,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 13.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6392,73.3605": {
+   "lat": 3.63917,
+   "lon": 73.36053,
+   "widthM": 919,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 11.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6804,73.4432": {
+   "lat": 3.68036,
+   "lon": 73.44318,
+   "widthM": 1536,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6738,73.4812": {
+   "lat": 3.67384,
+   "lon": 73.4812,
+   "widthM": 1700,
+   "sites": [
+    "fufalhi-kandu"
+   ],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 8.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6479,73.5051": {
+   "lat": 3.64791,
+   "lon": 73.50511,
+   "widthM": 805,
+   "sites": [
+    "dhiggiri-kandu"
+   ],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.6197,73.5084": {
+   "lat": 3.61965,
+   "lon": 73.5084,
+   "widthM": 622,
+   "sites": [
+    "medhu-kandu"
+   ],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5503,73.5088": {
+   "lat": 3.55029,
+   "lon": 73.50884,
+   "widthM": 454,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5425,73.5157": {
+   "lat": 3.54254,
+   "lon": 73.51569,
+   "widthM": 469,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.5181,73.5259": {
+   "lat": 3.51805,
+   "lon": 73.52594,
+   "widthM": 968,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 11.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4963,73.5398": {
+   "lat": 3.49632,
+   "lon": 73.53983,
+   "widthM": 977,
+   "sites": [
+    "hulhidhoo-kandu"
+   ],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 11.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4676,73.5537": {
+   "lat": 3.46758,
+   "lon": 73.55367,
+   "widthM": 456,
+   "sites": [
+    "felidhoo-kandu",
+    "keyodhoo-kandu"
+   ],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4529,73.5671": {
+   "lat": 3.45292,
+   "lon": 73.56713,
+   "widthM": 431,
+   "sites": [
+    "kuda-kandu"
+   ],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.4626,73.6574": {
+   "lat": 3.4626,
+   "lon": 73.6574,
+   "widthM": 120,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.4575,73.6319": {
+   "lat": 3.4575,
+   "lon": 73.6319,
+   "widthM": 120,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.4463,73.6025": {
+   "lat": 3.4463,
+   "lon": 73.6025,
+   "widthM": 250,
+   "sites": [],
+   "atolls": [
+    "vaavu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4391,73.6153": {
+   "lat": 5.43907,
+   "lon": 73.6153,
+   "widthM": 717,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 13.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4470,73.5988": {
+   "lat": 5.44705,
+   "lon": 73.59877,
+   "widthM": 622,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4633,73.5707": {
+   "lat": 5.46326,
+   "lon": 73.57074,
+   "widthM": 805,
+   "sites": [
+    "guraidhoo-corner-2"
+   ],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 39.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4788,73.5511": {
+   "lat": 5.47882,
+   "lon": 73.55105,
+   "widthM": 779,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4863,73.5400": {
+   "lat": 5.48633,
+   "lon": 73.53995,
+   "widthM": 681,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4892,73.5347": {
+   "lat": 5.48922,
+   "lon": 73.53474,
+   "widthM": 132,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4947,73.5247": {
+   "lat": 5.49468,
+   "lon": 73.52468,
+   "widthM": 1259,
+   "sites": [
+    "fushifaru-thila",
+    "fushifaru-corner"
+   ],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 21.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4993,73.5171": {
+   "lat": 5.49928,
+   "lon": 73.51709,
+   "widthM": 518,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.5108,73.5097": {
+   "lat": 5.51078,
+   "lon": 73.5097,
+   "widthM": 857,
+   "sites": [
+    "kanuhuraa-corner"
+   ],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 13.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.5218,73.5088": {
+   "lat": 5.52179,
+   "lon": 73.50878,
+   "widthM": 1162,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 8.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.5361,73.4463": {
+   "lat": 5.53614,
+   "lon": 73.44628,
+   "widthM": 2129,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4839,73.3969": {
+   "lat": 5.48388,
+   "lon": 73.39686,
+   "widthM": 1048,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4689,73.3770": {
+   "lat": 5.46891,
+   "lon": 73.37698,
+   "widthM": 1002,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.3721,73.4008": {
+   "lat": 5.37207,
+   "lon": 73.40077,
+   "widthM": 1257,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 19.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.3155,73.4782": {
+   "lat": 5.31545,
+   "lon": 73.47818,
+   "widthM": 1231,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 33.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.2951,73.4959": {
+   "lat": 5.29514,
+   "lon": 73.49585,
+   "widthM": 2015,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 39.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.2466,73.5370": {
+   "lat": 5.24659,
+   "lon": 73.53697,
+   "widthM": 1137,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.2689,73.5943": {
+   "lat": 5.26893,
+   "lon": 73.59434,
+   "widthM": 340,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.2883,73.6425": {
+   "lat": 5.28829,
+   "lon": 73.64249,
+   "widthM": 482,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.3295,73.6476": {
+   "lat": 5.32949,
+   "lon": 73.64763,
+   "widthM": 425,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.3727,73.6579": {
+   "lat": 5.37269,
+   "lon": 73.65792,
+   "widthM": 270,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4281,73.6362": {
+   "lat": 5.42812,
+   "lon": 73.63616,
+   "widthM": 689,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 36.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4350,73.6237": {
+   "lat": 5.43497,
+   "lon": 73.62368,
+   "widthM": 422,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4539,73.5863": {
+   "lat": 5.45387,
+   "lon": 73.5863,
+   "widthM": 793,
+   "sites": [
+    "fathima-kandu"
+   ],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.2648,73.5044": {
+   "lat": 5.26476,
+   "lon": 73.5044,
+   "widthM": 3370,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 72.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3264,73.4672": {
+   "lat": 5.32639,
+   "lon": 73.46717,
+   "widthM": 1222,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 27.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3454,73.4470": {
+   "lat": 5.34544,
+   "lon": 73.44701,
+   "widthM": 3662,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 64.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3950,73.3437": {
+   "lat": 5.39499,
+   "lon": 73.34374,
+   "widthM": 1311,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4372,73.3581": {
+   "lat": 5.43719,
+   "lon": 73.35806,
+   "widthM": 405,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4733,73.3735": {
+   "lat": 5.4733,
+   "lon": 73.37348,
+   "widthM": 461,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.5006,73.4139": {
+   "lat": 5.50062,
+   "lon": 73.41386,
+   "widthM": 622,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 20.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5117,73.4232": {
+   "lat": 5.51171,
+   "lon": 73.42324,
+   "widthM": 447,
+   "sites": [],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.5561,73.4760": {
+   "lat": 5.55612,
+   "lon": 73.47598,
+   "widthM": 750,
+   "sites": [
+    "kuredu-express"
+   ],
+   "atolls": [
+    "lhaviyani"
+   ],
+   "sillM": 16.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.6923,72.8376": {
+   "lat": 5.69229,
+   "lon": 72.83756,
+   "widthM": 632,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.6155,72.8409": {
+   "lat": 5.61555,
+   "lon": 72.84091,
+   "widthM": 2799,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.6054,72.8260": {
+   "lat": 5.60538,
+   "lon": 72.82599,
+   "widthM": 1088,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 44.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5463,72.7961": {
+   "lat": 5.54629,
+   "lon": 72.79615,
+   "widthM": 2748,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.5288,72.7882": {
+   "lat": 5.52877,
+   "lon": 72.78822,
+   "widthM": 272,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 6.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.4090,72.8676": {
+   "lat": 5.40903,
+   "lon": 72.86761,
+   "widthM": 2778,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 44.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4346,73.0246": {
+   "lat": 5.43458,
+   "lon": 73.02455,
+   "widthM": 2356,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.5953,73.0447": {
+   "lat": 5.59527,
+   "lon": 73.04472,
+   "widthM": 1447,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 46.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6164,73.0457": {
+   "lat": 5.61636,
+   "lon": 73.04572,
+   "widthM": 1303,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 58.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.8557,72.9098": {
+   "lat": 5.85567,
+   "lon": 72.90984,
+   "widthM": 3491,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 48.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7943,72.8775": {
+   "lat": 5.79434,
+   "lon": 72.87752,
+   "widthM": 2759,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 46.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7748,72.8662": {
+   "lat": 5.7748,
+   "lon": 72.86622,
+   "widthM": 2170,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 31.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7437,72.8451": {
+   "lat": 5.74372,
+   "lon": 72.8451,
+   "widthM": 2181,
+   "sites": [
+    "fugiri-corner"
+   ],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7099,72.8400": {
+   "lat": 5.70988,
+   "lon": 72.83999,
+   "widthM": 2882,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 125.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6521,72.8411": {
+   "lat": 5.65209,
+   "lon": 72.84107,
+   "widthM": 1736,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 63.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6365,72.8353": {
+   "lat": 5.6365,
+   "lon": 72.83527,
+   "widthM": 1281,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 30.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5866,72.8158": {
+   "lat": 5.58663,
+   "lon": 72.81578,
+   "widthM": 1718,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 51.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5029,72.8248": {
+   "lat": 5.50294,
+   "lon": 72.82478,
+   "widthM": 4229,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 89.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4454,72.8564": {
+   "lat": 5.44539,
+   "lon": 72.85639,
+   "widthM": 2414,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 74.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3805,72.8637": {
+   "lat": 5.38047,
+   "lon": 72.86369,
+   "widthM": 1245,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 28.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3595,72.9247": {
+   "lat": 5.35952,
+   "lon": 72.92472,
+   "widthM": 1227,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 51.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3642,72.9349": {
+   "lat": 5.36422,
+   "lon": 72.93489,
+   "widthM": 1101,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 58.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3808,72.9631": {
+   "lat": 5.38081,
+   "lon": 72.96309,
+   "widthM": 1554,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 66.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3959,72.9868": {
+   "lat": 5.39587,
+   "lon": 72.98681,
+   "widthM": 1139,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 30.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4069,73.0043": {
+   "lat": 5.40694,
+   "lon": 73.00431,
+   "widthM": 2663,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 54.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4399,73.0392": {
+   "lat": 5.4399,
+   "lon": 73.03918,
+   "widthM": 1533,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 43.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4537,73.0417": {
+   "lat": 5.45374,
+   "lon": 73.04165,
+   "widthM": 1579,
+   "sites": [
+    "fainu-kandu"
+   ],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 35.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.4700,73.0435": {
+   "lat": 5.46996,
+   "lon": 73.04352,
+   "widthM": 1108,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 24.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5222,73.0467": {
+   "lat": 5.52225,
+   "lon": 73.04667,
+   "widthM": 1762,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 46.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5396,73.0473": {
+   "lat": 5.53959,
+   "lon": 73.04728,
+   "widthM": 1462,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 31.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5560,73.0479": {
+   "lat": 5.55598,
+   "lon": 73.04794,
+   "widthM": 1094,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 25.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.5718,73.0472": {
+   "lat": 5.57178,
+   "lon": 73.04719,
+   "widthM": 1588,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 21.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6522,73.0376": {
+   "lat": 5.65223,
+   "lon": 73.0376,
+   "widthM": 2742,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 72.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6820,73.0296": {
+   "lat": 5.68201,
+   "lon": 73.02962,
+   "widthM": 1698,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 39.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6969,73.0273": {
+   "lat": 5.69692,
+   "lon": 73.02735,
+   "widthM": 950,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 16.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.7265,73.0219": {
+   "lat": 5.72652,
+   "lon": 73.02192,
+   "widthM": 2515,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 45.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7436,73.0186": {
+   "lat": 5.74364,
+   "lon": 73.0186,
+   "widthM": 904,
+   "sites": [
+    "hulhudhoo-corner"
+   ],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 23.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7550,73.0163": {
+   "lat": 5.75501,
+   "lon": 73.01634,
+   "widthM": 694,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.7829,73.0108": {
+   "lat": 5.78293,
+   "lon": 73.01082,
+   "widthM": 1374,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 16.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.8004,73.0064": {
+   "lat": 5.80045,
+   "lon": 73.00636,
+   "widthM": 696,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.8294,72.9997": {
+   "lat": 5.82937,
+   "lon": 72.99971,
+   "widthM": 3654,
+   "sites": [],
+   "atolls": [
+    "raa"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3235,73.0933": {
+   "lat": 5.32348,
+   "lon": 73.09326,
+   "widthM": 811,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.2801,72.8885": {
+   "lat": 5.28007,
+   "lon": 72.88847,
+   "widthM": 2382,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.2533,72.8563": {
+   "lat": 5.25328,
+   "lon": 72.85627,
+   "widthM": 2423,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 35.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.2172,72.8626": {
+   "lat": 5.21715,
+   "lon": 72.8626,
+   "widthM": 1739,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.2041,72.8474": {
+   "lat": 5.20412,
+   "lon": 72.84737,
+   "widthM": 169,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.0883,72.8165": {
+   "lat": 5.08833,
+   "lon": 72.81647,
+   "widthM": 306,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 6.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.0117,72.9475": {
+   "lat": 5.01171,
+   "lon": 72.9475,
+   "widthM": 323,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.0120,72.9553": {
+   "lat": 5.01202,
+   "lon": 72.95525,
+   "widthM": 216,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.0750,73.0483": {
+   "lat": 5.07499,
+   "lon": 73.04828,
+   "widthM": 695,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 26.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0984,73.0654": {
+   "lat": 5.09845,
+   "lon": 73.06537,
+   "widthM": 597,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.1112,73.0708": {
+   "lat": 5.11116,
+   "lon": 73.07084,
+   "widthM": 620,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "5.1135,73.0926": {
+   "lat": 5.1135,
+   "lon": 73.09255,
+   "widthM": 1454,
+   "sites": [
+    "kufunadhoo-corner"
+   ],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 75.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3670,73.0631": {
+   "lat": 5.36701,
+   "lon": 73.06305,
+   "widthM": 495,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 21.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3499,73.0762": {
+   "lat": 5.34987,
+   "lon": 73.07624,
+   "widthM": 734,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 43.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3026,73.1045": {
+   "lat": 5.30262,
+   "lon": 73.10446,
+   "widthM": 3412,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 167.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.2869,73.1281": {
+   "lat": 5.28688,
+   "lon": 73.12812,
+   "widthM": 1752,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 67.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.2736,73.1592": {
+   "lat": 5.27361,
+   "lon": 73.15923,
+   "widthM": 4356,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 113.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.2032,73.1831": {
+   "lat": 5.20321,
+   "lon": 73.18306,
+   "widthM": 1945,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 48.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.1636,73.1471": {
+   "lat": 5.16362,
+   "lon": 73.14714,
+   "widthM": 2002,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 41.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.1463,73.1290": {
+   "lat": 5.1463,
+   "lon": 73.12901,
+   "widthM": 2100,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 45.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.1343,73.1159": {
+   "lat": 5.13429,
+   "lon": 73.11587,
+   "widthM": 805,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 39.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.1255,73.1067": {
+   "lat": 5.12549,
+   "lon": 73.10667,
+   "widthM": 1653,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 61.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.1039,73.0805": {
+   "lat": 5.10385,
+   "lon": 73.08051,
+   "widthM": 961,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 26.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0867,73.0626": {
+   "lat": 5.08671,
+   "lon": 73.06261,
+   "widthM": 1016,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 30.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0679,73.0407": {
+   "lat": 5.06792,
+   "lon": 73.04074,
+   "widthM": 1429,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 30.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0584,73.0303": {
+   "lat": 5.0584,
+   "lon": 73.03027,
+   "widthM": 828,
+   "sites": [
+    "miriandhoo-thila"
+   ],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 22.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0226,72.9812": {
+   "lat": 5.02262,
+   "lon": 72.9812,
+   "widthM": 2336,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 68.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0047,72.9324": {
+   "lat": 5.00475,
+   "lon": 72.93242,
+   "widthM": 1297,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 94.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0004,72.9124": {
+   "lat": 5.00037,
+   "lon": 72.91241,
+   "widthM": 770,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 37.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.9992,72.8837": {
+   "lat": 4.99915,
+   "lon": 72.88373,
+   "widthM": 4420,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 180.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.0663,72.8221": {
+   "lat": 5.06628,
+   "lon": 72.8221,
+   "widthM": 3640,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 83.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.1576,72.8401": {
+   "lat": 5.15761,
+   "lon": 72.84007,
+   "widthM": 1853,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 36.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3279,72.9328": {
+   "lat": 5.32789,
+   "lon": 72.93282,
+   "widthM": 3460,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 93.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3393,72.9574": {
+   "lat": 5.33935,
+   "lon": 72.9574,
+   "widthM": 913,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 59.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3484,72.9755": {
+   "lat": 5.34843,
+   "lon": 72.9755,
+   "widthM": 1142,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 50.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.3697,73.0206": {
+   "lat": 5.36968,
+   "lon": 73.02064,
+   "widthM": 887,
+   "sites": [],
+   "atolls": [
+    "baa"
+   ],
+   "sillM": 23.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "4.8853,72.9077": {
+   "lat": 4.88529,
+   "lon": 72.90774,
+   "widthM": 1583,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8334,72.8541": {
+   "lat": 4.83336,
+   "lon": 72.85407,
+   "widthM": 309,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8216,72.8639": {
+   "lat": 4.82155,
+   "lon": 72.86392,
+   "widthM": 947,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8160,72.8745": {
+   "lat": 4.81603,
+   "lon": 72.87446,
+   "widthM": 534,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8212,72.9298": {
+   "lat": 4.82121,
+   "lon": 72.92977,
+   "widthM": 738,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8253,72.9422": {
+   "lat": 4.82528,
+   "lon": 72.94219,
+   "widthM": 1285,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8332,72.9606": {
+   "lat": 4.83316,
+   "lon": 72.96063,
+   "widthM": 2133,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8416,72.9785": {
+   "lat": 4.84163,
+   "lon": 72.97853,
+   "widthM": 1518,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8538,72.9909": {
+   "lat": 4.85382,
+   "lon": 72.99092,
+   "widthM": 1858,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "4.8154,72.8996": {
+   "lat": 4.8154,
+   "lon": 72.89959,
+   "widthM": 1884,
+   "sites": [],
+   "atolls": [
+    "goidhoo"
+   ],
+   "sillM": 33.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2012,73.0387": {
+   "lat": 3.20117,
+   "lon": 73.03869,
+   "widthM": 2138,
+   "sites": [
+    "filitheyo-thila"
+   ],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 33.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2735,72.9828": {
+   "lat": 3.27351,
+   "lon": 72.98284,
+   "widthM": 2531,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "3.2876,72.8186": {
+   "lat": 3.28756,
+   "lon": 72.81856,
+   "widthM": 2354,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 57.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2712,72.8081": {
+   "lat": 3.27115,
+   "lon": 72.80807,
+   "widthM": 291,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2625,72.8076": {
+   "lat": 3.26246,
+   "lon": 72.8076,
+   "widthM": 343,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 22.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2376,72.8175": {
+   "lat": 3.23757,
+   "lon": 72.81753,
+   "widthM": 1372,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2251,72.8162": {
+   "lat": 3.22511,
+   "lon": 72.81622,
+   "widthM": 157,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 32.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2168,72.8162": {
+   "lat": 3.21675,
+   "lon": 72.81625,
+   "widthM": 1277,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 32.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2024,72.8188": {
+   "lat": 3.20243,
+   "lon": 72.81885,
+   "widthM": 720,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1540,72.8555": {
+   "lat": 3.15405,
+   "lon": 72.8555,
+   "widthM": 177,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1402,72.8596": {
+   "lat": 3.14017,
+   "lon": 72.85964,
+   "widthM": 678,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1147,72.8560": {
+   "lat": 3.11473,
+   "lon": 72.856,
+   "widthM": 2763,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 31.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.0803,72.8401": {
+   "lat": 3.08028,
+   "lon": 72.84007,
+   "widthM": 239,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 50.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.0715,72.8541": {
+   "lat": 3.07152,
+   "lon": 72.85409,
+   "widthM": 344,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 12.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0523,72.8761": {
+   "lat": 3.05232,
+   "lon": 72.87612,
+   "widthM": 208,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 7.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0817,72.9855": {
+   "lat": 3.08169,
+   "lon": 72.98547,
+   "widthM": 1046,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0860,72.9958": {
+   "lat": 3.086,
+   "lon": 72.9958,
+   "widthM": 221,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0955,73.0061": {
+   "lat": 3.09553,
+   "lon": 73.00606,
+   "widthM": 1404,
+   "sites": [
+    "biledhoo-kandu"
+   ],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 32.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.1071,73.0172": {
+   "lat": 3.10709,
+   "lon": 73.01724,
+   "widthM": 359,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1265,73.0267": {
+   "lat": 3.12654,
+   "lon": 73.02668,
+   "widthM": 536,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1488,73.0347": {
+   "lat": 3.14882,
+   "lon": 73.03467,
+   "widthM": 1733,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 9.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3192,72.8735": {
+   "lat": 3.31923,
+   "lon": 72.87345,
+   "widthM": 1406,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 27.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.3252,72.9013": {
+   "lat": 3.32522,
+   "lon": 72.90134,
+   "widthM": 1118,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.3263,72.9147": {
+   "lat": 3.32631,
+   "lon": 72.91471,
+   "widthM": 1045,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 33.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2687,73.0095": {
+   "lat": 3.2687,
+   "lon": 73.00954,
+   "widthM": 461,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 6.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2497,73.0242": {
+   "lat": 3.24969,
+   "lon": 73.0242,
+   "widthM": 600,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2328,73.0325": {
+   "lat": 3.23283,
+   "lon": 73.03249,
+   "widthM": 743,
+   "sites": [
+    "seven-stingrays"
+   ],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 9.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2178,73.0382": {
+   "lat": 3.21785,
+   "lon": 73.03823,
+   "widthM": 430,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1373,73.0305": {
+   "lat": 3.13728,
+   "lon": 73.03053,
+   "widthM": 601,
+   "sites": [
+    "barracuda-kandu"
+   ],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0654,72.9383": {
+   "lat": 3.0654,
+   "lon": 72.93833,
+   "widthM": 1453,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 25.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.0523,72.9030": {
+   "lat": 3.05234,
+   "lon": 72.90295,
+   "widthM": 2186,
+   "sites": [],
+   "atolls": [
+    "faafu"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.8367,73.0280": {
+   "lat": 2.83672,
+   "lon": 73.02805,
+   "widthM": 681,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.8518,73.0277": {
+   "lat": 2.85181,
+   "lon": 73.02772,
+   "widthM": 580,
+   "sites": [
+    "hulhu-kandu"
+   ],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 13.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8688,73.0278": {
+   "lat": 2.86881,
+   "lon": 73.02778,
+   "widthM": 675,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 12.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8778,73.0271": {
+   "lat": 2.87784,
+   "lon": 73.0271,
+   "widthM": 737,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8934,73.0283": {
+   "lat": 2.89338,
+   "lon": 73.02832,
+   "widthM": 358,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9146,73.0275": {
+   "lat": 2.91461,
+   "lon": 73.02753,
+   "widthM": 1833,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 31.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.9503,73.0272": {
+   "lat": 2.95034,
+   "lon": 73.02722,
+   "widthM": 339,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9671,73.0227": {
+   "lat": 2.96707,
+   "lon": 73.02272,
+   "widthM": 2958,
+   "sites": [
+    "velavaru-thila"
+   ],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 38.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.9676,72.8688": {
+   "lat": 2.96756,
+   "lon": 72.86875,
+   "widthM": 2440,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.8700,72.8424": {
+   "lat": 2.87001,
+   "lon": 72.84242,
+   "widthM": 2180,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 33.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.8526,72.8439": {
+   "lat": 2.85262,
+   "lon": 72.84387,
+   "widthM": 741,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 17.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8117,72.8252": {
+   "lat": 2.81168,
+   "lon": 72.82516,
+   "widthM": 211,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.8058,72.8243": {
+   "lat": 2.80582,
+   "lon": 72.82431,
+   "widthM": 206,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.7440,72.8327": {
+   "lat": 2.74399,
+   "lon": 72.83269,
+   "widthM": 149,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.7285,73.0077": {
+   "lat": 2.72845,
+   "lon": 73.00773,
+   "widthM": 540,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.6702,72.9141": {
+   "lat": 2.67016,
+   "lon": 72.91408,
+   "widthM": 2575,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 28.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.7000,72.9750": {
+   "lat": 2.69996,
+   "lon": 72.975,
+   "widthM": 1746,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 46.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.9942,73.0129": {
+   "lat": 2.9942,
+   "lon": 73.01287,
+   "widthM": 801,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 18.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0045,73.0055": {
+   "lat": 3.00446,
+   "lon": 73.00549,
+   "widthM": 605,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9997,72.9291": {
+   "lat": 2.99972,
+   "lon": 72.92913,
+   "widthM": 1246,
+   "sites": [
+    "fushi-kandu"
+   ],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 32.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.9331,72.8464": {
+   "lat": 2.93313,
+   "lon": 72.84641,
+   "widthM": 2382,
+   "sites": [],
+   "atolls": [
+    "dhaalu"
+   ],
+   "sillM": 35.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.9333,73.5865": {
+   "lat": 2.93325,
+   "lon": 73.58653,
+   "widthM": 1192,
+   "sites": [
+    "muli-kandu-hakura-express"
+   ],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 29.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.9585,73.6101": {
+   "lat": 2.95849,
+   "lon": 73.61011,
+   "widthM": 217,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9817,73.6201": {
+   "lat": 2.98167,
+   "lon": 73.62008,
+   "widthM": 662,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0065,73.6268": {
+   "lat": 3.00655,
+   "lon": 73.62675,
+   "widthM": 375,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0458,73.6277": {
+   "lat": 3.04581,
+   "lon": 73.62772,
+   "widthM": 938,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0841,73.6514": {
+   "lat": 3.08407,
+   "lon": 73.65139,
+   "widthM": 647,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0982,73.6535": {
+   "lat": 3.0982,
+   "lon": 73.65348,
+   "widthM": 322,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1040,73.5911": {
+   "lat": 3.10404,
+   "lon": 73.59111,
+   "widthM": 1938,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1067,73.5773": {
+   "lat": 3.10674,
+   "lon": 73.57731,
+   "widthM": 271,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1131,73.5712": {
+   "lat": 3.11307,
+   "lon": 73.57124,
+   "widthM": 311,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1271,73.5462": {
+   "lat": 3.12706,
+   "lon": 73.54624,
+   "widthM": 1883,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1354,73.5342": {
+   "lat": 3.13539,
+   "lon": 73.5342,
+   "widthM": 277,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1396,73.5257": {
+   "lat": 3.13957,
+   "lon": 73.52567,
+   "widthM": 1292,
+   "sites": [
+    "vanhuravalhi-kandu"
+   ],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1556,73.5061": {
+   "lat": 3.15562,
+   "lon": 73.50606,
+   "widthM": 1984,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 6.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1636,73.4934": {
+   "lat": 3.16362,
+   "lon": 73.49337,
+   "widthM": 377,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.1741,73.4772": {
+   "lat": 3.17411,
+   "lon": 73.47718,
+   "widthM": 1029,
+   "sites": [
+    "mulaku-kandu"
+   ],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0816,73.3807": {
+   "lat": 3.08165,
+   "lon": 73.38066,
+   "widthM": 924,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0761,73.3766": {
+   "lat": 3.07612,
+   "lon": 73.37657,
+   "widthM": 1098,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0439,73.3793": {
+   "lat": 3.04392,
+   "lon": 73.37931,
+   "widthM": 616,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9926,73.3807": {
+   "lat": 2.99263,
+   "lon": 73.38073,
+   "widthM": 605,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9785,73.3827": {
+   "lat": 2.97848,
+   "lon": 73.38268,
+   "widthM": 2510,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9639,73.3882": {
+   "lat": 2.96392,
+   "lon": 73.38816,
+   "widthM": 700,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.9534,73.3836": {
+   "lat": 2.95337,
+   "lon": 73.3836,
+   "widthM": 1543,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9382,73.3755": {
+   "lat": 2.93823,
+   "lon": 73.37549,
+   "widthM": 1717,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9254,73.3748": {
+   "lat": 2.92536,
+   "lon": 73.37482,
+   "widthM": 955,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9128,73.3776": {
+   "lat": 2.91279,
+   "lon": 73.37758,
+   "widthM": 1421,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9025,73.3816": {
+   "lat": 2.90249,
+   "lon": 73.38155,
+   "widthM": 252,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.8893,73.3849": {
+   "lat": 2.88932,
+   "lon": 73.38486,
+   "widthM": 1334,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.7473,73.3930": {
+   "lat": 2.74734,
+   "lon": 73.39299,
+   "widthM": 254,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.7532,73.4167": {
+   "lat": 2.75318,
+   "lon": 73.41675,
+   "widthM": 299,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8261,73.4707": {
+   "lat": 2.82614,
+   "lon": 73.47071,
+   "widthM": 134,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8305,73.4782": {
+   "lat": 2.83052,
+   "lon": 73.47817,
+   "widthM": 279,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8359,73.4869": {
+   "lat": 2.83594,
+   "lon": 73.48693,
+   "widthM": 144,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8444,73.4950": {
+   "lat": 2.8444,
+   "lon": 73.49501,
+   "widthM": 1918,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 6.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8523,73.5100": {
+   "lat": 2.85233,
+   "lon": 73.51002,
+   "widthM": 235,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 7.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8486,73.5307": {
+   "lat": 2.84863,
+   "lon": 73.53072,
+   "widthM": 405,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8596,73.5698": {
+   "lat": 2.85963,
+   "lon": 73.56984,
+   "widthM": 276,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8750,73.5790": {
+   "lat": 2.87504,
+   "lon": 73.57898,
+   "widthM": 438,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8838,73.5817": {
+   "lat": 2.88379,
+   "lon": 73.58168,
+   "widthM": 171,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 4.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0940,73.3743": {
+   "lat": 3.09396,
+   "lon": 73.37428,
+   "widthM": 941,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0511,73.3783": {
+   "lat": 3.05112,
+   "lon": 73.37828,
+   "widthM": 981,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 8.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.0222,73.3788": {
+   "lat": 3.02221,
+   "lon": 73.3788,
+   "widthM": 458,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 9.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9870,73.3785": {
+   "lat": 2.98699,
+   "lon": 73.37848,
+   "widthM": 504,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9693,73.3770": {
+   "lat": 2.96935,
+   "lon": 73.37704,
+   "widthM": 762,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.9496,73.3772": {
+   "lat": 2.94961,
+   "lon": 73.37715,
+   "widthM": 436,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8901,73.3759": {
+   "lat": 2.89006,
+   "lon": 73.3759,
+   "widthM": 802,
+   "sites": [
+    "thuvarudhekunu-kandu"
+   ],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 11.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8668,73.3748": {
+   "lat": 2.86682,
+   "lon": 73.37482,
+   "widthM": 939,
+   "sites": [
+    "nenge-kandu"
+   ],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8440,73.3710": {
+   "lat": 2.844,
+   "lon": 73.37105,
+   "widthM": 512,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 6.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.8214,73.3678": {
+   "lat": 2.82136,
+   "lon": 73.36784,
+   "widthM": 750,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.7949,73.3679": {
+   "lat": 2.79494,
+   "lon": 73.36787,
+   "widthM": 1070,
+   "sites": [],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.7652,73.3759": {
+   "lat": 2.76518,
+   "lon": 73.37591,
+   "widthM": 1901,
+   "sites": [
+    "kurali-kandu"
+   ],
+   "atolls": [
+    "meemu"
+   ],
+   "sillM": 29.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "-0.6137,73.1380": {
+   "lat": -0.61365,
+   "lon": 73.13799,
+   "widthM": 481,
+   "sites": [],
+   "atolls": [
+    "addu"
+   ],
+   "sillM": 9.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "-0.6144,73.1199": {
+   "lat": -0.61443,
+   "lon": 73.11994,
+   "widthM": 621,
+   "sites": [],
+   "atolls": [
+    "addu"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "-0.6186,73.1125": {
+   "lat": -0.6186,
+   "lon": 73.11249,
+   "widthM": 2008,
+   "sites": [],
+   "atolls": [
+    "addu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "-0.6661,73.1942": {
+   "lat": -0.66608,
+   "lon": 73.19419,
+   "widthM": 945,
+   "sites": [],
+   "atolls": [
+    "addu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "-0.6977,73.1781": {
+   "lat": -0.69773,
+   "lon": 73.17807,
+   "widthM": 1541,
+   "sites": [],
+   "atolls": [
+    "addu"
+   ],
+   "sillM": 16.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "-0.6093,73.1519": {
+   "lat": -0.60935,
+   "lon": 73.15191,
+   "widthM": 653,
+   "sites": [
+    "maa-kandu"
+   ],
+   "atolls": [
+    "addu"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4514,73.3467": {
+   "lat": 2.45139,
+   "lon": 73.34668,
+   "widthM": 243,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4542,73.3432": {
+   "lat": 2.4542,
+   "lon": 73.34322,
+   "widthM": 200,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4587,73.3383": {
+   "lat": 2.45869,
+   "lon": 73.3383,
+   "widthM": 420,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4702,73.3280": {
+   "lat": 2.47017,
+   "lon": 73.32801,
+   "widthM": 387,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5098,73.3143": {
+   "lat": 2.50976,
+   "lon": 73.3143,
+   "widthM": 303,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5128,73.3082": {
+   "lat": 2.51281,
+   "lon": 73.30823,
+   "widthM": 606,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5110,73.2933": {
+   "lat": 2.51099,
+   "lon": 73.29326,
+   "widthM": 1874,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5083,73.2777": {
+   "lat": 2.5083,
+   "lon": 73.27769,
+   "widthM": 947,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5069,73.2649": {
+   "lat": 2.50686,
+   "lon": 73.26494,
+   "widthM": 783,
+   "sites": [
+    "olhugiri-kandu"
+   ],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5108,73.2482": {
+   "lat": 2.51084,
+   "lon": 73.24816,
+   "widthM": 817,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5189,73.2305": {
+   "lat": 2.51894,
+   "lon": 73.23052,
+   "widthM": 472,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5602,73.0733": {
+   "lat": 2.56018,
+   "lon": 73.07325,
+   "widthM": 459,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5596,73.0657": {
+   "lat": 2.55959,
+   "lon": 73.06567,
+   "widthM": 457,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5465,73.0276": {
+   "lat": 2.54646,
+   "lon": 73.02764,
+   "widthM": 282,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5438,73.0198": {
+   "lat": 2.54376,
+   "lon": 73.0198,
+   "widthM": 188,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5275,72.9711": {
+   "lat": 2.52748,
+   "lon": 72.97114,
+   "widthM": 258,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5244,72.9664": {
+   "lat": 2.52445,
+   "lon": 72.96635,
+   "widthM": 756,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 24.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.4703,72.9020": {
+   "lat": 2.47035,
+   "lon": 72.90199,
+   "widthM": 230,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4451,72.8894": {
+   "lat": 2.44515,
+   "lon": 72.8894,
+   "widthM": 2299,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 8.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4120,72.8897": {
+   "lat": 2.41203,
+   "lon": 72.88973,
+   "widthM": 1316,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 7.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3982,72.8923": {
+   "lat": 2.39816,
+   "lon": 72.89227,
+   "widthM": 554,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3497,72.9013": {
+   "lat": 2.34973,
+   "lon": 72.90125,
+   "widthM": 1734,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 5.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3370,72.8991": {
+   "lat": 2.33699,
+   "lon": 72.89907,
+   "widthM": 192,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3325,72.9009": {
+   "lat": 2.33248,
+   "lon": 72.90087,
+   "widthM": 471,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.2830,72.9332": {
+   "lat": 2.28305,
+   "lon": 72.93318,
+   "widthM": 1677,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.2115,72.9456": {
+   "lat": 2.21148,
+   "lon": 72.94556,
+   "widthM": 395,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 6.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1954,72.9586": {
+   "lat": 2.19539,
+   "lon": 72.95861,
+   "widthM": 614,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1631,73.0187": {
+   "lat": 2.16309,
+   "lon": 73.01871,
+   "widthM": 100,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1628,73.0475": {
+   "lat": 2.16276,
+   "lon": 73.04752,
+   "widthM": 216,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 7.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1935,73.1233": {
+   "lat": 2.19349,
+   "lon": 73.12329,
+   "widthM": 933,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 12.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.2204,73.1704": {
+   "lat": 2.22043,
+   "lon": 73.17041,
+   "widthM": 445,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.2258,73.1800": {
+   "lat": 2.22585,
+   "lon": 73.17995,
+   "widthM": 211,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.2293,73.1852": {
+   "lat": 2.22929,
+   "lon": 73.18523,
+   "widthM": 441,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 0.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.2348,73.1937": {
+   "lat": 2.23479,
+   "lon": 73.19365,
+   "widthM": 1184,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 1.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.2775,73.2489": {
+   "lat": 2.27752,
+   "lon": 73.2489,
+   "widthM": 516,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3129,73.3102": {
+   "lat": 2.31292,
+   "lon": 73.31021,
+   "widthM": 237,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3742,73.3705": {
+   "lat": 2.37425,
+   "lon": 73.37047,
+   "widthM": 163,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.4042,73.3669": {
+   "lat": 2.40423,
+   "lon": 73.36692,
+   "widthM": 331,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5591,73.1186": {
+   "lat": 2.5591,
+   "lon": 73.11858,
+   "widthM": 1104,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5487,73.1604": {
+   "lat": 2.54872,
+   "lon": 73.16037,
+   "widthM": 669,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.5383,73.1846": {
+   "lat": 2.53833,
+   "lon": 73.18459,
+   "widthM": 628,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 15.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.3302,73.3296": {
+   "lat": 2.3302,
+   "lon": 73.32961,
+   "widthM": 1699,
+   "sites": [
+    "dhiyamigili-corner"
+   ],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 30.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "2.1988,73.1360": {
+   "lat": 2.19883,
+   "lon": 73.13605,
+   "widthM": 1010,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 16.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1868,73.1072": {
+   "lat": 2.18677,
+   "lon": 73.10724,
+   "widthM": 1602,
+   "sites": [],
+   "atolls": [
+    "thaa"
+   ],
+   "sillM": 24.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "1.9823,73.5351": {
+   "lat": 1.98229,
+   "lon": 73.53506,
+   "widthM": 173,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.0208,73.5362": {
+   "lat": 2.02077,
+   "lon": 73.53618,
+   "widthM": 428,
+   "sites": [
+    "maabaidhoo-kandu"
+   ],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 17.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.0396,73.5352": {
+   "lat": 2.0396,
+   "lon": 73.5352,
+   "widthM": 553,
+   "sites": [
+    "fushi-kandu-2"
+   ],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1102,73.5514": {
+   "lat": 2.11024,
+   "lon": 73.55142,
+   "widthM": 303,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.1202,73.5489": {
+   "lat": 2.12025,
+   "lon": 73.54892,
+   "widthM": 102,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.0675,73.4371": {
+   "lat": 2.06752,
+   "lon": 73.43714,
+   "widthM": 1999,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.0251,73.3696": {
+   "lat": 2.02509,
+   "lon": 73.36963,
+   "widthM": 380,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "1.9037,73.2417": {
+   "lat": 1.90365,
+   "lon": 73.24169,
+   "widthM": 975,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 7.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "1.7902,73.3203": {
+   "lat": 1.79023,
+   "lon": 73.32034,
+   "widthM": 535,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 3.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "1.7873,73.3242": {
+   "lat": 1.78725,
+   "lon": 73.32422,
+   "widthM": 333,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 2.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "1.8063,73.4093": {
+   "lat": 1.80626,
+   "lon": 73.40934,
+   "widthM": 1490,
+   "sites": [
+    "hithadhoo-corner"
+   ],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "1.8187,73.4145": {
+   "lat": 1.81871,
+   "lon": 73.41453,
+   "widthM": 610,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "1.8195,73.4277": {
+   "lat": 1.81954,
+   "lon": 73.42771,
+   "widthM": 2229,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 128.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "1.8451,73.5193": {
+   "lat": 1.84512,
+   "lon": 73.51929,
+   "widthM": 180,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "1.8473,73.5215": {
+   "lat": 1.84725,
+   "lon": 73.5215,
+   "widthM": 211,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 1.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "2.1166,73.5496": {
+   "lat": 2.1166,
+   "lon": 73.5496,
+   "widthM": 149,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "1.8191,73.4427": {
+   "lat": 1.81907,
+   "lon": 73.44268,
+   "widthM": 230,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "2.0255,73.3613": {
+   "lat": 2.02555,
+   "lon": 73.3613,
+   "widthM": 482,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 20.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "1.9998,73.3235": {
+   "lat": 1.99982,
+   "lon": 73.32348,
+   "widthM": 1524,
+   "sites": [
+    "munnafushi-kandu"
+   ],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "1.9140,73.2427": {
+   "lat": 1.91395,
+   "lon": 73.2427,
+   "widthM": 830,
+   "sites": [],
+   "atolls": [
+    "laamu"
+   ],
+   "sillM": 18.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.8704,73.0981": {
+   "lat": 6.87039,
+   "lon": 73.09807,
+   "widthM": 1897,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 19.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.7228,72.9119": {
+   "lat": 6.72281,
+   "lon": 72.9119,
+   "widthM": 2099,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 6.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.5974,72.8737": {
+   "lat": 6.59741,
+   "lon": 72.87368,
+   "widthM": 566,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 15.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.4735,72.8634": {
+   "lat": 6.47351,
+   "lon": 72.86341,
+   "widthM": 1491,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 5.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.3284,72.9634": {
+   "lat": 6.32841,
+   "lon": 72.96339,
+   "widthM": 1075,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 14.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.2782,73.0024": {
+   "lat": 6.27824,
+   "lon": 73.0024,
+   "widthM": 2672,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 26.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.2716,72.9930": {
+   "lat": 6.27157,
+   "lon": 72.99299,
+   "widthM": 450,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 26.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.2066,72.9924": {
+   "lat": 6.20657,
+   "lon": 72.99243,
+   "widthM": 730,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 3.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.1863,72.9977": {
+   "lat": 6.18629,
+   "lon": 72.99771,
+   "widthM": 2852,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 24.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.0595,73.0430": {
+   "lat": 6.05947,
+   "lon": 73.04299,
+   "widthM": 227,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "6.0086,73.0958": {
+   "lat": 6.00858,
+   "lon": 73.0958,
+   "widthM": 2357,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 60.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9901,73.1021": {
+   "lat": 5.99006,
+   "lon": 73.10209,
+   "widthM": 1518,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.9943,73.1104": {
+   "lat": 5.99429,
+   "lon": 73.11041,
+   "widthM": 2146,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 13.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.8935,73.4647": {
+   "lat": 5.89349,
+   "lon": 73.46469,
+   "widthM": 1220,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 61.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.4178,72.8829": {
+   "lat": 6.41777,
+   "lon": 72.88295,
+   "widthM": 3497,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 177.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.3534,72.9357": {
+   "lat": 6.35337,
+   "lon": 72.93575,
+   "widthM": 4939,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 68.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.1453,73.0119": {
+   "lat": 6.14534,
+   "lon": 73.0119,
+   "widthM": 1536,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 51.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.1309,73.0197": {
+   "lat": 6.13092,
+   "lon": 73.0197,
+   "widthM": 1430,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 20.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.0783,73.0308": {
+   "lat": 6.07826,
+   "lon": 73.03078,
+   "widthM": 2162,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 76.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9637,73.1186": {
+   "lat": 5.96373,
+   "lon": 73.11856,
+   "widthM": 2447,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 56.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9424,73.1276": {
+   "lat": 5.94242,
+   "lon": 73.12758,
+   "widthM": 1048,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 21.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.8867,73.1370": {
+   "lat": 5.88667,
+   "lon": 73.137,
+   "widthM": 2812,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 70.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.8661,73.1443": {
+   "lat": 5.86608,
+   "lon": 73.14428,
+   "widthM": 1075,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 23.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.8250,73.1584": {
+   "lat": 5.82501,
+   "lon": 73.15844,
+   "widthM": 3097,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 62.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7460,73.2105": {
+   "lat": 5.74604,
+   "lon": 73.21053,
+   "widthM": 669,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 28.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7281,73.2221": {
+   "lat": 5.7281,
+   "lon": 73.22207,
+   "widthM": 2927,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 47.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7125,73.2331": {
+   "lat": 5.71252,
+   "lon": 73.23308,
+   "widthM": 330,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 17.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "5.6947,73.2480": {
+   "lat": 5.69475,
+   "lon": 73.24795,
+   "widthM": 1607,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 42.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6735,73.2636": {
+   "lat": 5.67354,
+   "lon": 73.26364,
+   "widthM": 1618,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 49.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6516,73.2844": {
+   "lat": 5.6516,
+   "lon": 73.28443,
+   "widthM": 2253,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 33.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6438,73.3164": {
+   "lat": 5.6438,
+   "lon": 73.31637,
+   "widthM": 2353,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 54.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6517,73.3523": {
+   "lat": 5.65172,
+   "lon": 73.35231,
+   "widthM": 4488,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 69.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.6787,73.3983": {
+   "lat": 5.67866,
+   "lon": 73.39829,
+   "widthM": 1977,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 54.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.7467,73.4171": {
+   "lat": 5.74667,
+   "lon": 73.41709,
+   "widthM": 3237,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 48.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9310,73.4332": {
+   "lat": 5.93095,
+   "lon": 73.43319,
+   "widthM": 1871,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 45.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9704,73.3987": {
+   "lat": 5.97045,
+   "lon": 73.39872,
+   "widthM": 1005,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 29.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9689,73.3822": {
+   "lat": 5.96891,
+   "lon": 73.38217,
+   "widthM": 2219,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 42.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9707,73.3572": {
+   "lat": 5.97071,
+   "lon": 73.3572,
+   "widthM": 1401,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9796,73.3355": {
+   "lat": 5.9796,
+   "lon": 73.33551,
+   "widthM": 2217,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 70.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "5.9945,73.3148": {
+   "lat": 5.99449,
+   "lon": 73.31477,
+   "widthM": 2437,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 63.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.0084,73.3024": {
+   "lat": 6.00836,
+   "lon": 73.30238,
+   "widthM": 1445,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 64.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.0874,73.2875": {
+   "lat": 6.08745,
+   "lon": 73.28752,
+   "widthM": 2357,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 109.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.1234,73.2914": {
+   "lat": 6.12335,
+   "lon": 73.29145,
+   "widthM": 3491,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 198.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.2196,73.2842": {
+   "lat": 6.21962,
+   "lon": 73.2842,
+   "widthM": 4311,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 111.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.3077,73.2394": {
+   "lat": 6.30769,
+   "lon": 73.23936,
+   "widthM": 3368,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 78.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.3407,73.2227": {
+   "lat": 6.34068,
+   "lon": 73.22269,
+   "widthM": 2438,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 138.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.4433,73.0685": {
+   "lat": 6.44328,
+   "lon": 73.06848,
+   "widthM": 1819,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 80.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.5927,73.0654": {
+   "lat": 6.59275,
+   "lon": 73.06536,
+   "widthM": 4855,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 78.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.6387,73.0813": {
+   "lat": 6.63872,
+   "lon": 73.08131,
+   "widthM": 3649,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 44.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.6656,73.0988": {
+   "lat": 6.66562,
+   "lon": 73.09876,
+   "widthM": 3670,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 49.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.7121,73.1384": {
+   "lat": 6.71214,
+   "lon": 73.1384,
+   "widthM": 4140,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 126.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.7902,73.1968": {
+   "lat": 6.79023,
+   "lon": 73.19685,
+   "widthM": 4469,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 85.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.9402,73.2277": {
+   "lat": 6.94024,
+   "lon": 73.22774,
+   "widthM": 3714,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 71.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.9366,73.1554": {
+   "lat": 6.93659,
+   "lon": 73.15543,
+   "widthM": 1619,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 23.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.9070,73.1125": {
+   "lat": 6.90702,
+   "lon": 73.11253,
+   "widthM": 2276,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 39.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.8838,73.0958": {
+   "lat": 6.88381,
+   "lon": 73.09584,
+   "widthM": 1494,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 21.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.8609,73.0715": {
+   "lat": 6.86091,
+   "lon": 73.0715,
+   "widthM": 3373,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 55.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.8455,73.0218": {
+   "lat": 6.8455,
+   "lon": 73.02181,
+   "widthM": 2417,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 35.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.8419,73.0037": {
+   "lat": 6.8419,
+   "lon": 73.0037,
+   "widthM": 1013,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 19.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.8518,72.9899": {
+   "lat": 6.85177,
+   "lon": 72.98994,
+   "widthM": 736,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.8566,72.9731": {
+   "lat": 6.8566,
+   "lon": 72.97314,
+   "widthM": 1739,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 29.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.7415,72.9190": {
+   "lat": 6.74148,
+   "lon": 72.91899,
+   "widthM": 1658,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 34.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.6523,72.8886": {
+   "lat": 6.65229,
+   "lon": 72.88857,
+   "widthM": 2344,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 23.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.6104,72.8801": {
+   "lat": 6.61037,
+   "lon": 72.88009,
+   "widthM": 2339,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 26.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.5572,72.8749": {
+   "lat": 6.55719,
+   "lon": 72.87491,
+   "widthM": 2588,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 32.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.5144,72.8792": {
+   "lat": 6.51436,
+   "lon": 72.87918,
+   "widthM": 4801,
+   "sites": [],
+   "atolls": [
+    "thiladhunmathi"
+   ],
+   "sillM": 81.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "7.0299,72.9891": {
+   "lat": 7.02988,
+   "lon": 72.98915,
+   "widthM": 343,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 4.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "7.0533,72.7944": {
+   "lat": 7.05326,
+   "lon": 72.79444,
+   "widthM": 358,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 6.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.9428,72.9136": {
+   "lat": 6.94277,
+   "lon": 72.91356,
+   "widthM": 2110,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 53.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.9264,72.9536": {
+   "lat": 6.92642,
+   "lon": 72.9536,
+   "widthM": 397,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "6.9265,72.9588": {
+   "lat": 6.92651,
+   "lon": 72.95883,
+   "widthM": 329,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
+  },
+  "6.9199,72.9702": {
+   "lat": 6.91985,
+   "lon": 72.97022,
+   "widthM": 603,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 8.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "7.0528,72.9618": {
+   "lat": 7.05276,
+   "lon": 72.96182,
+   "widthM": 1389,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 33.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "7.0680,72.9416": {
+   "lat": 7.06799,
+   "lon": 72.94163,
+   "widthM": 2720,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 44.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "7.1013,72.9120": {
+   "lat": 7.10125,
+   "lon": 72.91201,
+   "widthM": 2184,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 37.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "7.1026,72.8870": {
+   "lat": 7.1026,
+   "lon": 72.88704,
+   "widthM": 1396,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 22.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "7.0946,72.8584": {
+   "lat": 7.09456,
+   "lon": 72.85835,
+   "widthM": 3188,
+   "sites": [],
+   "atolls": [
+    "ihavandhippolhu"
+   ],
+   "sillM": 58.0,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "6.3508,72.6098": {
+   "lat": 6.35082,
+   "lon": 72.60975,
+   "widthM": 570,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 9.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.2064,72.5935": {
+   "lat": 6.20639,
+   "lon": 72.59349,
+   "widthM": 1381,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 10.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.3299,72.6476": {
+   "lat": 6.3299,
+   "lon": 72.6476,
+   "widthM": 789,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 15.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.3475,72.6535": {
+   "lat": 6.34749,
+   "lon": 72.65345,
+   "widthM": 696,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 14.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.2295,72.6116": {
+   "lat": 6.22953,
+   "lon": 72.61159,
+   "widthM": 723,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 9.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.2600,72.6189": {
+   "lat": 6.26,
+   "lon": 72.61889,
+   "widthM": 1561,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 8.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "6.2817,72.6243": {
+   "lat": 6.2817,
+   "lon": 72.62434,
+   "widthM": 2935,
+   "sites": [],
+   "atolls": [
+    "maamakunudhoo"
+   ],
+   "sillM": 21.5,
+   "confidence": "ok",
+   "note": "chart-based depth"
+  },
+  "3.2212,73.4180": {
+   "lat": 3.22116,
+   "lon": 73.41799,
+   "widthM": 1108,
+   "sites": [],
+   "atolls": [
+    "vattaru"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2214,73.4244": {
+   "lat": 3.22137,
+   "lon": 73.42443,
+   "widthM": 151,
+   "sites": [],
+   "atolls": [
+    "vattaru"
+   ],
+   "sillM": 10.5,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2244,73.4388": {
+   "lat": 3.22437,
+   "lon": 73.4388,
+   "widthM": 2316,
+   "sites": [],
+   "atolls": [
+    "vattaru"
+   ],
+   "sillM": 2.0,
+   "confidence": "low",
+   "note": "shallower than 20 m: satellite part, may stop short of the floor"
+  },
+  "3.2281,73.4526": {
+   "lat": 3.2281,
+   "lon": 73.45256,
+   "widthM": 268,
+   "sites": [],
+   "atolls": [
+    "vattaru"
+   ],
+   "sillM": null,
+   "confidence": "none",
+   "note": "no way across the rim in the grid (reef or unobserved cells)"
   }
  }
 }

@@ -107,7 +107,8 @@ def sill_for(site_ids, sites_by_id, cfg, opening=None):
         return float(p["sillM"]), f"chart Pub. 173 ({p['id']}, {p['depthKind']})"
     gs = grid_sill(opening)
     if gs and gs.get("confidence") == "ok":
-        return float(gs["sillM"]), f"bathymetry grid (Rasheed 2021, chart-based, {gs['sillM']:g} m)"
+        s = min(float(gs["sillM"]), GRID_SILL_CAP_M)
+        return s, f"bathymetry grid (Rasheed 2021, chart-based, {gs['sillM']:g} m{' capped' if s < gs['sillM'] else ''})"
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         if s.get("gridDepthMeanM") and s.get("gridDepthConfidence") == "ok":
@@ -127,6 +128,10 @@ def sill_for(site_ids, sites_by_id, cfg, opening=None):
 # A satellite reading shallower than this is taken as a real shallow gap (the satellite sees that deep reliably);
 # between this and 20 m it may stop short of the floor, so the default is kept.
 GRID_SHALLOW_TRUST_M = 10.0
+# Against the 19 openings that also have a chart, owner or published depth, the grid's sills of 20 m or more read a
+# median 9 m deeper, and its two readings past 60 m (101 and 128 m, wide gaps) were twice the chart's. Sills from
+# the grid stop here.
+GRID_SILL_CAP_M = 60.0
 
 
 def grid_sill(opening):

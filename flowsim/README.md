@@ -44,7 +44,7 @@ what it took from each one.
 * Bathymetry: the Rasheed et al. (2021) 10 m Maldives grid (doi:10.1029/2020EA001207: satellite depths to about 20 m,
   chart soundings from 20 to 200 m, GEBCO deeper), read once into `bathy/<run>.npz` (about 50 m) and
   `grid_sills.json` by `run.bat bathy` where the 3 GB `data/sources/rasheed-2021/Surface0_35s.nc` is; both are
-  committed, so your PC doesn't need the big file. Where it is 20 m or deeper it is the floor of the open sea, the
+  committed for all 22 atoll runs (17 MB), so your PC doesn't need the big file. Where it is 20 m or deeper it is the floor of the open sea, the
   lagoon and the rim. Shallower readings come from satellite depths, which stop short of floors deeper than about
   15 to 20 m, so they aren't used for the floor.
 * Atoll outlines and lagoon floor elsewhere: `data/rims.json`, terrain tiles (GEBCO class), held at least the lagoon
@@ -52,7 +52,8 @@ what it took from each one.
 * Rim openings (`data/openings.json`): sill depth from your depths first (`channel_depths.json`), then a published
   section (on the site, or the channel table in `data/sites.json`), a least depth from the old NGA Pub. 173 sailing
   directions (`pub173.json`: 39 passes tied by hand to a gap, the passes it couldn't place listed with why), the
-  bathymetry grid's sill where it is 20 m or deeper (the deepest way across the rim within the gap, `grid_sills.json`),
+  bathymetry grid's sill where it is 20 m or deeper (the deepest way across the rim within the gap, `grid_sills.json`;
+  capped at 60 m: checked against 19 known depths it reads a median 9 m deep, worst in wide gaps),
   a satellite crossing rated ok, a depth looked up
   on the web (`looked_up.json`, with its source), a pass's dive max depth, the grid's sill when it is under 10 m (a
   reef-top gap the satellite sees clearly), else 30 m. Grid sills between 10 and 20 m are left out: that is where the
