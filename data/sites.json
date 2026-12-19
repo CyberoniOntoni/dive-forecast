@@ -2513,19 +2513,6 @@
       "gridDepthConfidence": "low"
     },
     {
-      "id": "ukulhas-thila",
-      "name": "Ukulhas Thila",
-      "atollId": "north-ari",
-      "lat": 4.26826,
-      "lon": 72.828332,
-      "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "diveTopM": 13,
-      "diveMaxM": 30,
-      "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "channel-thila",
-      "siteTypeSource": "manual"
-    },
-    {
       "id": "gangehi-kandu",
       "name": "Gangehi Kandu",
       "atollId": "north-ari",

@@ -11534,49 +11534,6 @@
         }
       ]
     },
-    "ukulhas-thila": {
-      "km": 3,
-      "open": true,
-      "pinElevationM": -56,
-      "pinTid": 40,
-      "steps": [
-        {
-          "km": 3,
-          "lat": 4.28732,
-          "lon": 72.84748,
-          "elevationM": -192,
-          "tid": 11
-        },
-        {
-          "km": 6,
-          "lat": 4.30637,
-          "lon": 72.86663,
-          "elevationM": -212,
-          "tid": 11
-        },
-        {
-          "km": 9,
-          "lat": 4.32543,
-          "lon": 72.88579,
-          "elevationM": -242,
-          "tid": 40
-        },
-        {
-          "km": 12,
-          "lat": 4.34449,
-          "lon": 72.90494,
-          "elevationM": -227,
-          "tid": 40
-        },
-        {
-          "km": 15,
-          "lat": 4.36354,
-          "lon": 72.9241,
-          "elevationM": -303,
-          "tid": 40
-        }
-      ]
-    },
     "vaadhoo-caves": {
       "km": 3,
       "open": true,
