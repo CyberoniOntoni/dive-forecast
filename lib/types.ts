@@ -101,6 +101,12 @@ export type Site = {
    * deeper), or the crossing found the wrong gap.
    */
   gridDepthConfidence?: "ok" | "low";
+  /**
+   * Lagoon floor round a lagoon site on the Rasheed et al. (2021) grid (`npm run lagoon-depths`): the median depth of
+   * the cells deeper than 5 m within 1 km, metres. The lagoon model reads it (lagoonDepthFactor), counting a reading
+   * under 20 m as 20 m, since the grid's satellite depths stop there.
+   */
+  gridFloorDepthM?: number;
   /** Channel records that bear on this site but are not its section. Catalog data: the factor never reads them. */
   channelLeads?: ChannelLead[];
   /**

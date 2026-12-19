@@ -21,6 +21,7 @@ import {
   balancedSources,
   channelSource,
   channelWeights,
+  lagoonDepthFactor,
   lagoonHours,
   lagoonSink,
   openRimSources,
@@ -279,7 +280,7 @@ async function lagoonLoad(
     const level = residual[index];
     return level == null ? [] : [{ time: hour.time, levelM: level }];
   });
-  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg);
+  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM));
   return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg };
 }
 

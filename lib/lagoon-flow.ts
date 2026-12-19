@@ -18,6 +18,26 @@ export const CHANNEL_WEIGHT_KM = 2;
  */
 export const LAGOON_BANDS = { slack: 0.02, mild: 0.2, strong: 0.55 };
 
+/**
+ * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid
+ * (`gridFloorDepthM`, readings under GRID_FLOOR_LIMIT_M counted as that limit). The model spreads each opening's
+ * exchange as water per metre of width; over a deeper floor the same water moves slower, over a shallower one faster.
+ */
+export const LAGOON_REF_DEPTH_M = 22;
+/**
+ * The grid's satellite depths stop near 20 m: a reading under it may be a 40 m floor (South Malé and Vaavu lagoons read
+ * mostly 10-18 m where their published means are 50 m and more). So a reading is taken as no shallower than this.
+ */
+export const GRID_FLOOR_LIMIT_M = 20;
+/** The slowest a deep floor makes a lagoon site: half the calibrated speed. */
+export const LAGOON_DEPTH_FACTOR_MIN = 0.5;
+
+/** How much faster (above 1) or slower than calibrated the floor around a site makes its flow; 1 with no reading. */
+export function lagoonDepthFactor(floorDepthM?: number): number {
+  if (floorDepthM == null || !Number.isFinite(floorDepthM) || floorDepthM <= 0) return 1;
+  return Math.max(LAGOON_DEPTH_FACTOR_MIN, LAGOON_REF_DEPTH_M / Math.max(GRID_FLOOR_LIMIT_M, floorDepthM));
+}
+
 /** Closer than this a source is treated as this far: a pin is never inside an opening. */
 const MIN_DISTANCE_KM = 0.5;
 const KM_PER_DEG_LAT = 110.57;
@@ -403,6 +423,7 @@ export type LagoonForecast = { hours: HourForecast[]; axisDeg: number | null };
  * as along a reef. `levels` are the site's own residual levels by hour, for the tide line under the slider.
  * Confidence is always low. Empty with no axis when no hour has enough openings. `fixedAxisDeg` (a site's
  * flowAxisDeg) replaces the main axis where someone who knows the site says which way its current runs.
+ * `depthFactor` (lagoonDepthFactor of the site's floor) scales the speed before it is banded; the direction is kept.
  */
 export function lagoonHours(
   site: Point,
@@ -410,6 +431,7 @@ export function lagoonHours(
   levels: readonly { time: string; levelM: number }[],
   sink?: LagoonSink,
   fixedAxisDeg?: number,
+  depthFactor = 1,
 ): LagoonForecast {
   const flows = levels
     .map((level) => ({ level, u: lagoonVelocity(site, sources, level.time, sink) }))
@@ -422,7 +444,7 @@ export function lagoonHours(
     return {
       time: level.time,
       direction: along >= 0 ? ("incoming" as const) : ("outgoing" as const),
-      strength: lagoonStrength(Math.abs(along)),
+      strength: lagoonStrength(Math.abs(along) * depthFactor),
       confidence: "low" as const,
       levelM: level.levelM,
     };
