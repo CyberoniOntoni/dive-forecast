@@ -308,7 +308,7 @@
       "depthSourceUrl": "https://itouchblue1.wixsite.com/itouchbluekeyodhoo/service-page/fotteyo-kandu",
       "siteType": "pass",
       "siteTypeSource": "derived",
-      "gridWidthM": 290,
+      "gridWidthM": 300,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 11,
       "gridDepthConfidence": "low"
@@ -355,7 +355,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://wannadive.net/spot/Asia/Maldives/Ari/North_Ari_Atoll/Himendhoo_Thila/index.html",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2320,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "fesdu-wreck",
@@ -395,7 +399,7 @@
       "atlasWidthConfidence": "checked",
       "siteType": "channel-thila",
       "siteTypeSource": "manual",
-      "gridWidthM": 710,
+      "gridWidthM": 700,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 12,
       "gridDepthConfidence": "low"
@@ -513,7 +517,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://dianedivesphotos.weebly.com/rangali.html",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1350,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "devana-kandu",
@@ -2368,7 +2376,11 @@
       "lon": 72.983946,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1750,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "ukulhas-thila",
@@ -2578,7 +2590,11 @@
       "lon": 72.741648,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 3170,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 27,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhonagali-thila",
@@ -2608,7 +2624,11 @@
       "lon": 72.725587,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2130,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 22,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "dhonkalo-thila",
@@ -2631,7 +2651,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2190,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 21,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "bodu-thila-2",
@@ -2654,7 +2678,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2300,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "thin-thila",
@@ -2921,7 +2949,11 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 850,
+      "gridDepthMeanM": 7,
+      "gridDepthMaxM": 12,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "vilamendhoo-thila",
@@ -3063,9 +3095,9 @@
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
       "siteTypeSource": "derived",
-      "gridWidthM": 1550,
+      "gridWidthM": 1530,
       "gridDepthMeanM": 21,
-      "gridDepthMaxM": 36,
+      "gridDepthMaxM": 34,
       "gridDepthConfidence": "ok"
     },
     {
@@ -3079,7 +3111,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2750,
+      "gridDepthMeanM": 18,
+      "gridDepthMaxM": 22,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "rangali-south",
@@ -3092,7 +3128,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1110,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "rangali-outside",
@@ -3193,7 +3233,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1250,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "thundufushi-thila",
@@ -3206,7 +3250,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1250,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dega-thila-gondoli-thila",
@@ -3271,7 +3319,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 620,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhigurah-arches",
@@ -3304,7 +3356,11 @@
       "lon": 72.85231,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 680,
+      "gridDepthMeanM": 8,
+      "gridDepthMaxM": 9,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maamunagau",
@@ -3400,7 +3456,11 @@
       "lon": 72.84838,
       "sourceUrl": "",
       "siteType": "corner",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1350,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 25,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "fugiri-thila",
@@ -3440,7 +3500,11 @@
       "lon": 73.018228,
       "sourceUrl": "",
       "siteType": "corner",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 910,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "ifuru-uthuru-thila",
@@ -4345,7 +4409,11 @@
       "lon": 73.53219,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Fushi_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 430,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maabaidhoo-kandu",
@@ -4355,7 +4423,11 @@
       "lon": 73.53703,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Maabaidhoo_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 820,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 19,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "gaadhoo-faru",
@@ -4377,7 +4449,11 @@
       "pinPlacement": "imagery",
       "pinNote": "North-east tip of Hithadhoo, on the channel between Hithadhoo and the Olhuveli reef.",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 120,
+      "gridDepthMeanM": 6,
+      "gridDepthMaxM": 8,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "munnafushi-kandu",
@@ -4389,7 +4465,11 @@
       "pinPlacement": "imagery",
       "pinNote": "The gap in the west rim just north-east of Munyafushi.",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1470,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "olhugiri-kandu",
@@ -4401,7 +4481,11 @@
       "pinPlacement": "imagery",
       "pinNote": "The gap in the north rim just east of the Olhugiri reef.",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 730,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhiyamigili-corner",
@@ -4413,7 +4497,11 @@
       "pinPlacement": "imagery",
       "pinNote": "South-west tip of the Dhiyamigili reef, on the channel to Guraidhoo.",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1570,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 29,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "vilingili-kandu",
@@ -4423,7 +4511,11 @@
       "lon": 73.4376,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Vilingili_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 390,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 15,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "kooddoo-kandu",
@@ -4433,7 +4525,11 @@
       "lon": 73.43976,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Kooddoo_kndu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 540,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhevana-thila",
@@ -4454,7 +4550,11 @@
       "lon": 73.445488,
       "sourceUrl": "",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1310,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 35,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "kondey-kandu",
@@ -4465,7 +4565,11 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "diveMaxM": 40
+      "diveMaxM": 40,
+      "gridWidthM": 860,
+      "gridDepthMeanM": 12,
+      "gridDepthMaxM": 15,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhandhoo-channel",
@@ -4476,7 +4580,11 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "diveMaxM": 32
+      "diveMaxM": 32,
+      "gridWidthM": 780,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhandhoo-caves",
@@ -4497,7 +4605,11 @@
       "lon": 73.497632,
       "sourceUrl": "",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 740,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 16,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "mahadhoo",
@@ -4518,7 +4630,11 @@
       "lon": 73.5188,
       "sourceUrl": "",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 840,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "funadhoo-channel",
@@ -4528,7 +4644,11 @@
       "lon": 73.525837,
       "sourceUrl": "",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2110,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 27,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "park-thila",
@@ -4549,7 +4669,11 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "flowFromSiteId": "kondey-kandu"
+      "flowFromSiteId": "kondey-kandu",
+      "gridWidthM": 1110,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 16,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "nemo-thila",
@@ -4572,7 +4696,11 @@
       "siteTypeSource": "manual",
       "diveTopM": 12,
       "diveMaxM": 30,
-      "howToDive": "Sandy bottom strips between the reef, and eagle rays."
+      "howToDive": "Sandy bottom strips between the reef, and eagle rays.",
+      "gridWidthM": 620,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "gemanafushi-canyon",
@@ -4666,7 +4794,11 @@
       "lon": 73.035393,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Hootu_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1900,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 31,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "meradhoo-kandu",
@@ -4676,7 +4808,11 @@
       "lon": 73.077106,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Meradhoo_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1480,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 31,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "meradhoo-thila",
@@ -4696,7 +4832,11 @@
       "lon": 73.096075,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Short_Cut_Channel/index.html",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 160,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 16,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maafushi-beyru",
@@ -4726,7 +4866,11 @@
       "lon": 72.995911,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Kaadedhdhoo_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1280,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "mofzaa-thila",
