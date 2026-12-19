@@ -9,8 +9,8 @@
   "defaultSillM": 30,
   "defaultSillSaid": "Aleksandr, Dec 18: most Maldives channels are about 30 m or less",
   "lagoonDepthM": {
-    "gaafu-alif": {"depthM": 60, "said": "assumed: Huvadhoo lagoon is deep (70-80 m+ in places); no measured mean in the repo"},
-    "gaafu-dhaalu": {"depthM": 60, "said": "assumed, as Gaafu Alifu"}
+    "gaafu-alif": {"depthM": 70, "said": "looked up Dec 19: Huvadhoo lagoon up to 85 m (PADI, travel.padi.com/d/huvadhu-atoll) or 90 m with the atoll averaging about 80 m (liveaboard.com/diving/maldives/huvadhoo-atoll); 70 m taken as the floor below the rim slopes, short of those maxima. Terrain deeper than this is kept"},
+    "gaafu-dhaalu": {"depthM": 70, "said": "one lagoon with Gaafu Alifu, as above"}
   },
   "defaultLagoonM": 40
 }

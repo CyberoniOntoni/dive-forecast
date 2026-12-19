@@ -99,13 +99,15 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
     cells = site_cells(g, h, sites)
     keep = [k for k, c in enumerate(cells) if c is not None]
     sites = [sites[k] for k in keep]; cells = [cells[k] for k in keep]
-    # Each site records a small window round its pin (about 400 m); the cell with the most tidal swing is kept, so a
-    # pin a cell off the channel's main stream still reads the stream.
-    rad = max(1, int(round(400 / dx)))
+    # Each site records a small window round its pin and keeps the cell with the most tidal swing, so a pin a cell off
+    # a channel's main stream still reads the stream. The window is about 400 m for a pass, corner or channel thila,
+    # and about 150 m for a wall, lagoon or other site, so those read their own spot and not a gap next door.
     win = []
-    for _, i0, j0 in cells:
+    for s, (_, i0, j0) in zip(sites, cells):
+        reach = 400 if s.get("siteType") in ("pass", "corner", "channel-thila") else 150
+        rad = max(1, int(round(reach / dx)))
         win.append([(i, j) for i in range(i0 - rad, i0 + rad + 1) for j in range(j0 - rad, j0 + rad + 1)
-                    if 0 <= i < g.ny and 0 <= j < g.nx and h[i, j] >= 3.0])
+                    if 0 <= i < g.ny and 0 <= j < g.nx and h[i, j] >= 3.0 and math.hypot(i - i0, j - j0) <= rad + 0.5])
     flat = [c for w in win for c in w]
     ci = xp.asarray([c[0] for c in flat]); cj = xp.asarray([c[1] for c in flat])
     mouths = rec["mouths"]

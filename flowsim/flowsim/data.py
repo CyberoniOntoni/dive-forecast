@@ -123,18 +123,17 @@ def bed_for(site_ids, sites_by_id, cfg, opening):
     """Where the chart's least depth and another measured depth for the same pass differ, both are kept: the
     bottom is not flat. Returns (crest, bed, source) with the shallower as the sill crest on the fairway and the
     deeper as the channel bed off the crest, or None. A dive max counts only when deeper than the chart (divers
-    went below the least depth); a satellite crossing never does (it cannot see past about 20 m)."""
+    went below the least depth); a satellite crossing never does (it cannot see past about 20 m). Your own depth
+    (channel_depths.json) beats the chart outright: then the pass has one depth, yours, and this returns None."""
     p = chart_for(opening)
-    if not p:
+    if not p or any(sid in cfg["sills"] for sid in site_ids):
         return None
     other = None
-    owner = cfg["sills"]; web = looked_up(); chans = channel_table()
+    web = looked_up(); chans = channel_table()
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         c = chans.get(_norm(s.get("name", "")))
-        if sid in owner:
-            other = (float(owner[sid]["depthM"]), f"owner ({sid})")
-        elif s.get("channelDepthM") and s.get("channelDepthKind") in ("mean", "typical", "range") and s["channelDepthM"] <= 80:
+        if s.get("channelDepthM") and s.get("channelDepthKind") in ("mean", "typical", "range") and s["channelDepthM"] <= 80:
             other = (float(s["channelDepthM"]), f"published section ({sid})")
         elif c and c.get("depthKind") in ("mean", "typical", "range", "least", "max") and c["depthM"] <= 80:
             other = (float(c["depthM"]), f"published channel table ({c['id']})")

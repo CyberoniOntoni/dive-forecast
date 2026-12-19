@@ -4,8 +4,9 @@
   (data/tide-constants.json: Male, Gan and Hanimaadhoo gauges, carried across the chain by the ocean model's tidal
   shape), the same tide the forecast uses. The feed's tide runs 30 to 40 minutes early, so it isn't used for timing.
 * On top of it, the slow part of the ocean model's sea level (its 25-hour mean: the slope the monsoon drift leaves
-  across the chain), and the ocean current at the same points, from Open-Meteo's marine API (Meteo-France SMOC, the
-  feed the app reads). The boundary lets that current in and out (Flather), so the drift past and through the
+  across the chain), and the slow part of the ocean current at the same points (its 25-hour mean: the drift without
+  the feed's own tidal current, which runs on the feed's early tide clock), from Open-Meteo's marine API
+  (Meteo-France SMOC, the feed the app reads). It is a surface current, so it may overstate the depth-mean drift. The boundary lets that current in and out (Flather), so the drift past and through the
   atoll is in the model, not only the tide.
 * Wind at 10 m on a coarse grid over the domain (Open-Meteo forecast API). Optional: when it can't be fetched the
   run goes on without wind and says so in the results.
@@ -49,6 +50,12 @@ def _get(url, path):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(body, f)
     return body
+
+
+def running_mean(a, half=12):
+    """25-hour running mean along time (axis 0) of hourly rows, the ends padded with their edge values."""
+    pad = np.pad(a, ((half, half), (0, 0)), mode="edge")
+    return np.stack([pad[k:k + 2 * half + 1].mean(0) for k in range(a.shape[0])])
 
 
 def centres(a, b):
@@ -112,18 +119,21 @@ def build(domain, start, end, cache, wind=True):
             eta[:, bad] = np.nanmean(eta[:, ~bad], axis=1)[:, None]
         eta = np.where(np.isnan(eta), np.nanmean(eta, axis=1, keepdims=True), eta)
         # Keep only the ocean model's slow level (25-hour running mean); the tide itself comes from the gauge fit.
-        pad = np.pad(eta, ((12, 12), (0, 0)), mode="edge")
-        slow = np.stack([pad[k:k + 25].mean(0) for k in range(eta.shape[0])])
+        slow = running_mean(eta)
         tide = np.array([table.tide(la, lo, utc) for la, lo in coords[edge]]).T
         eta = slow + tide
-        out["edges"][edge] = {"eta": eta, "u": np.array([p[2] for p in ps]).T, "v": np.array([p[3] for p in ps]).T}
+        # The feed's current is the total surface current: ocean drift plus its own tidal current (on the feed's tide
+        # clock, 30 to 40 minutes early) plus wave drift. Keep only its 25-hour mean, the drift, as the boundary
+        # current; the tidal current then comes from the model's own response to the gauge tide at the edges.
+        out["edges"][edge] = {"eta": eta, "u": running_mean(np.array([p[2] for p in ps]).T),
+                              "v": running_mean(np.array([p[3] for p in ps]).T)}
     out["wind"] = wind_points(domain, start, end, cache) if wind else None
     e = out["edges"]
     allu = np.concatenate([e[k]["u"] for k in e], 1); allv = np.concatenate([e[k]["v"] for k in e], 1)
     out["summary"] = {
         "hours": len(times), "from": times[0], "to": times[-1], "edgePoints": len(pts), "tide": "gauge-fitted harmonic tide (data/tide-constants.json)",
         "tideRangeM": [round(float(e["e"]["eta"].mean(1).min()), 2), round(float(e["e"]["eta"].mean(1).max()), 2)],
-        "oceanCurrentMeanMs": round(float(np.hypot(allu, allv).mean()), 2),
+        "oceanCurrent": "SMOC surface current, 25-hour mean (drift only)", "oceanCurrentMeanMs": round(float(np.hypot(allu, allv).mean()), 2),
         "oceanCurrentTowardDeg": round(math.degrees(math.atan2(allu.mean(), allv.mean())) % 360),
         "wind": "Open-Meteo 10 m wind" if out["wind"] is not None else "none (not available)"}
     return out

@@ -19,7 +19,7 @@ H_DRY = 0.05
 RHO_AIR_OVER_WATER = 1.2 / 1025.0
 CD_WIND = 1.3e-3
 NU = 5.0  # m2/s horizontal eddy viscosity
-MANNING_REEF, MANNING = 0.035, 0.025
+MANNING_REEF, MANNING = 0.05, 0.025  # reef-flat value used only when a model has no Manning field
 SPONGE_CELLS, SPONGE_TAU_S, CLAMP_CELLS, SPONGE_MIN_DEPTH = 15, 120.0, 3, 20.0
 F32 = np.float32
 

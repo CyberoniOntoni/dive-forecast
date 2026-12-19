@@ -1,6 +1,7 @@
 """Build the still-water depth grid for one run (an atoll, or two that share a lagoon) and the sea round it.
 
-Sources, finest first (every one already in the repo except the terrarium tiles, which are downloaded once):
+Sources, finest first (every one already in the repo except the terrarium tiles, which are downloaded once). The fine
+subcell fields are built whole, so a 50 m grid of a big atoll needs several GB of memory.
   * Land: OSM island outlines (data/islands.json) plus terrarium zoom-12 land, inner islands included.
   * Reefs: Allen Coral Atlas zones (public/overlays/reef-zones), each zone a typical depth: crests and flats block
     and steer the flow, inner faros and lagoon patches included.
@@ -9,8 +10,9 @@ Sources, finest first (every one already in the repo except the terrarium tiles,
   * Rim openings: data/openings.json mouths. Open water in a mouth gets the opening's sill depth from, in order:
     your depths (channel_depths.json), a published section, the least depth in NGA Pub. 173 (pub173.json), a
     satellite grid crossing rated ok, a depth looked up (looked_up.json), the dive max depth of a pass in it, the
-    default. Other open water within RIM_BAND_M of the outline is held to the default sill, so an
-    unmapped gap is never a lagoon-deep hole through the rim.
+    default. Other open water on the rim (inside the outline within RIM_BAND_M of it, or outside within
+    RIM_OUTSIDE_M) is held to the default sill, so an unmapped gap is never a lagoon-deep hole through the rim. Beyond
+    RIM_OUTSIDE_M outside the outline the outer slope is left as it is: the outer reef drops off steeply.
   * Hand-traced and Atlas rim reefs (data/rim-reefs.json) and mapped shoals (data/shoals.json): reef flats and
     shallows the zone map misses.
   * Outside: the outer slope falls from 30 m at the reef at 0.3 m per m, capped at MAX_DEPTH_M; then the GEBCO 2026
@@ -40,12 +42,13 @@ ZONE_DEPTH_M = {"Reef Crest": 0.4, "Outer Reef Flat": 0.6, "Inner Reef Flat": 0.
                 "Deep Lagoon": 12.0}
 MANNING_BOTTOM = {"Coral/Algae": 0.040, "Rock": 0.032, "Rubble": 0.030, "Sand": 0.022, "Seagrass": 0.032,
                   "Microalgal Mats": 0.025}
-MANNING_OPEN, MANNING_FLAT = 0.025, 0.035
+MANNING_OPEN, MANNING_FLAT = 0.025, 0.05  # coral reef flats are rough: 0.05 to 0.1 in the literature
 THILA_TOP_M, GIRI_TOP_M, THILA_FLAT_M, THILA_SLOPE = 10.0, 3.0, 60.0, 1.0
 SITE_DISC_M = 150.0
 DEEPENABLE = ("Reef Slope", "Sheltered Reef Slope", "Back Reef Slope", "Plateau", "Deep Lagoon")
 MARGIN_DEG = 0.12  # open sea round the outline (about 13 km)
-RIM_BAND_M = 900.0
+RIM_BAND_M = 900.0  # lagoon side
+RIM_OUTSIDE_M = 150.0  # ocean side: past this the bed is the outer slope, not a sill
 OUTER_SLOPE_TOP_M, OUTER_SLOPE, MAX_DEPTH_M = 30.0, 0.3, 250.0
 TERRAIN_ZOOM, LAND_ZOOM = 10, 12
 TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
@@ -213,7 +216,7 @@ def build(run, dx, cache, log=print):
     d = dx / SUB; fy, fx = g.ny * SUB, g.nx * SUB
     rec = {"domain": g.domain, "dxM": dx, "cells": [g.ny, g.nx]}
 
-    # Fine subcell fields, in row bands so a 50 m grid of a big atoll fits in memory.
+    # Fine subcell fields (built whole: a 50 m grid of a big atoll needs several GB).
     lon = g.domain["west"] + (np.arange(fx) + 0.5) * d / g.kx
     lat = g.domain["south"] + (np.arange(fy) + 0.5) * d / g.ky
     LON, LAT = np.meshgrid(lon, lat)
@@ -299,7 +302,11 @@ def build(run, dx, cache, log=print):
             continue
         px, py = g.px(ring[:, 0], ring[:, 1], d)
         rim_d = np.minimum(rim_d, dist_to_polyline(Xc, Yc, px, py) * d)
-    rim_fine = np.repeat(np.repeat(rim_d < RIM_BAND_M, SUB, 0), SUB, 1)
+    near = np.repeat(np.repeat(rim_d < RIM_OUTSIDE_M, SUB, 0), SUB, 1)
+    rim_fine = np.repeat(np.repeat(rim_d < RIM_BAND_M, SUB, 0), SUB, 1) & (inside_any | near)
+    # Sills (openings, passes) may only be laid on the rim: in the lagoon, or just outside the outline.
+    deepenable_rim = deepenable & (inside_any | near)
+    del near
     default = float(cfg["defaultSillM"])
     sill = np.where(rim_fine & deepenable, default, np.nan).astype(np.float32)
     mouths = []
@@ -328,13 +335,13 @@ def build(run, dx, cache, log=print):
             across = np.clip(t_m / max(half, d), 0, 1)
             centre = crest + (deep - crest) * along
             shaped = crest + (centre - crest) * (1 - across ** 2)
-            m = disc & deepenable[i0:i1, j0:j1]
+            m = disc & deepenable_rim[i0:i1, j0:j1]
             sill[i0:i1, j0:j1][m] = shaped[m]
             s = crest
             mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": crest, "bedM": deep,
                            "meanM": round(float(shaped[m].mean()), 1) if m.any() else None, "source": src, "sites": o["sites"]})
             continue
-        sill[i0:i1, j0:j1][disc & deepenable[i0:i1, j0:j1]] = s
+        sill[i0:i1, j0:j1][disc & deepenable_rim[i0:i1, j0:j1]] = s
         mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
     # A pass, corner or channel thila that no rim opening lists gets its own sill disc.
     listed = {sid for o in mouths for sid in o["sites"]}; extra = []
@@ -345,11 +352,11 @@ def build(run, dx, cache, log=print):
         D = site_disc(fy, fx, *g.px(st["lat"], st["lon"], d), 250 / d)
         if D is None:
             continue
-        sl, r = D; sill[sl][(r <= 250 / d) & deepenable[sl]] = s_
+        sl, r = D; sill[sl][(r <= 250 / d) & deepenable_rim[sl]] = s_
         extra.append({"id": st["id"], "sillM": s_, "source": src})
     depth = np.minimum(np.where(np.isfinite(sill), sill, depth), MAX_DEPTH_M)
     rec["mouths"] = mouths; rec["passSills"] = extra
-    del sill, rim_fine
+    del sill, rim_fine, deepenable_rim
 
     # Every dive site as a depth point.
     web = data.looked_up(); points = []

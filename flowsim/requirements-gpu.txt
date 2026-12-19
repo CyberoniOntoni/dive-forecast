@@ -1,2 +1,4 @@
-# NVIDIA GPU (RTX 4070 and other CUDA 12 cards). Needs a current NVIDIA driver; no CUDA toolkit install needed.
-cupy-cuda12x>=13
+# NVIDIA GPU (RTX 4070 and other CUDA 12 cards). Needs a current NVIDIA driver and Python 3.11 or newer.
+# The [ctk] extra brings the CUDA runtime and NVRTC (the kernel compiler) as pip packages, so no CUDA Toolkit install
+# is needed; plain cupy-cuda12x needs a system CUDA Toolkit and otherwise falls back to the CPU.
+cupy-cuda12x[ctk]>=14

@@ -6,10 +6,12 @@ atoll that the forecast can be checked against. Research tool: nothing here chan
 
 ## Setup (Windows 11, once)
 
-1. Install Python 3.10 or newer from python.org (tick "Add python.exe to PATH").
+1. Install Python 3.11 or newer from python.org (tick "Add python.exe to PATH").
 2. In this `flowsim` folder, double-click `setup.bat` (or run it in a terminal). It makes a private `.venv`, installs
-   NumPy and Pillow, and CuPy if it finds an NVIDIA GPU. At the end it prints which device it will use
-   (your RTX 4070 should show by name; if it says CPU, update the NVIDIA driver and run setup again).
+   NumPy and Pillow, and CuPy with its CUDA libraries if it finds an NVIDIA GPU (no CUDA Toolkit needed). At the end
+   it prints which device it will use. Your RTX 4070 should show by name. If it says CPU, the reason is printed beside
+   it: usually Python older than 3.11 or an old NVIDIA driver. Fix that and run setup again. On the CPU a run takes many
+   hours instead of minutes.
 
 ## Run
 
