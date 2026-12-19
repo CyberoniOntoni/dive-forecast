@@ -103,6 +103,7 @@ const DISPLAY_ONLY = new Set<string>([
   "description",
   "howToDive",
   "photos",
+  "gridSeabedDepthM",
 ] satisfies (keyof Site)[]);
 
 /** JSON.stringify's replacer for a site's stamp: its own display-only fields left out. */

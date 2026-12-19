@@ -45,7 +45,11 @@ function main(): void {
     if (floorM == null) delete row.gridFloorDepthM;
     else row.gridFloorDepthM = floorM;
   }
-  if (write) writeSites(stored);
+  if (!write) return;
+  // A site no longer on the lagoon route keeps no stale reading.
+  const kept = new Set<string>(sites.map((site) => site.id));
+  for (const row of stored) if (!kept.has(row.id)) delete row.gridFloorDepthM;
+  writeSites(stored);
 }
 
 main();

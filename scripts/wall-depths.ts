@@ -51,7 +51,11 @@ function main(): void {
     if (seabedM == null) delete row.gridSeabedDepthM;
     else row.gridSeabedDepthM = seabedM;
   }
-  if (write) writeSites(stored);
+  if (!write) return;
+  // A site no longer on the along-reef route keeps no stale reading.
+  const kept = new Set<string>(input.map((site) => site.id));
+  for (const row of stored) if (!kept.has(row.id)) delete row.gridSeabedDepthM;
+  writeSites(stored);
 }
 
 main();
