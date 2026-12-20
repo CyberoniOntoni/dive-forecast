@@ -291,8 +291,6 @@
       "diveTopM": 5,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.meridis.de/en/diving-gb/cocogiri/dive-spots_dhonveli-gb",
-      "channelDepthM": 35,
-      "channelDepthKind": "range",
       "channelLeads": [
         {
           "channel": "miyaru-kandu-diveplanit",
