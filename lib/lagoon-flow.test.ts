@@ -5,6 +5,11 @@ import { nowcastGlance } from "./nowcast-glance";
 import {
   CHANNEL_WEIGHT_KM,
   channelWeights,
+  gapSources,
+  rimLessGaps,
+  GRID_FLOOR_LIMIT_M,
+  LAGOON_REF_DEPTH_M,
+  lagoonDepthFactor,
   lagoonHours,
   lagoonSink,
   lagoonStrength,
@@ -148,6 +153,39 @@ describe("lagoonHours", () => {
   });
 });
 
+describe("lagoon floor depth", () => {
+  it("slows a deep floor, never below half, and keeps 1 with no reading", () => {
+    expect(lagoonDepthFactor(undefined)).toBe(1);
+    expect(lagoonDepthFactor(LAGOON_REF_DEPTH_M)).toBe(1);
+    expect(lagoonDepthFactor(2 * LAGOON_REF_DEPTH_M)).toBeCloseTo(0.5);
+    expect(lagoonDepthFactor(200)).toBe(0.5);
+  });
+
+  it("reads a floor under the grid's satellite limit as that limit, so a saturated reading never runs fast", () => {
+    expect(lagoonDepthFactor(12)).toBe(lagoonDepthFactor(GRID_FLOOR_LIMIT_M));
+    expect(lagoonDepthFactor(GRID_FLOOR_LIMIT_M)).toBeCloseTo(LAGOON_REF_DEPTH_M / GRID_FLOOR_LIMIT_M);
+  });
+
+  it("scales strength, not direction", () => {
+    const times = Array.from({ length: 24 }, (_, index) => `2026-09-01T${String(index).padStart(2, "0")}:00`);
+    const sources = ringSamples(RIM).map((sample) => ({
+      lat: sample.on.lat,
+      lon: sample.on.lon,
+      weightKm: 7,
+      flow: new Map(times.map((time, index) => [time, 0.2 * Math.sin((2 * Math.PI * index) / 12.42)])),
+    }));
+    const levels = times.map((time) => ({ time, levelM: 0 }));
+    const sink = lagoonSink(nearWest, RIM);
+    const plain = lagoonHours(nearWest, sources, levels, sink);
+    const deep = lagoonHours(nearWest, sources, levels, sink, undefined, 0.5);
+    const rank = { slack: 0, mild: 1, strong: 2, too_strong: 3 } as const;
+    expect(deep.axisDeg).toBe(plain.axisDeg);
+    expect(deep.hours.map((hour) => hour.direction)).toEqual(plain.hours.map((hour) => hour.direction));
+    expect(deep.hours.every((hour, index) => rank[hour.strength] <= rank[plain.hours[index].strength])).toBe(true);
+    expect(deep.hours.some((hour, index) => rank[hour.strength] < rank[plain.hours[index].strength])).toBe(true);
+  });
+});
+
 describe("mainAxisDeg and lagoonStrength", () => {
   it("finds the axis of back-and-forth vectors, in [0, 180)", () => {
     expect(mainAxisDeg([{ east: 0, north: 1 }, { east: 0, north: -1 }])).toBeCloseTo(0, 6);
@@ -157,10 +195,10 @@ describe("mainAxisDeg and lagoonStrength", () => {
 
   it("bands the lagoon flow index", () => {
     expect(lagoonStrength(0.01)).toBe("slack");
-    expect(lagoonStrength(0.1)).toBe("mild");
-    expect(lagoonStrength(0.18)).toBe("mild");
-    expect(lagoonStrength(0.3)).toBe("strong");
-    expect(lagoonStrength(0.6)).toBe("too_strong");
+    expect(lagoonStrength(0.05)).toBe("mild");
+    expect(lagoonStrength(0.12)).toBe("mild");
+    expect(lagoonStrength(0.2)).toBe("strong");
+    expect(lagoonStrength(0.3)).toBe("too_strong");
   });
 });
 
@@ -265,5 +303,45 @@ describe("channelWeights", () => {
       bands.add(hour.strength);
     });
     expect(bands.size).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("gapSources", () => {
+  // A square outline round 4.0-4.2 N, 73.0-73.2 E; no ring series, so only the pinned gaps and loose pins open.
+  const rim: RimRing = [
+    [4.0, 73.0],
+    [4.0, 73.2],
+    [4.2, 73.2],
+    [4.2, 73.0],
+    [4.0, 73.0],
+  ];
+  const ring: AtollRing = { samples: [], series: [], level: [] };
+  const flow = (value: number) => new Map([["2026-12-20T10:00", value]]);
+  const pin = (id: string, lat: number, lon: number, value: number) => ({ source: { lat, lon, weightKm: 2, flow: flow(value), siteId: id } });
+  const gap = { lat: 4.0, lon: 73.1, widthM: 400, wayId: "w", atollIds: ["x"] };
+
+  it("counts a gap once by its width, however many dive sites sit in it, on their mean flow", () => {
+    const sources = gapSources([gap], rim, ring, [pin("a", 4.0, 73.1, 0.2), pin("b", 4.001, 73.1005, 0.4)]);
+    expect(sources).toHaveLength(1);
+    expect(sources[0].weightKm).toBeCloseTo(0.4);
+    expect(sources[0].flow.get("2026-12-20T10:00")).toBeCloseTo(0.3);
+    expect(sources[0].siteIds).toEqual(["a", "b"]);
+  });
+
+  it("leaves a sill to the rim, and lets a pin by no gap stand for its measured channel", () => {
+    const sources = gapSources([{ ...gap, reefFlatBridges: true }], rim, ring, [{ ...pin("c", 4.1, 73.2, 0.5), widthM: 300 }]);
+    expect(sources).toHaveLength(1);
+    expect(sources[0].siteId).toBe("c");
+    expect(sources[0].weightKm).toBeCloseTo(0.3);
+  });
+});
+
+describe("rimLessGaps", () => {
+  const at = (lat: number, lon: number, weightKm: number, siteId?: string) => ({ lat, lon, weightKm, flow: new Map<string, number>(), siteId });
+  it("takes each gap's width off the nearest rim, spilling to the next, so a stretch counts once", () => {
+    const rim = [at(4, 73, 1), at(4, 73.05, 3), at(4, 73.2, 3)];
+    const kept = rimLessGaps(rim, [at(4, 73.001, 2.5, "pass"), at(4, 73.2, 0.5)]);
+    expect(kept.map((source) => source.weightKm)).toEqual([0, 1.5, 2.5]);
+    expect(kept.reduce((sum, source) => sum + source.weightKm, 0) + 3).toBeCloseTo(7);
   });
 });

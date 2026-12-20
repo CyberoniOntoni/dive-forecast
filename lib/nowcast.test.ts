@@ -88,11 +88,13 @@ describe("nowcastsFor", () => {
     expect(nowcastInputs([pin])[0].stamp).toBe(same.stamp);
     expect(nowcastInputs([{ ...pin, lat: 5.21 }])[0].stamp).not.toBe(same.stamp);
     expect(nowcastInputs([{ ...pin, sourceUrl: "https://example.org" }])[0].stamp).not.toBe(same.stamp);
+    // The dive depth sizes a channel measured on the Atlas or a reef gap (sectionInput), so it is a forecast input.
+    expect(nowcastInputs([{ ...pin, diveMaxM: 18 }])[0].stamp).not.toBe(same.stamp);
   });
 
   it("leaves what only the site page shows out of the stamp", () => {
     const [same] = nowcastInputs([pin]);
-    const edited = { ...pin, name: "Pin, renamed", description: "A new text", photos: [], diveMaxM: 30 };
+    const edited = { ...pin, name: "Pin, renamed", description: "A new text", photos: [], diveTopM: 5 };
     expect(nowcastInputs([edited])[0].stamp).toBe(same.stamp);
   });
 });

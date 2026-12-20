@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/45";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/46";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -123,20 +123,54 @@ export const HYDRAULIC_DEPTH_KINDS: readonly DepthKind[] = ["mean", "typical"];
 
 /**
  * The section a site hands the constriction factor. A published section goes in only when its depth is hydraulic,
- * so a stated maximum never sizes a channel. Without one, an "ok" crossing of the Rasheed (2021) bathymetry grid
- * sizes it: its gap width and mean depth. A "low" crossing never does. Without either the factor is 1.
+ * so a stated maximum channel depth never sizes a channel. Without one, an "ok" crossing of the Rasheed (2021) bathymetry
+ * grid sizes it: its gap width and mean depth. A "low" crossing never does. Without either, a width measured on the Atlas
+ * reef edges with the published dive depth sizes it (the owner's choice, 20 Dec 2026: the dive depth stands in for the
+ * floor the grid cannot see). Without any of these the factor is 1.
  */
 export function sectionInput(
   site: Pick<
     Site,
-    "channelWidthM" | "channelDepthM" | "channelDepthKind" | "gridWidthM" | "gridDepthMeanM" | "gridDepthConfidence"
+    | "channelWidthM"
+    | "channelDepthM"
+    | "channelDepthKind"
+    | "gridWidthM"
+    | "gridDepthMeanM"
+    | "gridDepthMaxM"
+    | "gridDepthConfidence"
+    | "atlasWidthM"
+    | "atlasWidthConfidence"
+    | "gapWidthM"
+    | "diveMaxM"
   >,
 ): { channelWidthM?: number; channelDepthM?: number } {
   if (site.channelDepthKind != null && HYDRAULIC_DEPTH_KINDS.includes(site.channelDepthKind)) {
     return { channelWidthM: site.channelWidthM, channelDepthM: site.channelDepthM };
   }
   if (site.gridDepthConfidence === "ok") return { channelWidthM: site.gridWidthM, channelDepthM: site.gridDepthMeanM };
+  // A width measured reef edge to reef edge on the Atlas (a checked channel width, else the reef gap the site sits in)
+  // with the published dive depth (since model 46). The grid's own width is left out: its crossings are the doubtful ones.
+  // A thila is dived shallower than the channel it stands in, so where the grid's mean floor reads deeper it is taken
+  // instead (owner, 20 Dec 2026), but only from a crossing of this channel: one that stays off the ocean slope and
+  // matches the measured width (`gridFloorFits`); the grid's deepest point never.
+  const width = site.atlasWidthConfidence === "checked" ? site.atlasWidthM : site.gapWidthM;
+  if (width != null && site.diveMaxM != null) {
+    const floor = gridFloorFits(site, width) ? (site.gridDepthMeanM ?? 0) : 0;
+    return { channelWidthM: width, channelDepthM: Math.max(site.diveMaxM, floor) };
+  }
   return {};
+}
+
+/** Deepest point of a crossing past which it has run onto the ocean slope (as `npm run channel-depths` tags it). */
+const GRID_OCEAN_SLOPE_M = 50;
+/** Largest share a crossing's width may be off the measured width and still be the same gap. */
+const GRID_WIDTH_MISMATCH = 0.35;
+
+/** Whether a site's grid crossing is of its own channel: off the ocean slope and within 35% of the measured width. */
+function gridFloorFits(site: Pick<Site, "gridWidthM" | "gridDepthMaxM">, widthM: number): boolean {
+  const { gridWidthM, gridDepthMaxM } = site;
+  if (gridWidthM == null || gridDepthMaxM == null || !(widthM > 0)) return false;
+  return gridDepthMaxM <= GRID_OCEAN_SLOPE_M && Math.abs(gridWidthM - widthM) / widthM <= GRID_WIDTH_MISMATCH;
 }
 
 export function constrictionFactor(channelWidthM?: number, channelDepthM?: number): number {
