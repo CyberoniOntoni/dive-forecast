@@ -32,6 +32,18 @@ describe("catalog depths", () => {
     expect(sectionInput({ ...maximum, channelDepthKind: "typical" })).toEqual({ channelWidthM: 500, channelDepthM: 25 });
   });
 
+  it("sizes an unsized channel from its Atlas or reef-gap width and the dive depth, never the grid width", () => {
+    const dive = { diveMaxM: 30, gridWidthM: 300, gridDepthMeanM: 12, gridDepthConfidence: "low" as const };
+    expect(sectionInput(dive)).toEqual({});
+    expect(sectionInput({ ...dive, gapWidthM: 480 })).toEqual({ channelWidthM: 480, channelDepthM: 30 });
+    const atlas = { ...dive, gapWidthM: 480, atlasWidthM: 620 };
+    expect(sectionInput({ ...atlas, atlasWidthConfidence: "checked" })).toEqual({ channelWidthM: 620, channelDepthM: 30 });
+    expect(sectionInput({ ...atlas, atlasWidthConfidence: "low" })).toEqual({ channelWidthM: 480, channelDepthM: 30 });
+    expect(sectionInput({ gapWidthM: 480 })).toEqual({});
+    // A published hydraulic section and an ok grid crossing still come first.
+    expect(sectionInput({ ...atlas, gridDepthConfidence: "ok" })).toEqual({ channelWidthM: 300, channelDepthM: 12 });
+  });
+
   it("keeps every Atlas width between 100 m and 2.5 km with a confidence", () => {
     const measured = catalog.sites.filter((site) => site.atlasWidthM != null);
     expect(measured.length).toBeGreaterThan(0);

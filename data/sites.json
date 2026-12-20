@@ -198,7 +198,8 @@
       "gridWidthM": 600,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 19,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 741
     },
     {
       "id": "banana-reef",
@@ -264,7 +265,8 @@
       "gridWidthM": 350,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 482
     },
     {
       "id": "kudarah-thila",
@@ -351,7 +353,8 @@
       "gridWidthM": 4140,
       "gridDepthMeanM": 49,
       "gridDepthMaxM": 67,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "himandhoo-thila",
@@ -368,7 +371,8 @@
       "gridWidthM": 2320,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2336
     },
     {
       "id": "fesdu-wreck",
@@ -416,7 +420,8 @@
       "gridWidthM": 700,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 823
     },
     {
       "id": "kuda-faru",
@@ -451,7 +456,8 @@
       "gridWidthM": 870,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 750
     },
     {
       "id": "kuda-giri",
@@ -489,7 +495,8 @@
       "gridWidthM": 780,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 33,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 807
     },
     {
       "id": "nassimo-thila",
@@ -547,7 +554,8 @@
       "gridWidthM": 1350,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 20,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 705
     },
     {
       "id": "devana-kandu",
@@ -633,7 +641,8 @@
       "gridWidthM": 590,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1700
     },
     {
       "id": "dhiggiri-kandu",
@@ -651,7 +660,8 @@
       "gridWidthM": 580,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 805
     },
     {
       "id": "medhu-kandu",
@@ -674,7 +684,8 @@
       "gridWidthM": 470,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 622
     },
     {
       "id": "hulhidhoo-kandu",
@@ -693,7 +704,8 @@
       "gridWidthM": 330,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 977
     },
     {
       "id": "felidhoo-kandu",
@@ -712,7 +724,8 @@
       "gridWidthM": 160,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 456
     },
     {
       "id": "keyodhoo-kandu",
@@ -731,7 +744,8 @@
       "gridWidthM": 280,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 456
     },
     {
       "id": "kuda-kandu",
@@ -750,7 +764,8 @@
       "gridWidthM": 160,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 431
     },
     {
       "id": "rakeedhoo-kandu",
@@ -903,7 +918,8 @@
       "gridWidthM": 630,
       "gridDepthMeanM": 26,
       "gridDepthMaxM": 35,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 802
     },
     {
       "id": "guruwa-faru",
@@ -933,7 +949,8 @@
       "gridWidthM": 720,
       "gridDepthMeanM": 23,
       "gridDepthMaxM": 34,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 736
     },
     {
       "id": "fairytale-reef",
@@ -964,7 +981,8 @@
       "gridWidthM": 150,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 275
     },
     {
       "id": "far-reef",
@@ -1011,7 +1029,8 @@
       "gridWidthM": 1620,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 33,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 850
     },
     {
       "id": "long-reef",
@@ -1041,7 +1060,8 @@
       "gridWidthM": 760,
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 39,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 920
     },
     {
       "id": "prisca-corner",
@@ -1060,7 +1080,8 @@
       "gridWidthM": 1200,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1813
     },
     {
       "id": "cave-corner",
@@ -1079,7 +1100,8 @@
       "gridWidthM": 600,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1232
     },
     {
       "id": "asdhoo-rock",
@@ -1154,7 +1176,8 @@
       "gridWidthM": 140,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 6,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 920
     },
     {
       "id": "colosseum",
@@ -1213,7 +1236,8 @@
       "gridWidthM": 2320,
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 64,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 518
     },
     {
       "id": "palm-reef",
@@ -1272,7 +1296,8 @@
       "gridWidthM": 760,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 34,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 653
     },
     {
       "id": "okobe-thila",
@@ -1313,7 +1338,8 @@
       "gridWidthM": 2520,
       "gridDepthMeanM": 35,
       "gridDepthMaxM": 49,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3268
     },
     {
       "id": "ilkka-reef",
@@ -1396,7 +1422,8 @@
       "gridWidthM": 1070,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 20,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3268
     },
     {
       "id": "furana-thila",
@@ -1427,7 +1454,8 @@
       "gridWidthM": 420,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3268
     },
     {
       "id": "furana-south",
@@ -1446,7 +1474,8 @@
       "gridWidthM": 700,
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 46,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 732
     },
     {
       "id": "chicken-island-2",
@@ -1488,7 +1517,8 @@
       "gridWidthM": 650,
       "gridDepthMeanM": 25,
       "gridDepthMaxM": 37,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 732
     },
     {
       "id": "black-coral-reef",
@@ -1557,7 +1587,8 @@
       "gridWidthM": 830,
       "gridDepthMeanM": 31,
       "gridDepthMaxM": 44,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 471
     },
     {
       "id": "hans-hass-place",
@@ -1780,7 +1811,8 @@
       "gridWidthM": 3050,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2901
     },
     {
       "id": "madivaru",
@@ -1877,7 +1909,8 @@
       "gridWidthM": 3250,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 27,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3214
     },
     {
       "id": "kuda-thila",
@@ -1894,7 +1927,8 @@
       "gridWidthM": 3080,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 19,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3214
     },
     {
       "id": "eri-faru",
@@ -2023,7 +2057,8 @@
       "gridWidthM": 1480,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 21,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1874
     },
     {
       "id": "embudhoo-canyon",
@@ -2086,7 +2121,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 25,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 807
     },
     {
       "id": "dhigu-thila",
@@ -2105,7 +2141,8 @@
       "gridWidthM": 900,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 985
     },
     {
       "id": "miyaru-falhu",
@@ -2152,7 +2189,8 @@
       "gridWidthM": 770,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 741
     },
     {
       "id": "kandooma-caves",
@@ -2171,7 +2209,8 @@
       "gridWidthM": 640,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 741
     },
     {
       "id": "lhosfushi-kandu",
@@ -2196,7 +2235,8 @@
       "gridWidthM": 130,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 923
     },
     {
       "id": "sundune",
@@ -2260,7 +2300,8 @@
       "gridWidthM": 400,
       "gridDepthMeanM": 34,
       "gridDepthMaxM": 96,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 923
     },
     {
       "id": "ranikan",
@@ -2297,7 +2338,8 @@
       "gridWidthM": 3350,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3450
     },
     {
       "id": "kudarah",
@@ -2362,7 +2404,8 @@
       "gridWidthM": 720,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3450
     },
     {
       "id": "ramm-faru",
@@ -2413,7 +2456,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 753
     },
     {
       "id": "rannalhi-faru",
@@ -2430,7 +2474,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 28,
       "gridDepthMaxM": 60,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 492
     },
     {
       "id": "balcony",
@@ -2447,7 +2492,8 @@
       "gridWidthM": 1420,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1313
     },
     {
       "id": "vaagili-bodu-thila",
@@ -2466,7 +2512,8 @@
       "gridWidthM": 990,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 11,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 692
     },
     {
       "id": "vaagili-caves",
@@ -2485,7 +2532,8 @@
       "gridWidthM": 480,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 16,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 692
     },
     {
       "id": "rihiveli-wreck",
@@ -2515,7 +2563,8 @@
       "gridWidthM": 1750,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 352
     },
     {
       "id": "gangehi-kandu",
@@ -2697,7 +2746,8 @@
       "gridWidthM": 1560,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1509
     },
     {
       "id": "kandholhudhoo-thila",
@@ -2800,7 +2850,8 @@
       "gridWidthM": 4780,
       "gridDepthMeanM": 33,
       "gridDepthMaxM": 45,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4295
     },
     {
       "id": "enmas-thila",
@@ -2817,7 +2868,8 @@
       "gridWidthM": 2190,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 21,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2336
     },
     {
       "id": "bodu-thila-2",
@@ -2848,7 +2900,8 @@
       "gridWidthM": 2300,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 20,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2336
     },
     {
       "id": "thin-thila",
@@ -3023,7 +3076,8 @@
       "gridWidthM": 2300,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 54,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 805
     },
     {
       "id": "maagiri",
@@ -3051,7 +3105,8 @@
       "gridWidthM": 380,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 793
     },
     {
       "id": "kanuhuraa-corner",
@@ -3070,7 +3125,8 @@
       "gridWidthM": 1450,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 857
     },
     {
       "id": "fushifaru-kandu",
@@ -3110,7 +3166,8 @@
       "gridWidthM": 910,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1259
     },
     {
       "id": "fushifaru-corner",
@@ -3131,7 +3188,8 @@
       "gridWidthM": 1970,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 33,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1259
     },
     {
       "id": "fushifaru-giri",
@@ -3165,7 +3223,8 @@
       "gridWidthM": 590,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1038
     },
     {
       "id": "viligilivaru-thila",
@@ -3184,7 +3243,8 @@
       "gridWidthM": 1360,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 632
     },
     {
       "id": "dhigurah-thila",
@@ -3201,7 +3261,8 @@
       "gridWidthM": 4170,
       "gridDepthMeanM": 28,
       "gridDepthMaxM": 37,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "dhangethi-thila",
@@ -3218,7 +3279,8 @@
       "gridWidthM": 3480,
       "gridDepthMeanM": 33,
       "gridDepthMaxM": 40,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "thinfushi-ethere-thila",
@@ -3235,7 +3297,8 @@
       "gridWidthM": 4240,
       "gridDepthMeanM": 47,
       "gridDepthMaxM": 64,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "kudadhoo-etheru-faru",
@@ -3317,7 +3380,8 @@
       "gridWidthM": 1530,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 34,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1588
     },
     {
       "id": "madivaru-manta-reef",
@@ -3351,7 +3415,8 @@
       "gridWidthM": 1110,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 705
     },
     {
       "id": "rangali-outside",
@@ -3396,7 +3461,8 @@
       "gridWidthM": 5170,
       "gridDepthMeanM": 25,
       "gridDepthMaxM": 31,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4652
     },
     {
       "id": "pineapple-thila",
@@ -3466,7 +3532,8 @@
       "gridWidthM": 1250,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1206
     },
     {
       "id": "thundufushi-thila",
@@ -3483,7 +3550,8 @@
       "gridWidthM": 1250,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1206
     },
     {
       "id": "dega-thila-gondoli-thila",
@@ -3595,7 +3663,8 @@
       "gridWidthM": 680,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1044
     },
     {
       "id": "maamunagau",
@@ -3644,7 +3713,8 @@
       "gridWidthM": 1100,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 24,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1579
     },
     {
       "id": "fenfushi-giri",
@@ -3702,7 +3772,8 @@
       "gridWidthM": 1350,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 25,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 2181
     },
     {
       "id": "fugiri-thila",
@@ -3749,7 +3820,8 @@
       "gridWidthM": 910,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 904
     },
     {
       "id": "ifuru-uthuru-thila",
@@ -3932,7 +4004,8 @@
       "gridWidthM": 830,
       "gridDepthMeanM": 32,
       "gridDepthMaxM": 44,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1454
     },
     {
       "id": "eydhafushi",
@@ -4015,7 +4088,8 @@
       "gridWidthM": 800,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 828
     },
     {
       "id": "ohgali-haa",
@@ -4112,7 +4186,8 @@
       "gridWidthM": 790,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 743
     },
     {
       "id": "kings-corner",
@@ -4159,7 +4234,8 @@
       "gridWidthM": 1980,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 25,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 2138
     },
     {
       "id": "dolphin-corner",
@@ -4192,7 +4268,8 @@
       "gridWidthM": 450,
       "gridDepthMeanM": 7,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 601
     },
     {
       "id": "biledhoo-kandu",
@@ -4209,7 +4286,8 @@
       "gridWidthM": 1350,
       "gridDepthMeanM": 24,
       "gridDepthMaxM": 32,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1404
     },
     {
       "id": "fushi-kandu",
@@ -4226,7 +4304,8 @@
       "gridWidthM": 1140,
       "gridDepthMeanM": 27,
       "gridDepthMaxM": 34,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1246
     },
     {
       "id": "velavaru-thila",
@@ -4243,7 +4322,8 @@
       "gridWidthM": 2190,
       "gridDepthMeanM": 30,
       "gridDepthMaxM": 39,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2958
     },
     {
       "id": "lhohi-caves",
@@ -4290,7 +4370,8 @@
       "gridWidthM": 470,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 580
     },
     {
       "id": "mulaku-kandu",
@@ -4307,7 +4388,8 @@
       "gridWidthM": 150,
       "gridDepthMeanM": 5,
       "gridDepthMaxM": 5,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1029
     },
     {
       "id": "medhu-faru-kandu",
@@ -4347,7 +4429,8 @@
       "gridWidthM": 140,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 6,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1292
     },
     {
       "id": "veyvah-beyru",
@@ -4386,7 +4469,8 @@
       "gridWidthM": 1060,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 36,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1192
     },
     {
       "id": "muli-beyru",
@@ -4475,7 +4559,8 @@
       "gridWidthM": 1720,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 25,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1901
     },
     {
       "id": "nenge-kandu",
@@ -4494,7 +4579,8 @@
       "gridWidthM": 670,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 939
     },
     {
       "id": "thuvarudhekunu-kandu",
@@ -4519,7 +4605,8 @@
       "gridWidthM": 630,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 802
     },
     {
       "id": "rayvilla-wreck",
@@ -4631,7 +4718,8 @@
       "gridWidthM": 340,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 653
     },
     {
       "id": "maa-kandu-beyru",
@@ -4750,7 +4838,8 @@
       "gridWidthM": 430,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 553
     },
     {
       "id": "maabaidhoo-kandu",
@@ -4764,7 +4853,8 @@
       "gridWidthM": 820,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 19,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 428
     },
     {
       "id": "gaadhoo-faru",
@@ -4794,7 +4884,8 @@
       "gridWidthM": 120,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 8,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1490
     },
     {
       "id": "munnafushi-kandu",
@@ -4813,7 +4904,8 @@
       "gridWidthM": 1470,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1524
     },
     {
       "id": "olhugiri-kandu",
@@ -4832,7 +4924,8 @@
       "gridWidthM": 730,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 783
     },
     {
       "id": "dhiyamigili-corner",
@@ -4848,7 +4941,8 @@
       "gridWidthM": 1570,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 29,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1699
     },
     {
       "id": "vilingili-kandu",
@@ -4862,7 +4956,8 @@
       "gridWidthM": 390,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 586
     },
     {
       "id": "kooddoo-kandu",
@@ -4879,7 +4974,8 @@
       "gridWidthM": 540,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 473
     },
     {
       "id": "dhevana-thila",
@@ -4905,7 +5001,8 @@
       "gridWidthM": 1310,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 35,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 962
     },
     {
       "id": "kondey-kandu",
@@ -4920,7 +5017,8 @@
       "gridWidthM": 860,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 832
     },
     {
       "id": "dhandhoo-channel",
@@ -4935,7 +5033,8 @@
       "gridWidthM": 780,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 863
     },
     {
       "id": "dhandhoo-caves",
@@ -4961,7 +5060,8 @@
       "gridWidthM": 740,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 16,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 831
     },
     {
       "id": "mahadhoo",
@@ -4987,7 +5087,8 @@
       "gridWidthM": 840,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 963
     },
     {
       "id": "funadhoo-channel",
@@ -5055,7 +5156,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 667
     },
     {
       "id": "gemanafushi-canyon",
@@ -5161,7 +5263,8 @@
       "gridWidthM": 1900,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 31,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 966
     },
     {
       "id": "meradhoo-kandu",
@@ -5175,7 +5278,8 @@
       "gridWidthM": 1480,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 31,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1072
     },
     {
       "id": "meradhoo-thila",
@@ -5200,7 +5304,8 @@
       "gridWidthM": 160,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 16,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 166
     },
     {
       "id": "maafushi-beyru",
@@ -5236,7 +5341,8 @@
       "gridWidthM": 1280,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 20,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1553
     },
     {
       "id": "mofzaa-thila",

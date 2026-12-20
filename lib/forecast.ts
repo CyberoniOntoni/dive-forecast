@@ -123,19 +123,34 @@ export const HYDRAULIC_DEPTH_KINDS: readonly DepthKind[] = ["mean", "typical"];
 
 /**
  * The section a site hands the constriction factor. A published section goes in only when its depth is hydraulic,
- * so a stated maximum never sizes a channel. Without one, an "ok" crossing of the Rasheed (2021) bathymetry grid
- * sizes it: its gap width and mean depth. A "low" crossing never does. Without either the factor is 1.
+ * so a stated maximum channel depth never sizes a channel. Without one, an "ok" crossing of the Rasheed (2021) bathymetry
+ * grid sizes it: its gap width and mean depth. A "low" crossing never does. Without either, a width measured on the Atlas
+ * reef edges with the published dive depth sizes it (the owner's choice, 20 Dec 2026: the dive depth stands in for the
+ * floor the grid cannot see). Without any of these the factor is 1.
  */
 export function sectionInput(
   site: Pick<
     Site,
-    "channelWidthM" | "channelDepthM" | "channelDepthKind" | "gridWidthM" | "gridDepthMeanM" | "gridDepthConfidence"
+    | "channelWidthM"
+    | "channelDepthM"
+    | "channelDepthKind"
+    | "gridWidthM"
+    | "gridDepthMeanM"
+    | "gridDepthConfidence"
+    | "atlasWidthM"
+    | "atlasWidthConfidence"
+    | "gapWidthM"
+    | "diveMaxM"
   >,
 ): { channelWidthM?: number; channelDepthM?: number } {
   if (site.channelDepthKind != null && HYDRAULIC_DEPTH_KINDS.includes(site.channelDepthKind)) {
     return { channelWidthM: site.channelWidthM, channelDepthM: site.channelDepthM };
   }
   if (site.gridDepthConfidence === "ok") return { channelWidthM: site.gridWidthM, channelDepthM: site.gridDepthMeanM };
+  // A width measured reef edge to reef edge on the Atlas (a checked channel width, else the reef gap the site sits in)
+  // with the published dive depth (since model 46). The grid's own width is left out: its crossings are the doubtful ones.
+  const width = site.atlasWidthConfidence === "checked" ? site.atlasWidthM : site.gapWidthM;
+  if (width != null && site.diveMaxM != null) return { channelWidthM: width, channelDepthM: site.diveMaxM };
   return {};
 }
 
