@@ -149,8 +149,12 @@ export function sectionInput(
   if (site.gridDepthConfidence === "ok") return { channelWidthM: site.gridWidthM, channelDepthM: site.gridDepthMeanM };
   // A width measured reef edge to reef edge on the Atlas (a checked channel width, else the reef gap the site sits in)
   // with the published dive depth (since model 46). The grid's own width is left out: its crossings are the doubtful ones.
+  // A thila is dived shallower than the channel it stands in, so where the grid's mean floor reads deeper it is taken
+  // instead (owner, 20 Dec 2026); never the grid's deepest point, which on a doubtful crossing is often the ocean slope.
   const width = site.atlasWidthConfidence === "checked" ? site.atlasWidthM : site.gapWidthM;
-  if (width != null && site.diveMaxM != null) return { channelWidthM: width, channelDepthM: site.diveMaxM };
+  if (width != null && site.diveMaxM != null) {
+    return { channelWidthM: width, channelDepthM: Math.max(site.diveMaxM, site.gridDepthMeanM ?? 0) };
+  }
   return {};
 }
 
