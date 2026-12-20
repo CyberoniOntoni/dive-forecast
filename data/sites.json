@@ -2572,7 +2572,7 @@
       "lon": 72.733178,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "diveMaxM": 30,
-      "depthSourceUrl": "https://www.duikersgids.nl/en/dive-spots/gangehi-kandu",
+      "depthSourceUrl": "",
       "channelWidthM": 500,
       "channelDepthM": 25,
       "channelDepthKind": "max",
@@ -2588,7 +2588,9 @@
       "gridWidthM": 1440,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 19,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 260,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "kuda-giri-2",
@@ -3337,15 +3339,17 @@
       "id": "maamigili-kandu",
       "name": "Maamigili Kandu",
       "atollId": "south-ari",
-      "lat": 3.483304,
-      "lon": 72.845228,
+      "lat": 3.47543,
+      "lon": 72.84897,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "gridWidthM": 3520,
-      "gridDepthMeanM": 21,
-      "gridDepthMaxM": 46,
-      "gridDepthConfidence": "low"
+      "gridWidthM": 690,
+      "gridDepthMeanM": 8,
+      "gridDepthMaxM": 10,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 800,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "maamigili-faru",
@@ -3667,6 +3671,7 @@
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
       "siteTypeSource": "manual",
+      "flowFromSiteId": "maamigili-kandu",
       "gridWidthM": 680,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
@@ -4860,16 +4865,20 @@
       "id": "maabaidhoo-kandu",
       "name": "Maabaidhoo Kandu",
       "atollId": "laamu",
-      "lat": 2.02145,
-      "lon": 73.53703,
+      "lat": 2.01971,
+      "lon": 73.5333,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Maabaidhoo_Kandu/index.html",
       "siteType": "pass",
       "siteTypeSource": "derived",
-      "gridWidthM": 820,
-      "gridDepthMeanM": 13,
-      "gridDepthMaxM": 19,
+      "gridWidthM": 170,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
       "gridDepthConfidence": "low",
-      "gapWidthM": 428
+      "gapWidthM": 428,
+      "diveMaxM": 30,
+      "depthSourceUrl": "",
+      "atlasWidthM": 190,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "gaadhoo-faru",
@@ -5325,7 +5334,9 @@
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 16,
       "gridDepthConfidence": "low",
-      "gapWidthM": 166
+      "gapWidthM": 166,
+      "diveMaxM": 20,
+      "depthSourceUrl": ""
     },
     {
       "id": "maafushi-beyru",
