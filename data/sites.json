@@ -3365,8 +3365,7 @@
       "atlasWidthM": 800,
       "atlasWidthConfidence": "checked",
       "diveMaxM": 30,
-      "depthSourceUrl": "",
-      "gapWidthM": 1044
+      "depthSourceUrl": ""
     },
     {
       "id": "maamigili-faru",
@@ -3696,7 +3695,8 @@
       "gridWidthM": 680,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1044
     },
     {
       "id": "maamunagau",
@@ -5166,7 +5166,8 @@
       "gridWidthM": 840,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 963
     },
     {
       "id": "funadhoo-channel",
@@ -5180,8 +5181,7 @@
       "gridWidthM": 2110,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 27,
-      "gridDepthConfidence": "ok",
-      "gapWidthM": 963
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "park-thila",
