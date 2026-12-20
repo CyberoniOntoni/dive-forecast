@@ -2258,8 +2258,8 @@
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "atlasWidthM": 560,
-      "atlasWidthConfidence": "low",
+      "atlasWidthM": 590,
+      "atlasWidthConfidence": "checked",
       "siteType": "pass",
       "siteTypeSource": "manual",
       "gridWidthM": 320,
@@ -2282,7 +2282,9 @@
       "gridWidthM": 500,
       "gridDepthMeanM": 26,
       "gridDepthMaxM": 68,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 750,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "guraidhoo-corner",
@@ -3046,7 +3048,9 @@
       "gridWidthM": 470,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 460,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "felivaru-kandu",
@@ -3063,7 +3067,9 @@
       "gridWidthM": 670,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 460,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "nakolhu-giri",
@@ -3638,7 +3644,9 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 1110,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "dhigurah-arches",
@@ -4505,7 +4513,9 @@
       "gridWidthM": 140,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 7,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 1230,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "hakura-thila",
