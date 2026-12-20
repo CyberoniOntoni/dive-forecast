@@ -22,7 +22,7 @@ subcell fields are built whole, so a 50 m grid of a big atoll needs several GB o
     GEBCO 2026 seaward profiles (data/seaward-floor.json) where they are deeper.
   * Every dive site (data/sites.json) is a depth point: thilas and giris rise to their top depth (diveTopM, then a
     looked-up top, then 10 m for a thila and 3 m for a giri), walls and corners reach their dive max depth, and a
-    pass that no rim opening lists gets its own sill.
+    channel pin no rim opening lists lends the open water round it the owner's depth, if any (pins add no opening).
   * Bed roughness: Allen Coral Atlas bottom types (public/overlays/bottom-types), a Manning value for each, reef
     flats at least MANNING_FLAT.
 Neighbouring atolls inside the domain are included with their own lagoons and reefs.
@@ -379,12 +379,16 @@ def build(run, dx, cache, log=print):
         else:
             sill[i0:i1, j0:j1][m] = s
         mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
-    # A pass, corner or channel thila that no rim opening lists gets its own sill disc.
+    # Channels drive the flow, dive-site pins never add an opening: a pin no rim opening lists only lends the open
+    # water round it (never reef) the owner's own depth for that channel, where there is one.
     listed = {sid for o in mouths for sid in o["sites"]}; extra = []
     for st in cat["sites"]:
-        if st["id"] in listed or st["siteType"] not in ("pass", "corner", "channel-thila") or not in_domain(dom, st["lat"], st["lon"]):
+        if st["id"] in listed or not in_domain(dom, st["lat"], st["lon"]):
             continue
-        s_, src = data.sill_for([st["id"]], sites_by_id, cfg)
+        own = data.owner_depth(st["id"], sites_by_id, cfg)
+        if not own:
+            continue
+        s_, src = own
         D = site_disc(fy, fx, *g.px(st["lat"], st["lon"], d), 250 / d)
         if D is None:
             continue
@@ -417,6 +421,8 @@ def build(run, dx, cache, log=print):
             points.append({"id": st["id"], "kind": "pinnacle", "topM": top, "source": src})
             continue
         mx = st.get("diveMaxM") or w.get("maxM")
+        if st.get("diveMaxM") and st.get("depthSourceUrl") == "" and st["siteType"] in ("outer-reef", "strait-wall"):
+            mx = w.get("maxM")  # the owner's 30 m on an outer wall is display only: the wall drops to 100 m and more
         if mx and st["siteType"] in ("outer-reef", "corner", "strait-wall", "lagoon"):
             D = site_disc(fy, fx, cx, cy, SITE_DISC_M / d)
             if D is None:
@@ -430,7 +436,7 @@ def build(run, dx, cache, log=print):
             points.append({"id": st["id"], "kind": "sampled only"})
     rec["sitePoints"] = points
     used["data/sites.json"] = (f"{sum(p['kind'] == 'pinnacle' for p in points)} pinnacles, {sum(p['kind'] == 'reaches' for p in points)} wall or"
-                               f" slope depths, {len(extra)} pass sills not on an opening, {len(points)} sites in the domain")
+                               f" slope depths, {len(extra)} owner depths at pins not on an opening, {len(points)} sites in the domain")
     del deepenable
 
     # Bed roughness from the bottom-type map.

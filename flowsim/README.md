@@ -49,7 +49,8 @@ what it took from each one.
   15 to 20 m, so they aren't used for the floor.
 * Atoll outlines and lagoon floor elsewhere: `data/rims.json`, terrain tiles (GEBCO class), held at least the lagoon
   depth in `channel_depths.json` or `data/sites.json`.
-* Rim openings (`data/openings.json`): sill depth from your depths first (`channel_depths.json`), then a published
+* Rim openings (`data/openings.json`): sill depth from your depths first (`channel_depths.json`, then the depths you gave that
+  `data/sites.json` keeps as a pass's dive max with no source link, such as Vodamula, Mobula and Viligili), then a published
   section (on the site, or the channel table in `data/sites.json`), a least depth from the old NGA Pub. 173 sailing
   directions (`pub173.json`: 39 passes tied by hand to a gap, the passes it couldn't place listed with why), the
   bathymetry grid's sill where it is 20 m or deeper (the deepest way across the rim within the gap, `grid_sills.json`;
@@ -58,8 +59,9 @@ what it took from each one.
   on the web (`looked_up.json`, with its source), a pass's dive max depth, the grid's sill when it is under 10 m (a
   reef-top gap the satellite sees clearly), else 30 m. Grid sills between 10 and 20 m are left out: that is where the
   satellite depths stop, and your Kondey, Dhandhoo, Gemanafushi and Kooddoo read 14 to 17 m on the grid against your
-  27 to 33 m. A pass that no opening lists
-  gets its own sill. Where the chart's least depth and another measured depth for the same pass differ (Kooddoo
+  27 to 33 m. Channels drive the flow and
+  dive-site pins never add an opening: a channel pin that no opening lists only lends the open water round it your
+  depth for it, where you gave one (never cutting reef). The 30 m you gave outer walls is display only here too. Where the chart's least depth and another measured depth for the same pass differ (Kooddoo
   24 m and 33 m, Embudu 20 m and 30 m, Addu's Maa Kandu 12.2 m and a 20 m dive), both are kept: the shallower is the
   crest where the fairway crosses the rim, the floor drops to the deeper one along the channel over half the
   opening's width, and rises back to the crest depth at the gap's edges.

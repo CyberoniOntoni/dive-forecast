@@ -89,12 +89,28 @@ def channel_table():
     return {_norm(c["name"]): c for c in catalog().get("channels", []) if c.get("depthM")}
 
 
+CHANNEL_TYPES = ("pass", "channel-thila", "corner")
+
+
+def owner_depth(sid, sites_by_id, cfg):
+    """The owner's own depth for a channel: channel_depths.json first, then the catalog's owner-given dive depth
+    (diveMaxM with an empty depthSourceUrl on a pass, corner or channel thila, as data/sites.json stores what the
+    owner said). Returns (depth, source) or None."""
+    if sid in cfg["sills"]:
+        return float(cfg["sills"][sid]["depthM"]), f"owner ({sid})"
+    s = sites_by_id.get(sid, {})
+    if s.get("diveMaxM") and s.get("depthSourceUrl") == "" and s.get("siteType") in CHANNEL_TYPES and not s.get("flowFromSiteId"):
+        return float(s["diveMaxM"]), f"owner, catalog ({sid})"
+    return None
+
+
 def sill_for(site_ids, sites_by_id, cfg, opening=None):
     """Sill depth for a rim opening and where it came from, best source first."""
-    owner = cfg["sills"]; web = looked_up(); chans = channel_table()
+    web = looked_up(); chans = channel_table()
     for sid in site_ids:
-        if sid in owner:
-            return float(owner[sid]["depthM"]), f"owner ({sid})"
+        o = owner_depth(sid, sites_by_id, cfg)
+        if o:
+            return o
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
         if s.get("channelDepthM") and s.get("channelDepthKind") in ("mean", "typical", "range") and s["channelDepthM"] <= 80:
@@ -118,7 +134,7 @@ def sill_for(site_ids, sites_by_id, cfg, opening=None):
             return float(web[sid]["sillM"]), f"looked up ({sid})"
     for sid in site_ids:
         s = sites_by_id.get(sid, {})
-        if s.get("diveMaxM") and s.get("siteType") in ("pass", "channel-thila", "corner"):
+        if s.get("diveMaxM") and s.get("siteType") in CHANNEL_TYPES:
             return float(min(s["diveMaxM"], 40)), f"dive max depth ({sid})"
     if gs and gs.get("sillM") is not None and gs["sillM"] < GRID_SHALLOW_TRUST_M:
         return float(gs["sillM"]), f"bathymetry grid (Rasheed 2021, satellite, shallow gap {gs['sillM']:g} m)"
@@ -147,9 +163,9 @@ def bed_for(site_ids, sites_by_id, cfg, opening):
     bottom is not flat. Returns (crest, bed, source) with the shallower as the sill crest on the fairway and the
     deeper as the channel bed off the crest, or None. A dive max counts only when deeper than the chart (divers
     went below the least depth); a satellite crossing never does (it cannot see past about 20 m). Your own depth
-    (channel_depths.json) beats the chart outright: then the pass has one depth, yours, and this returns None."""
+    (channel_depths.json, or an owner-given depth in the catalog) beats the chart outright: then the pass has one depth, yours, and this returns None."""
     p = chart_for(opening)
-    if not p or any(sid in cfg["sills"] for sid in site_ids):
+    if not p or any(owner_depth(sid, sites_by_id, cfg) for sid in site_ids):
         return None
     other = None
     web = looked_up(); chans = channel_table()
@@ -162,7 +178,7 @@ def bed_for(site_ids, sites_by_id, cfg, opening):
             other = (float(c["depthM"]), f"published channel table ({c['id']})")
         elif web.get(sid, {}).get("sillM"):
             other = (float(web[sid]["sillM"]), f"looked up ({sid})")
-        elif s.get("diveMaxM") and s.get("siteType") in ("pass", "channel-thila", "corner") and min(s["diveMaxM"], 40) > p["sillM"]:
+        elif s.get("diveMaxM") and s.get("siteType") in CHANNEL_TYPES and min(s["diveMaxM"], 40) > p["sillM"]:
             other = (float(min(s["diveMaxM"], 40)), f"dive max depth ({sid})")
         if other:
             break
