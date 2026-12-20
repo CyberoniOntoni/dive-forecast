@@ -4975,7 +4975,9 @@
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 15,
       "gridDepthConfidence": "low",
-      "gapWidthM": 586
+      "gapWidthM": 586,
+      "diveMaxM": 34,
+      "depthSourceUrl": ""
     },
     {
       "id": "kooddoo-kandu",
@@ -5079,7 +5081,9 @@
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 16,
       "gridDepthConfidence": "low",
-      "gapWidthM": 831
+      "gapWidthM": 831,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "mahadhoo",

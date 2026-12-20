@@ -72,7 +72,7 @@ export type Site = {
   diveTopM?: number;
   /** Dive maximum, metres: published, or set by the diver who added the pin. Display only; never a speed input. */
   diveMaxM?: number;
-  /** Source for the published dive top and maximum. */
+  /** Source for the published dive top and maximum. "": the owner's own knowledge, with no page to link (as with sourceUrl). */
   depthSourceUrl?: string;
   /** Published channel width, metres. Used for hydrodynamic pass constriction modeling. */
   channelWidthM?: number;
