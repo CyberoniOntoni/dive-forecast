@@ -57,7 +57,7 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
       expect(Math.abs(mean)).toBeLessThanOrEqual(0.05 * Math.max(swing, 1e-6));
       const owners = new Set(outlineAtolls(atoll).map((owner) => owner.id));
       const channels = catalog.sites.filter((site) => owners.has(site.atollId) && crossesRim(site, catalog.sites)).map((site) => site.id);
-      const opened = new Set(sources.flatMap((source) => source.siteId ?? []));
+      const opened = new Set(sources.flatMap((source) => source.siteIds ?? source.siteId ?? []));
       for (const id of channels) expect(opened.has(id)).toBe(true);
     },
   );

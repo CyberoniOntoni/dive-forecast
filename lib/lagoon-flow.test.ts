@@ -5,6 +5,7 @@ import { nowcastGlance } from "./nowcast-glance";
 import {
   CHANNEL_WEIGHT_KM,
   channelWeights,
+  gapSources,
   GRID_FLOOR_LIMIT_M,
   LAGOON_REF_DEPTH_M,
   lagoonDepthFactor,
@@ -301,5 +302,35 @@ describe("channelWeights", () => {
       bands.add(hour.strength);
     });
     expect(bands.size).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("gapSources", () => {
+  // A square outline round 4.0-4.2 N, 73.0-73.2 E; no ring series, so only the pinned gaps and loose pins open.
+  const rim: RimRing = [
+    [4.0, 73.0],
+    [4.0, 73.2],
+    [4.2, 73.2],
+    [4.2, 73.0],
+    [4.0, 73.0],
+  ];
+  const ring: AtollRing = { samples: [], series: [], level: [] };
+  const flow = (value: number) => new Map([["2026-12-20T10:00", value]]);
+  const pin = (id: string, lat: number, lon: number, value: number) => ({ source: { lat, lon, weightKm: 2, flow: flow(value), siteId: id } });
+  const gap = { lat: 4.0, lon: 73.1, widthM: 400, wayId: "w", atollIds: ["x"] };
+
+  it("counts a gap once by its width, however many dive sites sit in it, on their mean flow", () => {
+    const sources = gapSources([gap], rim, ring, [pin("a", 4.0, 73.1, 0.2), pin("b", 4.001, 73.1005, 0.4)]);
+    expect(sources).toHaveLength(1);
+    expect(sources[0].weightKm).toBeCloseTo(0.4);
+    expect(sources[0].flow.get("2026-12-20T10:00")).toBeCloseTo(0.3);
+    expect(sources[0].siteIds).toEqual(["a", "b"]);
+  });
+
+  it("leaves a sill to the rim, and lets a pin by no gap stand for its measured channel", () => {
+    const sources = gapSources([{ ...gap, reefFlatBridges: true }], rim, ring, [{ ...pin("c", 4.1, 73.2, 0.5), widthM: 300 }]);
+    expect(sources).toHaveLength(1);
+    expect(sources[0].siteId).toBe("c");
+    expect(sources[0].weightKm).toBeCloseTo(0.3);
   });
 });

@@ -35,7 +35,7 @@ describe("a lagoon two atolls share", () => {
     expect(outlineAtolls(north).map((atoll) => atoll.id).sort()).toEqual(["north-ari", "south-ari"]);
     const channelsOf = (atollId: string) =>
       catalog.sites.filter((site) => site.atollId === atollId && crossesRim(site, catalog.sites)).map((site) => site.id);
-    const opened = new Set((await lagoonSources(north, catalog.sites, { wait: true })).flatMap((source) => source.siteId ?? []));
+    const opened = new Set((await lagoonSources(north, catalog.sites, { wait: true })).flatMap((source) => source.siteIds ?? source.siteId ?? []));
     // Before, North Ari's lagoon sites saw only North Ari's channels, while the map's flow layer joined both.
     expect(channelsOf("south-ari").length).toBeGreaterThan(0);
     for (const id of [...channelsOf("north-ari"), ...channelsOf("south-ari")]) expect(opened.has(id)).toBe(true);
@@ -45,7 +45,7 @@ describe("a lagoon two atolls share", () => {
     const catalog = readCatalog();
     const baa = catalog.atolls.find((atoll) => atoll.id === "baa")!;
     expect(outlineAtolls(baa)).toEqual([baa]);
-    const opened = (await lagoonSources(baa, catalog.sites, { wait: true })).flatMap((source) => source.siteId ?? []);
+    const opened = (await lagoonSources(baa, catalog.sites, { wait: true })).flatMap((source) => source.siteIds ?? source.siteId ?? []);
     const atollOf = new Map(catalog.sites.map((site) => [site.id, site.atollId]));
     expect(opened.length).toBeGreaterThan(0);
     expect(opened.every((id) => atollOf.get(id) === "baa")).toBe(true);
