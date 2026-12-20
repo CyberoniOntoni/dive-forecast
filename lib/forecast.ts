@@ -136,6 +136,7 @@ export function sectionInput(
     | "channelDepthKind"
     | "gridWidthM"
     | "gridDepthMeanM"
+    | "gridDepthMaxM"
     | "gridDepthConfidence"
     | "atlasWidthM"
     | "atlasWidthConfidence"
@@ -150,12 +151,26 @@ export function sectionInput(
   // A width measured reef edge to reef edge on the Atlas (a checked channel width, else the reef gap the site sits in)
   // with the published dive depth (since model 46). The grid's own width is left out: its crossings are the doubtful ones.
   // A thila is dived shallower than the channel it stands in, so where the grid's mean floor reads deeper it is taken
-  // instead (owner, 20 Dec 2026); never the grid's deepest point, which on a doubtful crossing is often the ocean slope.
+  // instead (owner, 20 Dec 2026), but only from a crossing of this channel: one that stays off the ocean slope and
+  // matches the measured width (`gridFloorFits`); the grid's deepest point never.
   const width = site.atlasWidthConfidence === "checked" ? site.atlasWidthM : site.gapWidthM;
   if (width != null && site.diveMaxM != null) {
-    return { channelWidthM: width, channelDepthM: Math.max(site.diveMaxM, site.gridDepthMeanM ?? 0) };
+    const floor = gridFloorFits(site, width) ? (site.gridDepthMeanM ?? 0) : 0;
+    return { channelWidthM: width, channelDepthM: Math.max(site.diveMaxM, floor) };
   }
   return {};
+}
+
+/** Deepest point of a crossing past which it has run onto the ocean slope (as `npm run channel-depths` tags it). */
+const GRID_OCEAN_SLOPE_M = 50;
+/** Largest share a crossing's width may be off the measured width and still be the same gap. */
+const GRID_WIDTH_MISMATCH = 0.35;
+
+/** Whether a site's grid crossing is of its own channel: off the ocean slope and within 35% of the measured width. */
+function gridFloorFits(site: Pick<Site, "gridWidthM" | "gridDepthMaxM">, widthM: number): boolean {
+  const { gridWidthM, gridDepthMaxM } = site;
+  if (gridWidthM == null || gridDepthMaxM == null || !(widthM > 0)) return false;
+  return gridDepthMaxM <= GRID_OCEAN_SLOPE_M && Math.abs(gridWidthM - widthM) / widthM <= GRID_WIDTH_MISMATCH;
 }
 
 export function constrictionFactor(channelWidthM?: number, channelDepthM?: number): number {

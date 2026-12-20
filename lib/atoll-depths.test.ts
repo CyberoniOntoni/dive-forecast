@@ -40,9 +40,12 @@ describe("catalog depths", () => {
     expect(sectionInput({ ...atlas, atlasWidthConfidence: "checked" })).toEqual({ channelWidthM: 620, channelDepthM: 30 });
     expect(sectionInput({ ...atlas, atlasWidthConfidence: "low" })).toEqual({ channelWidthM: 480, channelDepthM: 30 });
     expect(sectionInput({ gapWidthM: 480 })).toEqual({});
-    // A thila dived shallower than the grid's mean floor takes the floor; never the grid's deepest point.
-    const thila = { diveMaxM: 16, gapWidthM: 805, gridDepthMeanM: 18, gridDepthMaxM: 54 };
-    expect(sectionInput(thila)).toEqual({ channelWidthM: 805, channelDepthM: 18 });
+    // A thila dived shallower than the grid's mean floor takes the floor, when the crossing is of its own channel.
+    const thila = { diveMaxM: 14, gapWidthM: 1900, gridWidthM: 1720, gridDepthMeanM: 19, gridDepthMaxM: 25 };
+    expect(sectionInput(thila)).toEqual({ channelWidthM: 1900, channelDepthM: 19 });
+    // Not when the crossing ran onto the ocean slope, or across a different gap; the deepest point never counts.
+    expect(sectionInput({ ...thila, gridDepthMaxM: 60 })).toEqual({ channelWidthM: 1900, channelDepthM: 14 });
+    expect(sectionInput({ ...thila, gridWidthM: 2600 })).toEqual({ channelWidthM: 1900, channelDepthM: 14 });
     // A published hydraulic section and an ok grid crossing still come first.
     expect(sectionInput({ ...atlas, gridDepthConfidence: "ok" })).toEqual({ channelWidthM: 300, channelDepthM: 12 });
   });
