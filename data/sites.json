@@ -3365,7 +3365,8 @@
       "atlasWidthM": 800,
       "atlasWidthConfidence": "checked",
       "diveMaxM": 30,
-      "depthSourceUrl": ""
+      "depthSourceUrl": "",
+      "gapWidthM": 1044
     },
     {
       "id": "maamigili-faru",
@@ -3695,8 +3696,7 @@
       "gridWidthM": 680,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low",
-      "gapWidthM": 1044
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maamunagau",
@@ -5073,7 +5073,7 @@
       "gridWidthM": 1310,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 35,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 962,
       "diveMaxM": 40,
       "depthSourceUrl": "https://divebooker.com/nilandhoo-kandu-baz14210"
@@ -5166,8 +5166,7 @@
       "gridWidthM": 840,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low",
-      "gapWidthM": 963
+      "gridDepthConfidence": "low"
     },
     {
       "id": "funadhoo-channel",
@@ -5181,7 +5180,8 @@
       "gridWidthM": 2110,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 27,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 963
     },
     {
       "id": "park-thila",
@@ -5346,7 +5346,7 @@
       "gridWidthM": 1900,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 31,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 966,
       "diveMaxM": 45,
       "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Hootu_Kandu/index.html"
@@ -5363,7 +5363,7 @@
       "gridWidthM": 1480,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 31,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 1072,
       "diveMaxM": 50,
       "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Meradhoo_Kandu/index.html"
@@ -5436,7 +5436,7 @@
       "gridWidthM": 1280,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 20,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 1553,
       "diveMaxM": 40,
       "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Kaadedhdhoo_Kandu/index.html"

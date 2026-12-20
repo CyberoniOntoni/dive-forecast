@@ -22,9 +22,14 @@ function main(): void {
   const write = process.argv.includes("--write");
   const catalog = readCatalog();
   const openings = (JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "openings.json"), "utf8")) as { openings: Opening[] }).openings;
+  // A gap that names a follower (flowFromSiteId) belongs to the channel it follows, whose forecast it shows.
+  const owner = new Map(catalog.sites.map((site) => [site.id, site.flowFromSiteId ?? site.id]));
   const widths = new Map<string, number>();
   for (const gap of openings) {
-    for (const id of gap.sites ?? []) widths.set(id, Math.min(widths.get(id) ?? Infinity, gap.widthM));
+    for (const named of gap.sites ?? []) {
+      const id = owner.get(named) ?? named;
+      widths.set(id, Math.min(widths.get(id) ?? Infinity, gap.widthM));
+    }
   }
   const channel = new Set(
     catalog.sites

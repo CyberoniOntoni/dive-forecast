@@ -19,7 +19,9 @@ MIN_GAP_M = 100
 SEARCH_STEPS = 50
 TURNS_DEG = range(-60, 61, 5)
 # A pin on the outer slope at a pass mouth crosses only open water: step the crossing inward along the bearing, up to
-# this far, until one closes on reef both sides. A crossing at the pin itself is always kept when it closes.
+# this far, until one closes on reef both sides. Each length is tried at every step before the next length: a narrow
+# gap just inside the pass is the channel more often than a crossing 6 km long at the pin, which runs onto the ocean
+# slope or across open lagoon (tried 20 Dec 2026: pin first at both lengths gave 3-7 km crossings at 10 sites).
 INWARD_STEPS_M = range(0, 1501, 250)
 BOX_DEG = 0.075
 M_PER_DEG_LAT = 111_320
