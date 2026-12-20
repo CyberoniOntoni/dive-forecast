@@ -5118,6 +5118,7 @@
       "sourceUrl": "",
       "siteType": "corner",
       "siteTypeSource": "manual",
+      "flowFromSiteId": "funadhoo-channel",
       "gridWidthM": 840,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
