@@ -72,7 +72,7 @@ export type Site = {
   diveTopM?: number;
   /** Dive maximum, metres: published, or set by the diver who added the pin. Display only; never a speed input. */
   diveMaxM?: number;
-  /** Source for the published dive top and maximum. */
+  /** Source for the published dive top and maximum. "": the owner's own knowledge, with no page to link (as with sourceUrl). */
   depthSourceUrl?: string;
   /** Published channel width, metres. Used for hydrodynamic pass constriction modeling. */
   channelWidthM?: number;
@@ -83,12 +83,17 @@ export type Site = {
   /** Source for the published channel width and depth. */
   channelSourceUrl?: string;
   /**
-   * Channel width measured on the Allen Coral Atlas geomorphic map (`npm run channel-widths`), metres.
-   * Not a published section: the constriction factor never reads it.
+   * Channel width measured on the Allen Coral Atlas geomorphic map (`npm run channel-widths`), metres. A "checked"
+   * width with the published dive depth sizes a channel that has no published section or `ok` grid crossing (sectionInput).
    */
   atlasWidthM?: number;
   /** "checked": the gap was confirmed on the Atlas satellite mosaic. "low": it crosses the channel at a slant or a broken reef edge. */
   atlasWidthConfidence?: "checked" | "low";
+  /**
+   * The narrowest reef gap in data/openings.json that names this site, reef edge to reef edge on the Atlas outlines
+   * (`npm run gap-widths -- --write`), metres. Sizes a channel with the dive depth when there is no checked Atlas width.
+   */
+  gapWidthM?: number;
   /**
    * Channel crossing on the Rasheed et al. (2021) Maldives bathymetry grid (`npm run channel-depths`):
    * gap width, mean and deepest depth across it, metres. Not a published section: the constriction factor never reads them.
@@ -101,6 +106,18 @@ export type Site = {
    * deeper), or the crossing found the wrong gap.
    */
   gridDepthConfidence?: "ok" | "low";
+  /**
+   * Lagoon floor round a lagoon site on the Rasheed et al. (2021) grid (`npm run lagoon-depths`): the median depth of
+   * the cells deeper than 5 m within 1 km, metres. The lagoon model reads it (lagoonDepthFactor), counting a reading
+   * under 20 m as 20 m, since the grid's satellite depths stop there.
+   */
+  gridFloorDepthM?: number;
+  /**
+   * Seabed off an outer wall on the Rasheed et al. (2021) grid (`npm run wall-depths`): the median depth 100-500 m
+   * seaward of the pin, 250 m either side along the reef, metres. Catalog data: the forecast never reads it. The grid
+   * interpolates sparse chart soundings there, so it shows a slope where the real wall drops near vertically.
+   */
+  gridSeabedDepthM?: number;
   /** Channel records that bear on this site but are not its section. Catalog data: the factor never reads them. */
   channelLeads?: ChannelLead[];
   /**

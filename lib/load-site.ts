@@ -21,14 +21,18 @@ import {
   balancedSources,
   channelSource,
   channelWeights,
+  gapSources,
+  lagoonDepthFactor,
   lagoonHours,
   lagoonSink,
+  rimLessGaps,
   openRimSources,
   rimSources,
   type LagoonSink,
   type LagoonSource,
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
+import { readOpenings } from "./openings";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -192,20 +196,27 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
       }),
     );
     const loadedChannels = fetched.filter((item) => item != null);
-    // Dive sites in one channel share its weight, so a channel counts once however many pins it has. Shared among
-    // the pins that loaded, so a pin still fetching does not take part of its channel's weight with it.
-    const weights = channelWeights(loadedChannels.map((item) => item.channel));
     // The rim leaks over reef flats and through gaps, not through islands (openRimSources).
     // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level, so no head across it.
-    const porous = rimSources(ring, canonical.flowOnly ? Infinity : undefined);
+    const headTau = canonical.flowOnly ? Infinity : undefined;
+    const porous = rimSources(ring, headTau);
+    // Each pin's own net flow, as its channel forecast reads it.
+    const pinned = loadedChannels.map((item) => ({
+      source: channelSource(item.channel, item.hours, item.deg, item.noHead ? undefined : ring.level),
+      widthM: item.channel.atlasWidthConfidence === "checked" ? item.channel.atlasWidthM : item.channel.gapWidthM,
+    }));
+    // The reef gaps are the channel openings, each once by its width; the pins only say what their gap does
+    // (gapSources). With no outline, the pins stand for their channels, one shared weight per channel (channelWeights).
+    const wayId = rimWayId(canonical);
+    const weights = channelWeights(pinned.map((item) => item.source));
+    const channelOpenings = rim
+      ? gapSources(readOpenings().filter((opening) => opening.wayId === wayId), rim, ring, pinned, headTau)
+      : pinned.map((item, index) => ({ ...item.source, weightKm: weights[index] }));
     // The water that comes in must go out over a tide or two: the lagoon sets up until it does (balancedSources).
     // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
-    const sources = balancedSources([
-      ...(rim ? openRim(canonical.id, porous, rim) : porous),
-      ...loadedChannels.map((item, index) =>
-        channelSource(item.channel, item.hours, item.deg, item.noHead ? undefined : ring.level, weights[index]),
-      ),
-    ]);
+    // Each gap's width comes off the rim beside it, so a stretch counts once, as reef flat or as gap (rimLessGaps).
+    const rimOpenings = rim ? rimLessGaps(openRim(canonical.id, porous, rim), channelOpenings) : porous;
+    const sources = balancedSources([...rimOpenings, ...channelOpenings]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources, reads });
     return { sources, reads };
   })().finally(() => lagoonLoading.delete(flightKey));
@@ -279,7 +290,7 @@ async function lagoonLoad(
     const level = residual[index];
     return level == null ? [] : [{ time: hour.time, levelM: level }];
   });
-  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg);
+  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM));
   return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg };
 }
 

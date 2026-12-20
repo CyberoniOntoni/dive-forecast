@@ -84,8 +84,9 @@ export function nowcastInputs(sites: readonly Site[], stamped = true): NowcastIn
 }
 
 /**
- * Site fields the forecast never reads: what the site page shows about it (texts, photos, depths, their sources) and
- * who added it. Left out of the stamp, so an approved edit of the site's text does not make its nowcast again.
+ * Site fields the forecast never reads: what the site page shows about it (texts, photos, the top of the dive, sources)
+ * and who added it. The dive's deepest point is not one: it sizes a channel measured on the Atlas (sectionInput).
+ * Left out of the stamp, so an approved edit of the site's text does not make its nowcast again.
  * sourceUrl stays: "user" marks a diver's pin, which the bearing and drift lenders read. A field missing here only
  * costs a rebuild; one the forecast reads must never be added.
  */
@@ -94,7 +95,6 @@ const DISPLAY_ONLY = new Set<string>([
   "addedBy",
   "addedAt",
   "diveTopM",
-  "diveMaxM",
   "depthSourceUrl",
   "channelSourceUrl",
   "channelLeads",
@@ -103,6 +103,7 @@ const DISPLAY_ONLY = new Set<string>([
   "description",
   "howToDive",
   "photos",
+  "gridSeabedDepthM",
 ] satisfies (keyof Site)[]);
 
 /** JSON.stringify's replacer for a site's stamp: its own display-only fields left out. */

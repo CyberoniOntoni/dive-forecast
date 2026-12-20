@@ -1,5 +1,6 @@
 import { ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, LAGOON_BANDS, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, channelWeights, gapSources, LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimLessGaps, rimSources, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { readOpenings } from "../lib/openings";
 import { readIslands } from "../lib/islands";
 import { seawardPoint } from "../lib/marine";
 import { seawardKmFor } from "../lib/seaward-floor";
@@ -15,16 +16,20 @@ import { limited, longTidedSeries } from "./long-series";
  *
  *   npm run lagoon-calibrate
  *
- * For each atoll: the porous rim from its ring points and each channel dive site as an extra opening, then the
- * lagoon current at every lagoon site, hour by hour. For a sweep of CHANNEL_WEIGHT_KM it prints:
+ * For each atoll: the porous rim from its ring points and the channel openings, then the lagoon current at every
+ * lagoon site, hour by hour. For the openings before model 46 (each channel pin group CHANNEL_WEIGHT_KM on top of the
+ * rim) and the app's own since (the reef gaps by width, taken off the rim beside them: gapSources, rimLessGaps) it prints:
  * 1. turns per day along each site's main axis (the tide should turn it);
  * 2. whether sites across one lagoon point different ways at once, and whether thilas near the rim run away from
  *    it on the flood;
  * 3. whether the 99-day mean flow crosses the lagoon with the season's drift (eastward in the SW monsoon);
- * 4. the spread of the flow index, to set LAGOON_BANDS, and the thilas near channels.
+ * 4. the spread of the flow index, to set LAGOON_BANDS, and the thilas near channels;
+ * 5. for the app's openings, the bands that give each band the share of hours the old openings gave at LAGOON_BANDS
+ *    (the bands the owner checked on the old openings, carried over to the new ones).
  * Reads and fills the same long-series cache as strength-calibrate.
  */
-const WEIGHTS = [0, 2, 5, 10];
+/** The openings compared: before model 46, and the app's own. */
+const MODES = ["pins", "gaps"] as const;
 /** LAGOON_TAU=Infinity switches the head across the atoll off for the openings, to see what drives the flow. */
 const TAU = process.env.LAGOON_TAU ? Number(process.env.LAGOON_TAU) : undefined;
 const KM_PER_DEG_LAT = 110.57;
@@ -35,6 +40,8 @@ type Atoll = {
   ring: AtollRing;
   /** The atoll's outline, so its rim openings lose the stretches islands close (openRimSources), as in the app. */
   rim: RimRing;
+  /** The outline's reef gaps (data/openings.json), for the app's openings. */
+  wayId: string;
   sinks: Map<string, LagoonSink>;
   lagoon: Site[];
   channels: { site: Site; bearing: number; hours: MarineHour[] }[];
@@ -81,7 +88,7 @@ async function loadAtolls(): Promise<Atoll[]> {
       )
     ).filter((item): item is Atoll["channels"][number] => item != null);
     const sinks = new Map(lagoon.map((site) => [site.id, lagoonSink(site, rim)]));
-    atolls.push({ id: atoll.id, ring, rim, sinks, lagoon, channels });
+    atolls.push({ id: atoll.id, ring, rim, wayId: rimWayId(atoll), sinks, lagoon, channels });
   }
   return atolls;
 }
@@ -101,7 +108,9 @@ async function main(): Promise<void> {
   const islands = readIslands().map((island) => island.ring);
   const sites = atolls.reduce((sum, atoll) => sum + atoll.lagoon.length, 0);
   console.log(`${atolls.length} atolls, ${sites} lagoon sites, ${atolls.reduce((s, a) => s + a.channels.length, 0)} channels.\n`);
-  for (const weight of WEIGHTS) {
+  const oldShares: number[] = [];
+  const openings = readOpenings();
+  for (const mode of MODES) {
     const turns: number[] = [];
     const coherence: number[] = [];
     let awayHits = 0;
@@ -112,15 +121,26 @@ async function main(): Promise<void> {
     const peaks: number[] = [];
     const nearChannel: string[] = [];
     for (const atoll of atolls) {
-      const channelKm = channelWeights(atoll.channels.map((item) => item.site), weight);
-      // Balanced as lagoonSources balances them (model 39).
-      const sources: LagoonSource[] = balancedSources([
-        ...openRimSources(rimSources(atoll.ring, TAU), atoll.rim, islands),
-        // Pins in one channel share its weight, as in lib/load-site.ts.
-        ...atoll.channels.map((item, index) =>
-          channelSource(item.site, item.hours, item.bearing, atoll.ring.level, channelKm[index], TAU),
-        ),
-      ]);
+      const porous = openRimSources(rimSources(atoll.ring, TAU), atoll.rim, islands);
+      let sources: LagoonSource[];
+      if (mode === "pins") {
+        // Before model 46: pins in one channel share CHANNEL_WEIGHT_KM, on top of the whole rim.
+        const channelKm = channelWeights(atoll.channels.map((item) => item.site));
+        sources = balancedSources([
+          ...porous,
+          ...atoll.channels.map((item, index) =>
+            channelSource(item.site, item.hours, item.bearing, atoll.ring.level, channelKm[index], TAU),
+          ),
+        ]);
+      } else {
+        // As lagoonSources builds them (lib/load-site.ts).
+        const pinned = atoll.channels.map((item) => ({
+          source: channelSource(item.site, item.hours, item.bearing, atoll.ring.level, undefined, TAU),
+          widthM: item.site.atlasWidthConfidence === "checked" ? item.site.atlasWidthM : item.site.gapWidthM,
+        }));
+        const gaps = gapSources(openings.filter((opening) => opening.wayId === atoll.wayId), atoll.rim, atoll.ring, pinned, TAU);
+        sources = balancedSources([...rimLessGaps(porous, gaps), ...gaps]);
+      }
       const times = atoll.ring.level.map((item) => item.time);
       const flood = floodHours(atoll.ring);
       const rimPoints = atoll.ring.samples.map((sample) => sample.on);
@@ -139,11 +159,13 @@ async function main(): Promise<void> {
         const axis = (mainAxisDeg(list) * Math.PI) / 180;
         const along = list.map((u) => u.east * Math.sin(axis) + u.north * Math.cos(axis));
         turns.push((along.slice(1).filter((v, i) => Math.sign(v) !== Math.sign(along[i])).length * 24) / along.length);
-        for (const v of along) hourly.push(Math.abs(v));
+        // The forecast bands the flow after the floor's factor (lagoonDepthFactor), so the bands are fitted to it too.
+        const floor = lagoonDepthFactor(site.gridFloorDepthM);
+        for (const v of along) hourly.push(Math.abs(v) * floor);
         const days = new Map<string, number>();
         [...byTime.keys()].forEach((time, index) => {
           const day = time.slice(0, 10);
-          days.set(day, Math.max(days.get(day) ?? 0, Math.abs(along[index])));
+          days.set(day, Math.max(days.get(day) ?? 0, Math.abs(along[index]) * floor));
         });
         peaks.push(...days.values());
         for (const u of list) {
@@ -162,7 +184,7 @@ async function main(): Promise<void> {
             if (u.east * awayEast + u.north * awayNorth > 0) awayHits += 1;
           }
         }
-        if (weight === CHANNEL_WEIGHT_KM) {
+        if (mode === "gaps") {
           const channel = atoll.channels.reduce<{ name: string; d: number } | null>((best, item) => {
             const d = km(site, item.site);
             return d < 2 && (!best || d < best.d) ? { name: item.site.name, d } : best;
@@ -192,7 +214,7 @@ async function main(): Promise<void> {
         }
       }
     }
-    console.log(`CHANNEL_WEIGHT_KM ${weight}`);
+    console.log(mode === "pins" ? `Openings before model 46 (pin groups ${CHANNEL_WEIGHT_KM} km on the rim)` : "Openings since model 46 (reef gaps off the rim)");
     console.log(`  1. turns per day along the main axis: median ${quantile(turns, 0.5).toFixed(1)}, p25 ${quantile(turns, 0.25).toFixed(1)} (gate: median ≥ 2)`);
     console.log(`  2. sites across a lagoon pointing the same way (1 = all one way): median ${quantile(coherence, 0.5).toFixed(2)}`);
     console.log(`     thilas within 3 km of the rim running away from it at mid-flood: ${pct(awayHits / awayTotal)} of ${awayTotal} site-hours`);
@@ -200,10 +222,17 @@ async function main(): Promise<void> {
     console.log(`  4. flow index |v|: hourly p25 ${quantile(hourly, 0.25).toFixed(3)}, p50 ${quantile(hourly, 0.5).toFixed(3)}, p90 ${quantile(hourly, 0.9).toFixed(3)}`);
     console.log(`     daily peak p50 ${quantile(peaks, 0.5).toFixed(3)}, p90 ${quantile(peaks, 0.9).toFixed(3)}, p97 ${quantile(peaks, 0.97).toFixed(3)}, p99 ${quantile(peaks, 0.99).toFixed(3)}`);
     const band = (v: number) => (v < LAGOON_BANDS.slack ? 0 : v < LAGOON_BANDS.mild ? 1 : v < LAGOON_BANDS.strong ? 2 : 3);
-    const shares = [0, 1, 2, 3].map((b) => pct(hourly.filter((v) => band(v) === b).length / hourly.length));
+    const fractions = [0, 1, 2, 3].map((b) => hourly.filter((v) => band(v) === b).length / hourly.length);
+    const shares = fractions.map(pct);
     const veryDays = pct(peaks.filter((v) => v >= LAGOON_BANDS.strong).length / peaks.length);
     console.log(`     bands ${LAGOON_BANDS.slack}/${LAGOON_BANDS.mild}/${LAGOON_BANDS.strong}: hours slack ${shares[0]}, mild ${shares[1]}, strong ${shares[2]}, very ${shares[3]}; days peaking very strong ${veryDays}`);
     for (const line of nearChannel.slice(0, 8)) console.log(`     near a channel: ${line}`);
+    if (mode === "pins") oldShares.push(...fractions);
+    else {
+      // Each band's edge where the new openings' hours leave it the old openings' share at LAGOON_BANDS.
+      const edge = (below: number) => quantile(hourly, oldShares.slice(0, below).reduce((sum, value) => sum + value, 0));
+      console.log(`  5. bands giving the old shares: ${edge(1).toFixed(3)} / ${edge(2).toFixed(3)} / ${edge(3).toFixed(3)} (now ${LAGOON_BANDS.slack}/${LAGOON_BANDS.mild}/${LAGOON_BANDS.strong})`);
+    }
     console.log("");
   }
 }

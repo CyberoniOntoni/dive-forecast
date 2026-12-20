@@ -7516,9 +7516,7 @@
       "widthM": 1700,
       "alongM": 1375,
       "reefFlatBridges": false,
-      "sites": [
-        "fufalhi-kandu"
-      ],
+      "sites": [],
       "fromOutline": true
     },
     {
@@ -10344,7 +10342,6 @@
     "vaadhoo-housereef",
     "sundune",
     "ramm-faru",
-    "ukulhas-thila",
     "gangehi-kandu",
     "miyaruga-thila",
     "maa-thila",

@@ -1,6 +1,7 @@
 import { spawnSync } from "child_process";
 import path from "path";
 import { resolveBearing } from "../lib/bearing";
+import { routeFor } from "../lib/load-site";
 import { rimForAtoll } from "../lib/rim";
 import { readCatalog } from "../lib/store";
 
@@ -11,7 +12,6 @@ import { readCatalog } from "../lib/store";
  * from the paper's data availability statement and goes in data/sources/rasheed-2021/.
  */
 const DEPTHS_PY = path.join(process.cwd(), "scripts", "channel-depths.py");
-const CHANNEL_TYPES = new Set(["pass", "channel-thila", "corner", "strait-wall"]);
 /**
  * The grid's satellite depths stop near 15-20 m (Sentinel-2 above 20 m, chart soundings below); a crossing whose
  * deepest point is shallower than this probably stops at that limit rather than at the channel floor.
@@ -30,11 +30,14 @@ const OPEN_WATER_M = 2500;
 /** Grid and Atlas widths further apart than this mean the two crossed different gaps. */
 const WIDTH_MISMATCH = 0.35;
 
-type Section = { id: string; widthM?: number; meanM?: number; maxM?: number };
+type Section = { id: string; widthM?: number; meanM?: number; maxM?: number; inwardM?: number };
 
 function main(): void {
   const catalog = readCatalog();
-  const sites = catalog.sites.filter((site) => CHANNEL_TYPES.has(String(site.siteType)));
+  // Every site the channel model runs at, funnel walls by a pass included: the section is what sizes its range.
+  const sites = catalog.sites.filter(
+    (site) => routeFor(site, catalog.sites, catalog.atolls.find((atoll) => atoll.id === site.atollId))?.route === "channel",
+  );
   const input = sites.flatMap((site) => {
     const atoll = catalog.atolls.find((item) => item.id === site.atollId);
     if (!atoll) return [];
@@ -46,14 +49,14 @@ function main(): void {
   if (result.status !== 0) throw new Error(result.stderr || "channel-depths.py failed");
   const sections = JSON.parse(result.stdout) as Section[];
 
-  console.log("site,type,atoll,atlas_width_m,grid_width_m,mean_m,max_m,confidence,reason");
+  console.log("site,type,atoll,atlas_width_m,grid_width_m,mean_m,max_m,inward_m,confidence,reason");
   for (const section of sections) {
     const site = sites.find((item) => item.id === section.id)!;
     if (section.widthM == null || section.meanM == null || section.maxM == null) {
-      console.log([site.id, site.siteType, site.atollId, site.atlasWidthM ?? "", "", "", "", "", "no closed crossing"].join(","));
+      console.log([site.id, site.siteType, site.atollId, site.atlasWidthM ?? "", "", "", "", "", "", "no closed crossing"].join(","));
       continue;
     }
-    const reason = lowReason(section.widthM, section.maxM, site.atlasWidthM, site.diveMaxM);
+    const reason = lowReason(section.widthM, section.maxM, site.atlasWidthM, site.diveMaxM, section.inwardM ?? 0);
     console.log(
       [
         site.id,
@@ -63,6 +66,7 @@ function main(): void {
         section.widthM,
         Math.round(section.meanM),
         Math.round(section.maxM),
+        section.inwardM ?? 0,
         reason ? "low" : "ok",
         reason ?? "",
       ].join(","),
@@ -70,12 +74,14 @@ function main(): void {
   }
 }
 
-function lowReason(widthM: number, maxM: number, atlasWidthM?: number, diveMaxM?: number): string | null {
+function lowReason(widthM: number, maxM: number, atlasWidthM?: number, diveMaxM?: number, inwardM = 0): string | null {
   if (maxM < SATURATED_M) return "floor at the satellite depth limit";
   if (diveMaxM != null && diveMaxM >= maxM + DIVE_DEEPER_M) return "divers go deeper than the grid floor";
   if (maxM > OCEAN_SLOPE_M) return "crossing reaches the ocean slope";
   if (widthM > OPEN_WATER_M) return "crossing is open lagoon";
   if (atlasWidthM != null && Math.abs(widthM - atlasWidthM) / atlasWidthM > WIDTH_MISMATCH) return "width disagrees with the Atlas";
+  // Stepped in from a pin on the outer slope, the crossing may have found a gap behind the pass rather than the pass.
+  if (inwardM > 0 && atlasWidthM == null) return "crossing stepped inward with no Atlas width to confirm it";
   return null;
 }
 

@@ -1,5 +1,7 @@
 import type { AtollRing } from "./atoll-ring";
-import { pointInRing, type RimRing } from "./rim";
+import { pointInRing, rimInwardBearing, type RimRing } from "./rim";
+import type { ReefOpening } from "./openings";
+import { GAP_SITE_KM, kmBetween, seriesNear } from "./ring-series";
 import { landBackedShares } from "./rim-land";
 import { netFlowSeries, parseWall } from "./forecast";
 import { distanceKm } from "./geometry";
@@ -14,9 +16,30 @@ export const CHANNEL_WEIGHT_KM = 2;
 
 /**
  * Lagoon flow index, residual metres per hour of exchange spread over the lagoon: slack below `slack`, then mild,
- * strong, and very strong from `strong` up. Mutable only so scripts/lagoon-calibrate.ts can sweep it.
+ * strong, and very strong from `strong` up. Refit for model 46's openings (rimLessGaps) to keep the share of hours in each
+ * band that 0.02 / 0.2 / 0.55 gave on the old ones over 99 days (scripts/lagoon-calibrate.ts, check 5).
  */
-export const LAGOON_BANDS = { slack: 0.02, mild: 0.2, strong: 0.55 };
+export const LAGOON_BANDS = { slack: 0.015, mild: 0.13, strong: 0.29 };
+
+/**
+ * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid
+ * (`gridFloorDepthM`, readings under GRID_FLOOR_LIMIT_M counted as that limit). The model spreads each opening's
+ * exchange as water per metre of width; over a deeper floor the same water moves slower, over a shallower one faster.
+ */
+export const LAGOON_REF_DEPTH_M = 22;
+/**
+ * The grid's satellite depths stop near 20 m: a reading under it may be a 40 m floor (South Malé and Vaavu lagoons read
+ * mostly 10-18 m where their published means are 50 m and more). So a reading is taken as no shallower than this.
+ */
+export const GRID_FLOOR_LIMIT_M = 20;
+/** The slowest a deep floor makes a lagoon site: half the calibrated speed. */
+export const LAGOON_DEPTH_FACTOR_MIN = 0.5;
+
+/** How much faster (above 1) or slower than calibrated the floor around a site makes its flow; 1 with no reading. */
+export function lagoonDepthFactor(floorDepthM?: number): number {
+  if (floorDepthM == null || !Number.isFinite(floorDepthM) || floorDepthM <= 0) return 1;
+  return Math.max(LAGOON_DEPTH_FACTOR_MIN, LAGOON_REF_DEPTH_M / Math.max(GRID_FLOOR_LIMIT_M, floorDepthM));
+}
 
 /** Closer than this a source is treated as this far: a pin is never inside an opening. */
 const MIN_DISTANCE_KM = 0.5;
@@ -27,7 +50,15 @@ const KM_PER_DEG_LON = 111.32;
  * An opening in the rim: where it is, how much rim it stands for, and its net flow (positive in) by hour. `siteId`
  * marks a channel dive site's opening (channelSource); without it, a stretch of rim.
  */
-export type LagoonSource = { lat: number; lon: number; weightKm: number; flow: ReadonlyMap<string, number>; siteId?: string };
+export type LagoonSource = {
+  lat: number;
+  lon: number;
+  weightKm: number;
+  flow: ReadonlyMap<string, number>;
+  siteId?: string;
+  /** Every catalog channel pin in a reef gap that runs on their flow (gapSources); siteId is the first of them. */
+  siteIds?: readonly string[];
+};
 
 /** A stretch of rim (reef flat or unpinned gap) rather than a channel dive site: the openings that give the lagoon's water back. */
 export function isRimOpening(source: LagoonSource): boolean {
@@ -144,6 +175,110 @@ export function channelWeights(points: readonly Point[], weightKm: number = CHAN
     }
   });
   return points.map((_, index) => weightKm / groups[groupOf[index]].length);
+}
+
+/** How far from the outline a gap's inward normal is looked for, km (as the map's gaps, lib/flow-gaps.ts). */
+const GAP_NORMAL_REACH_KM = 1.5;
+
+/** A channel dive site's opening and the widths measured for its channel, for gapSources. */
+export type ChannelOpening = { source: LagoonSource; widthM?: number };
+
+/**
+ * The lagoon's channel openings are the reef gaps of the outline, not the dive sites (owner, 20 Dec 2026: the
+ * channels drive the exchange; a dive site in one only tells what its channel does). Each gap of data/openings.json
+ * on the outline counts once, by its width in km, however many pins sit in it. A gap with catalog channel pins
+ * (within GAP_SITE_KM of its edge, each with its nearest gap only) runs on their net flow, averaged hour by hour, and
+ * keeps it as a channel opening (siteId, so the water budget leaves it alone); one with none runs the channel model on
+ * the ring's series at the gap (seriesNear) and gives water back like the rest of the rim. A gap a reef flat bridges is
+ * a sill, not a channel, and is left to the porous rim. A channel pin by no mapped gap (a cut the gap list misses)
+ * stands for its channel: pins in one channel (channelWeights) share one opening as wide as their measured channel, or
+ * CHANNEL_WEIGHT_KM where none is measured. `headTauHours` Infinity drops the head across the atoll at unpinned gaps,
+ * as for the rim of a flow-only outline.
+ */
+export function gapSources(
+  openings: readonly ReefOpening[],
+  rim: RimRing,
+  ring: AtollRing,
+  channels: readonly ChannelOpening[],
+  headTauHours?: number,
+): LagoonSource[] {
+  const gaps = openings
+    .filter((opening) => !opening.reefFlatBridges)
+    .map((opening) => ({ opening, inward: rimInwardBearing(opening, rim, GAP_NORMAL_REACH_KM), pins: [] as LagoonSource[] }));
+  const edgeKm = (point: Point, opening: ReefOpening) => kmBetween(point, opening) - opening.widthM / 2000;
+  const loose: ChannelOpening[] = [];
+  for (const channel of channels) {
+    let best: (typeof gaps)[number] | null = null;
+    for (const gap of gaps) if (!best || edgeKm(channel.source, gap.opening) < edgeKm(channel.source, best.opening)) best = gap;
+    if (best && edgeKm(channel.source, best.opening) <= GAP_SITE_KM) best.pins.push(channel.source);
+    else loose.push(channel);
+  }
+  const sources: LagoonSource[] = [];
+  for (const { opening, inward, pins } of gaps) {
+    const weightKm = opening.widthM / 1000;
+    if (pins.length > 0) {
+      sources.push({
+        lat: opening.lat,
+        lon: opening.lon,
+        weightKm,
+        flow: meanFlow(pins.map((pin) => pin.flow)),
+        siteId: pins[0].siteId,
+        siteIds: pins.flatMap((pin) => pin.siteId ?? []),
+      });
+      continue;
+    }
+    if (inward == null) continue;
+    const hours = seriesNear(opening, ring);
+    if (!hours) continue;
+    const flow = netFlowSeries({ hours, inwardBearingDeg: inward, ringLevel: ring.level, headTauHours });
+    sources.push({ lat: opening.lat, lon: opening.lon, weightKm, flow: flowByTime(hours, flow) });
+  }
+  const shares = channelWeights(loose.map((channel) => channel.source), 1);
+  loose.forEach((channel, index) => {
+    const widthKm = channel.widthM != null && channel.widthM > 0 ? channel.widthM / 1000 : CHANNEL_WEIGHT_KM;
+    sources.push({ ...channel.source, weightKm: widthKm * shares[index] });
+  });
+  return sources;
+}
+
+/**
+ * The porous rim (rimSources, openRimSources) stands for every stretch of the outline not backed by land, the reef
+ * gaps included, so once the gaps are openings of their own (gapSources) their width comes off the rim: each channel
+ * opening's width is taken from the rim openings nearest it, the nearest first, the next taking what it has not
+ * room for, so a stretch of rim is counted once, as reef flat or as gap. Returned in the order given; channel
+ * openings unchanged.
+ */
+export function rimLessGaps(rim: readonly LagoonSource[], openings: readonly LagoonSource[]): LagoonSource[] {
+  const left = rim.map((source) => source.weightKm);
+  for (const opening of openings) {
+    let owed = opening.weightKm;
+    const nearest = rim
+      .map((source, index) => ({ index, km: kmBetween(source, opening) }))
+      .filter((item) => left[item.index] > 0)
+      .sort((a, b) => a.km - b.km);
+    for (const { index } of nearest) {
+      if (!(owed > 0)) break;
+      const taken = Math.min(owed, left[index]);
+      left[index] -= taken;
+      owed -= taken;
+    }
+  }
+  return rim.map((source, index) => ({ ...source, weightKm: left[index] }));
+}
+
+/** Hour by hour mean of several flows, over the hours each has. */
+function meanFlow(flows: readonly ReadonlyMap<string, number>[]): Map<string, number> {
+  if (flows.length === 1) return new Map(flows[0]);
+  const sum = new Map<string, { total: number; count: number }>();
+  for (const flow of flows) {
+    for (const [time, value] of flow) {
+      const item = sum.get(time) ?? { total: 0, count: 0 };
+      item.total += value;
+      item.count += 1;
+      sum.set(time, item);
+    }
+  }
+  return new Map([...sum].map(([time, { total, count }]) => [time, total / count]));
 }
 
 /** Hours each side of an hour over which the lagoon's net exchange must come to nothing (balancedSources): 25 in all. */
@@ -403,6 +538,7 @@ export type LagoonForecast = { hours: HourForecast[]; axisDeg: number | null };
  * as along a reef. `levels` are the site's own residual levels by hour, for the tide line under the slider.
  * Confidence is always low. Empty with no axis when no hour has enough openings. `fixedAxisDeg` (a site's
  * flowAxisDeg) replaces the main axis where someone who knows the site says which way its current runs.
+ * `depthFactor` (lagoonDepthFactor of the site's floor) scales the speed before it is banded; the direction is kept.
  */
 export function lagoonHours(
   site: Point,
@@ -410,6 +546,7 @@ export function lagoonHours(
   levels: readonly { time: string; levelM: number }[],
   sink?: LagoonSink,
   fixedAxisDeg?: number,
+  depthFactor = 1,
 ): LagoonForecast {
   const flows = levels
     .map((level) => ({ level, u: lagoonVelocity(site, sources, level.time, sink) }))
@@ -422,7 +559,7 @@ export function lagoonHours(
     return {
       time: level.time,
       direction: along >= 0 ? ("incoming" as const) : ("outgoing" as const),
-      strength: lagoonStrength(Math.abs(along)),
+      strength: lagoonStrength(Math.abs(along) * depthFactor),
       confidence: "low" as const,
       levelM: level.levelM,
     };

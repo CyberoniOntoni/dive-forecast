@@ -87,16 +87,16 @@ export type FlowFieldView = {
 export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 0.8, strong: 1.6, too_strong: 2.5 };
 
 /**
- * The lagoon flow index (residual metres per hour, LAGOON_BANDS) against knots: the band edges 0.02, 0.2 and 0.55
+ * The lagoon flow index (residual metres per hour, LAGOON_BANDS) against knots: the band edges 0.015, 0.13 and 0.29
  * land between the band speeds above, so a lagoon cell called mild moves about as fast as a mild channel on the map.
  * Not a measured speed: the index has no physical unit.
  */
 const LAGOON_KNOTS: readonly [number, number][] = [
   [0, 0],
-  [0.02, 0.3],
-  [0.2, 1.2],
-  [0.55, 2],
-  [1.1, 2.8],
+  [0.015, 0.3],
+  [0.13, 1.2],
+  [0.29, 2],
+  [0.58, 2.8],
 ];
 
 export function lagoonKnots(index: number): number {

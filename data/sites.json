@@ -198,7 +198,8 @@
       "gridWidthM": 600,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 19,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 741
     },
     {
       "id": "banana-reef",
@@ -211,7 +212,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.diveclubmaldives.com/dive-sites/banana-reef",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 28
     },
     {
       "id": "maaya-thila",
@@ -224,7 +226,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/maaya-thila/",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 36
     },
     {
       "id": "fish-head",
@@ -237,7 +240,8 @@
       "diveMaxM": 42,
       "depthSourceUrl": "https://divebooker.com/mushi-mas-mingili-thila-baz13807",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 29
     },
     {
       "id": "rasdhoo-madivaru",
@@ -257,7 +261,12 @@
         }
       ],
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 350,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 482
     },
     {
       "id": "kudarah-thila",
@@ -270,7 +279,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/kudarah-thila/",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 38
     },
     {
       "id": "miyaru-kandu",
@@ -294,7 +304,9 @@
       "gridWidthM": 1000,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 440,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "fotteyo-kandu",
@@ -308,10 +320,12 @@
       "depthSourceUrl": "https://itouchblue1.wixsite.com/itouchbluekeyodhoo/service-page/fotteyo-kandu",
       "siteType": "pass",
       "siteTypeSource": "derived",
-      "gridWidthM": 290,
+      "gridWidthM": 300,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 11,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 710,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "alimatha-house-reef",
@@ -325,7 +339,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/alimatha-house-reef/",
       "siteType": "lagoon",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 11
     },
     {
       "id": "broken-rock",
@@ -342,7 +357,8 @@
       "gridWidthM": 4140,
       "gridDepthMeanM": 49,
       "gridDepthMaxM": 67,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "himandhoo-thila",
@@ -355,7 +371,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://wannadive.net/spot/Asia/Maldives/Ari/North_Ari_Atoll/Himendhoo_Thila/index.html",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2320,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2336
     },
     {
       "id": "fesdu-wreck",
@@ -367,7 +388,8 @@
       "diveTopM": 20,
       "depthSourceUrl": "https://vibration-space.fra1.cdn.digitaloceanspaces.com/crewmaldives/uploads/695fa5d9b6fed860039883.pdf",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "manta-point-lankanfinolhu",
@@ -379,7 +401,11 @@
       "diveMaxM": 26,
       "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Male_Atoll/North_Male_Atoll/Lankan_Manta_Point/index.html",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 180,
+      "gridDepthMeanM": 6,
+      "gridDepthMaxM": 7,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "hp-reef",
@@ -395,10 +421,11 @@
       "atlasWidthConfidence": "checked",
       "siteType": "channel-thila",
       "siteTypeSource": "manual",
-      "gridWidthM": 710,
+      "gridWidthM": 700,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 823
     },
     {
       "id": "kuda-faru",
@@ -411,8 +438,12 @@
       "diveTopM": 13,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/kuda-faru/",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 3110,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "kuredu-express",
@@ -425,7 +456,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/kuredu-express/",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 870,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 750
     },
     {
       "id": "kuda-giri",
@@ -439,7 +475,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.dive-the-world.com/diving-sites-maldives-south-male-atoll.php",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "embudhoo-express",
@@ -462,7 +499,8 @@
       "gridWidthM": 780,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 33,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 807
     },
     {
       "id": "nassimo-thila",
@@ -474,7 +512,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://divebooker.com/nassimo-thila-baz12554",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 40
     },
     {
       "id": "kuda-haa",
@@ -487,7 +526,8 @@
       "diveMaxM": 35,
       "depthSourceUrl": "https://www.purelymaldives.co.uk/resources/FACT_SHEET_DIVE_CENTER_-_BTMVMV_&_ANMVMI.pdf",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 29
     },
     {
       "id": "halaveli-wreck",
@@ -500,7 +540,8 @@
       "diveMaxM": 28,
       "depthSourceUrl": "https://wannadive.net/spot/Asia/Maldives/Ari/North_Ari_Atoll/Halaveli_Wreck/index.html",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 22
     },
     {
       "id": "rangali-madivaru",
@@ -513,25 +554,32 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://dianedivesphotos.weebly.com/rangali.html",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1350,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 705
     },
     {
       "id": "devana-kandu",
       "inwardBearingDeg": 250,
       "name": "Devana Kandu",
       "atollId": "vaavu",
-      "lat": 3.5841078,
-      "lon": 73.5001582,
-      "sourceUrl": "https://www.openstreetmap.org/node/7151724888",
+      "lat": 3.5899,
+      "lon": 73.5057,
+      "sourceUrl": "https://www.diveconnect.io/dive-sites/devana-kandu-3ac3b7",
       "diveTopM": 5,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.meridis.de/en/diving-gb/cocogiri/dive-spots_dhonveli-gb",
       "siteType": "pass",
       "siteTypeSource": "derived",
-      "gridWidthM": 140,
-      "gridDepthMeanM": 9,
-      "gridDepthMaxM": 11,
-      "gridDepthConfidence": "low"
+      "gridWidthM": 2890,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 25,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 750,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "vaadhoo-caves",
@@ -548,7 +596,8 @@
       "channelDepthKind": "max",
       "channelSourceUrl": "https://os.copernicus.org/articles/17/319/2021/",
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 116
     },
     {
       "id": "fulidhoo-caves",
@@ -561,7 +610,8 @@
       "diveMaxM": 40,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 38
     },
     {
       "id": "ihiga",
@@ -571,7 +621,10 @@
       "lon": 73.45139,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 70,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "manta-point",
@@ -581,17 +634,8 @@
       "lon": 73.488669,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
-    },
-    {
-      "id": "fufalhi-kandu",
-      "name": "Fufalhi Kandu",
-      "atollId": "vaavu",
-      "lat": 3.673856,
-      "lon": 73.486645,
-      "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 11
     },
     {
       "id": "dhiggiri-kandu",
@@ -600,6 +644,8 @@
       "lat": 3.648208,
       "lon": 73.503146,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
+      "diveMaxM": 18,
+      "depthSourceUrl": "https://divebooker.com/dhiggiri-kandu-baz14439",
       "atlasWidthM": 670,
       "atlasWidthConfidence": "checked",
       "siteType": "pass",
@@ -607,7 +653,8 @@
       "gridWidthM": 580,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 805
     },
     {
       "id": "medhu-kandu",
@@ -630,7 +677,8 @@
       "gridWidthM": 470,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 622
     },
     {
       "id": "hulhidhoo-kandu",
@@ -649,7 +697,8 @@
       "gridWidthM": 330,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 977
     },
     {
       "id": "felidhoo-kandu",
@@ -668,7 +717,8 @@
       "gridWidthM": 160,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 456
     },
     {
       "id": "keyodhoo-kandu",
@@ -687,7 +737,8 @@
       "gridWidthM": 280,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 456
     },
     {
       "id": "kuda-kandu",
@@ -706,7 +757,8 @@
       "gridWidthM": 160,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 431
     },
     {
       "id": "rakeedhoo-kandu",
@@ -738,7 +790,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 14
     },
     {
       "id": "anbaraa-thila",
@@ -748,7 +801,8 @@
       "lon": 73.441936,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 14
     },
     {
       "id": "lady-christine",
@@ -761,7 +815,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 50
     },
     {
       "id": "erlangen",
@@ -774,7 +829,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 129
     },
     {
       "id": "ss-sea-gull",
@@ -787,7 +843,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 144
     },
     {
       "id": "kagi",
@@ -797,7 +854,8 @@
       "lon": 73.501403,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 32
     },
     {
       "id": "vah-kandu",
@@ -814,7 +872,9 @@
       "gridWidthM": 330,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 350,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "rassag-place",
@@ -827,7 +887,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 99
     },
     {
       "id": "helengeli-thila",
@@ -852,7 +913,8 @@
       "gridWidthM": 630,
       "gridDepthMeanM": 26,
       "gridDepthMaxM": 35,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 802
     },
     {
       "id": "guruwa-faru",
@@ -862,7 +924,10 @@
       "lon": 73.622742,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 123,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "kagi-kandu",
@@ -881,7 +946,8 @@
       "gridWidthM": 720,
       "gridDepthMeanM": 23,
       "gridDepthMaxM": 34,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 736
     },
     {
       "id": "fairytale-reef",
@@ -894,7 +960,8 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 140
     },
     {
       "id": "kuda-kandu-2",
@@ -907,7 +974,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 150,
+      "gridDepthMeanM": 12,
+      "gridDepthMaxM": 14,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 275
     },
     {
       "id": "far-reef",
@@ -920,7 +992,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 89
     },
     {
       "id": "miyaru-faru",
@@ -933,7 +1006,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 91
     },
     {
       "id": "miyaru-thila",
@@ -952,7 +1026,8 @@
       "gridWidthM": 1620,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 33,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 850
     },
     {
       "id": "long-reef",
@@ -962,7 +1037,8 @@
       "lon": 73.684842,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 16
     },
     {
       "id": "prisca-head",
@@ -981,7 +1057,8 @@
       "gridWidthM": 760,
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 39,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 920
     },
     {
       "id": "prisca-corner",
@@ -1000,7 +1077,8 @@
       "gridWidthM": 1200,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1813
     },
     {
       "id": "cave-corner",
@@ -1019,7 +1097,8 @@
       "gridWidthM": 600,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1232
     },
     {
       "id": "asdhoo-rock",
@@ -1032,7 +1111,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 17
     },
     {
       "id": "west-rock",
@@ -1045,7 +1125,8 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "bodu-giri",
@@ -1058,7 +1139,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 13
     },
     {
       "id": "stairs",
@@ -1071,7 +1153,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 33
     },
     {
       "id": "meeru-corner",
@@ -1090,7 +1173,8 @@
       "gridWidthM": 140,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 6,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 920
     },
     {
       "id": "colosseum",
@@ -1103,7 +1187,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 26
     },
     {
       "id": "chicken-island",
@@ -1116,7 +1201,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 39
     },
     {
       "id": "aquarium",
@@ -1129,7 +1215,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 23
     },
     {
       "id": "kani-corner",
@@ -1146,7 +1233,8 @@
       "gridWidthM": 2320,
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 64,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 518
     },
     {
       "id": "palm-reef",
@@ -1159,7 +1247,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 58
     },
     {
       "id": "old-virgin",
@@ -1172,7 +1261,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 18
     },
     {
       "id": "coral-garden",
@@ -1185,7 +1275,8 @@
       "diveMaxM": 18,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 23
     },
     {
       "id": "middle-point",
@@ -1202,7 +1293,8 @@
       "gridWidthM": 760,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 34,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 653
     },
     {
       "id": "okobe-thila",
@@ -1215,7 +1307,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 29
     },
     {
       "id": "lankan-caves",
@@ -1242,7 +1335,8 @@
       "gridWidthM": 2520,
       "gridDepthMeanM": 35,
       "gridDepthMaxM": 49,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3268
     },
     {
       "id": "ilkka-reef",
@@ -1255,7 +1349,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 17
     },
     {
       "id": "hannes-reef",
@@ -1268,7 +1363,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 36
     },
     {
       "id": "maagiri-caves",
@@ -1281,7 +1377,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 35
     },
     {
       "id": "maagiri-thila",
@@ -1294,7 +1391,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 30
     },
     {
       "id": "furana-north",
@@ -1317,7 +1415,12 @@
         }
       ],
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1070,
+      "gridDepthMeanM": 12,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3268
     },
     {
       "id": "furana-thila",
@@ -1344,7 +1447,12 @@
         }
       ],
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 420,
+      "gridDepthMeanM": 11,
+      "gridDepthMaxM": 14,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3268
     },
     {
       "id": "furana-south",
@@ -1363,7 +1471,8 @@
       "gridWidthM": 700,
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 46,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 732
     },
     {
       "id": "chicken-island-2",
@@ -1376,7 +1485,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 26
     },
     {
       "id": "back-faru",
@@ -1386,7 +1496,10 @@
       "lon": 73.55535,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 175,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "club-med-corner",
@@ -1399,7 +1512,12 @@
       "diveMaxM": 24,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "corner",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 650,
+      "gridDepthMeanM": 25,
+      "gridDepthMaxM": 37,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 732
     },
     {
       "id": "black-coral-reef",
@@ -1412,7 +1530,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 41
     },
     {
       "id": "funadhoo",
@@ -1422,7 +1541,8 @@
       "lon": 73.486926,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 39
     },
     {
       "id": "hulhule-reef",
@@ -1432,7 +1552,10 @@
       "lon": 73.536515,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 102,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "maldive-victory",
@@ -1465,7 +1588,8 @@
       "gridWidthM": 830,
       "gridDepthMeanM": 31,
       "gridDepthMaxM": 44,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 471
     },
     {
       "id": "hans-hass-place",
@@ -1484,7 +1608,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 309
     },
     {
       "id": "old-shark-point",
@@ -1503,7 +1628,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 173
     },
     {
       "id": "lions-head",
@@ -1526,7 +1652,8 @@
       "gridWidthM": 1870,
       "gridDepthMeanM": 24,
       "gridDepthMaxM": 35,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gridSeabedDepthM": 148
     },
     {
       "id": "bandos",
@@ -1539,7 +1666,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 37
     },
     {
       "id": "baros-thila",
@@ -1552,7 +1680,8 @@
       "diveMaxM": 27,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "wall",
@@ -1562,7 +1691,8 @@
       "lon": 73.41746,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 19
     },
     {
       "id": "shallow-point",
@@ -1575,7 +1705,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 19
     },
     {
       "id": "nakatcha-thila",
@@ -1588,7 +1719,8 @@
       "diveMaxM": 26,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "mas-thila",
@@ -1600,7 +1732,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 27
     },
     {
       "id": "rasfari",
@@ -1613,7 +1746,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 38
     },
     {
       "id": "bodu-hithi-thila",
@@ -1649,7 +1783,8 @@
       "diveMaxM": 22,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 18
     },
     {
       "id": "peak",
@@ -1662,7 +1797,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 14
     },
     {
       "id": "madi-thila",
@@ -1676,7 +1812,11 @@
       "gridWidthM": 3050,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2901,
+      "diveTopM": 10,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.diverland.com/en/tauchplaetzesummerisland"
     },
     {
       "id": "madivaru",
@@ -1689,7 +1829,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 35
     },
     {
       "id": "ihiga-2",
@@ -1702,7 +1843,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 55
     },
     {
       "id": "madigaa",
@@ -1715,7 +1857,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 53
     },
     {
       "id": "blue-lagoon",
@@ -1727,8 +1870,9 @@
       "diveTopM": 4,
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 13
     },
     {
       "id": "west-point",
@@ -1738,7 +1882,8 @@
       "lon": 73.387511,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 15
     },
     {
       "id": "z-reef",
@@ -1751,7 +1896,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 17
     },
     {
       "id": "ziyaarai-thila",
@@ -1767,7 +1913,8 @@
       "gridWidthM": 3250,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 27,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3214
     },
     {
       "id": "kuda-thila",
@@ -1784,7 +1931,8 @@
       "gridWidthM": 3080,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 19,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3214
     },
     {
       "id": "eri-faru",
@@ -1797,7 +1945,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 18
     },
     {
       "id": "himmiya-beyru",
@@ -1810,7 +1959,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 40
     },
     {
       "id": "coral-garden-2",
@@ -1823,7 +1973,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 19
     },
     {
       "id": "akirifushi-caves",
@@ -1835,8 +1986,12 @@
       "diveTopM": 3,
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "pass",
+      "siteTypeSource": "manual",
+      "gridWidthM": 860,
+      "gridDepthMeanM": 18,
+      "gridDepthMaxM": 24,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "olhahali-caves",
@@ -1849,7 +2004,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 32
     },
     {
       "id": "velassaru-caves",
@@ -1868,7 +2024,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 118
     },
     {
       "id": "vaadhoo-housereef",
@@ -1904,7 +2061,8 @@
       "gridWidthM": 1480,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 21,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1874
     },
     {
       "id": "embudhoo-canyon",
@@ -1923,7 +2081,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 85
     },
     {
       "id": "cathedral",
@@ -1942,7 +2101,8 @@
         }
       ],
       "siteType": "strait-wall",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 253
     },
     {
       "id": "embudhu-thila",
@@ -1965,7 +2125,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 25,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 807
     },
     {
       "id": "dhigu-thila",
@@ -1984,7 +2145,8 @@
       "gridWidthM": 900,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 985
     },
     {
       "id": "miyaru-falhu",
@@ -1997,7 +2159,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 42
     },
     {
       "id": "maafushi-caves",
@@ -2010,7 +2173,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 14
     },
     {
       "id": "cocoa-corner",
@@ -2029,7 +2193,8 @@
       "gridWidthM": 770,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 741
     },
     {
       "id": "kandooma-caves",
@@ -2048,7 +2213,8 @@
       "gridWidthM": 640,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 741
     },
     {
       "id": "lhosfushi-kandu",
@@ -2073,7 +2239,8 @@
       "gridWidthM": 130,
       "gridDepthMeanM": 9,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 923
     },
     {
       "id": "sundune",
@@ -2084,8 +2251,8 @@
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "atlasWidthM": 560,
-      "atlasWidthConfidence": "low",
+      "atlasWidthM": 590,
+      "atlasWidthConfidence": "checked",
       "siteType": "pass",
       "siteTypeSource": "manual",
       "gridWidthM": 320,
@@ -2104,7 +2271,13 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 500,
+      "gridDepthMeanM": 26,
+      "gridDepthMaxM": 68,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 750,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "guraidhoo-corner",
@@ -2133,7 +2306,8 @@
       "gridWidthM": 400,
       "gridDepthMeanM": 34,
       "gridDepthMaxM": 96,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 923
     },
     {
       "id": "ranikan",
@@ -2145,8 +2319,9 @@
       "diveTopM": 5,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 11
     },
     {
       "id": "lhohi-faru-thila",
@@ -2169,7 +2344,8 @@
       "gridWidthM": 3350,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3450
     },
     {
       "id": "kudarah",
@@ -2182,7 +2358,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 59
     },
     {
       "id": "adam-faru",
@@ -2194,8 +2371,9 @@
       "diveTopM": 5,
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 11
     },
     {
       "id": "lhohi-housereef",
@@ -2207,7 +2385,8 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 12
     },
     {
       "id": "lhohi-paradise",
@@ -2231,7 +2410,8 @@
       "gridWidthM": 720,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 3450
     },
     {
       "id": "ramm-faru",
@@ -2243,7 +2423,11 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 640,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 15,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "ihi-reef",
@@ -2255,7 +2439,11 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 640,
+      "gridDepthMeanM": 11,
+      "gridDepthMaxM": 12,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "ran-faru",
@@ -2274,7 +2462,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 753
     },
     {
       "id": "rannalhi-faru",
@@ -2291,7 +2480,8 @@
       "gridWidthM": 620,
       "gridDepthMeanM": 28,
       "gridDepthMaxM": 60,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 492
     },
     {
       "id": "balcony",
@@ -2308,7 +2498,8 @@
       "gridWidthM": 1420,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1313
     },
     {
       "id": "vaagili-bodu-thila",
@@ -2327,7 +2518,8 @@
       "gridWidthM": 990,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 11,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 692
     },
     {
       "id": "vaagili-caves",
@@ -2346,7 +2538,8 @@
       "gridWidthM": 480,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 16,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 692
     },
     {
       "id": "rihiveli-wreck",
@@ -2358,7 +2551,8 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 10
     },
     {
       "id": "kuramathi",
@@ -2367,21 +2561,16 @@
       "lat": 4.265253,
       "lon": 72.983946,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "pass",
-      "siteTypeSource": "manual"
-    },
-    {
-      "id": "ukulhas-thila",
-      "name": "Ukulhas Thila",
-      "atollId": "north-ari",
-      "lat": 4.26826,
-      "lon": 72.828332,
-      "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "diveTopM": 13,
+      "diveTopM": 20,
       "diveMaxM": 30,
-      "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "depthSourceUrl": "https://www.padi.com/dive-site/maldives/rasdhoo-channel",
+      "siteType": "pass",
+      "siteTypeSource": "manual",
+      "gridWidthM": 1750,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 352
     },
     {
       "id": "gangehi-kandu",
@@ -2390,6 +2579,8 @@
       "lat": 4.219006,
       "lon": 72.733178,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
+      "diveMaxM": 30,
+      "depthSourceUrl": "",
       "channelWidthM": 500,
       "channelDepthM": 25,
       "channelDepthKind": "max",
@@ -2401,7 +2592,13 @@
         }
       ],
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1440,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 19,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 260,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "kuda-giri-2",
@@ -2411,7 +2608,8 @@
       "lon": 72.785,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 31
     },
     {
       "id": "miyaruga-thila",
@@ -2424,7 +2622,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4110,
+      "gridDepthMeanM": 25,
+      "gridDepthMaxM": 32,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "maa-thila",
@@ -2434,7 +2636,11 @@
       "lon": 72.769556,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2800,
+      "gridDepthMeanM": 23,
+      "gridDepthMaxM": 29,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "kuda-thila-2",
@@ -2447,7 +2653,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 37
     },
     {
       "id": "beyru-madivaru",
@@ -2457,17 +2664,24 @@
       "lon": 72.94484,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 59,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "beyru-thila",
       "name": "Beyru Thila",
       "atollId": "north-ari",
-      "lat": 4.152232,
-      "lon": 72.932923,
-      "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
+      "lat": 4.1405,
+      "lon": 72.9315,
+      "sourceUrl": "https://www.diveconnect.io/dive-sites/beyru-thila-248cc1",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "manual",
+      "gridWidthM": 7690,
+      "gridDepthMeanM": 39,
+      "gridDepthMaxM": 51,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "coral-garden-4",
@@ -2477,7 +2691,10 @@
       "lon": 72.909627,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 28,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "dhigu-thila-2",
@@ -2487,7 +2704,11 @@
       "lon": 72.949382,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1570,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "kari-beyru-thila",
@@ -2500,7 +2721,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1530,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "bathalaa-maagaa-kanthila",
@@ -2513,7 +2738,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 51
     },
     {
       "id": "bodu-thila",
@@ -2532,7 +2758,8 @@
       "gridWidthM": 1560,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1509
     },
     {
       "id": "kandholhudhoo-thila",
@@ -2542,7 +2769,8 @@
       "lon": 72.888465,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 39
     },
     {
       "id": "ellaidhoo",
@@ -2555,7 +2783,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 18
     },
     {
       "id": "orimas-thila",
@@ -2568,7 +2797,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 18
     },
     {
       "id": "maa-thila-2",
@@ -2578,7 +2808,11 @@
       "lon": 72.741648,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 3170,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 27,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "dhonagali-thila",
@@ -2588,7 +2822,8 @@
       "lon": 72.789322,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 38
     },
     {
       "id": "berucolo-falhu",
@@ -2598,7 +2833,8 @@
       "lon": 72.750408,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 33
     },
     {
       "id": "maalhos-thila",
@@ -2608,7 +2844,13 @@
       "lon": 72.725587,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2130,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 22,
+      "gridDepthConfidence": "ok",
+      "diveMaxM": 27,
+      "depthSourceUrl": "https://divebooker.com/maalhos-thila-baz13806"
     },
     {
       "id": "dhonkalo-thila",
@@ -2618,7 +2860,15 @@
       "lon": 72.723351,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4780,
+      "gridDepthMeanM": 33,
+      "gridDepthMaxM": 45,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4295,
+      "diveTopM": 14,
+      "diveMaxM": 35,
+      "depthSourceUrl": "https://www.duikersgids.nl/en/donkalo-tila"
     },
     {
       "id": "enmas-thila",
@@ -2631,7 +2881,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2190,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 21,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2336
     },
     {
       "id": "bodu-thila-2",
@@ -2641,7 +2896,11 @@
       "lon": 72.754819,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 3910,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 27,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "himendhoo-dhekunu-kandu",
@@ -2654,7 +2913,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2300,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2336
     },
     {
       "id": "thin-thila",
@@ -2667,7 +2931,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 24
     },
     {
       "id": "dhiggaa-faru",
@@ -2677,7 +2942,8 @@
       "lon": 72.755937,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 26
     },
     {
       "id": "mathaggahaa-faru",
@@ -2687,7 +2953,8 @@
       "lon": 72.8113,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 27
     },
     {
       "id": "fesdu-housereef",
@@ -2697,7 +2964,8 @@
       "lon": 72.813145,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "kuredu-caves",
@@ -2710,7 +2978,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 37
     },
     {
       "id": "kuredu-housereef",
@@ -2719,8 +2988,9 @@
       "lat": 5.543858,
       "lon": 73.463275,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "lagoon",
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 14
     },
     {
       "id": "latheef-reef",
@@ -2733,7 +3003,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 57
     },
     {
       "id": "the-wall",
@@ -2746,7 +3017,8 @@
       "diveMaxM": 33,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 14
     },
     {
       "id": "gaaerifaru-kandu",
@@ -2773,7 +3045,13 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 470,
+      "gridDepthMeanM": 12,
+      "gridDepthMaxM": 13,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 460,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "felivaru-kandu",
@@ -2782,8 +3060,17 @@
       "lat": 5.489204,
       "lon": 73.392925,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
+      "diveTopM": 10,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/felivaru-kandu-lhaviyani",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 670,
+      "gridDepthMeanM": 11,
+      "gridDepthMaxM": 15,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 460,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "nakolhu-giri",
@@ -2793,7 +3080,8 @@
       "lon": 73.444261,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 19
     },
     {
       "id": "guraidhoo-corner-2",
@@ -2809,7 +3097,8 @@
       "gridWidthM": 2300,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 54,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 805
     },
     {
       "id": "maagiri",
@@ -2819,7 +3108,8 @@
       "lon": 73.491127,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "fathima-kandu",
@@ -2832,7 +3122,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 380,
+      "gridDepthMeanM": 9,
+      "gridDepthMaxM": 12,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 793
     },
     {
       "id": "kanuhuraa-corner",
@@ -2851,7 +3146,8 @@
       "gridWidthM": 1450,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 857
     },
     {
       "id": "fushifaru-kandu",
@@ -2864,7 +3160,11 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4890,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 21,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "fushifaru-thila",
@@ -2887,7 +3187,8 @@
       "gridWidthM": 910,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 18,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1259
     },
     {
       "id": "fushifaru-corner",
@@ -2908,7 +3209,8 @@
       "gridWidthM": 1970,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 33,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1259
     },
     {
       "id": "fushifaru-giri",
@@ -2921,7 +3223,11 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 850,
+      "gridDepthMeanM": 7,
+      "gridDepthMaxM": 12,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "vilamendhoo-thila",
@@ -2934,7 +3240,12 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 590,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1038
     },
     {
       "id": "viligilivaru-thila",
@@ -2953,7 +3264,8 @@
       "gridWidthM": 1360,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 632
     },
     {
       "id": "dhigurah-thila",
@@ -2966,7 +3278,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 4170,
+      "gridDepthMeanM": 28,
+      "gridDepthMaxM": 37,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "dhangethi-thila",
@@ -2979,7 +3296,12 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 3480,
+      "gridDepthMeanM": 33,
+      "gridDepthMaxM": 40,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "thinfushi-ethere-thila",
@@ -2992,7 +3314,12 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 4240,
+      "gridDepthMeanM": 47,
+      "gridDepthMaxM": 64,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "kudadhoo-etheru-faru",
@@ -3005,7 +3332,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "kudadhoo-beyru",
@@ -3018,17 +3346,26 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 36
     },
     {
       "id": "maamigili-kandu",
       "name": "Maamigili Kandu",
       "atollId": "south-ari",
-      "lat": 3.483304,
-      "lon": 72.845228,
+      "lat": 3.47543,
+      "lon": 72.84897,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 690,
+      "gridDepthMeanM": 8,
+      "gridDepthMaxM": 10,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 800,
+      "atlasWidthConfidence": "checked",
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "maamigili-faru",
@@ -3038,7 +3375,10 @@
       "lon": 72.844835,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 51,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "bodufinolhu-thila",
@@ -3050,7 +3390,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridSeabedDepthM": 98
     },
     {
       "id": "huruelhi-kandu",
@@ -3063,10 +3404,11 @@
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
       "siteTypeSource": "derived",
-      "gridWidthM": 1550,
+      "gridWidthM": 1530,
       "gridDepthMeanM": 21,
-      "gridDepthMaxM": 36,
-      "gridDepthConfidence": "ok"
+      "gridDepthMaxM": 34,
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1588
     },
     {
       "id": "madivaru-manta-reef",
@@ -3079,7 +3421,11 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2750,
+      "gridDepthMeanM": 18,
+      "gridDepthMaxM": 22,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "rangali-south",
@@ -3092,7 +3438,12 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1110,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 705
     },
     {
       "id": "rangali-outside",
@@ -3105,7 +3456,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 48
     },
     {
       "id": "raangali-north",
@@ -3118,7 +3470,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 22
     },
     {
       "id": "dhigu-thila-3",
@@ -3131,7 +3484,12 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 5170,
+      "gridDepthMeanM": 25,
+      "gridDepthMaxM": 31,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4652
     },
     {
       "id": "pineapple-thila",
@@ -3141,7 +3499,8 @@
       "lon": 72.774866,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 27
     },
     {
       "id": "angaga-thila",
@@ -3154,7 +3513,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 38
     },
     {
       "id": "bulhaa-lhohi-caves",
@@ -3167,7 +3527,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 23
     },
     {
       "id": "rehi-reef",
@@ -3180,7 +3541,8 @@
       "diveMaxM": 15,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 22
     },
     {
       "id": "panettone",
@@ -3193,7 +3555,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1250,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1206
     },
     {
       "id": "thundufushi-thila",
@@ -3206,7 +3573,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1250,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1206
     },
     {
       "id": "dega-thila-gondoli-thila",
@@ -3219,7 +3591,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 29
     },
     {
       "id": "eboodhoo",
@@ -3232,7 +3605,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 25
     },
     {
       "id": "atabu-thila",
@@ -3245,7 +3619,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 19
     },
     {
       "id": "bulandili",
@@ -3258,7 +3633,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 27
     },
     {
       "id": "moofushi-kandu",
@@ -3271,7 +3647,13 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 620,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 1110,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "dhigurah-arches",
@@ -3284,7 +3666,8 @@
       "diveMaxM": 24,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 17
     },
     {
       "id": "dhidhoo-beyru-faru",
@@ -3294,7 +3677,10 @@
       "lon": 72.88813,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 27,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "ariyadhoo",
@@ -3304,7 +3690,13 @@
       "lon": 72.85231,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "flowFromSiteId": "maamigili-kandu",
+      "gridWidthM": 680,
+      "gridDepthMeanM": 8,
+      "gridDepthMaxM": 9,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1044
     },
     {
       "id": "maamunagau",
@@ -3314,7 +3706,10 @@
       "lon": 72.931227,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 52,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "vaadhoo-faru",
@@ -3324,7 +3719,10 @@
       "lon": 72.993323,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 25,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "beriyan-faru-thila",
@@ -3334,7 +3732,8 @@
       "lon": 73.006167,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 23
     },
     {
       "id": "fainu-kandu",
@@ -3350,7 +3749,8 @@
       "gridWidthM": 1100,
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 24,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1579
     },
     {
       "id": "fenfushi-giri",
@@ -3360,7 +3760,10 @@
       "lon": 72.911864,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 29,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/fenfushi-giri-raa"
     },
     {
       "id": "kudathuilaadhoo-thila",
@@ -3370,7 +3773,8 @@
       "lon": 72.902723,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 24
     },
     {
       "id": "maa-faru",
@@ -3380,7 +3784,10 @@
       "lon": 72.861665,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 52,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "kukulhudhoo-faru",
@@ -3390,7 +3797,8 @@
       "lon": 72.870742,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 22
     },
     {
       "id": "fugiri-corner",
@@ -3400,7 +3808,12 @@
       "lon": 72.84838,
       "sourceUrl": "",
       "siteType": "corner",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1350,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 25,
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 2181
     },
     {
       "id": "fugiri-thila",
@@ -3410,7 +3823,8 @@
       "lon": 72.864916,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "lundhufushi-corner",
@@ -3420,7 +3834,8 @@
       "lon": 72.98782,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 24
     },
     {
       "id": "arilandhoo-corner",
@@ -3430,7 +3845,8 @@
       "lon": 72.957636,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridFloorDepthM": 21
     },
     {
       "id": "hulhudhoo-corner",
@@ -3440,7 +3856,12 @@
       "lon": 73.018228,
       "sourceUrl": "",
       "siteType": "corner",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 910,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 904
     },
     {
       "id": "ifuru-uthuru-thila",
@@ -3450,7 +3871,10 @@
       "lon": 73.021574,
       "sourceUrl": "",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 56,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "bathalaa",
@@ -3463,7 +3887,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 43
     },
     {
       "id": "voavah",
@@ -3473,7 +3898,8 @@
       "lon": 73.074615,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 25
     },
     {
       "id": "landaa-giraavaru",
@@ -3483,7 +3909,10 @@
       "lon": 73.120238,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 62,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "landaa-giraavaru-lagoon",
@@ -3493,7 +3922,8 @@
       "lon": 73.108399,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "kamadhoo",
@@ -3502,8 +3932,12 @@
       "lat": 5.28006,
       "lon": 73.133735,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 1750,
+      "gridDepthMeanM": 39,
+      "gridDepthMaxM": 58,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "aidhoo",
@@ -3512,8 +3946,12 @@
       "lat": 5.188125,
       "lon": 73.163968,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 930,
+      "gridDepthMeanM": 24,
+      "gridDepthMaxM": 29,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "bodu-thila-3",
@@ -3523,7 +3961,8 @@
       "lon": 73.129155,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "dhonfanu-thila",
@@ -3536,7 +3975,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 26
     },
     {
       "id": "dhigu-thila-4",
@@ -3549,7 +3989,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 25
     },
     {
       "id": "dharavandhoo-thila",
@@ -3562,7 +4003,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 23
     },
     {
       "id": "maalhoss",
@@ -3575,7 +4017,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 31
     },
     {
       "id": "dhigali-haa",
@@ -3588,7 +4031,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 31
     },
     {
       "id": "kufunadhoo-corner",
@@ -3604,7 +4048,8 @@
       "gridWidthM": 830,
       "gridDepthMeanM": 32,
       "gridDepthMaxM": 44,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1454
     },
     {
       "id": "eydhafushi",
@@ -3614,7 +4059,10 @@
       "lon": 73.077864,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 35,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "maaddoo-corner",
@@ -3643,7 +4091,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 22
     },
     {
       "id": "maaddoo-giri",
@@ -3656,7 +4105,11 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 4880,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 24,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "hulhudhoo",
@@ -3666,7 +4119,8 @@
       "lon": 73.033265,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 23
     },
     {
       "id": "miriandhoo-thila",
@@ -3676,7 +4130,14 @@
       "lon": 73.033946,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 800,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 23,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 828,
+      "diveMaxM": 40,
+      "depthSourceUrl": "https://divebooker.com/miriandhoo-thila-baz12560"
     },
     {
       "id": "ohgali-haa",
@@ -3686,7 +4147,8 @@
       "lon": 73.018938,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "kudadhoo-corner",
@@ -3696,7 +4158,11 @@
       "lon": 72.992053,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2460,
+      "gridDepthMeanM": 53,
+      "gridDepthMaxM": 73,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "naamuli-wreck",
@@ -3708,7 +4174,8 @@
       "diveMaxM": 5,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 105
     },
     {
       "id": "two-brothers",
@@ -3721,7 +4188,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 21
     },
     {
       "id": "jumping-jack",
@@ -3734,7 +4202,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 38
     },
     {
       "id": "lighthouse-channel",
@@ -3747,7 +4216,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 21
     },
     {
       "id": "seven-stingrays",
@@ -3764,7 +4234,8 @@
       "gridWidthM": 790,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 12,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 743
     },
     {
       "id": "kings-corner",
@@ -3777,7 +4248,8 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 10
     },
     {
       "id": "filitheyo-outside",
@@ -3790,7 +4262,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 39
     },
     {
       "id": "filitheyo-thila",
@@ -3809,7 +4282,8 @@
       "gridWidthM": 1980,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 25,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 2138
     },
     {
       "id": "dolphin-corner",
@@ -3819,7 +4293,13 @@
       "lon": 73.043748,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "corner",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1990,
+      "gridDepthMeanM": 22,
+      "gridDepthMaxM": 33,
+      "gridDepthConfidence": "low",
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/dolphin-corner-faafu"
     },
     {
       "id": "barracuda-kandu",
@@ -3838,7 +4318,8 @@
       "gridWidthM": 450,
       "gridDepthMeanM": 7,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 601
     },
     {
       "id": "biledhoo-kandu",
@@ -3851,7 +4332,12 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1350,
+      "gridDepthMeanM": 24,
+      "gridDepthMaxM": 32,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1404
     },
     {
       "id": "fushi-kandu",
@@ -3864,7 +4350,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1140,
+      "gridDepthMeanM": 27,
+      "gridDepthMaxM": 34,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1246
     },
     {
       "id": "velavaru-thila",
@@ -3877,7 +4368,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 2190,
+      "gridDepthMeanM": 30,
+      "gridDepthMaxM": 39,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2958
     },
     {
       "id": "lhohi-caves",
@@ -3890,7 +4386,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 21
     },
     {
       "id": "maale-faru",
@@ -3903,7 +4400,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 39
     },
     {
       "id": "hulhu-kandu",
@@ -3922,7 +4420,8 @@
       "gridWidthM": 470,
       "gridDepthMeanM": 11,
       "gridDepthMaxM": 15,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 580
     },
     {
       "id": "mulaku-kandu",
@@ -3935,7 +4434,12 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 150,
+      "gridDepthMeanM": 5,
+      "gridDepthMaxM": 5,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1029
     },
     {
       "id": "medhu-faru-kandu",
@@ -3952,7 +4456,9 @@
       "gridWidthM": 270,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 7,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 790,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "vanhuravalhi-kandu",
@@ -3975,7 +4481,8 @@
       "gridWidthM": 140,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 6,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1292
     },
     {
       "id": "veyvah-beyru",
@@ -3988,7 +4495,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 14
     },
     {
       "id": "muli-kandu-hakura-express",
@@ -4013,7 +4521,8 @@
       "gridWidthM": 1060,
       "gridDepthMeanM": 21,
       "gridDepthMaxM": 36,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1192
     },
     {
       "id": "muli-beyru",
@@ -4026,7 +4535,13 @@
       "diveMaxM": 22,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 140,
+      "gridDepthMeanM": 6,
+      "gridDepthMaxM": 7,
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 1230,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "hakura-thila",
@@ -4039,7 +4554,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 7
     },
     {
       "id": "ashaa",
@@ -4052,7 +4568,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 24
     },
     {
       "id": "bodu-faru",
@@ -4065,7 +4582,8 @@
       "diveMaxM": 18,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 11
     },
     {
       "id": "hedhey-faru",
@@ -4078,7 +4596,8 @@
       "diveMaxM": 35,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 6
     },
     {
       "id": "kurali-kandu",
@@ -4090,7 +4609,12 @@
       "diveMaxM": 14,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1720,
+      "gridDepthMeanM": 19,
+      "gridDepthMaxM": 25,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1901
     },
     {
       "id": "nenge-kandu",
@@ -4109,7 +4633,8 @@
       "gridWidthM": 670,
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 17,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 939
     },
     {
       "id": "thuvarudhekunu-kandu",
@@ -4134,7 +4659,8 @@
       "gridWidthM": 630,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 802
     },
     {
       "id": "rayvilla-wreck",
@@ -4147,7 +4673,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 29
     },
     {
       "id": "british-loyalty",
@@ -4160,7 +4687,8 @@
       "diveMaxM": 33,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 22
     },
     {
       "id": "deamon-point-bay",
@@ -4170,7 +4698,10 @@
       "lon": 73.090152,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 54,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "gulda-lamago",
@@ -4180,7 +4711,10 @@
       "lon": 73.094449,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 45,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "koattey-beyru-west",
@@ -4193,7 +4727,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 161
     },
     {
       "id": "fihal-faru",
@@ -4203,7 +4738,8 @@
       "lon": 73.136315,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 15
     },
     {
       "id": "bushy-west",
@@ -4216,7 +4752,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 26
     },
     {
       "id": "maa-kandu",
@@ -4239,7 +4776,8 @@
       "gridWidthM": 340,
       "gridDepthMeanM": 12,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 653
     },
     {
       "id": "maa-kandu-beyru",
@@ -4260,7 +4798,9 @@
       "gridWidthM": 230,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 720,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "shark-point",
@@ -4273,7 +4813,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 140
     },
     {
       "id": "las-pueblas",
@@ -4286,7 +4827,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 43
     },
     {
       "id": "muli-kolhu-faru",
@@ -4299,7 +4841,8 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 47
     },
     {
       "id": "kanandhou-kaleyge-galha",
@@ -4309,7 +4852,8 @@
       "lon": 73.197246,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 31
     },
     {
       "id": "viligili-inside",
@@ -4322,7 +4866,8 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 28
     },
     {
       "id": "gan-inside",
@@ -4335,7 +4880,8 @@
       "diveMaxM": 14,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 36
     },
     {
       "id": "fushi-kandu-2",
@@ -4344,18 +4890,35 @@
       "lat": 2.03953,
       "lon": 73.53219,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Fushi_Kandu/index.html",
+      "diveTopM": 5,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/fushi-kandu-laamu",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 430,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 553
     },
     {
       "id": "maabaidhoo-kandu",
       "name": "Maabaidhoo Kandu",
       "atollId": "laamu",
-      "lat": 2.02145,
-      "lon": 73.53703,
+      "lat": 2.01971,
+      "lon": 73.5333,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Maabaidhoo_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 170,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 428,
+      "diveMaxM": 30,
+      "depthSourceUrl": "",
+      "atlasWidthM": 190,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "gaadhoo-faru",
@@ -4365,7 +4928,10 @@
       "lon": 73.46797,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Gaardhoo_Faru/index.html",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 128,
+      "diveMaxM": 22,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/Hadhdhunmathree_Atoll/Gaardhoo_Faru/index.html"
     },
     {
       "id": "hithadhoo-corner",
@@ -4374,10 +4940,18 @@
       "lat": 1.8004,
       "lon": 73.4057,
       "sourceUrl": "https://resortlife.travel/dive-sites/hithadhoo-corner-laamu",
+      "diveTopM": 8,
+      "diveMaxM": 25,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/hithadhoo-corner-laamu",
       "pinPlacement": "imagery",
       "pinNote": "North-east tip of Hithadhoo, on the channel between Hithadhoo and the Olhuveli reef.",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 120,
+      "gridDepthMeanM": 6,
+      "gridDepthMaxM": 8,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1490
     },
     {
       "id": "munnafushi-kandu",
@@ -4386,10 +4960,18 @@
       "lat": 1.9983,
       "lon": 73.3239,
       "sourceUrl": "https://resortlife.travel/dive-sites/munnafushi-kandu-laamu",
+      "diveTopM": 10,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/munnafushi-kandu-laamu",
       "pinPlacement": "imagery",
       "pinNote": "The gap in the west rim just north-east of Munyafushi.",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1470,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1524
     },
     {
       "id": "olhugiri-kandu",
@@ -4398,10 +4980,18 @@
       "lat": 2.5067,
       "lon": 73.2648,
       "sourceUrl": "https://www.dive-the-world.com/diving-sites-maldives-southern-atolls-thaa-atoll.php",
+      "diveTopM": 10,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/olhugiri-kandu-thaa",
       "pinPlacement": "imagery",
       "pinNote": "The gap in the north rim just east of the Olhugiri reef.",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 730,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 783
     },
     {
       "id": "dhiyamigili-corner",
@@ -4413,7 +5003,14 @@
       "pinPlacement": "imagery",
       "pinNote": "South-west tip of the Dhiyamigili reef, on the channel to Guraidhoo.",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1570,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 29,
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 1699,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/dhiyamigili-corner-thaa"
     },
     {
       "id": "vilingili-kandu",
@@ -4423,7 +5020,14 @@
       "lon": 73.4376,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Vilingili_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 390,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 15,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 586,
+      "diveMaxM": 34,
+      "depthSourceUrl": ""
     },
     {
       "id": "kooddoo-kandu",
@@ -4432,8 +5036,16 @@
       "lat": 0.72571,
       "lon": 73.43976,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Kooddoo_kndu/index.html",
+      "diveTopM": 15,
+      "diveMaxM": 40,
+      "depthSourceUrl": "https://resortlife.travel/dive-sites/kooddoo-kandu-gaafu-alifu",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 540,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 473
     },
     {
       "id": "dhevana-thila",
@@ -4444,7 +5056,10 @@
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/DhevanaThila/index.html",
       "siteType": "lagoon",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 90
+      "inwardBearingDeg": 90,
+      "gridFloorDepthM": 29,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/DhevanaThila/index.html"
     },
     {
       "id": "nilandhoo-kandu",
@@ -4454,7 +5069,14 @@
       "lon": 73.445488,
       "sourceUrl": "",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 1310,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 35,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 962,
+      "diveMaxM": 40,
+      "depthSourceUrl": "https://divebooker.com/nilandhoo-kandu-baz14210"
     },
     {
       "id": "kondey-kandu",
@@ -4465,7 +5087,12 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "diveMaxM": 40
+      "diveMaxM": 40,
+      "gridWidthM": 860,
+      "gridDepthMeanM": 12,
+      "gridDepthMaxM": 15,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 832
     },
     {
       "id": "dhandhoo-channel",
@@ -4476,7 +5103,12 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "diveMaxM": 32
+      "diveMaxM": 32,
+      "gridWidthM": 780,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 18,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 863
     },
     {
       "id": "dhandhoo-caves",
@@ -4487,7 +5119,10 @@
       "sourceUrl": "",
       "siteType": "outer-reef",
       "siteTypeSource": "manual",
-      "alongReef": true
+      "alongReef": true,
+      "gridSeabedDepthM": 24,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "vodamula",
@@ -4497,7 +5132,14 @@
       "lon": 73.497632,
       "sourceUrl": "",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 740,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 16,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 831,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "mahadhoo",
@@ -4508,7 +5150,8 @@
       "sourceUrl": "",
       "siteType": "lagoon",
       "siteTypeSource": "manual",
-      "flowAxisDeg": 125
+      "flowAxisDeg": 125,
+      "gridFloorDepthM": 23
     },
     {
       "id": "mobula",
@@ -4518,7 +5161,14 @@
       "lon": 73.5188,
       "sourceUrl": "",
       "siteType": "corner",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 840,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 963,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "funadhoo-channel",
@@ -4528,7 +5178,11 @@
       "lon": 73.525837,
       "sourceUrl": "",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 2110,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 27,
+      "gridDepthConfidence": "ok"
     },
     {
       "id": "park-thila",
@@ -4538,7 +5192,8 @@
       "lon": 73.483458,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 67
     },
     {
       "id": "kondey-coral-garden",
@@ -4549,7 +5204,11 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "flowFromSiteId": "kondey-kandu"
+      "flowFromSiteId": "kondey-kandu",
+      "gridWidthM": 1110,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 16,
+      "gridDepthConfidence": "low"
     },
     {
       "id": "nemo-thila",
@@ -4559,7 +5218,8 @@
       "lon": 73.549268,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 22
     },
     {
       "id": "gemanafushi-channel",
@@ -4572,7 +5232,12 @@
       "siteTypeSource": "manual",
       "diveTopM": 12,
       "diveMaxM": 30,
-      "howToDive": "Sandy bottom strips between the reef, and eagle rays."
+      "howToDive": "Sandy bottom strips between the reef, and eagle rays.",
+      "gridWidthM": 620,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 17,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 667
     },
     {
       "id": "gemanafushi-canyon",
@@ -4583,7 +5248,10 @@
       "sourceUrl": "",
       "siteType": "outer-reef",
       "siteTypeSource": "manual",
-      "alongReef": true
+      "alongReef": true,
+      "gridSeabedDepthM": 148,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "hula-thila",
@@ -4593,7 +5261,8 @@
       "lon": 73.504805,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "kudafaru-thila",
@@ -4603,7 +5272,8 @@
       "lon": 73.499973,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "hassanbe-thila",
@@ -4613,7 +5283,8 @@
       "lon": 73.511182,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20
     },
     {
       "id": "coral-city",
@@ -4626,7 +5297,8 @@
       "siteTypeSource": "derived",
       "diveTopM": 12,
       "diveMaxM": 30,
-      "howToDive": "A typical coral garden; most people dive it shallow. Channel flow reaches it, but many spots are sheltered by the coral formations."
+      "howToDive": "A typical coral garden; most people dive it shallow. Channel flow reaches it, but many spots are sheltered by the coral formations.",
+      "gridFloorDepthM": 21
     },
     {
       "id": "coral-garden-2-gaafu-alif",
@@ -4636,7 +5308,8 @@
       "lon": 73.41398,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 19
     },
     {
       "id": "boddu",
@@ -4646,7 +5319,8 @@
       "lon": 73.330384,
       "sourceUrl": "",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 32
     },
     {
       "id": "dhiyadhoo",
@@ -4656,7 +5330,10 @@
       "lon": 73.527374,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Dhiyadhoo/index.html",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 30,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Dhiyadhoo/index.html"
     },
     {
       "id": "hootu-kandu",
@@ -4666,7 +5343,14 @@
       "lon": 73.035393,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Hootu_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1900,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 31,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 966,
+      "diveMaxM": 45,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Hootu_Kandu/index.html"
     },
     {
       "id": "meradhoo-kandu",
@@ -4676,7 +5360,14 @@
       "lon": 73.077106,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Meradhoo_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1480,
+      "gridDepthMeanM": 21,
+      "gridDepthMaxM": 31,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1072,
+      "diveMaxM": 50,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Meradhoo_Kandu/index.html"
     },
     {
       "id": "meradhoo-thila",
@@ -4686,7 +5377,10 @@
       "lon": 73.093586,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Meradhoo_Thila/index.html",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 20,
+      "diveMaxM": 40,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Meradhoo_Thila/index.html"
     },
     {
       "id": "short-cut-channel",
@@ -4696,7 +5390,14 @@
       "lon": 73.096075,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Short_Cut_Channel/index.html",
       "siteType": "pass",
-      "siteTypeSource": "manual"
+      "siteTypeSource": "manual",
+      "gridWidthM": 160,
+      "gridDepthMeanM": 15,
+      "gridDepthMaxM": 16,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 166,
+      "diveMaxM": 20,
+      "depthSourceUrl": ""
     },
     {
       "id": "maafushi-beyru",
@@ -4706,7 +5407,10 @@
       "lon": 73.105903,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Maafushi_Beru/index.html",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 89,
+      "diveMaxM": 50,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Maafushi_Beru/index.html"
     },
     {
       "id": "hafsa-thila",
@@ -4716,7 +5420,10 @@
       "lon": 73.130836,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Hafsa_Thila/index.html",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 18,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Hafsa_Thila/index.html"
     },
     {
       "id": "kaadedhdhoo-kandu",
@@ -4726,7 +5433,14 @@
       "lon": 72.995911,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Kaadedhdhoo_Kandu/index.html",
       "siteType": "pass",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridWidthM": 1280,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 20,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1553,
+      "diveMaxM": 40,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/North_Huvadhoo_Atoll/Kaadedhdhoo_Kandu/index.html"
     },
     {
       "id": "mofzaa-thila",
@@ -4736,7 +5450,10 @@
       "lon": 73.414421,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/South_Huvadhoo_Atoll/Mofzaa_Thila/index.html",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 28,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/South_Huvadhoo_Atoll/Mofzaa_Thila/index.html"
     },
     {
       "id": "vaadhoo-thila",
@@ -4746,7 +5463,10 @@
       "lon": 73.272114,
       "sourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/South_Huvadhoo_Atoll/Vaadhoo_Thila/index.html",
       "siteType": "lagoon",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridFloorDepthM": 23,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.wannadive.net/spot/Asia/Maldives/South_Huvadhoo_Atoll/Vaadhoo_Thila/index.html"
     },
     {
       "id": "farikede-faru",
@@ -4759,7 +5479,8 @@
       "depthSourceUrl": "https://www.openstreetmap.org/node/9516447813",
       "inwardBearingDeg": 245,
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 60
     },
     {
       "id": "farikede-plateau",
@@ -4770,7 +5491,10 @@
       "sourceUrl": "https://diveplannerpro.com/spots/mv/maldives/maldives-farikede-plateau",
       "inwardBearingDeg": 330,
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 105,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "kudhu-falhagando",
@@ -4781,7 +5505,10 @@
       "sourceUrl": "https://diveplannerpro.com/spots/mv/maldives/maldives-kudhu-falhagando",
       "inwardBearingDeg": 245,
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 31,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "tiger-harbour",
@@ -4794,7 +5521,8 @@
       "depthSourceUrl": "https://www.openstreetmap.org/node/9526089945",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 270
+      "inwardBearingDeg": 270,
+      "gridSeabedDepthM": 32
     },
     {
       "id": "seafan",
@@ -4807,7 +5535,8 @@
       "depthSourceUrl": "https://www.openstreetmap.org/node/9521887499",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 240
+      "inwardBearingDeg": 240,
+      "gridSeabedDepthM": 41
     },
     {
       "id": "rasgefanno",
@@ -4820,7 +5549,8 @@
       "depthSourceUrl": "https://www.openstreetmap.org/node/9526089944",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 235
+      "inwardBearingDeg": 235,
+      "gridSeabedDepthM": 53
     },
     {
       "id": "thundi",
@@ -4831,7 +5561,10 @@
       "sourceUrl": "https://www.openstreetmap.org/node/9521898155",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 225
+      "inwardBearingDeg": 225,
+      "gridSeabedDepthM": 115,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "gemmiskih-fanno",
@@ -4842,7 +5575,10 @@
       "sourceUrl": "https://diveplannerpro.com/spots/mv/maldives/maldives-genmissikiy-fanno",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 150
+      "inwardBearingDeg": 150,
+      "gridSeabedDepthM": 237,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "neregando",
@@ -4853,7 +5589,10 @@
       "sourceUrl": "https://www.openstreetmap.org/node/9518535640",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 60
+      "inwardBearingDeg": 60,
+      "gridSeabedDepthM": 118,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "maa-neyru",
@@ -4864,7 +5603,10 @@
       "sourceUrl": "https://www.openstreetmap.org/node/9524191069",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 50
+      "inwardBearingDeg": 50,
+      "gridSeabedDepthM": 33,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "haandhi-elhe",
@@ -4875,7 +5617,10 @@
       "sourceUrl": "https://diveplannerpro.com/spots/mv/maldives/maldives-haandhi-elhe",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 45
+      "inwardBearingDeg": 45,
+      "gridSeabedDepthM": 18,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "marcs-dream",
@@ -4886,7 +5631,8 @@
       "sourceUrl": "https://diveplannerpro.com/spots/mv/maldives/maldives-marcs-dream",
       "siteType": "lagoon",
       "siteTypeSource": "derived",
-      "inwardBearingDeg": 155
+      "inwardBearingDeg": 155,
+      "gridFloorDepthM": 29
     },
     {
       "id": "villingili-coral-garden",
@@ -4896,7 +5642,10 @@
       "lon": 73.20036,
       "sourceUrl": "https://diveplannerpro.com/spots/mv/maldives/maldives-villingili-coral-garden",
       "siteType": "outer-reef",
-      "siteTypeSource": "derived"
+      "siteTypeSource": "derived",
+      "gridSeabedDepthM": 192,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     }
   ],
   "channels": [
