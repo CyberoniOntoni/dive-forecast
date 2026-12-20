@@ -96,8 +96,9 @@ const LAGOON_KNOTS: readonly [number, number][] = [
   [0.015, 0.5],
   [0.13, 2],
   [0.29, 3.1],
-  // The wire's signed bytes stop at 127 × FLOW_QUANTUM_KN (3.175 kn): a very strong lagoon cell, a few hours a year,
-  // draws in the strong class rather than overflow.
+  // The wire's signed bytes stop at 127 × FLOW_QUANTUM_KN (3.175 kn), so above the strong edge the index is pressed
+  // into 3.1–3.15 kn rather than overflow (about 6% of lagoon hours, LAGOON_BANDS). Harmless on screen: the browser
+  // scales the lagoon to what its channels carry (lagoonScale in lib/flow-raster.ts, at most 1, usually far less).
   [0.58, 3.15],
 ];
 
