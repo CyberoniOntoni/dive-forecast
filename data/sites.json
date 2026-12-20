@@ -5162,12 +5162,13 @@
       "sourceUrl": "",
       "siteType": "corner",
       "siteTypeSource": "manual",
-      "flowFromSiteId": "funadhoo-channel",
       "gridWidthM": 840,
       "gridDepthMeanM": 15,
       "gridDepthMaxM": 17,
       "gridDepthConfidence": "low",
-      "gapWidthM": 963
+      "gapWidthM": 963,
+      "diveMaxM": 30,
+      "depthSourceUrl": ""
     },
     {
       "id": "funadhoo-channel",
