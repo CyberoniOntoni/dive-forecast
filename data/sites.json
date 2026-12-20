@@ -304,7 +304,9 @@
       "gridWidthM": 1000,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 13,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 440,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "fotteyo-kandu",
@@ -321,7 +323,9 @@
       "gridWidthM": 300,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 11,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 710,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "alimatha-house-reef",
@@ -879,7 +883,9 @@
       "gridWidthM": 330,
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 14,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 350,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "rassag-place",
@@ -1812,7 +1818,10 @@
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 18,
       "gridDepthConfidence": "low",
-      "gapWidthM": 2901
+      "gapWidthM": 2901,
+      "diveTopM": 10,
+      "diveMaxM": 30,
+      "depthSourceUrl": "https://www.diverland.com/en/tauchplaetzesummerisland"
     },
     {
       "id": "madivaru",
@@ -2851,7 +2860,10 @@
       "gridDepthMeanM": 33,
       "gridDepthMaxM": 45,
       "gridDepthConfidence": "low",
-      "gapWidthM": 4295
+      "gapWidthM": 4295,
+      "diveTopM": 14,
+      "diveMaxM": 35,
+      "depthSourceUrl": "https://www.duikersgids.nl/en/donkalo-tila"
     },
     {
       "id": "enmas-thila",
@@ -4089,7 +4101,9 @@
       "gridDepthMeanM": 19,
       "gridDepthMaxM": 23,
       "gridDepthConfidence": "low",
-      "gapWidthM": 828
+      "gapWidthM": 828,
+      "diveMaxM": 40,
+      "depthSourceUrl": "https://divebooker.com/miriandhoo-thila-baz12560"
     },
     {
       "id": "ohgali-haa",
@@ -4406,7 +4420,9 @@
       "gridWidthM": 270,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 7,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 790,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "vanhuravalhi-kandu",
@@ -4740,7 +4756,9 @@
       "gridWidthM": 230,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "atlasWidthM": 720,
+      "atlasWidthConfidence": "checked"
     },
     {
       "id": "shark-point",
