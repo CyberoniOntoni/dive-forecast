@@ -25,6 +25,7 @@ import {
   lagoonDepthFactor,
   lagoonHours,
   lagoonSink,
+  rimLessGaps,
   openRimSources,
   rimSources,
   type LagoonSink,
@@ -213,7 +214,9 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
       : pinned.map((item, index) => ({ ...item.source, weightKm: weights[index] }));
     // The water that comes in must go out over a tide or two: the lagoon sets up until it does (balancedSources).
     // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
-    const sources = balancedSources([...(rim ? openRim(canonical.id, porous, rim) : porous), ...channelOpenings]);
+    // Each gap's width comes off the rim beside it, so a stretch counts once, as reef flat or as gap (rimLessGaps).
+    const rimOpenings = rim ? rimLessGaps(openRim(canonical.id, porous, rim), channelOpenings) : porous;
+    const sources = balancedSources([...rimOpenings, ...channelOpenings]);
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), sources, reads });
     return { sources, reads };
   })().finally(() => lagoonLoading.delete(flightKey));

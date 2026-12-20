@@ -16,9 +16,10 @@ export const CHANNEL_WEIGHT_KM = 2;
 
 /**
  * Lagoon flow index, residual metres per hour of exchange spread over the lagoon: slack below `slack`, then mild,
- * strong, and very strong from `strong` up. Mutable only so scripts/lagoon-calibrate.ts can sweep it.
+ * strong, and very strong from `strong` up. Refit for model 46's openings (rimLessGaps) to keep the share of hours in each
+ * band that 0.02 / 0.2 / 0.55 gave on the old ones over 99 days (scripts/lagoon-calibrate.ts, check 5).
  */
-export const LAGOON_BANDS = { slack: 0.02, mild: 0.2, strong: 0.55 };
+export const LAGOON_BANDS = { slack: 0.015, mild: 0.13, strong: 0.29 };
 
 /**
  * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid
@@ -238,6 +239,31 @@ export function gapSources(
     sources.push({ ...channel.source, weightKm: widthKm * shares[index] });
   });
   return sources;
+}
+
+/**
+ * The porous rim (rimSources, openRimSources) stands for every stretch of the outline not backed by land, the reef
+ * gaps included, so once the gaps are openings of their own (gapSources) their width comes off the rim: each channel
+ * opening's width is taken from the rim openings nearest it, the nearest first, the next taking what it has not
+ * room for, so a stretch of rim is counted once, as reef flat or as gap. Returned in the order given; channel
+ * openings unchanged.
+ */
+export function rimLessGaps(rim: readonly LagoonSource[], openings: readonly LagoonSource[]): LagoonSource[] {
+  const left = rim.map((source) => source.weightKm);
+  for (const opening of openings) {
+    let owed = opening.weightKm;
+    const nearest = rim
+      .map((source, index) => ({ index, km: kmBetween(source, opening) }))
+      .filter((item) => left[item.index] > 0)
+      .sort((a, b) => a.km - b.km);
+    for (const { index } of nearest) {
+      if (!(owed > 0)) break;
+      const taken = Math.min(owed, left[index]);
+      left[index] -= taken;
+      owed -= taken;
+    }
+  }
+  return rim.map((source, index) => ({ ...source, weightKm: left[index] }));
 }
 
 /** Hour by hour mean of several flows, over the hours each has. */

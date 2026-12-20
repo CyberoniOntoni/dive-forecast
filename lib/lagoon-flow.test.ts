@@ -6,6 +6,7 @@ import {
   CHANNEL_WEIGHT_KM,
   channelWeights,
   gapSources,
+  rimLessGaps,
   GRID_FLOOR_LIMIT_M,
   LAGOON_REF_DEPTH_M,
   lagoonDepthFactor,
@@ -194,10 +195,10 @@ describe("mainAxisDeg and lagoonStrength", () => {
 
   it("bands the lagoon flow index", () => {
     expect(lagoonStrength(0.01)).toBe("slack");
-    expect(lagoonStrength(0.1)).toBe("mild");
-    expect(lagoonStrength(0.18)).toBe("mild");
-    expect(lagoonStrength(0.3)).toBe("strong");
-    expect(lagoonStrength(0.6)).toBe("too_strong");
+    expect(lagoonStrength(0.05)).toBe("mild");
+    expect(lagoonStrength(0.12)).toBe("mild");
+    expect(lagoonStrength(0.2)).toBe("strong");
+    expect(lagoonStrength(0.3)).toBe("too_strong");
   });
 });
 
@@ -332,5 +333,15 @@ describe("gapSources", () => {
     expect(sources).toHaveLength(1);
     expect(sources[0].siteId).toBe("c");
     expect(sources[0].weightKm).toBeCloseTo(0.3);
+  });
+});
+
+describe("rimLessGaps", () => {
+  const at = (lat: number, lon: number, weightKm: number, siteId?: string) => ({ lat, lon, weightKm, flow: new Map<string, number>(), siteId });
+  it("takes each gap's width off the nearest rim, spilling to the next, so a stretch counts once", () => {
+    const rim = [at(4, 73, 1), at(4, 73.05, 3), at(4, 73.2, 3)];
+    const kept = rimLessGaps(rim, [at(4, 73.001, 2.5, "pass"), at(4, 73.2, 0.5)]);
+    expect(kept.map((source) => source.weightKm)).toEqual([0, 1.5, 2.5]);
+    expect(kept.reduce((sum, source) => sum + source.weightKm, 0) + 3).toBeCloseTo(7);
   });
 });
