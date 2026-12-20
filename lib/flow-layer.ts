@@ -48,8 +48,8 @@ const MAX_STEP_S = 0.05;
 export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; width: number; alpha: number }[] = [
   { from: 0, label: "Slack", rgb: "150, 182, 194", width: 1, alpha: 0.4 },
   { from: 0.4, label: "Mild", rgb: "238, 247, 249", width: 1.2, alpha: 0.58 },
-  { from: 1.2, label: "Strong", rgb: "120, 200, 255", width: 1.6, alpha: 0.78 },
-  { from: 2, label: "Very strong", rgb: "255, 140, 152", width: 2, alpha: 0.88 },
+  { from: 2, label: "Strong", rgb: "120, 200, 255", width: 1.6, alpha: 0.78 },
+  { from: 3.5, label: "Very strong", rgb: "255, 140, 152", width: 2, alpha: 0.88 },
 ];
 
 export function flowClass(knots: number): number {
