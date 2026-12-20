@@ -14,7 +14,7 @@ import {
   type FlowRaster,
   type OceanPoint,
 } from "./flow-raster";
-import { decodeVectors, encodeVectors, FLOW_QUANTUM_KN, lagoonKnots, nearestWallHour, type FlowAtoll } from "./flow-wire";
+import { decodeVectors, encodeVectors, FLOW_KNOTS, FLOW_QUANTUM_KN, lagoonKnots, nearestWallHour, type FlowAtoll } from "./flow-wire";
 import type { RimRing } from "./rim";
 import { LAGOON_BANDS } from "./lagoon-flow";
 
@@ -84,12 +84,12 @@ describe("flow wire", () => {
     expect(lagoonKnots(0)).toBe(0);
     expect(lagoonKnots(-1)).toBe(0);
     // Each LAGOON_BANDS edge between FLOW_KNOTS' bands.
-    expect(lagoonKnots(LAGOON_BANDS.slack)).toBeGreaterThan(0.1);
-    expect(lagoonKnots(LAGOON_BANDS.slack)).toBeLessThan(0.8);
-    expect(lagoonKnots(LAGOON_BANDS.mild)).toBeGreaterThan(0.8);
-    expect(lagoonKnots(LAGOON_BANDS.mild)).toBeLessThan(1.6);
-    expect(lagoonKnots(LAGOON_BANDS.strong)).toBeGreaterThan(1.6);
-    expect(lagoonKnots(LAGOON_BANDS.strong)).toBeLessThan(2.5);
+    expect(lagoonKnots(LAGOON_BANDS.slack)).toBeGreaterThan(FLOW_KNOTS.slack);
+    expect(lagoonKnots(LAGOON_BANDS.slack)).toBeLessThan(FLOW_KNOTS.mild);
+    expect(lagoonKnots(LAGOON_BANDS.mild)).toBeGreaterThan(FLOW_KNOTS.mild);
+    expect(lagoonKnots(LAGOON_BANDS.mild)).toBeLessThan(FLOW_KNOTS.strong);
+    expect(lagoonKnots(LAGOON_BANDS.strong)).toBeGreaterThan(FLOW_KNOTS.strong);
+    expect(lagoonKnots(LAGOON_BANDS.strong)).toBeLessThan(FLOW_KNOTS.too_strong);
     expect(lagoonKnots(9)).toBe(lagoonKnots(2));
   });
 

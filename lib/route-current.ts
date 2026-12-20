@@ -31,10 +31,11 @@ export type RouteCurrent = {
 
 /**
  * Knots for a site forecast's band. The forecast gives a band, not a speed, so these are typical speeds inside each
- * band, from the owner's dive speeds behind the strait bands (mild 0.8–1.5 kn, very strong from about 2.5 kn). A guess
- * to tune: a pass mouth at its peak can run faster than this.
+ * band (the map's, lib/flow-wire.ts FLOW_KNOTS, with slack as still water). Strong is about 3 kn from the owner's dives
+ * (20 Dec 2026): Kandooma Thila on 22 Sep 2026 ran 2.7 and 3.5 kn on two dives the forecast called strong, typical for
+ * Kandooma and Embudhoo Express. Before, 0.8 / 1.6 / 2.5 kn.
  */
-export const STRENGTH_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.8, strong: 1.6, too_strong: 2.5 };
+export const STRENGTH_KNOTS: Record<Strength, number> = { slack: 0, mild: 1.2, strong: 3, too_strong: 4 };
 
 /** An hour's current counts for this long either side of its time. */
 const HOUR_REACH_MS = 90 * 60 * 1000;

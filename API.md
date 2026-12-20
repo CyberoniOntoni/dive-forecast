@@ -538,8 +538,8 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   rim has too few openings this hour. `ocean` is the surface current at the ring points 3 km off the outline (the open
   sea is blended from every atoll's). `gaps` are every reef gap's flow (`headingDeg` where the water goes); a gap with
   catalog channel `siteIds` takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
-  gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 0.8, strong 1.6, very strong
-  2.5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
+  gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 1.2, strong 3, very strong
+  4 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
   90° clockwise, and `across` (absent in fields saved before 10 Dec 2026) the water crossing the outline there,
   positive inward: the channel model at that point, as a gap there would run. Across open rim (no reef top or island
   within 0.4 km of the outline) the part of the water crossing the outline is `across` and the gates' speeds along

@@ -84,7 +84,7 @@ export type FlowFieldView = {
 };
 
 /** The map's speed for each forecast band, knots: the boat route's (lib/route-current.ts), with slack barely moving. */
-export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 0.8, strong: 1.6, too_strong: 2.5 };
+export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 1.2, strong: 3, too_strong: 4 };
 
 /**
  * The lagoon flow index (residual metres per hour, LAGOON_BANDS) against knots: the band edges 0.015, 0.13 and 0.29
@@ -93,10 +93,13 @@ export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 0.8, str
  */
 const LAGOON_KNOTS: readonly [number, number][] = [
   [0, 0],
-  [0.015, 0.3],
-  [0.13, 1.2],
-  [0.29, 2],
-  [0.58, 2.8],
+  [0.015, 0.5],
+  [0.13, 2],
+  [0.29, 3.1],
+  // The wire's signed bytes stop at 127 × FLOW_QUANTUM_KN (3.175 kn), so above the strong edge the index is pressed
+  // into 3.1–3.15 kn rather than overflow (about 6% of lagoon hours, LAGOON_BANDS). Harmless on screen: the browser
+  // scales the lagoon to what its channels carry (lagoonScale in lib/flow-raster.ts, at most 1, usually far less).
+  [0.58, 3.15],
 ];
 
 export function lagoonKnots(index: number): number {
