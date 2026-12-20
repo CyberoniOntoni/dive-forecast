@@ -636,21 +636,6 @@
       "gridFloorDepthM": 11
     },
     {
-      "id": "fufalhi-kandu",
-      "name": "Fufalhi Kandu",
-      "atollId": "vaavu",
-      "lat": 3.673856,
-      "lon": 73.486645,
-      "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "siteType": "pass",
-      "siteTypeSource": "derived",
-      "gridWidthM": 590,
-      "gridDepthMeanM": 8,
-      "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low",
-      "gapWidthM": 1700
-    },
-    {
       "id": "dhiggiri-kandu",
       "name": "Dhiggiri Kandu",
       "atollId": "vaavu",

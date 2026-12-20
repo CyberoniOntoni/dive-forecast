@@ -3966,49 +3966,6 @@
         }
       ]
     },
-    "fufalhi-kandu": {
-      "km": 3,
-      "open": true,
-      "pinElevationM": -9,
-      "pinTid": 16,
-      "steps": [
-        {
-          "km": 3,
-          "lat": 3.69803,
-          "lon": 73.49866,
-          "elevationM": -972,
-          "tid": 40
-        },
-        {
-          "km": 6,
-          "lat": 3.7222,
-          "lon": 73.51067,
-          "elevationM": -1964,
-          "tid": 11
-        },
-        {
-          "km": 9,
-          "lat": 3.74637,
-          "lon": 73.52268,
-          "elevationM": -2066,
-          "tid": 11
-        },
-        {
-          "km": 12,
-          "lat": 3.77054,
-          "lon": 73.5347,
-          "elevationM": -2129,
-          "tid": 11
-        },
-        {
-          "km": 15,
-          "lat": 3.79471,
-          "lon": 73.54671,
-          "elevationM": -2187,
-          "tid": 11
-        }
-      ]
-    },
     "fulidhoo-caves": {
       "km": 3,
       "open": true,
