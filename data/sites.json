@@ -1022,7 +1022,7 @@
       "atlasWidthM": 1760,
       "atlasWidthConfidence": "low",
       "siteType": "channel-thila",
-      "siteTypeSource": "derived",
+      "siteTypeSource": "manual",
       "gridWidthM": 660,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 21,
