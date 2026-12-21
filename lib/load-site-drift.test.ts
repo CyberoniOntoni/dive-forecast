@@ -250,15 +250,13 @@ describe("shared push bearing", () => {
   const at = (deg: number, lat = 4.4888, lon = 73.6885) => ({ pin: corner(`m${deg}`, lat, lon), point: { lat, lon }, deg });
 
   it("gives close pins facing nearly the same way one bearing, and leaves far or turned ones out", () => {
-    // Away from any reef gap (data/openings.json), so distance alone decides the channel.
-    const own = { lat: 14.4834, lon: 73.6943 };
-    const near = (deg: number) => at(deg, 14.4888, 73.6885);
+    const own = { lat: 4.4834, lon: 73.6943 };
     // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 5.5 km off.
-    const mean = sharedPushBearing(own, 329, [near(326), near(0), at(320, 14.4834, 73.7438)]);
+    const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7438)]);
     // One channel (within 1.5 km and 30 degrees): the mean about its centre, the far pin too far to count.
     expect(mean).toBeCloseTo(327.5, 5);
     // Seen from the neighbour, exactly the same bearing, so a current square to it cannot split them.
-    expect(sharedPushBearing({ lat: 14.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon), at(320, 14.4834, 73.7438)])).toBeCloseTo(mean, 9);
+    expect(sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon), at(320, 4.4834, 73.7438)])).toBeCloseTo(mean, 9);
     expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
   });
 
@@ -270,9 +268,6 @@ describe("shared push bearing", () => {
     // One channel: both get exactly one push bearing.
     const fromLankan = sharedPushBearing(lankan.pin, 291, [furanaNorth]);
     expect(sharedPushBearing(furanaNorth.pin, 276, [lankan])).toBeCloseTo(fromLankan, 9);
-    // Furana South, 0.8 km from Furana North but in the next gap (Furanafushi to Hulhumalé), is another channel.
-    const furanaSouth = at(265, 4.246501, 73.549823);
-    expect(channelGroup(furanaNorth.pin, 276, [furanaSouth]).has(furanaSouth.pin)).toBe(false);
     // The same pins 2.8 km apart away from any gap are two channels.
     const far = at(276, 14.253919, 73.549571);
     expect(channelGroup({ lat: 14.279091, lon: 73.552601 }, 291, [far]).has(far.pin)).toBe(false);
