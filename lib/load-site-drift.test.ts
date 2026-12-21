@@ -276,6 +276,14 @@ describe("shared push bearing", () => {
     // Nor through a pin in no gap within 1.5 km of both (here 1.3 km inside, between them).
     const between = at(270, 4.25, 73.538);
     expect(channelGroup(furanaNorth.pin, 276, [between, furanaSouth]).has(furanaSouth.pin)).toBe(false);
+    // The whole string as the catalog has it: Lankan's gap holds Manta Point and both Furana North pins, and stops
+    // there; Furana South and Club Med Corner, 4.1 km from Lankan, are the next gap's channel.
+    const manta = at(291, 4.279867, 73.557154);
+    const furanaThila = at(278, 4.256933, 73.548946);
+    const clubMed = at(270, 4.243201, 73.552922);
+    const string = [manta, furanaNorth, furanaThila, furanaSouth, clubMed];
+    expect(channelGroup(lankan.pin, 291, string)).toEqual(new Set([manta.pin, furanaNorth.pin, furanaThila.pin]));
+    expect(channelGroup(clubMed.pin, 270, [lankan, manta, furanaNorth, furanaThila, furanaSouth])).toEqual(new Set([furanaSouth.pin]));
     // The same pins 2.8 km apart away from any gap are two channels.
     const far = at(276, 14.253919, 73.549571);
     expect(channelGroup({ lat: 14.279091, lon: 73.552601 }, 291, [far]).has(far.pin)).toBe(false);
