@@ -253,12 +253,10 @@ describe("shared push bearing", () => {
     const own = { lat: 4.4834, lon: 73.6943 };
     // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 5.5 km off.
     const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7438)]);
-    // The neighbour weighs exp(-0.9^2 / 8), a shade under the site's own 1.
-    expect(mean).toBeGreaterThan(327.5);
-    expect(mean).toBeLessThan(327.6);
-    // Seen from the neighbour, the mirror image: as far from 326 as the site's is from 329.
-    const back = sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon)]);
-    expect(back - 326).toBeCloseTo(329 - mean, 9);
+    // One channel (within 1.5 km and 30 degrees): the mean about its centre, the far pin too far to count.
+    expect(mean).toBeCloseTo(327.5, 5);
+    // Seen from the neighbour, exactly the same bearing, so a current square to it cannot split them.
+    expect(sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon), at(320, 4.4834, 73.7438)])).toBeCloseTo(mean, 9);
     expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
   });
 

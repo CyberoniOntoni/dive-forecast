@@ -810,22 +810,47 @@ export const PUSH_SHARE_MAX_TURN_DEG = 30;
  * the model keep their own bearings.
  */
 export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
-  const kept = lenders.filter(
+  // Pins in one channel (channelGroup) take one bearing: the mean is taken about the channel's centre and facing, not
+  // each pin's own, so two of its pins never get bearings a fraction of a degree apart.
+  const group = channelGroup(site, bearing, lenders);
+  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [
+    { pin: site, deg: bearing },
+    ...lenders.filter((lender) => group.has(lender.pin)),
+  ];
+  const centre = {
+    lat: members.reduce((sum, member) => sum + member.pin.lat, 0) / members.length,
+    lon: members.reduce((sum, member) => sum + member.pin.lon, 0) / members.length,
+  };
+  const facing = meanBearing(members.map((member) => ({ deg: member.deg, weight: 1 })));
+  const others = lenders.filter(
     (lender) =>
-      distanceKm(lender.pin, site) <= PUSH_SHARE_KM &&
-      Math.abs(((lender.deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
+      !group.has(lender.pin) &&
+      distanceKm(lender.pin, centre) <= PUSH_SHARE_KM &&
+      Math.abs(((lender.deg - facing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
   );
+  const all = [...members, ...others];
   // A channel counts once however many dive sites it has (channelWeights, as the drift's shares): a cluster of pins
   // in one channel does not outweigh the site, nor a channel with one pin.
-  const shares = channelWeights([site, ...kept.map((lender) => lender.pin)], 1);
-  let east = shares[0] * Math.sin((bearing * Math.PI) / 180);
-  let north = shares[0] * Math.cos((bearing * Math.PI) / 180);
-  kept.forEach((lender, index) => {
-    const km = distanceKm(lender.pin, site);
-    const weight = shares[index + 1] * Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM));
-    east += weight * Math.sin((lender.deg * Math.PI) / 180);
-    north += weight * Math.cos((lender.deg * Math.PI) / 180);
-  });
+  const shares = channelWeights(
+    all.map((item) => item.pin),
+    1,
+  );
+  return meanBearing(
+    all.map((item, index) => {
+      const km = distanceKm(item.pin, centre);
+      return { deg: item.deg, weight: shares[index] * Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM)) };
+    }),
+  );
+}
+
+/** The weighted vector mean of compass bearings, degrees in [0, 360). */
+function meanBearing(items: readonly { deg: number; weight: number }[]): number {
+  let east = 0;
+  let north = 0;
+  for (const { deg, weight } of items) {
+    east += weight * Math.sin((deg * Math.PI) / 180);
+    north += weight * Math.cos((deg * Math.PI) / 180);
+  }
   return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }
 
