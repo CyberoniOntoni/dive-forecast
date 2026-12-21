@@ -58,4 +58,12 @@ describe("channels split by reef gap", () => {
     const loose = lender(pin(73.009), 2);
     expect(channelGroup(app, 4, [x, loose, q])).toEqual(new Set([q.pin]));
   });
+
+  it("never puts a pin added in the app in a gap into another gap's channel through a loose pin", () => {
+    // U in the west gap with no catalog pin of its own gap; loose L 1.0 km off goes with h in the east gap.
+    const app = pin(73, { sourceUrl: "user" });
+    const h = lender(pin(73.022), 4);
+    const loose = lender(pin(73.009), 2);
+    expect(channelGroup(app, 0, [loose, h])).toEqual(new Set());
+  });
 });

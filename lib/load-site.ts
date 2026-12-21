@@ -713,13 +713,22 @@ type ChannelMember = { pin: ChannelPin; deg: number };
 export function channelGroup(site: ChannelPin, bearing: number, lenders: readonly ChannelMember[]): Set<ChannelPin> {
   if (site.sourceUrl === "user") {
     const label = channelPartition(lenders);
-    // In a reef gap, its own gap's catalog pins come first: a loose pin nearer by can be another gap's channel.
+    // In a reef gap, its own gap's catalog pins come first: a loose pin nearer by can be another gap's channel, and
+    // a loose pin whose channel holds another gap's pins is never the app pin's.
     const gap = pinOpening(site);
     const inGap = gap != null && lenders.some((lender) => pinOpening(lender.pin) === gap && sameChannel(site, bearing, lender.pin, lender.deg));
+    const otherGap = new Set<number>();
+    if (gap != null) {
+      lenders.forEach((lender, index) => {
+        const its = pinOpening(lender.pin);
+        if (its != null && its !== gap) otherGap.add(label[index]);
+      });
+    }
     let nearest = -1;
     lenders.forEach((lender, index) => {
       if (!sameChannel(site, bearing, lender.pin, lender.deg)) return;
       if (inGap && pinOpening(lender.pin) !== gap) return;
+      if (otherGap.has(label[index])) return;
       if (nearest < 0 || closer(site, lender.pin, lenders[nearest].pin)) nearest = index;
     });
     return new Set(nearest < 0 ? [] : lenders.filter((_, index) => label[index] === label[nearest]).map((lender) => lender.pin));

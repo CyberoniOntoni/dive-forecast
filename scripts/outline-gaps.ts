@@ -261,6 +261,7 @@ function main(): void {
     ? (JSON.parse(fs.readFileSync(handFile, "utf8")) as { gaps: (Mouth & { wayId: string })[] }).gaps
     : [];
   let handAdded = 0;
+  const handRows: Row[] = [];
   for (const gap of handGaps) {
     const ring = outlines[gap.wayId];
     const atollIds = atollsOf.get(gap.wayId);
@@ -278,16 +279,23 @@ function main(): void {
       console.log(`hand-traced gap at ${gap.lat}, ${gap.lon} left out: the gap at ${already.lat}, ${already.lon} stands for it`);
       continue;
     }
-    // A site nearer another open gap's edge is that gap's (Mobula, 0.7 km from the Funadhoo Channel cut but in its own
-    // 963 m gap), as the map assigns sites (gapFlows): a narrow cut must not narrow a wide gap's site.
-    const edge = (site: { lat: number; lon: number }, row: Mouth) => km.km(site.lat, site.lon, row.lat, row.lon) - row.widthM / 2000;
-    const others = open.filter((row) => row.wayId === gap.wayId);
-    const sites = catalog.sites
-      .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && km.km(site.lat, site.lon, gap.lat, gap.lon) <= Math.max(MATCH_KM, gap.widthM / 2000))
-      .filter((site) => others.every((row) => edge(site, row) >= edge(site, gap)))
-      .map((site) => site.id);
-    added.push({ atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites, handTraced: true });
+    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true };
+    added.push(row);
+    handRows.push(row);
     handAdded += 1;
+  }
+  // Each hand-traced cut's sites, once every cut is known (so the file's order never matters): the catalog channel
+  // sites within reach that no other open gap's edge is nearer to (Mobula, 0.7 km from the Funadhoo Channel cut but in
+  // its own 963 m gap), as the map assigns sites (gapFlows), so a narrow cut never narrows a wider gap's site.
+  const openRows = [...walked.filter((row) => !sillsReplaced.has(row) && !overlapped.has(row) && row.reefFlatBridges !== true), ...added];
+  for (const row of handRows) {
+    const km = new ReefIndex(row.lat);
+    const edge = (site: { lat: number; lon: number }, other: Mouth) => km.km(site.lat, site.lon, other.lat, other.lon) - other.widthM / 2000;
+    const others = openRows.filter((other) => other !== row && other.wayId === row.wayId);
+    row.sites = catalog.sites
+      .filter((site) => row.atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && km.km(site.lat, site.lon, row.lat, row.lon) <= Math.max(MATCH_KM, row.widthM / 2000))
+      .filter((site) => others.every((other) => edge(site, other) >= edge(site, row)))
+      .map((site) => site.id);
   }
   const kept = walked.filter((row) => !sillsReplaced.has(row) && !overlapped.has(row));
   const matched = new Set([...kept, ...added].flatMap((row) => row.sites));
