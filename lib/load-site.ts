@@ -801,15 +801,17 @@ export const PUSH_SHARE_KM = 5;
 export const PUSH_SHARE_MAX_TURN_DEG = 30;
 
 /**
- * The bearing the ocean current is projected on for a channel's through-flow push: the mean of its own inward bearing
- * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it,
- * each weighted by a Gaussian of its distance (PUSH_SHARE_SIGMA_KM) and by its share of its channel. Openings a few
- * kilometres apart on one side of an atoll read the same ocean cell, tide and lagoon; when the current runs nearly
- * along the rim, a few degrees between their bearings alone used to turn one in and the other out (HP Reef and Middle
- * Point, North Malé, Dec 2026, 0.9 km apart; then Lankan Caves against the Furana channels 2.5 km south, whose 11
- * degrees held them in on a falling tide while Lankan turned out). The weights let the shared bearing turn smoothly
- * along the rim, so a pin at the edge of another's reach does not jump. Their arrows, sample points and the rest of
- * the model keep their own bearings.
+ * The bearing the ocean current is projected on for a channel's through-flow push: the weighted mean of the bearings
+ * of the site's own channel (its pins chained within SAME_CHANNEL_PIN_KM and SAME_CHANNEL_MAX_TURN_DEG, channelGroup)
+ * and of the catalog channels within PUSH_SHARE_KM of that channel's centre facing within PUSH_SHARE_MAX_TURN_DEG of
+ * its mean bearing, each weighted by a Gaussian of its distance from the centre (PUSH_SHARE_SIGMA_KM) and by its share
+ * of its own channel. Openings a few kilometres apart on one side of an atoll read the same ocean cell, tide and
+ * lagoon; when the current runs nearly along the rim, a few degrees between their bearings alone used to turn one in
+ * and the other out (HP Reef and Middle Point, North Malé, Dec 2026, 0.9 km apart; then Lankan Caves against the
+ * Furana channels 2.5 km south, whose 11 degrees held them in on a falling tide while Lankan turned out). The weights
+ * let the shared bearing turn smoothly along the rim. Every pin of one channel gets the same bearing; a pin added in
+ * the app, which no catalog pin sees, takes its catalog channel's. Arrows, sample points and the rest of the model
+ * keep each pin's own bearing.
  */
 export function sharedPushBearing(
   site: Pick<Site, "lat" | "lon"> & Partial<Pick<Site, "sourceUrl">>,
@@ -819,25 +821,37 @@ export function sharedPushBearing(
   // Pins in one channel (channelGroup) take one bearing: the mean is taken about the channel's centre and facing, not
   // each pin's own, so two of its pins never get bearings a fraction of a degree apart. A pin added in the app is
   // never a catalog pin's lender, so where its channel has catalog pins it takes theirs and leaves its own out.
-  const group = channelGroup(site, bearing, lenders);
+  let group = channelGroup(site, bearing, lenders);
+  let own: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [{ pin: site, deg: bearing }];
+  if (site.sourceUrl === "user" && group.size > 0) {
+    // The catalog channel as its own pins see it: the nearest one's group, never one the app pin bridges to another.
+    const nearest = lenders
+      .filter((lender) => group.has(lender.pin))
+      .reduce((best, lender) => (distanceKm(lender.pin, site) < distanceKm(best.pin, site) ? lender : best));
+    group = new Set([nearest.pin, ...channelGroup(nearest.pin, nearest.deg, lenders.filter((lender) => lender !== nearest))]);
+    own = [];
+  }
   const mates = lenders.filter((lender) => group.has(lender.pin));
-  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] =
-    site.sourceUrl === "user" && mates.length > 0 ? mates : [{ pin: site, deg: bearing }, ...mates];
+  const members = [...own, ...mates];
   const centre = {
     lat: members.reduce((sum, member) => sum + member.pin.lat, 0) / members.length,
     lon: members.reduce((sum, member) => sum + member.pin.lon, 0) / members.length,
   };
   const facing = meanBearing(members.map((member) => ({ deg: member.deg, weight: 1 })));
-  const others = lenders.filter(
-    (lender) =>
-      !group.has(lender.pin) &&
-      distanceKm(lender.pin, centre) <= PUSH_SHARE_KM &&
-      Math.abs(((lender.deg - facing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
-  );
   // A channel counts once however many dive sites it has: the pins of each channel (the site's own and every other,
   // grouped the same way, channelGroup) split one weight, so a cluster of pins does not outweigh a channel with one.
-  const all = [...members, ...others];
-  const shares = [...members.map(() => 1 / members.length), ...channelShares(others)];
+  // Shares are worked out before the reach and turn cut, so a channel half inside it does not jump in weight.
+  const rest = lenders.filter((lender) => !group.has(lender.pin));
+  const restShares = channelShares(rest);
+  const kept = rest
+    .map((lender, index) => ({ lender, share: restShares[index] }))
+    .filter(
+      ({ lender }) =>
+        distanceKm(lender.pin, centre) <= PUSH_SHARE_KM &&
+        Math.abs(((lender.deg - facing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
+    );
+  const all = [...members, ...kept.map(({ lender }) => lender)];
+  const shares = [...members.map(() => 1 / members.length), ...kept.map(({ share }) => share)];
   return meanBearing(
     all.map((item, index) => {
       const km = distanceKm(item.pin, centre);

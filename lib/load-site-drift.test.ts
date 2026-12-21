@@ -311,6 +311,17 @@ describe("shared push bearing", () => {
     expect(sharedPushBearing(appPin, 305, [lankan, manta, furana])).toBeCloseTo(fromLankan, 9);
   });
 
+  it("never lets an app pin bridge two catalog channels", () => {
+    // Two catalog pins 2.8 km apart, each its own channel; an app pin midway, 1.4 km from each.
+    const a = at(290, 4.279, 73.5526);
+    const b = at(278, 4.279, 73.5778);
+    const fromA = sharedPushBearing(a.pin, 290, [b]);
+    const appPin = { lat: 4.279, lon: 73.5645, sourceUrl: "user" };
+    // It joins A's channel (the nearer) and gets A's bearing, not the mean about the midpoint.
+    expect(sharedPushBearing(appPin, 285, [a, b])).toBeCloseTo(fromA, 9);
+    expect(fromA).toBeGreaterThan(286);
+  });
+
   it("turns the current so its part along the own bearing is the part along the shared one", () => {
     // 0.6 m/s toward 240, nearly along a rim facing 326: projected on 326 and on 329 it differs in sign.
     const hours: MarineHour[] = [{ time: "2026-12-10T11:00", seaLevelM: 0, currentVelocityMs: 0.6, currentDirectionDeg: 236.5 }];
