@@ -714,15 +714,10 @@ export function channelGroup(
 ): Set<ChannelPin> {
   const members: { pin: ChannelPin; deg: number }[] = [{ pin: site, deg: bearing }];
   const group = new Set<ChannelPin>();
-  // The one reef gap the group is in, once a member is in one: a pin in no gap between two gaps never chains them.
-  let groupGap = pinOpening(site);
   for (let index = 0; index < members.length; index += 1) {
     const { pin, deg } = members[index];
     for (const lender of lenders) {
       if (group.has(lender.pin) || !sameChannel(pin, deg, lender.pin, lender.deg)) continue;
-      const gap = pinOpening(lender.pin);
-      if (gap != null && groupGap != null && gap !== groupGap) continue;
-      groupGap ??= gap;
       group.add(lender.pin);
       members.push(lender);
     }

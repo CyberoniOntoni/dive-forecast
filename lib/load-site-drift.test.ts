@@ -273,9 +273,6 @@ describe("shared push bearing", () => {
     // Furana South, 0.8 km from Furana North but in the next gap (Furanafushi to Hulhumalé), is another channel.
     const furanaSouth = at(265, 4.246501, 73.549823);
     expect(channelGroup(furanaNorth.pin, 276, [furanaSouth]).has(furanaSouth.pin)).toBe(false);
-    // Nor through a pin in no gap within 1.5 km of both (here 1.3 km inside, between them).
-    const between = at(270, 4.25, 73.538);
-    expect(channelGroup(furanaNorth.pin, 276, [between, furanaSouth]).has(furanaSouth.pin)).toBe(false);
     // The same pins 2.8 km apart away from any gap are two channels.
     const far = at(276, 14.253919, 73.549571);
     expect(channelGroup({ lat: 14.279091, lon: 73.552601 }, 291, [far]).has(far.pin)).toBe(false);
