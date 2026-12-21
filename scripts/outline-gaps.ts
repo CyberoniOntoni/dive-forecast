@@ -278,8 +278,13 @@ function main(): void {
       console.log(`hand-traced gap at ${gap.lat}, ${gap.lon} left out: the gap at ${already.lat}, ${already.lon} stands for it`);
       continue;
     }
+    // A site nearer another open gap's edge is that gap's (Mobula, 0.7 km from the Funadhoo Channel cut but in its own
+    // 963 m gap), as the map assigns sites (gapFlows): a narrow cut must not narrow a wide gap's site.
+    const edge = (site: { lat: number; lon: number }, row: Mouth) => km.km(site.lat, site.lon, row.lat, row.lon) - row.widthM / 2000;
+    const others = open.filter((row) => row.wayId === gap.wayId);
     const sites = catalog.sites
       .filter((site) => atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && km.km(site.lat, site.lon, gap.lat, gap.lon) <= Math.max(MATCH_KM, gap.widthM / 2000))
+      .filter((site) => others.every((row) => edge(site, row) >= edge(site, gap)))
       .map((site) => site.id);
     added.push({ atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites, handTraced: true });
     handAdded += 1;

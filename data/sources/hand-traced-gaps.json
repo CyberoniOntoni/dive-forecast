@@ -27,6 +27,159 @@
       "lon": 73.6025,
       "widthM": 250,
       "note": "Natural pass between two reef tips, deep water straight through."
+    },
+    {
+      "name": "Gaafu Alif east rim: Funadhoo Channel, between Mobula's island and the island to its south-east",
+      "traced": "2026-12-21",
+      "wayId": "671807065",
+      "lat": 0.5685,
+      "lon": 73.5236,
+      "widthM": 150,
+      "note": "Straight deep cut through the reef from the outer reef to the lagoon, about 150 m between the reef edges (the owner: 150-200 m). The outline walk missed it; Mobula's 963 m gap is 1 km north-west."
+    },
+    {
+      "name": "Vaavu north rim: Fotteyo Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807115",
+      "lat": 3.48558,
+      "lon": 73.69964,
+      "widthM": 170,
+      "note": "Narrow straight pass through the reef flat, deep blue from the outer reef into the lagoon. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Vaavu east rim: Miyaru Kandu, north of Alimatha's reef",
+      "traced": "2026-12-21",
+      "wayId": "671807115",
+      "lat": 3.59887,
+      "lon": 73.50326,
+      "widthM": 260,
+      "note": "Open channel between the reef to the north and Alimatha's reef. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Vaavu east rim: Devana Kandu, north route (south of Alimatha's reef)",
+      "traced": "2026-12-21",
+      "wayId": "671807115",
+      "lat": 3.59043,
+      "lon": 73.50351,
+      "widthM": 150,
+      "note": "Narrow channel between Alimatha's reef and the reef to the south; the owner places Devana here. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Vaavu east rim: Devana Kandu, south route",
+      "traced": "2026-12-21",
+      "wayId": "671807115",
+      "lat": 3.57973,
+      "lon": 73.50609,
+      "widthM": 350,
+      "note": "Second channel 1.2 km south, through to the lagoon (the owner: Devana's width covers both routes). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "North Malé north rim: Vah Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807044",
+      "lat": 4.67832,
+      "lon": 73.53355,
+      "widthM": 130,
+      "note": "Narrow cut between the two reefs, open to the lagoon. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Meemu north rim: Mulaku Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807090",
+      "lat": 3.17505,
+      "lon": 73.47322,
+      "widthM": 110,
+      "note": "Straight narrow cut through the reef flat into the lagoon (the crest walk read the reef beside it as a sill). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Meemu north-east rim: Vanhuravalhi Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807090",
+      "lat": 3.14343,
+      "lon": 73.52428,
+      "widthM": 200,
+      "note": "Deep cut between two reef flats, running south-west into the lagoon (the crest walk read it as a sill). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Vaavu south rim: Rakeedhoo Kandu, east of Rakeedhoo",
+      "traced": "2026-12-21",
+      "wayId": "671807115",
+      "lat": 3.31011,
+      "lon": 73.47279,
+      "widthM": 170,
+      "note": "Deep cut between Rakeedhoo's reef and the east reef, open to the lagoon (the crest walk read it as a sill). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Baa east rim: Aidhoo, between the two faros",
+      "traced": "2026-12-21",
+      "wayId": "671807030",
+      "lat": 5.18502,
+      "lon": 73.1686,
+      "widthM": 2700,
+      "note": "Open water between the north faro's tip and the south faro, with Aidhoo island in the middle. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Lhaviyani north rim: Gaaerifaru Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807029",
+      "lat": 5.49429,
+      "lon": 73.40429,
+      "widthM": 220,
+      "note": "Deep channel between the west reef and the island reef, running south into the lagoon. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "South Ari west rim: Madivaru, south of the faro",
+      "traced": "2026-12-21",
+      "wayId": "671807122",
+      "lat": 3.57913,
+      "lon": 72.71945,
+      "widthM": 1400,
+      "note": "Open water between the faro's south end and the island reef to the south. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "South Ari east rim: Viligilivaru",
+      "traced": "2026-12-21",
+      "wayId": "671807122",
+      "lat": 3.61481,
+      "lon": 72.96055,
+      "widthM": 500,
+      "note": "Channel between the two reefs at the outline; shallower patches further in. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Rasdhoo south rim: Madivaru channel, east of Rasdhoo island",
+      "traced": "2026-12-21",
+      "wayId": "671807123",
+      "lat": 4.26425,
+      "lon": 72.99694,
+      "widthM": 300,
+      "note": "Deep blue channel between Rasdhoo island's reef and the north-east reef (the crest walk read it as a sill). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Rasdhoo south rim: west of Rasdhoo island",
+      "traced": "2026-12-21",
+      "wayId": "671807123",
+      "lat": 4.26211,
+      "lon": 72.98728,
+      "widthM": 330,
+      "note": "Channel between Kuramathi's reef and Rasdhoo island's reef (the crest walk read it as a sill). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "North Ari west rim: Gangehi Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807122",
+      "lat": 4.21828,
+      "lon": 72.73756,
+      "widthM": 200,
+      "note": "Narrow channel between the two reefs into the lagoon. Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Laamu east rim: Maabaidhoo Kandu",
+      "traced": "2026-12-21",
+      "wayId": "671807128",
+      "lat": 2.01971,
+      "lon": 73.5333,
+      "widthM": 190,
+      "note": "Open channel between the two islands' reefs, 190 m (the owner's gap middle); the crest walk read it as a sill. Esri World Imagery, zoom 15."
     }
   ]
 }

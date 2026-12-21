@@ -6421,7 +6421,9 @@
       "widthM": 1191,
       "alongM": 850,
       "reefFlatBridges": false,
-      "sites": [],
+      "sites": [
+        "akirifushi-caves"
+      ],
       "fromOutline": true
     },
     {
@@ -6448,6 +6450,7 @@
       "alongM": 2875,
       "reefFlatBridges": false,
       "sites": [
+        "kuda-faru",
         "ziyaarai-thila",
         "kuda-thila"
       ],
@@ -7646,6 +7649,7 @@
       "alongM": 725,
       "reefFlatBridges": false,
       "sites": [
+        "maamigili-kandu",
         "ariyadhoo"
       ],
       "fromOutline": true
@@ -8587,6 +8591,244 @@
       "widthM": 250,
       "reefFlatBridges": false,
       "sites": [],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
+      "lat": 0.5685,
+      "lon": 73.5236,
+      "widthM": 150,
+      "reefFlatBridges": false,
+      "sites": [
+        "funadhoo-channel"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "vaavu"
+      ],
+      "wayId": "671807115",
+      "lat": 3.48558,
+      "lon": 73.69964,
+      "widthM": 170,
+      "reefFlatBridges": false,
+      "sites": [
+        "fotteyo-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "vaavu"
+      ],
+      "wayId": "671807115",
+      "lat": 3.59887,
+      "lon": 73.50326,
+      "widthM": 260,
+      "reefFlatBridges": false,
+      "sites": [
+        "miyaru-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "vaavu"
+      ],
+      "wayId": "671807115",
+      "lat": 3.59043,
+      "lon": 73.50351,
+      "widthM": 150,
+      "reefFlatBridges": false,
+      "sites": [
+        "devana-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "vaavu"
+      ],
+      "wayId": "671807115",
+      "lat": 3.57973,
+      "lon": 73.50609,
+      "widthM": 350,
+      "reefFlatBridges": false,
+      "sites": [],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "north-male"
+      ],
+      "wayId": "671807044",
+      "lat": 4.67832,
+      "lon": 73.53355,
+      "widthM": 130,
+      "reefFlatBridges": false,
+      "sites": [
+        "vah-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "meemu"
+      ],
+      "wayId": "671807090",
+      "lat": 3.17505,
+      "lon": 73.47322,
+      "widthM": 110,
+      "reefFlatBridges": false,
+      "sites": [
+        "mulaku-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "meemu"
+      ],
+      "wayId": "671807090",
+      "lat": 3.14343,
+      "lon": 73.52428,
+      "widthM": 200,
+      "reefFlatBridges": false,
+      "sites": [
+        "vanhuravalhi-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "vaavu"
+      ],
+      "wayId": "671807115",
+      "lat": 3.31011,
+      "lon": 73.47279,
+      "widthM": 170,
+      "reefFlatBridges": false,
+      "sites": [
+        "rakeedhoo-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "baa"
+      ],
+      "wayId": "671807030",
+      "lat": 5.18502,
+      "lon": 73.1686,
+      "widthM": 2700,
+      "reefFlatBridges": false,
+      "sites": [
+        "aidhoo"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "lhaviyani"
+      ],
+      "wayId": "671807029",
+      "lat": 5.49429,
+      "lon": 73.40429,
+      "widthM": 220,
+      "reefFlatBridges": false,
+      "sites": [
+        "gaaerifaru-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.57913,
+      "lon": 72.71945,
+      "widthM": 1400,
+      "reefFlatBridges": false,
+      "sites": [],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 3.61481,
+      "lon": 72.96055,
+      "widthM": 500,
+      "reefFlatBridges": false,
+      "sites": [
+        "viligilivaru-thila"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "rasdhoo"
+      ],
+      "wayId": "671807123",
+      "lat": 4.26425,
+      "lon": 72.99694,
+      "widthM": 300,
+      "reefFlatBridges": false,
+      "sites": [
+        "rasdhoo-madivaru"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "rasdhoo"
+      ],
+      "wayId": "671807123",
+      "lat": 4.26211,
+      "lon": 72.98728,
+      "widthM": 330,
+      "reefFlatBridges": false,
+      "sites": [
+        "kuramathi"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.21828,
+      "lon": 72.73756,
+      "widthM": 200,
+      "reefFlatBridges": false,
+      "sites": [
+        "gangehi-kandu"
+      ],
+      "handTraced": true
+    },
+    {
+      "atollIds": [
+        "laamu"
+      ],
+      "wayId": "671807128",
+      "lat": 2.01971,
+      "lon": 73.5333,
+      "widthM": 190,
+      "reefFlatBridges": false,
+      "sites": [
+        "maabaidhoo-kandu"
+      ],
       "handTraced": true
     }
   ],
@@ -10333,16 +10575,10 @@
     }
   ],
   "unseen": [
-    "miyaru-kandu",
-    "fotteyo-kandu",
-    "devana-kandu",
-    "rakeedhoo-kandu",
-    "vah-kandu",
     "bodu-hithi-thila",
     "vaadhoo-housereef",
     "sundune",
     "ramm-faru",
-    "gangehi-kandu",
     "miyaruga-thila",
     "maa-thila",
     "beyru-thila",
@@ -10351,20 +10587,18 @@
     "maa-thila-2",
     "maalhos-thila",
     "bodu-thila-2",
-    "gaaerifaru-kandu",
     "felivaru-kandu",
     "fushifaru-kandu",
     "fushifaru-giri",
-    "maamigili-kandu",
     "madivaru-manta-reef",
     "moofushi-kandu",
+    "kamadhoo",
     "maaddoo-corner",
     "maaddoo-giri",
     "kudadhoo-corner",
     "dolphin-corner",
     "medhu-faru-kandu",
     "maa-kandu-beyru",
-    "funadhoo-channel",
     "kondey-coral-garden"
   ],
   "tracedOver": [
