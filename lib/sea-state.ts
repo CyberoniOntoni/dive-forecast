@@ -1,4 +1,4 @@
-import { readOpenings } from "./openings";
+import { readSeaOpenings } from "./openings";
 import { allRims, rimForAtoll, rimWayId } from "./rim";
 import { crossesRim } from "./site-type";
 import {
@@ -314,7 +314,7 @@ export function exposureForSite(
   const kept = exposureMemo.get(key);
   if (kept) return kept;
   // Read first: a corrupt openings, islands or shoals file throws here and nothing is memoised.
-  const openings = readOpenings();
+  const openings = readSeaOpenings();
   const exposure = siteExposure({ lat: site.lat, lon: site.lon, kind, inwardBearingDeg, ownWayId }, exposureRings(), openings, exposureIslands(), exposureShoals());
   exposureMemo.set(key, exposure);
   return exposure;

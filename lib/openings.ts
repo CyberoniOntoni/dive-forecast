@@ -119,6 +119,7 @@ export type ReefOpening = {
 };
 
 let loadedOpenings: ReefOpening[] | null = null;
+let loadedSeaOpenings: ReefOpening[] | null = null;
 
 /**
  * The reef-crest mouths in data/openings.json, as the sea state's shelter reads them. A missing file means no mouths:
@@ -134,6 +135,25 @@ export function readOpenings(): ReefOpening[] {
   }
   loadedOpenings = parseOpenings(text);
   return loadedOpenings;
+}
+
+/**
+ * The mouths as the sea state reads them: readOpenings, and the reef-flat sills a hand-traced cut runs through (kept in
+ * the file under sillsReplaced, `cutThrough`). The cut is the channel, but swell still comes over the sill either side.
+ */
+export function readSeaOpenings(): ReefOpening[] {
+  if (loadedSeaOpenings) return loadedSeaOpenings;
+  const text = readDataFileIfPresent("openings.json");
+  loadedSeaOpenings = text === null ? [] : [...parseOpenings(text), ...parseCutSills(text)];
+  return loadedSeaOpenings;
+}
+
+/** The reef-flat sills of an openings file's text that a hand-traced cut runs through. */
+export function parseCutSills(text: string): ReefOpening[] {
+  const { sillsReplaced } = JSON.parse(text) as { sillsReplaced?: unknown };
+  if (sillsReplaced === undefined) return [];
+  if (!Array.isArray(sillsReplaced)) throw new Error("openings.json: sillsReplaced is not a list");
+  return parseOpenings(JSON.stringify({ openings: sillsReplaced.filter((row) => isRecord(row) && row.cutThrough === true) }));
 }
 
 /** The mouths in an openings file's text. Each needs a finite position, a positive width, its outline's way id and atolls. */

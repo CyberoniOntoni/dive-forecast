@@ -51,6 +51,15 @@ describe("siteExposure", () => {
     expect(exposureAt(siteExposure(middle, [OWN], [{ ...cut, rimLat: 4.0, rimLon: 73.6 }]).swell, 90)).toBeGreaterThan(closed);
   });
 
+  it("reads overlapping mouths by the one that lets in the most, in any order", () => {
+    const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    const sill = { ...EAST_GAP, widthM: 400, reefFlatBridges: true };
+    const cut = { ...EAST_GAP, widthM: 200 };
+    const alone = exposureAt(siteExposure(middle, [OWN], [cut]).swell, 90);
+    expect(exposureAt(siteExposure(middle, [OWN], [sill, cut]).swell, 90)).toBeCloseTo(alone, 1);
+    expect(exposureAt(siteExposure(middle, [OWN], [sill, cut]).swell, 90)).toBe(exposureAt(siteExposure(middle, [OWN], [cut, sill]).swell, 90));
+  });
+
   it("never lets less swell through a narrow gap than over solid reef", () => {
     const farWest = { lat: 4.0, lon: 73.42, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
     const closed = siteExposure(farWest, [OWN], []);
