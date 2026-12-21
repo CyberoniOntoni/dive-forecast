@@ -811,14 +811,18 @@ export const PUSH_SHARE_MAX_TURN_DEG = 30;
  * along the rim, so a pin at the edge of another's reach does not jump. Their arrows, sample points and the rest of
  * the model keep their own bearings.
  */
-export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
+export function sharedPushBearing(
+  site: Pick<Site, "lat" | "lon"> & Partial<Pick<Site, "sourceUrl">>,
+  bearing: number,
+  lenders: readonly DriftLender[],
+): number {
   // Pins in one channel (channelGroup) take one bearing: the mean is taken about the channel's centre and facing, not
-  // each pin's own, so two of its pins never get bearings a fraction of a degree apart.
+  // each pin's own, so two of its pins never get bearings a fraction of a degree apart. A pin added in the app is
+  // never a catalog pin's lender, so where its channel has catalog pins it takes theirs and leaves its own out.
   const group = channelGroup(site, bearing, lenders);
-  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [
-    { pin: site, deg: bearing },
-    ...lenders.filter((lender) => group.has(lender.pin)),
-  ];
+  const mates = lenders.filter((lender) => group.has(lender.pin));
+  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] =
+    site.sourceUrl === "user" && mates.length > 0 ? mates : [{ pin: site, deg: bearing }, ...mates];
   const centre = {
     lat: members.reduce((sum, member) => sum + member.pin.lat, 0) / members.length,
     lon: members.reduce((sum, member) => sum + member.pin.lon, 0) / members.length,
@@ -830,23 +834,27 @@ export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: numb
       distanceKm(lender.pin, centre) <= PUSH_SHARE_KM &&
       Math.abs(((lender.deg - facing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
   );
-  // A channel counts once however many dive sites it has: the site's own channel splits one weight among its pins, and
-  // the others split theirs as the drift's shares do (channelWeights), so a cluster of pins does not outweigh a channel
-  // with one pin.
+  // A channel counts once however many dive sites it has: the pins of each channel (the site's own and every other,
+  // grouped the same way, channelGroup) split one weight, so a cluster of pins does not outweigh a channel with one.
   const all = [...members, ...others];
-  const shares = [
-    ...members.map(() => 1 / members.length),
-    ...channelWeights(
-      others.map((item) => item.pin),
-      1,
-    ),
-  ];
+  const shares = [...members.map(() => 1 / members.length), ...channelShares(others)];
   return meanBearing(
     all.map((item, index) => {
       const km = distanceKm(item.pin, centre);
       return { deg: item.deg, weight: shares[index] * Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM)) };
     }),
   );
+}
+
+/** Each pin's share of its channel's one weight, the pins grouped as channelGroup groups them. In the order given. */
+function channelShares(pins: readonly { pin: Pick<Site, "lat" | "lon">; deg: number }[]): number[] {
+  const shares = new Map<Pick<Site, "lat" | "lon">, number>();
+  for (const { pin, deg } of pins) {
+    if (shares.has(pin)) continue;
+    const group = [pin, ...channelGroup(pin, deg, pins.filter((other) => other.pin !== pin))];
+    for (const member of group) shares.set(member, 1 / group.length);
+  }
+  return pins.map(({ pin }) => shares.get(pin) ?? 1);
 }
 
 /** The weighted vector mean of compass bearings, degrees in [0, 360). */

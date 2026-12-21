@@ -293,6 +293,24 @@ describe("shared push bearing", () => {
     expect(withMate).toBeCloseTo(alone, 0);
   });
 
+  it("weighs a neighbouring channel with two pins 1 km apart as one, seen from either side", () => {
+    const site = { lat: 4.261, lon: 73.5571 };
+    const lone = at(291, 4.279, 73.5526);
+    const alone = sharedPushBearing(site, 280, [lone]);
+    // A second pin 1 km along that channel: one channel still, so it pulls no harder.
+    expect(sharedPushBearing(site, 280, [lone, at(291, 4.279, 73.5616)])).toBeCloseTo(alone, 0);
+  });
+
+  it("gives a pin added in the app its catalog channel's bearing", () => {
+    const lankan = at(291, 4.279091, 73.552601);
+    const manta = at(291, 4.279867, 73.557154);
+    const furana = at(280, 4.256933, 73.548946);
+    const fromLankan = sharedPushBearing(lankan.pin, 291, [manta, furana]);
+    // An app pin 300 m off Lankan facing 305: the catalog pins never see it, so it takes their bearing.
+    const appPin = { lat: 4.2805, lon: 73.5542, sourceUrl: "user" };
+    expect(sharedPushBearing(appPin, 305, [lankan, manta, furana])).toBeCloseTo(fromLankan, 9);
+  });
+
   it("turns the current so its part along the own bearing is the part along the shared one", () => {
     // 0.6 m/s toward 240, nearly along a rim facing 326: projected on 326 and on 329 it differs in sign.
     const hours: MarineHour[] = [{ time: "2026-12-10T11:00", seaLevelM: 0, currentVelocityMs: 0.6, currentDirectionDeg: 236.5 }];
