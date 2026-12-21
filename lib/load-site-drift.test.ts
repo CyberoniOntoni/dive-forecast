@@ -274,6 +274,18 @@ describe("shared push bearing", () => {
     expect(farther).toBeLessThan(291);
   });
 
+  it("counts a channel once however many dive sites it has", () => {
+    const lankan = { lat: 4.279091, lon: 73.552601 };
+    const one = sharedPushBearing(lankan, 291, [at(280, 4.256933, 73.548946)]);
+    // Three pins within 0.5 km of each other are one channel: they pull as one pin does.
+    const three = sharedPushBearing(lankan, 291, [
+      at(280, 4.256933, 73.548946),
+      at(280, 4.2553, 73.5496),
+      at(280, 4.2585, 73.5489),
+    ]);
+    expect(three).toBeCloseTo(one, 0);
+  });
+
   it("turns the current so its part along the own bearing is the part along the shared one", () => {
     // 0.6 m/s toward 240, nearly along a rim facing 326: projected on 326 and on 329 it differs in sign.
     const hours: MarineHour[] = [{ time: "2026-12-10T11:00", seaLevelM: 0, currentVelocityMs: 0.6, currentDirectionDeg: 236.5 }];

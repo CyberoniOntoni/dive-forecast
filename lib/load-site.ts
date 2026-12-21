@@ -801,25 +801,31 @@ export const PUSH_SHARE_MAX_TURN_DEG = 30;
 /**
  * The bearing the ocean current is projected on for a channel's through-flow push: the mean of its own inward bearing
  * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it,
- * each weighted by a Gaussian of its distance (PUSH_SHARE_SIGMA_KM). Openings a few kilometres apart on one side of an
- * atoll read the same ocean cell, tide and lagoon; when the current runs nearly along the rim, a few degrees between
- * their bearings alone used to turn one in and the other out (HP Reef and Middle Point, North Malé, Dec 2026, 0.9 km
- * apart; then Lankan Caves against the Furana channels 2.5 km south, whose 11 degrees held them in on a falling tide
- * while Lankan turned out). The weights let the shared bearing turn smoothly along the rim, so a pin at the edge of
- * another's reach does not jump. Their arrows, sample points and the rest of the model keep their own bearings.
+ * each weighted by a Gaussian of its distance (PUSH_SHARE_SIGMA_KM) and by its share of its channel. Openings a few
+ * kilometres apart on one side of an atoll read the same ocean cell, tide and lagoon; when the current runs nearly
+ * along the rim, a few degrees between their bearings alone used to turn one in and the other out (HP Reef and Middle
+ * Point, North Malé, Dec 2026, 0.9 km apart; then Lankan Caves against the Furana channels 2.5 km south, whose 11
+ * degrees held them in on a falling tide while Lankan turned out). The weights let the shared bearing turn smoothly
+ * along the rim, so a pin at the edge of another's reach does not jump. Their arrows, sample points and the rest of
+ * the model keep their own bearings.
  */
 export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
-  let east = Math.sin((bearing * Math.PI) / 180);
-  let north = Math.cos((bearing * Math.PI) / 180);
-  for (const lender of lenders) {
+  const kept = lenders.filter(
+    (lender) =>
+      distanceKm(lender.pin, site) <= PUSH_SHARE_KM &&
+      Math.abs(((lender.deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
+  );
+  // A channel counts once however many dive sites it has (channelWeights, as the drift's shares): a cluster of pins
+  // in one channel does not outweigh the site, nor a channel with one pin.
+  const shares = channelWeights([site, ...kept.map((lender) => lender.pin)], 1);
+  let east = shares[0] * Math.sin((bearing * Math.PI) / 180);
+  let north = shares[0] * Math.cos((bearing * Math.PI) / 180);
+  kept.forEach((lender, index) => {
     const km = distanceKm(lender.pin, site);
-    if (km > PUSH_SHARE_KM) continue;
-    const turn = Math.abs(((lender.deg - bearing + 540) % 360) - 180);
-    if (turn > PUSH_SHARE_MAX_TURN_DEG) continue;
-    const weight = Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM));
+    const weight = shares[index + 1] * Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM));
     east += weight * Math.sin((lender.deg * Math.PI) / 180);
     north += weight * Math.cos((lender.deg * Math.PI) / 180);
-  }
+  });
   return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }
 
