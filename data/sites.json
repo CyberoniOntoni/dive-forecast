@@ -3435,7 +3435,8 @@
       "gridWidthM": 2750,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1400
     },
     {
       "id": "rangali-south",

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { decodeRing } from "../lib/atlas-overlays";
 import { OPENING_MIN_M } from "../lib/openings";
+import { GAP_SITE_KM } from "../lib/ring-series";
 import { readCatalog } from "../lib/store";
 import { gapsAlong, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
 import type { SiteType } from "../lib/types";
@@ -52,7 +53,7 @@ const OFF_RIM_KM = 1.5;
 const HAND_GAP_RIM_KM = 1;
 const CHANNEL_TYPES = new Set<SiteType>(["pass", "channel-thila", "corner"]);
 const OUTLINE_NOTE =
-  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas.";
+  "fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped. trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas, or an open channel the crest walk read as a reef-flat sill (that sill then goes under sillsReplaced).";
 
 type Mouth = { lat: number; lon: number; widthM: number };
 type Row = Record<string, unknown> & Mouth & { wayId: string; atollIds: string[]; sites: string[]; fromOutline?: boolean; handTraced?: boolean; trimmedFrom?: Mouth & { sites: string[]; alongM?: unknown } };
@@ -285,15 +286,26 @@ function main(): void {
     handAdded += 1;
   }
   // Each hand-traced cut's sites, once every cut is known (so the file's order never matters): the catalog channel
-  // sites within reach that no other open gap's edge is nearer to (Mobula, 0.7 km from the Funadhoo Channel cut but in
+  // sites within GAP_SITE_KM of its edge (as the map and the forecast give a gap its pins) that no other open gap's edge is nearer to (Mobula, 0.7 km from the Funadhoo Channel cut but in
   // its own 963 m gap), as the map assigns sites (gapFlows), so a narrow cut never narrows a wider gap's site.
+  // A reef-flat sill a hand-traced cut lies in is that cut: the cut is the open way through, the rest is reef flat, so
+  // the sill goes as a walked gap's sills do (sillsReplaced), and sea state and the map read the cut alone.
+  for (const row of handRows) {
+    const km = new ReefIndex(row.lat);
+    for (const sill of walked) {
+      if (sill.reefFlatBridges === true && sill.wayId === row.wayId && km.km(sill.lat, sill.lon, row.lat, row.lon) <= sill.widthM / 2000) {
+        sillsReplaced.add(sill);
+        overlapped.delete(sill);
+      }
+    }
+  }
   const openRows = [...walked.filter((row) => !sillsReplaced.has(row) && !overlapped.has(row) && row.reefFlatBridges !== true), ...added];
   for (const row of handRows) {
     const km = new ReefIndex(row.lat);
     const edge = (site: { lat: number; lon: number }, other: Mouth) => km.km(site.lat, site.lon, other.lat, other.lon) - other.widthM / 2000;
     const others = openRows.filter((other) => other !== row && other.wayId === row.wayId);
     row.sites = catalog.sites
-      .filter((site) => row.atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && km.km(site.lat, site.lon, row.lat, row.lon) <= Math.max(MATCH_KM, row.widthM / 2000))
+      .filter((site) => row.atollIds.includes(site.atollId) && site.siteType != null && CHANNEL_TYPES.has(site.siteType) && edge(site, row) <= GAP_SITE_KM)
       .filter((site) => others.every((other) => edge(site, other) >= edge(site, row)))
       .map((site) => site.id);
   }
