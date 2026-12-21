@@ -81,6 +81,17 @@ describe("gapFlows", () => {
     expect(second.siteIds).toEqual([]);
   });
 
+  it("lists the pin nearest a wide gap's middle first, so a pin on its side does not turn the whole gap", () => {
+    const series = week(0, 0);
+    const time = series[40].time;
+    const wide = { ...EAST_GAP, widthM: 3000 };
+    // Catalog order puts the side pin (1.2 km from the middle) before the middle one (0.1 km).
+    const side = { id: "side", lat: 4.0 + 1.2 / 110.57, lon: 73.6 } as Site;
+    const middle = { id: "middle", lat: 4.0 + 0.1 / 110.57, lon: 73.6 } as Site;
+    const [gap] = gapFlows([wide], RIM, ring(series), [side, middle], time);
+    expect(gap.siteIds).toEqual(["middle", "side"]);
+  });
+
   it("names a pin with the nearest gap that has a flow, not with one left out", () => {
     const series = week(0, 0);
     const time = series[40].time;
