@@ -153,6 +153,20 @@ export function siteRecord(store: StoreData, siteId: string): Site | null {
   return catalogById().get(siteId) ?? store.sites.find((site) => site.id === siteId) ?? null;
 }
 
+/** The catalog's own record of a site (data/sites.json), or null for a pin added in the app. */
+export function catalogSite(siteId: string): Site | null {
+  return catalogById().get(siteId) ?? null;
+}
+
+/**
+ * The store's record of a pin added in the app, which a move changes in place; null for a catalog site (a published
+ * site wins over a store copy with the same id, as in siteRecord) or an unknown one.
+ */
+export function addedPinRecord(store: StoreData, siteId: string): Site | null {
+  if (catalogById().has(siteId)) return null;
+  return store.sites.find((site) => site.id === siteId && site.sourceUrl === "user") ?? null;
+}
+
 let catalogIndex: { raw: string; byId: Map<string, Site> } | null = null;
 
 /** The catalog's sites by id, parsed once while data/sites.json is unchanged (siteRecord runs once per edited site). */

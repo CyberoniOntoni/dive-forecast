@@ -122,6 +122,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
@@ -142,6 +143,8 @@ fun SiteScreen(
   /** "Suggest an edit" for the site's texts. */
   onEditTexts: (ApiSite) -> Unit,
   onTextHistory: (ApiSite) -> Unit = {},
+  /** "Wrong pin?": put the pin where the site really is. */
+  onMovePin: (ApiSite) -> Unit = {},
   onPeekMap: (ApiSite?) -> Unit,
   reportAt: String? = null,
 ) {
@@ -350,6 +353,7 @@ fun SiteScreen(
               myNickname = session?.nickname,
               onEditTexts = { onEditTexts(s) },
               onTextHistory = { onTextHistory(s) },
+              onMovePin = { onMovePin(s) },
             ) {
               // The answer to a report of the texts; on a pin added in the app it shows under the site's own Report.
               if (!(s.userAdded && !photosState.isAdder)) {
@@ -583,6 +587,7 @@ private fun AboutCard(
   myNickname: String? = null,
   onEditTexts: () -> Unit = {},
   onTextHistory: () -> Unit = {},
+  onMovePin: () -> Unit = {},
   adder: @Composable () -> Unit = {},
 ) {
   val colors = CurrentTheme.colors
@@ -669,6 +674,9 @@ private fun AboutCard(
         HorizontalDivider(color = colors.line)
         LinkRow(Icons.Filled.DateRange, "Text history", detail = "Every approved edit, word by word", onClick = onTextHistory)
       }
+      HorizontalDivider(color = colors.line)
+      // Divers put a wrong pin right; a moderator checks each move unless the diver added the pin (PinMoveScreen).
+      LinkRow(Icons.Filled.Place, "Wrong pin?", detail = "Show where the site really is", onClick = onMovePin)
       HorizontalDivider(color = colors.line)
       LinkRow(Icons.AutoMirrored.Filled.ExitToApp, "Open on the web", detail = BuildConfig.WEB_URL.substringAfter("://")) {
         uri.openUri("${BuildConfig.WEB_URL}/sites/${site.id}")

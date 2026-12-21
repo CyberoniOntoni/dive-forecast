@@ -10,6 +10,9 @@ import { TextDiff } from "@/components/TextDiff";
 import { readActivityFilter } from "@/lib/activity";
 import { listOpenFlags, listRecentActivity } from "@/lib/moderation-actions";
 import { listPendingEdits } from "@/lib/wiki-actions";
+import { listMovesToApply, listPendingMoves } from "@/lib/pin-move-actions";
+import { PinMoveReview } from "@/components/PinMoveReview";
+import { spotLabel } from "@/lib/pin-move-limits";
 import { InPageLink } from "@/components/SkipLink";
 
 export const dynamic = "force-dynamic";
@@ -18,14 +21,21 @@ export const metadata: Metadata = { title: "Moderation · 50Bar", robots: { inde
 
 /**
  * For moderators (MODERATOR_EMAILS): open content reports, one card per reported thing, then divers' site edits waiting
- * for review (lib/site-wiki.ts), then everything divers did in the last 30 days (lib/activity.ts). Anyone else gets a 404.
+ * for review (lib/site-wiki.ts), then pin moves waiting for review and approved catalog moves still to apply
+ * (lib/pin-moves.ts), then everything divers did in the last 30 days (lib/activity.ts). Anyone else gets a 404.
  */
 export default async function ModerationPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const filter = readActivityFilter(params.show);
   const page = typeof params.page === "string" ? Number.parseInt(params.page, 10) || 1 : 1;
-  const [flags, activity, edits] = await Promise.all([listOpenFlags(), listRecentActivity(filter, page), listPendingEdits()]);
-  if (!flags || !activity || !edits) notFound();
+  const [flags, activity, edits, moves, toApply] = await Promise.all([
+    listOpenFlags(),
+    listRecentActivity(filter, page),
+    listPendingEdits(),
+    listPendingMoves(),
+    listMovesToApply(),
+  ]);
+  if (!flags || !activity || !edits || !moves || !toApply) notFound();
 
   return (
     <main className="mx-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8">
@@ -40,6 +50,13 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
             </InPageLink>
           ) : (
             "No site edits to review."
+          )}{" "}
+          {moves.length ? (
+            <InPageLink target="pin-moves" shareable className="underline decoration-incoming underline-offset-4">
+              {moves.length} pin move{moves.length === 1 ? "" : "s"} to review.
+            </InPageLink>
+          ) : (
+            "No pin moves to review."
           )}{" "}
           Rules:{" "}
           <Link href="/terms" className="underline decoration-incoming underline-offset-4">
@@ -148,6 +165,70 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
               <EditReviewActions editId={edit.id} shownAt={edit.createdAt} cannotApprove={edit.cannotApprove} stale={edit.stale.length > 0} />
             </article>
           ))}
+        </section>
+      ) : null}
+      {moves.length ? (
+        <section id="pin-moves" className="flex min-w-0 scroll-mt-4 flex-col gap-3" aria-labelledby="pin-moves-heading">
+          <h2 id="pin-moves-heading" className="text-lg font-semibold text-foam">
+            Pin moves to review
+          </h2>
+          {moves.map((move) => (
+            <article key={move.id} className="flex min-w-0 flex-col gap-3 surface p-4 sm:p-5">
+              <p className="text-sm text-foam">
+                <Link href={`/sites/${move.site.id}`} className="font-medium underline decoration-incoming underline-offset-4">
+                  {move.site.name}
+                </Link>{" "}
+                · move {move.summary} · {move.createdAt.slice(0, 16).replace("T", " ")} UTC · by{" "}
+                {move.diver ? (
+                  move.diver.storeReview ? (
+                    <>
+                      {move.diver.nickname} <StoreReviewerChip />
+                    </>
+                  ) : (
+                    <Link href={`/divers/${move.diver.userId}`} className="underline decoration-incoming underline-offset-4">
+                      {move.diver.nickname}
+                    </Link>
+                  )
+                ) : (
+                  "a deleted account"
+                )}
+              </p>
+              {move.note ? <p className="text-sm italic text-foam/80">“{move.note}”</p> : null}
+              <PinMoveReview
+                moveId={move.id}
+                siteName={move.site.name}
+                shownAt={move.createdAt}
+                current={move.current}
+                from={move.from}
+                to={move.to}
+                movedSince={move.movedSince}
+                catalog={move.site.catalog}
+                cannotApprove={move.cannotApprove}
+              />
+            </article>
+          ))}
+        </section>
+      ) : null}
+      {toApply.length ? (
+        <section id="pin-moves-to-apply" className="flex min-w-0 scroll-mt-4 flex-col gap-2 surface p-4 sm:p-5" aria-labelledby="to-apply-heading">
+          <h2 id="to-apply-heading" className="text-lg font-semibold text-foam">
+            Approved catalog pin moves to apply
+          </h2>
+          <p className="meta">
+            These catalog pins move with the next catalog update: export the store (npm run d1:export), then npm run pin-moves
+            -- --write, then rerun the depth and gap scripts and bump the model version. Each leaves this list once the catalog
+            pin stands at its new spot.
+          </p>
+          <ul className="flex min-w-0 flex-col gap-1 text-sm text-foam/85">
+            {toApply.map((move) => (
+              <li key={move.id}>
+                <Link href={`/sites/${move.site.id}`} className="underline decoration-incoming underline-offset-4">
+                  {move.site.name}
+                </Link>
+                : {spotLabel(move.from)} → {spotLabel(move.to)} ({move.summary}), approved {move.approvedAt.slice(0, 10)}
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
       <ModerationActivity view={activity} filter={filter} />

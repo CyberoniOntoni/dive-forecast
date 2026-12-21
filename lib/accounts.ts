@@ -270,6 +270,14 @@ export function deleteAccountRecords(store: StoreData, userId: string): AccountP
     edit.userId = anonymous;
     delete edit.note;
   }
+  // Pin moves the same way: waiting and rejected ones go; approved ones stay as the record of why the pin moved.
+  store.pinMoves = store.pinMoves.filter((move) => move.userId !== userId || move.status === "approved");
+  for (const move of store.pinMoves) {
+    if (move.reviewerId === userId) move.reviewerId = anonymous;
+    if (move.userId !== userId) continue;
+    move.userId = anonymous;
+    delete move.note;
+  }
   for (const site of store.sites) {
     const own = (site.photos ?? []).filter((photo) => photo.addedBy === userId);
     for (const photo of own) photos.push({ siteId: site.id, photo });

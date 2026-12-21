@@ -18,6 +18,8 @@ import app.fiftybar.divecurrent.data.api.ApiScoreboard
 import app.fiftybar.divecurrent.data.api.ApiSite
 import app.fiftybar.divecurrent.data.api.ApiSiteTexts
 import app.fiftybar.divecurrent.data.api.SiteTextsBody
+import app.fiftybar.divecurrent.data.api.ApiPinMove
+import app.fiftybar.divecurrent.data.api.PinMoveBody
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.data.api.FlagBody
 import app.fiftybar.divecurrent.data.api.ReportRequest
@@ -132,6 +134,12 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
   suspend fun proposeSiteTexts(siteId: String, body: SiteTextsBody): ApiSiteTexts = signedIn { api.proposeSiteTexts(it, siteId, body) }
 
   suspend fun withdrawSiteEdit(siteId: String, editId: String): ApiSiteTexts = signedIn { api.withdrawSiteEdit(it, siteId, editId) }
+
+  suspend fun pinMove(siteId: String): ApiPinMove = signedIn { api.pinMove(it, siteId) }
+
+  suspend fun askPinMove(siteId: String, body: PinMoveBody): ApiPinMove = signedIn { api.askPinMove(it, siteId, body) }
+
+  suspend fun withdrawPinMove(siteId: String, moveId: String): ApiPinMove = signedIn { api.withdrawPinMove(it, siteId, moveId) }
 
   /** Adds a site at a pin; the map and lists read it again. */
   suspend fun addSite(site: AddSiteBody): ApiSite = signedIn { api.addSite(it, site) }.site

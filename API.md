@@ -691,6 +691,54 @@ adder sees it without the adder's own how to dive it, and a moderator also sees 
 `nickname` is null for a former diver. `diff` parts join to the old text without the `added` ones and to the new text
 without the `removed` ones. `startedWith` names the texts the site had before any edit, from its first entry.
 
+## Pin moves
+
+"Wrong pin?": any signed-in diver who agreed to the content rules puts a site's pin where they say the site is, as on
+the web's site page (`components/PinMoveCard.tsx`, `lib/pin-move-actions.ts`). Moderators approve or reject it on the
+web, seeing both spots on a map. Approving moves a pin added in the app at once (its forecast follows the new spot); a
+catalog pin moves with the next catalog update (`npm run pin-moves`), and until then `mine.waitingForCatalog` is true.
+The diver who added a pin moves it at once (`own`), with no review and no limit; a moderator's own move is approved at
+once. All three take the app's token and answer with the form below,
+`Cache-Control: private, no-store`. A refusal is 400 with the web form's words ("That is over 10 km away: add it as a
+new site instead."), 401 without a token or when it stopped working, 404 for a site not on the map or a request that
+is not the diver's own waiting one on that site.
+
+### `GET /api/v1/sites/{id}/pin-move`
+
+```json
+{
+  "apiVersion": 1,
+  "siteId": "banana-reef",
+  "pin": { "lat": 4.2353, "lon": 73.5372 },
+  "catalog": true,
+  "canAsk": true,
+  "needsTerms": false,
+  "moderator": false,
+  "own": false,
+  "mine": { "id": "…", "status": "pending", "to": { "lat": 4.2361, "lon": 73.5380 }, "note": "GPS from the boat.",
+            "rejectReason": null, "waitingForCatalog": false, "at": "2026-12-21T04:12:00.000Z" },
+  "moved": false,
+  "limits": { "note": 300, "minMetres": 10, "maxKm": 10 }
+}
+```
+
+- `pin`: where the pin is now. `catalog`: an approved move waits for the next catalog update.
+- `mine` is the diver's request waiting for review, else the last one approved or rejected in 30 days (with the
+  moderator's `rejectReason`), else null.
+- `moved`: on a POST answer, the pin moved (the adder's own pin, or a moderator's move of a pin added in the app): read
+  the site again.
+
+### `POST /api/v1/sites/{id}/pin-move`
+
+`{"lat": 4.2361, "lon": 73.5380, "note": "…"}`. The new spot must be at least `limits.minMetres` from the pin and at
+most `limits.maxKm` away; `note` is optional, for the moderators. One request waits per diver per site: sending again
+while it waits changes it. At most 10 waiting and 10 new a day per diver.
+
+### `DELETE /api/v1/sites/{id}/pin-move/{moveId}`
+
+Withdraws the diver's own request while it waits (`mine.id`); it does not give that day's slot back. 404 when it is not
+that diver's, is on another site, or is no longer waiting.
+
 ## Adding sites
 
 A signed-in diver adds a dive site at a pin, as with the web map's "Add a site" form (`components/AddSiteForm.tsx`).

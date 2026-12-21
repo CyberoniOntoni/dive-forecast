@@ -338,6 +338,11 @@ export type User = {
    * Kept apart from the edits, so withdrawing one does not give the slot back.
    */
   siteEditProposals?: string[];
+  /**
+   * When the diver asked for each new pin move in the last 24 hours, ISO UTC, for the daily limit (lib/pin-moves.ts).
+   * Kept apart from the requests, so withdrawing one does not give the slot back.
+   */
+  pinMoveProposals?: string[];
   /** When the diver agreed to the content rules (/terms), ISO UTC. Needed before they post anything others see. */
   acceptedTermsAt?: string;
   /** Divers this one blocked (User.id): their reviews, photos and pages are hidden from this diver. */
@@ -411,6 +416,37 @@ export type SiteEdit = {
   replaced?: WikiTexts;
   /** An approved edit a moderator took back, ISO UTC: its fields fall back to the revision before. */
   revertedAt?: string;
+};
+
+/** A point on the map, degrees. */
+export type LatLon = { lat: number; lon: number };
+
+/**
+ * A diver's request to move a site's pin ("Wrong pin?" on the site page). A moderator sees the pin where it is and
+ * where the diver put it, and approves or rejects it at /moderation. Approving moves a pin added in the app at once;
+ * a catalog pin's move waits in the approved list until `npm run pin-moves` writes it into data/sites.json (it is
+ * done once the catalog pin stands where it asked), since the catalog's depths, gap widths and sample points are
+ * worked out from the position (lib/pin-moves.ts).
+ */
+export type PinMove = {
+  id: string;
+  siteId: string;
+  /** Who asked (User.id; a deleted account's `deleted-…` id on an approved move kept as the record). */
+  userId: string;
+  /** When it was asked for, or last changed while it waited, ISO UTC. */
+  createdAt: string;
+  status: "pending" | "approved" | "rejected";
+  /** Where the pin was when the diver asked. */
+  from: LatLon;
+  /** Where the diver says the site is. */
+  to: LatLon;
+  /** The diver's word on how they know, plain text. */
+  note?: string;
+  /** When a moderator approved or rejected it, ISO UTC, and who (User.id). */
+  reviewedAt?: string;
+  reviewerId?: string;
+  /** The moderator's reason, shown to the diver who asked. */
+  rejectReason?: string;
 };
 
 /** A sign-in code sent by email and not yet used. Only a hash of the code is kept. */
@@ -588,4 +624,5 @@ export type StoreData = {
   plans: DivePlan[];
   flags: ContentFlag[];
   siteEdits: SiteEdit[];
+  pinMoves: PinMove[];
 };

@@ -59,6 +59,7 @@ function store(): StoreData {
     ],
     flags: [{ id: "f1", reporterId: "ann", kind: "review", siteId: "cat", userId: "bad", reason: "hate", note: "Nasty", createdAt: "2026-11-21T01:00:00Z" }],
     siteEdits: [],
+    pinMoves: [],
   };
 }
 
