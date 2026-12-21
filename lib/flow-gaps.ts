@@ -109,6 +109,15 @@ export function gapFlows(
     if (best && edgeKm(site, best.opening) > 0 && sills.some((sill) => edgeKm(site, sill) <= 0)) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
   }
+  // The map runs a gap on its first site's forecast (gatesOf in lib/flow-layer.ts), so the first is the pin nearest the
+  // gap's middle: in a wide gap a pin on its side must not turn the whole gap (Kuda Faru in Ziyaarai Thila's 3.2 km
+  // channel, North Malé, Dec 2026). Ties keep catalog order.
+  const byId = new Map(channelSites.map((site) => [site.id, site]));
+  for (const { opening, gap } of flows) {
+    if (gap.siteIds.length < 2) continue;
+    const km = (id: string) => kmBetween(byId.get(id)!, opening);
+    gap.siteIds.sort((a, b) => km(a) - km(b));
+  }
   if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
