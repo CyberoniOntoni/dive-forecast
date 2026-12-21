@@ -998,18 +998,16 @@
       "id": "miyaru-faru",
       "name": "Miyaru Faru",
       "atollId": "north-male",
-      "lat": 4.527035,
-      "lon": 73.654885,
+      "lat": 4.527235,
+      "lon": 73.655884,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "diveTopM": 3,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "siteType": "outer-reef",
       "siteTypeSource": "derived",
-      "gridWidthM": 100,
-      "gridDepthMeanM": 5,
-      "gridDepthMaxM": 6,
-      "gridDepthConfidence": "low"
+      "alongReef": true,
+      "gridSeabedDepthM": 116
     },
     {
       "id": "miyaru-thila",
@@ -4530,8 +4528,8 @@
       "id": "muli-beyru",
       "name": "Muli Beyru",
       "atollId": "meemu",
-      "lat": 2.922511,
-      "lon": 73.586427,
+      "lat": 2.921139,
+      "lon": 73.58777,
       "sourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "diveTopM": 8,
       "diveMaxM": 22,
@@ -4544,7 +4542,8 @@
       "gridDepthConfidence": "low",
       "atlasWidthM": 1230,
       "atlasWidthConfidence": "checked",
-      "gridSeabedDepthM": 15
+      "gridSeabedDepthM": 25,
+      "alongReef": true
     },
     {
       "id": "hakura-thila",
