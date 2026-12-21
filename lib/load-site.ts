@@ -677,7 +677,9 @@ async function sharedDriftHours(
     neighbours.filter((item) => channel.has(item.pin)),
     site.sourceUrl !== "user",
   );
-  return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+  // The bearing reads every catalog channel round the rim (rimNeighbours), not only those whose sample point is near
+  // enough to lend drift, so pins of one channel stepped out to different distances still see one set.
+  return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, neighbours)), pending };
 }
 
 /**
@@ -828,13 +830,17 @@ export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: numb
       distanceKm(lender.pin, centre) <= PUSH_SHARE_KM &&
       Math.abs(((lender.deg - facing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
   );
+  // A channel counts once however many dive sites it has: the site's own channel splits one weight among its pins, and
+  // the others split theirs as the drift's shares do (channelWeights), so a cluster of pins does not outweigh a channel
+  // with one pin.
   const all = [...members, ...others];
-  // A channel counts once however many dive sites it has (channelWeights, as the drift's shares): a cluster of pins
-  // in one channel does not outweigh the site, nor a channel with one pin.
-  const shares = channelWeights(
-    all.map((item) => item.pin),
-    1,
-  );
+  const shares = [
+    ...members.map(() => 1 / members.length),
+    ...channelWeights(
+      others.map((item) => item.pin),
+      1,
+    ),
+  ];
   return meanBearing(
     all.map((item, index) => {
       const km = distanceKm(item.pin, centre);

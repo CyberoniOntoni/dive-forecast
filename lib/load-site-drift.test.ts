@@ -284,6 +284,15 @@ describe("shared push bearing", () => {
     expect(three).toBeCloseTo(one, 0);
   });
 
+  it("splits one weight among the pins of the site's own channel", () => {
+    const site = { lat: 4.279, lon: 73.5526 };
+    const other = at(280, 4.261, 73.5571);
+    const alone = sharedPushBearing(site, 291, [other]);
+    // A second pin in the site's channel, 1 km along it: the channel still weighs 1 against the other's.
+    const withMate = sharedPushBearing(site, 291, [at(291, 4.279, 73.5616), other]);
+    expect(withMate).toBeCloseTo(alone, 0);
+  });
+
   it("turns the current so its part along the own bearing is the part along the shared one", () => {
     // 0.6 m/s toward 240, nearly along a rim facing 326: projected on 326 and on 329 it differs in sign.
     const hours: MarineHour[] = [{ time: "2026-12-10T11:00", seaLevelM: 0, currentVelocityMs: 0.6, currentDirectionDeg: 236.5 }];
