@@ -289,6 +289,15 @@ describe("shared push bearing", () => {
     expect(channelGroup({ lat: 14.279091, lon: 73.552601 }, 291, [far]).has(far.pin)).toBe(false);
   });
 
+  it("keeps two close openings' push bearings a fraction of a degree apart (HP Reef and Middle Point, North Malé)", () => {
+    // Two reef gaps 1.1 km apart, so two channels with their own tides, but the push is still shared by distance.
+    const hp = at(326.34, 4.31355, 73.578617);
+    const middle = at(329.16, 4.313319, 73.588768);
+    expect(channelGroup(hp.pin, hp.deg, [middle]).size).toBe(0);
+    const fromHp = sharedPushBearing(hp.pin, hp.deg, [middle]);
+    expect(Math.abs(fromHp - sharedPushBearing(middle.pin, middle.deg, [hp]))).toBeLessThan(0.5);
+  });
+
   it("weighs a pin a few kilometres along the rim less than a close one, so the shared bearing turns smoothly", () => {
     // Away from any reef gap: a pin facing 291 with a channel 2.5 km south facing 280, close enough to share, not to take over.
     const lankan = { lat: 14.279091, lon: 73.552601 };

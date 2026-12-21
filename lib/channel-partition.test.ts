@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReefOpening } from "./openings";
 
-// Two running gaps 2.2 km apart on one outline and a reef-flat sill west of them, built here so a rerun of
+// Two running gaps on one outline (the east one 2.4 km wide) and a reef-flat sill west of them, built here so a rerun of
 // atoll-openings or outline-gaps cannot change what these tests check.
-const opening = (lon: number, reefFlatBridges = false): ReefOpening => ({
+const opening = (lon: number, reefFlatBridges = false, widthM = 400): ReefOpening => ({
   lat: 10,
   lon,
-  widthM: 400,
+  widthM,
   wayId: "1",
   atollIds: ["test"],
   reefFlatBridges,
 });
 vi.mock("./openings", async () => {
   const actual = await vi.importActual<typeof import("./openings")>("./openings");
-  return { ...actual, readOpenings: () => [opening(73), opening(73.02), opening(72.99, true)] };
+  return { ...actual, readOpenings: () => [opening(73), opening(73.03, false, 2400), opening(72.99, true)] };
 });
 
 const { channelGroup, sharedPushBearing } = await import("./load-site");
@@ -49,5 +49,13 @@ describe("channels split by reef gap", () => {
     expect(channelGroup(app, 6, [x, y])).toEqual(new Set([y.pin]));
     expect(channelGroup(app, 6, [y, x])).toEqual(new Set([y.pin]));
     expect(sharedPushBearing(app, 6, [x, y])).toBeCloseTo(sharedPushBearing(y.pin, y.deg, [x]), 9);
+  });
+
+  it("puts a pin added in the app in a gap with its own gap's catalog pins, before a nearer loose pin", () => {
+    // P in the east gap; Q in it too, 2.0 km off; loose L 1.4 km off, which goes with X in the west gap.
+    const app = pin(73.022, { sourceUrl: "user" });
+    const q = lender(pin(73.04), 4);
+    const loose = lender(pin(73.009), 2);
+    expect(channelGroup(app, 4, [x, loose, q])).toEqual(new Set([q.pin]));
   });
 });
