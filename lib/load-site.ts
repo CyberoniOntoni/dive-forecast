@@ -32,7 +32,8 @@ import {
   type LagoonSource,
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
-import { readOpenings } from "./openings";
+import { readOpenings, type ReefOpening } from "./openings";
+import { GAP_SITE_KM } from "./ring-series";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -700,17 +701,19 @@ export function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, be
   );
 }
 
+type ChannelPin = Pick<Site, "lat" | "lon">;
+
 /**
  * The lenders in the site's own channel: linked to it by sameChannel steps, through each other too, so pins strung
  * along one channel (each within reach of the next but not of the far end) all pick from one set and read one tide.
  */
 export function channelGroup(
-  site: Pick<Site, "lat" | "lon">,
+  site: ChannelPin,
   bearing: number,
-  lenders: readonly { pin: Pick<Site, "lat" | "lon">; deg: number }[],
-): Set<Pick<Site, "lat" | "lon">> {
-  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [{ pin: site, deg: bearing }];
-  const group = new Set<Pick<Site, "lat" | "lon">>();
+  lenders: readonly { pin: ChannelPin; deg: number }[],
+): Set<ChannelPin> {
+  const members: { pin: ChannelPin; deg: number }[] = [{ pin: site, deg: bearing }];
+  const group = new Set<ChannelPin>();
   for (let index = 0; index < members.length; index += 1) {
     const { pin, deg } = members[index];
     for (const lender of lenders) {
@@ -726,9 +729,43 @@ export function channelGroup(
 export const SAME_CHANNEL_PIN_KM = 1.5;
 export const SAME_CHANNEL_MAX_TURN_DEG = 30;
 
-/** Whether a lender is in the site's own channel: within SAME_CHANNEL_PIN_KM of its pin, facing within SAME_CHANNEL_MAX_TURN_DEG. */
-function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick<Site, "lat" | "lon">, deg: number): boolean {
-  return distanceKm(pin, site) <= SAME_CHANNEL_PIN_KM && Math.abs(((deg - bearing + 540) % 360) - 180) <= SAME_CHANNEL_MAX_TURN_DEG;
+/**
+ * Whether a lender is in the site's own channel: facing within SAME_CHANNEL_MAX_TURN_DEG of it, and within
+ * SAME_CHANNEL_PIN_KM of its pin or in the same reef gap (pinOpening). A wide opening is one channel end to end:
+ * Lankan Caves and the Furana pins, 2.5 km apart in North Malé's 3.3 km gap, ran opposite ways when read as two.
+ */
+function sameChannel(site: ChannelPin, bearing: number, pin: ChannelPin, deg: number): boolean {
+  if (Math.abs(((deg - bearing + 540) % 360) - 180) > SAME_CHANNEL_MAX_TURN_DEG) return false;
+  if (distanceKm(pin, site) <= SAME_CHANNEL_PIN_KM) return true;
+  const gap = pinOpening(site);
+  return gap != null && gap === pinOpening(pin);
+}
+
+const pinOpeningMemo = new Map<string, number | null>();
+
+/**
+ * The reef gap of data/openings.json a pin is in, by its index, as the map gives a gap its sites (gapFlows in
+ * lib/flow-gaps.ts): its nearest open gap (not a reef-flat sill), when the pin lies within GAP_SITE_KM of that gap's
+ * edge, unless it sits inside a sill and outside that gap. Null for none. Static data, kept per position.
+ */
+function pinOpening(pin: ChannelPin): number | null {
+  const key = `${pin.lat},${pin.lon}`;
+  const kept = pinOpeningMemo.get(key);
+  if (kept !== undefined) return kept;
+  const openings = readOpenings();
+  const edgeKm = (opening: ReefOpening) => distanceKm(pin, opening) - opening.widthM / 2000;
+  let best: number | null = null;
+  for (let index = 0; index < openings.length; index += 1) {
+    if (openings[index].reefFlatBridges) continue;
+    if (best == null || edgeKm(openings[index]) < edgeKm(openings[best])) best = index;
+  }
+  let found: number | null = best != null && edgeKm(openings[best]) <= GAP_SITE_KM ? best : null;
+  if (found != null && edgeKm(openings[found]) > 0 && openings.some((opening) => opening.reefFlatBridges && edgeKm(opening) <= 0)) {
+    found = null;
+  }
+  if (pinOpeningMemo.size >= 5000) pinOpeningMemo.clear();
+  pinOpeningMemo.set(key, found);
+  return found;
 }
 
 /**

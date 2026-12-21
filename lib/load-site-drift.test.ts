@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
+import { channelGroup, clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
 import { distanceKm } from "./geometry";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
@@ -260,63 +260,76 @@ describe("shared push bearing", () => {
     expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
   });
 
+  it("makes pins in one wide reef gap one channel, however far apart (Lankan Caves and Furana North, North Malé)", () => {
+    // data/openings.json has one 3.3 km gap from Furana to Lankanfinolhu; the two pins are 2.8 km apart in it.
+    const lankan = at(291, 4.279091, 73.552601);
+    const furanaNorth = at(276, 4.253919, 73.549571);
+    expect(channelGroup(lankan.pin, 291, [furanaNorth]).has(furanaNorth.pin)).toBe(true);
+    // One channel: both get exactly one push bearing.
+    const fromLankan = sharedPushBearing(lankan.pin, 291, [furanaNorth]);
+    expect(sharedPushBearing(furanaNorth.pin, 276, [lankan])).toBeCloseTo(fromLankan, 9);
+    // The same pins 2.8 km apart away from any gap are two channels.
+    const far = at(276, 14.253919, 73.549571);
+    expect(channelGroup({ lat: 14.279091, lon: 73.552601 }, 291, [far]).has(far.pin)).toBe(false);
+  });
+
   it("weighs a pin a few kilometres along the rim less than a close one, so the shared bearing turns smoothly", () => {
-    // Lankan Caves (291) with the Furana channels 2.5 km south (280): close enough to share, not to take over.
-    const lankan = { lat: 4.279091, lon: 73.552601 };
-    const shared = sharedPushBearing(lankan, 291, [at(280, 4.256933, 73.548946)]);
+    // Away from any reef gap: a pin facing 291 with a channel 2.5 km south facing 280, close enough to share, not to take over.
+    const lankan = { lat: 14.279091, lon: 73.552601 };
+    const shared = sharedPushBearing(lankan, 291, [at(280, 14.256933, 73.548946)]);
     expect(shared).toBeGreaterThan(285.5);
     expect(shared).toBeLessThan(291);
     // The weight falls with distance: the same pin 4 km off moves the bearing less.
-    const farther = sharedPushBearing(lankan, 291, [at(280, 4.243, 73.548946)]);
+    const farther = sharedPushBearing(lankan, 291, [at(280, 14.243, 73.548946)]);
     expect(farther).toBeGreaterThan(shared);
     expect(farther).toBeLessThan(291);
   });
 
   it("counts a channel once however many dive sites it has", () => {
-    const lankan = { lat: 4.279091, lon: 73.552601 };
-    const one = sharedPushBearing(lankan, 291, [at(280, 4.256933, 73.548946)]);
+    const lankan = { lat: 14.279091, lon: 73.552601 };
+    const one = sharedPushBearing(lankan, 291, [at(280, 14.256933, 73.548946)]);
     // Three pins within 0.5 km of each other are one channel: they pull as one pin does.
     const three = sharedPushBearing(lankan, 291, [
-      at(280, 4.256933, 73.548946),
-      at(280, 4.2553, 73.5496),
-      at(280, 4.2585, 73.5489),
+      at(280, 14.256933, 73.548946),
+      at(280, 14.2553, 73.5496),
+      at(280, 14.2585, 73.5489),
     ]);
     expect(three).toBeCloseTo(one, 0);
   });
 
   it("splits one weight among the pins of the site's own channel", () => {
-    const site = { lat: 4.279, lon: 73.5526 };
-    const other = at(280, 4.261, 73.5571);
+    const site = { lat: 14.279, lon: 73.5526 };
+    const other = at(280, 14.261, 73.5571);
     const alone = sharedPushBearing(site, 291, [other]);
     // A second pin in the site's channel, 1 km along it: the channel still weighs 1 against the other's.
-    const withMate = sharedPushBearing(site, 291, [at(291, 4.279, 73.5616), other]);
+    const withMate = sharedPushBearing(site, 291, [at(291, 14.279, 73.5616), other]);
     expect(withMate).toBeCloseTo(alone, 0);
   });
 
   it("weighs a neighbouring channel with two pins 1 km apart as one, seen from either side", () => {
-    const site = { lat: 4.261, lon: 73.5571 };
-    const lone = at(291, 4.279, 73.5526);
+    const site = { lat: 14.261, lon: 73.5571 };
+    const lone = at(291, 14.279, 73.5526);
     const alone = sharedPushBearing(site, 280, [lone]);
     // A second pin 1 km along that channel: one channel still, so it pulls no harder.
-    expect(sharedPushBearing(site, 280, [lone, at(291, 4.279, 73.5616)])).toBeCloseTo(alone, 0);
+    expect(sharedPushBearing(site, 280, [lone, at(291, 14.279, 73.5616)])).toBeCloseTo(alone, 0);
   });
 
   it("gives a pin added in the app its catalog channel's bearing", () => {
-    const lankan = at(291, 4.279091, 73.552601);
-    const manta = at(291, 4.279867, 73.557154);
-    const furana = at(280, 4.256933, 73.548946);
+    const lankan = at(291, 14.279091, 73.552601);
+    const manta = at(291, 14.279867, 73.557154);
+    const furana = at(280, 14.256933, 73.548946);
     const fromLankan = sharedPushBearing(lankan.pin, 291, [manta, furana]);
     // An app pin 300 m off Lankan facing 305: the catalog pins never see it, so it takes their bearing.
-    const appPin = { lat: 4.2805, lon: 73.5542, sourceUrl: "user" };
+    const appPin = { lat: 14.2805, lon: 73.5542, sourceUrl: "user" };
     expect(sharedPushBearing(appPin, 305, [lankan, manta, furana])).toBeCloseTo(fromLankan, 9);
   });
 
   it("never lets an app pin bridge two catalog channels", () => {
     // Two catalog pins 2.8 km apart, each its own channel; an app pin midway, 1.4 km from each.
-    const a = at(290, 4.279, 73.5526);
-    const b = at(278, 4.279, 73.5778);
+    const a = at(290, 14.279, 73.5526);
+    const b = at(278, 14.279, 73.5778);
     const fromA = sharedPushBearing(a.pin, 290, [b]);
-    const appPin = { lat: 4.279, lon: 73.5645, sourceUrl: "user" };
+    const appPin = { lat: 14.279, lon: 73.5645, sourceUrl: "user" };
     // It joins A's channel (the nearer) and gets A's bearing, not the mean about the midpoint.
     expect(sharedPushBearing(appPin, 285, [a, b])).toBeCloseTo(fromA, 9);
     expect(fromA).toBeGreaterThan(286);
