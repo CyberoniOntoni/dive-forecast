@@ -110,6 +110,12 @@ export type ReefOpening = {
   wayId: string;
   atollIds: string[];
   reefFlatBridges?: boolean;
+  /**
+   * Where a hand-traced cut meets its outline: the outline's point nearest the cut's middle, which lies on the reef, up
+   * to 1 km inside it. The sea state, which tests where a ray crosses the outline, reads the mouth here.
+   */
+  rimLat?: number;
+  rimLon?: number;
 };
 
 let loadedOpenings: ReefOpening[] | null = null;
@@ -146,13 +152,14 @@ export function parseOpenings(text: string): ReefOpening[] {
       wayId: opening.wayId as string,
       atollIds: [...(opening.atollIds as string[])],
       reefFlatBridges: opening.reefFlatBridges === true,
+      ...(opening.rimLat != null ? { rimLat: opening.rimLat as number, rimLon: opening.rimLon as number } : {}),
     };
   });
 }
 
 function openingProblem(item: unknown): string | null {
   if (!isRecord(item)) return "is not an object";
-  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges } = item;
+  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges, rimLat, rimLon } = item;
   if (typeof lat !== "number" || !Number.isFinite(lat) || Math.abs(lat) > 90) return "has no valid lat";
   if (typeof lon !== "number" || !Number.isFinite(lon) || Math.abs(lon) > 180) return "has no valid lon";
   if (typeof widthM !== "number" || !Number.isFinite(widthM) || widthM <= 0) return "has no positive widthM";
@@ -161,6 +168,7 @@ function openingProblem(item: unknown): string | null {
     return "has no atollIds";
   }
   if (reefFlatBridges !== undefined && typeof reefFlatBridges !== "boolean") return "has a reefFlatBridges that is not true or false";
+  if ((rimLat !== undefined || rimLon !== undefined) && !(Number.isFinite(rimLat) && Number.isFinite(rimLon))) return "has no valid rimLat and rimLon";
   return null;
 }
 

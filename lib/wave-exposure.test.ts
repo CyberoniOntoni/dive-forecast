@@ -42,6 +42,22 @@ describe("siteExposure", () => {
     expect(exposureAt(open.swell, 270)).toBeCloseTo(exposureAt(closed.swell, 270), 3);
   });
 
+  it("opens a cut whose middle lies inside the outline where it meets the outline", () => {
+    const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    // A 200 m cut on reef 0.8 km inside the east rim: too far from the outline to open it by its own middle.
+    const cut = { lat: 4.0, lon: 73.5928, widthM: 200, wayId: "own" };
+    const closed = exposureAt(siteExposure(middle, [OWN], []).swell, 90);
+    expect(exposureAt(siteExposure(middle, [OWN], [cut]).swell, 90)).toBeCloseTo(closed, 5);
+    expect(exposureAt(siteExposure(middle, [OWN], [{ ...cut, rimLat: 4.0, rimLon: 73.6 }]).swell, 90)).toBeGreaterThan(closed);
+  });
+
+  it("never lets less swell through a narrow gap than over solid reef", () => {
+    const farWest = { lat: 4.0, lon: 73.42, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    const closed = siteExposure(farWest, [OWN], []);
+    const open = siteExposure(farWest, [OWN], [{ ...EAST_GAP, widthM: 70 }]);
+    expect(exposureAt(open.swell, 90)).toBeCloseTo(exposureAt(closed.swell, 90), 5);
+  });
+
   it("does not let one atoll's gap open another atoll's reef", () => {
     const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
     const closed = siteExposure(middle, [OWN], []);

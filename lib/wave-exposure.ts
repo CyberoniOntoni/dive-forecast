@@ -141,7 +141,7 @@ export function siteExposure(
   );
   const byRay = segmentsByRay(segments);
   const gaps = openings
-    .map((opening) => ({ at: project(opening.lat, opening.lon), opening }))
+    .map((opening) => ({ at: project(opening.rimLat ?? opening.lat, opening.rimLon ?? opening.lon), opening }))
     .filter(({ at }) => Math.hypot(at[0], at[1]) < RAY_KM + 2);
 
   const raySwell: number[] = [];
@@ -231,7 +231,9 @@ function traceRay(
       continue;
     }
     const widthKm = gap.opening.widthM / 1000;
-    swell *= (gap.opening.reefFlatBridges ? BRIDGED_GAP : 1) * Math.min(1, Math.sqrt((GAP_SPREAD_WIDTHS * widthKm) / km));
+    const through = (gap.opening.reefFlatBridges ? BRIDGED_GAP : 1) * Math.min(1, Math.sqrt((GAP_SPREAD_WIDTHS * widthKm) / km));
+    // Never less than solid reef lets over: far behind a narrow cut the reef beside it lets in more than the cut does.
+    swell *= Math.max(REEF_TRANSMISSION, through);
   }
   // The open water the wind has to raise chop over, up to the first reef.
   const fetchKm = hits[0].km;

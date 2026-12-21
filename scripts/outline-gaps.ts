@@ -5,6 +5,7 @@ import { OPENING_MIN_M } from "../lib/openings";
 import { GAP_SITE_KM } from "../lib/ring-series";
 import { readCatalog } from "../lib/store";
 import { gapsAlong, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
+import { nearestRimPoint } from "../lib/rim";
 import type { SiteType } from "../lib/types";
 
 /**
@@ -285,7 +286,9 @@ function main(): void {
       console.log(`hand-traced gap at ${gap.lat}, ${gap.lon} left out: the gap at ${already.lat}, ${already.lon} stands for it`);
       continue;
     }
-    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true };
+    // The sea state meets the cut where it crosses the outline (rimLat, rimLon).
+    const rim = nearestRimPoint(gap, ring);
+    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true, rimLat: round5(rim.lat), rimLon: round5(rim.lon) };
     added.push(row);
     handRows.push(row);
     handAdded += 1;

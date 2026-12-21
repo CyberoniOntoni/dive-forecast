@@ -8432,7 +8432,9 @@
       "widthM": 120,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.46701,
+      "rimLon": 73.65627
     },
     {
       "atollIds": [
@@ -8444,7 +8446,9 @@
       "widthM": 120,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.46109,
+      "rimLon": 73.63006
     },
     {
       "atollIds": [
@@ -8456,7 +8460,9 @@
       "widthM": 250,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.44724,
+      "rimLon": 73.60235
     },
     {
       "atollIds": [
@@ -8471,7 +8477,9 @@
       "sites": [
         "funadhoo-channel"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 0.5695,
+      "rimLon": 73.52547
     },
     {
       "atollIds": [
@@ -8485,7 +8493,9 @@
       "sites": [
         "fotteyo-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.48789,
+      "rimLon": 73.6977
     },
     {
       "atollIds": [
@@ -8499,7 +8509,9 @@
       "sites": [
         "miyaru-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.59828,
+      "rimLon": 73.50361
     },
     {
       "atollIds": [
@@ -8513,7 +8525,9 @@
       "sites": [
         "devana-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.59089,
+      "rimLon": 73.50351
     },
     {
       "atollIds": [
@@ -8525,7 +8539,9 @@
       "widthM": 160,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.58129,
+      "rimLon": 73.50611
     },
     {
       "atollIds": [
@@ -8539,7 +8555,9 @@
       "sites": [
         "vah-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.67928,
+      "rimLon": 73.53381
     },
     {
       "atollIds": [
@@ -8553,7 +8571,9 @@
       "sites": [
         "mulaku-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.17636,
+      "rimLon": 73.47364
     },
     {
       "atollIds": [
@@ -8567,7 +8587,9 @@
       "sites": [
         "vanhuravalhi-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.14327,
+      "rimLon": 73.52415
     },
     {
       "atollIds": [
@@ -8581,7 +8603,9 @@
       "sites": [
         "rakeedhoo-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.30892,
+      "rimLon": 73.47237
     },
     {
       "atollIds": [
@@ -8595,7 +8619,9 @@
       "sites": [
         "aidhoo"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.18515,
+      "rimLon": 73.16838
     },
     {
       "atollIds": [
@@ -8609,7 +8635,9 @@
       "sites": [
         "gaaerifaru-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.49428,
+      "rimLon": 73.40429
     },
     {
       "atollIds": [
@@ -8624,7 +8652,9 @@
       "sites": [
         "madivaru-manta-reef"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.57901,
+      "rimLon": 72.71964
     },
     {
       "atollIds": [
@@ -8639,7 +8669,9 @@
       "sites": [
         "viligilivaru-thila"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.61437,
+      "rimLon": 72.962
     },
     {
       "atollIds": [
@@ -8653,7 +8685,9 @@
       "sites": [
         "rasdhoo-madivaru"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.26284,
+      "rimLon": 72.99769
     },
     {
       "atollIds": [
@@ -8667,7 +8701,9 @@
       "sites": [
         "kuramathi"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.25846,
+      "rimLon": 72.98813
     },
     {
       "atollIds": [
@@ -8682,7 +8718,9 @@
       "sites": [
         "gangehi-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.21818,
+      "rimLon": 72.73677
     },
     {
       "atollIds": [
@@ -8696,7 +8734,9 @@
       "sites": [
         "maabaidhoo-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.01986,
+      "rimLon": 73.53625
     },
     {
       "atollIds": [
@@ -8708,7 +8748,9 @@
       "widthM": 85,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.57773,
+      "rimLon": 73.50681
     },
     {
       "atollIds": [
@@ -8720,7 +8762,9 @@
       "widthM": 290,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.55798,
+      "rimLon": 73.50636
     },
     {
       "atollIds": [
@@ -8732,7 +8776,9 @@
       "widthM": 350,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.48778,
+      "rimLon": 73.5456
     },
     {
       "atollIds": [
@@ -8744,7 +8790,9 @@
       "widthM": 215,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.48051,
+      "rimLon": 73.5501
     },
     {
       "atollIds": [
@@ -8756,7 +8804,9 @@
       "widthM": 150,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.47675,
+      "rimLon": 73.55205
     },
     {
       "atollIds": [
@@ -8770,7 +8820,9 @@
       "sites": [
         "keyodhoo-kandu"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.46402,
+      "rimLon": 73.55745
     },
     {
       "atollIds": [
@@ -8782,7 +8834,9 @@
       "widthM": 120,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.66481,
+      "rimLon": 73.37941
     },
     {
       "atollIds": [
@@ -8794,7 +8848,9 @@
       "widthM": 370,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.68012,
+      "rimLon": 73.39925
     },
     {
       "atollIds": [
@@ -8806,7 +8862,9 @@
       "widthM": 490,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.42722,
+      "rimLon": 73.36878
     },
     {
       "atollIds": [
@@ -8818,7 +8876,9 @@
       "widthM": 450,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.44933,
+      "rimLon": 73.34228
     },
     {
       "atollIds": [
@@ -8830,7 +8890,9 @@
       "widthM": 110,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.41411,
+      "rimLon": 73.34936
     },
     {
       "atollIds": [
@@ -8842,7 +8904,9 @@
       "widthM": 240,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.42587,
+      "rimLon": 73.35243
     },
     {
       "atollIds": [
@@ -8854,7 +8918,9 @@
       "widthM": 180,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.45586,
+      "rimLon": 73.36325
     },
     {
       "atollIds": [
@@ -8866,7 +8932,9 @@
       "widthM": 450,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.5231,
+      "rimLon": 73.4301
     },
     {
       "atollIds": [
@@ -8878,7 +8946,9 @@
       "widthM": 215,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.52703,
+      "rimLon": 73.43203
     },
     {
       "atollIds": [
@@ -8890,7 +8960,9 @@
       "widthM": 115,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 5.66373,
+      "rimLon": 72.83994
     },
     {
       "atollIds": [
@@ -8902,7 +8974,9 @@
       "widthM": 210,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.17585,
+      "rimLon": 73.45336
     },
     {
       "atollIds": [
@@ -8914,7 +8988,9 @@
       "widthM": 265,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.64252,
+      "rimLon": 73.40581
     },
     {
       "atollIds": [
@@ -8926,7 +9002,9 @@
       "widthM": 70,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.67462,
+      "rimLon": 73.53791
     },
     {
       "atollIds": [
@@ -8938,7 +9016,9 @@
       "widthM": 290,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.00988,
+      "rimLon": 73.36349
     },
     {
       "atollIds": [
@@ -8952,7 +9032,9 @@
       "sites": [
         "vaadhoo-housereef"
       ],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.12736,
+      "rimLon": 73.45967
     },
     {
       "atollIds": [
@@ -8964,7 +9046,9 @@
       "widthM": 240,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.98792,
+      "rimLon": 73.51572
     },
     {
       "atollIds": [
@@ -8977,7 +9061,9 @@
       "widthM": 250,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 0.28257,
+      "rimLon": 73.44884
     },
     {
       "atollIds": [
@@ -8990,7 +9076,9 @@
       "widthM": 165,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 0.59638,
+      "rimLon": 73.50545
     },
     {
       "atollIds": [
@@ -9002,7 +9090,9 @@
       "widthM": 360,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.06655,
+      "rimLon": 73.37607
     },
     {
       "atollIds": [
@@ -9015,7 +9105,9 @@
       "widthM": 305,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.6197,
+      "rimLon": 72.9636
     },
     {
       "atollIds": [
@@ -9028,7 +9120,9 @@
       "widthM": 340,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.79534,
+      "rimLon": 72.70649
     },
     {
       "atollIds": [
@@ -9040,7 +9134,9 @@
       "widthM": 195,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 4.7754,
+      "rimLon": 73.39522
     },
     {
       "atollIds": [
@@ -9052,7 +9148,9 @@
       "widthM": 130,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.22647,
+      "rimLon": 73.03613
     },
     {
       "atollIds": [
@@ -9064,7 +9162,9 @@
       "widthM": 80,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.27231,
+      "rimLon": 73.00783
     },
     {
       "atollIds": [
@@ -9076,7 +9176,9 @@
       "widthM": 185,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.27714,
+      "rimLon": 73.00358
     },
     {
       "atollIds": [
@@ -9088,7 +9190,9 @@
       "widthM": 375,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.28741,
+      "rimLon": 72.99504
     },
     {
       "atollIds": [
@@ -9100,7 +9204,9 @@
       "widthM": 210,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 3.30263,
+      "rimLon": 72.97897
     },
     {
       "atollIds": [
@@ -9112,7 +9218,9 @@
       "widthM": 275,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.82576,
+      "rimLon": 73.02797
     },
     {
       "atollIds": [
@@ -9124,7 +9232,9 @@
       "widthM": 140,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.51775,
+      "rimLon": 73.23535
     },
     {
       "atollIds": [
@@ -9136,7 +9246,9 @@
       "widthM": 240,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.51973,
+      "rimLon": 73.23129
     },
     {
       "atollIds": [
@@ -9148,7 +9260,9 @@
       "widthM": 115,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.53582,
+      "rimLon": 72.98763
     },
     {
       "atollIds": [
@@ -9160,7 +9274,9 @@
       "widthM": 90,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.53743,
+      "rimLon": 73.19058
     },
     {
       "atollIds": [
@@ -9172,7 +9288,9 @@
       "widthM": 100,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.54146,
+      "rimLon": 73.17907
     },
     {
       "atollIds": [
@@ -9184,7 +9302,9 @@
       "widthM": 120,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.54366,
+      "rimLon": 73.01038
     },
     {
       "atollIds": [
@@ -9196,7 +9316,9 @@
       "widthM": 290,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.55371,
+      "rimLon": 73.14995
     },
     {
       "atollIds": [
@@ -9208,7 +9330,9 @@
       "widthM": 80,
       "reefFlatBridges": false,
       "sites": [],
-      "handTraced": true
+      "handTraced": true,
+      "rimLat": 2.55951,
+      "rimLon": 73.12496
     }
   ],
   "openCoast": [
