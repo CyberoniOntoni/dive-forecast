@@ -1,3 +1,5 @@
+import type { PinMoveResult, PinMoveView } from "./pin-move-actions";
+import { MOVE_ALREADY_LOOKED_AT, PIN_MOVE_MAX_KM, PIN_MOVE_MIN_M, PIN_NOTE_MAX } from "./pin-move-limits";
 import { ready } from "./ready";
 import { bearerToken, currentSession } from "./auth";
 import type { Session } from "./session-token";
@@ -1401,4 +1403,67 @@ export function apiSiteTextsResult(result: WikiResult, status = 200): Response {
     return apiError(400, "bad_request", result.error ?? "Could not save your edit.");
   }
   return apiJson(apiSiteTexts(result.wiki, result.live), { status, cacheControl: API_NO_STORE });
+}
+
+/** "Wrong pin?" for the app: where the pin is, whether the diver may ask to move it, and their own request. API.md § Pin moves. */
+export type ApiPinMove = {
+  apiVersion: number;
+  siteId: string;
+  pin: { lat: number; lon: number };
+  catalog: boolean;
+  canAsk: boolean;
+  needsTerms: boolean;
+  moderator: boolean;
+  /** The diver added this pin: their move needs no review and moves it at once. */
+  own: boolean;
+  mine: {
+    id: string;
+    status: "pending" | "approved" | "rejected";
+    to: { lat: number; lon: number };
+    note: string | null;
+    rejectReason: string | null;
+    waitingForCatalog: boolean;
+    at: string;
+  } | null;
+  /** The pin moved on this answer (a moderator's own move of a pin added in the app): read the site again. */
+  moved: boolean;
+  limits: { note: number; minMetres: number; maxKm: number };
+};
+
+export function apiPinMove(view: PinMoveView, moved = false): ApiPinMove {
+  const mine = view.mine;
+  return {
+    apiVersion: API_VERSION,
+    siteId: view.siteId,
+    pin: { lat: view.pin.lat, lon: view.pin.lon },
+    catalog: view.catalog,
+    canAsk: view.canAsk,
+    needsTerms: view.needsTerms,
+    moderator: view.moderator,
+    own: view.own,
+    mine: mine
+      ? {
+          id: mine.id,
+          status: mine.status,
+          to: { lat: mine.to.lat, lon: mine.to.lon },
+          note: mine.note,
+          rejectReason: mine.rejectReason,
+          waitingForCatalog: mine.waitingForCatalog,
+          at: mine.at,
+        }
+      : null,
+    moved,
+    limits: { note: PIN_NOTE_MAX, minMetres: PIN_MOVE_MIN_M, maxKm: PIN_MOVE_MAX_KM },
+  };
+}
+
+export function apiPinMoveResult(result: PinMoveResult): Response {
+  if (!result.ok || !result.view) {
+    if (result.error === SIGN_IN_FIRST) return apiError(401, "unauthorized", "Sign in again.");
+    if (result.error === "That site is gone.") return apiError(404, "not_found", "Unknown site.");
+    if (result.error === "Unknown request.") return apiError(404, "not_found", "Unknown request.");
+    if (result.error === MOVE_ALREADY_LOOKED_AT) return apiError(404, "not_found", "That request is not waiting for review.");
+    return apiError(400, "bad_request", result.error ?? "Could not send your request.");
+  }
+  return apiJson(apiPinMove(result.view, result.moved), { cacheControl: API_NO_STORE });
 }

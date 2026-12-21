@@ -7,11 +7,13 @@ import { RecentReports } from "@/components/RecentReports";
 import { SiteAbout } from "@/components/SiteAbout";
 import { SiteReviews } from "@/components/SiteReviews";
 import { SiteWiki } from "@/components/SiteWiki";
+import { PinMoveCard } from "@/components/PinMoveCard";
 import { ReportForm } from "@/components/ReportForm";
 import { NavigateIcon } from "@/components/site-ui";
 import { forecastSite, getRecentReports, getSite, getSiteReviews, siteAdderNickname } from "@/lib/actions";
 import { getBlockedDivers } from "@/lib/moderation-actions";
 import { getSiteWiki } from "@/lib/wiki-actions";
+import { getPinMove } from "@/lib/pin-move-actions";
 import { currentSession } from "@/lib/auth";
 import { toMaldivesWall } from "@/lib/forecast";
 import { navigateHref } from "@/lib/navigate-tab";
@@ -53,12 +55,13 @@ export default async function SitePage({
   if (!site) notFound();
 
   const session = await currentSession();
-  const [forecast, reviews, adderNickname, blocked, wiki] = await Promise.all([
+  const [forecast, reviews, adderNickname, blocked, wiki, pinMove] = await Promise.all([
     forecastSite(site.id),
     getSiteReviews(site.id),
     siteAdderNickname(site.id),
     getBlockedDivers(),
     getSiteWiki(site.id),
+    getPinMove(site.id),
   ]);
   // Wall and lagoon reports read as compass directions, so the list needs to know which route this site takes.
   const recent = await getRecentReports(site.id, forecast.forecastRoute);
@@ -153,6 +156,8 @@ export default async function SitePage({
               signedIn={session != null}
             />
           </div>
+          {/* Last: most visitors never need it, and it is one line until opened. */}
+          {pinMove ? <PinMoveCard key={`pin-${site.id}`} initial={pinMove} siteName={site.name} /> : null}
         </div>
       </div>
       <Attribution />

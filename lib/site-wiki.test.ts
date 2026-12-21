@@ -38,6 +38,7 @@ function store(): StoreData {
     plans: [],
     flags: [],
     siteEdits: [],
+    pinMoves: [],
   };
 }
 

@@ -1,3 +1,4 @@
+import { moveSummary } from "./pin-moves";
 import { countedReports } from "./accounts";
 import { parseWall } from "./forecast";
 import { banRefusal, FLAG_REASON_LABELS, liveSources } from "./moderation";
@@ -260,6 +261,31 @@ export function recentActivity(
         // stays, as takeBackTexts leaves it, so the button would do nothing (or take back another of theirs).
         removable: live ? { kind: "text", siteId: edit.siteId, userId: edit.userId } : null,
       }, edit.userId, { kind: "text", siteId: edit.siteId, userId: edit.userId });
+    }
+    for (const move of store.pinMoves) {
+      const last = [move.createdAt, move.reviewedAt].filter((at): at is string => Boolean(at)).sort().at(-1)!;
+      if (!recent(last)) continue;
+      const reviewer = move.reviewerId && move.reviewerId !== move.userId ? diver(move.reviewerId)?.nickname : null;
+      const status =
+        move.status === "pending"
+          ? "waiting for review"
+          : move.status === "rejected"
+            ? `rejected${reviewer ? ` by ${reviewer}` : ""}${move.rejectReason ? `: ${move.rejectReason}` : ""}`
+            : move.reviewerId === move.userId
+              ? "approved (a moderator's own)"
+              : `approved${reviewer ? ` by ${reviewer}` : ""}`;
+      push({
+        key: `pin:${move.id}`,
+        kind: "edit",
+        at: last,
+        diver: diver(move.userId),
+        site: site(move.siteId),
+        summary: `Pin move ${moveSummary(move.from, move.to)} (${status})`,
+        text: move.note ? `Note: ${move.note}` : null,
+        photos: [],
+        href: move.status === "pending" ? "/moderation#pin-moves" : null,
+        removable: null,
+      }, move.userId, null);
     }
   }
 

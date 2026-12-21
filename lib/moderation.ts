@@ -186,6 +186,12 @@ function removeSite(store: StoreData, siteId: string): StoredPhoto[] {
     edit.reviewedAt = new Date().toISOString();
     edit.rejectReason = SITE_REMOVED_EDIT_REASON;
   }
+  for (const move of store.pinMoves) {
+    if (move.siteId !== siteId || move.status !== "pending") continue;
+    move.status = "rejected";
+    move.reviewedAt = new Date().toISOString();
+    move.rejectReason = SITE_REMOVED_EDIT_REASON;
+  }
   return photos;
 }
 
@@ -281,6 +287,12 @@ export function banDiver(store: StoreData, userId: string, nowMs: number): Store
     edit.status = "rejected";
     edit.reviewedAt = nowIso;
     edit.rejectReason = BANNED_EDIT_REASON;
+  }
+  for (const move of store.pinMoves) {
+    if (move.userId !== userId || move.status !== "pending") continue;
+    move.status = "rejected";
+    move.reviewedAt = nowIso;
+    move.rejectReason = BANNED_EDIT_REASON;
   }
   store.plans = store.plans.filter((plan) => plan.ownerId !== userId);
   resetProfile(store, userId);

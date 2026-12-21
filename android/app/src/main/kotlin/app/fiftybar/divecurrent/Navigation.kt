@@ -45,6 +45,7 @@ import app.fiftybar.divecurrent.ui.site.AddSiteScreen
 import app.fiftybar.divecurrent.ui.site.SiteHistoryScreen
 import app.fiftybar.divecurrent.ui.site.SiteScreen
 import app.fiftybar.divecurrent.ui.site.SiteTextsScreen
+import app.fiftybar.divecurrent.ui.site.PinMoveScreen
 
 @Composable
 fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, onLinkedPlanShown: () -> Unit = {}) {
@@ -148,6 +149,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               onNavigate = { site -> backStack.add(NavigateKey(site.id, site.name, site.lat, site.lon)) },
               onEditTexts = { site -> backStack.add(SiteTextsKey(site.id, site.name)) },
               onTextHistory = { site -> backStack.add(SiteHistoryKey(site.id, site.name)) },
+              onMovePin = { site -> backStack.add(PinMoveKey(site.id, site.name)) },
               // Pulled down: the map under the page previews the site while the pull goes on (null: let go short).
               onPeekMap = { site -> peekOnMap = site?.onMap() },
               // Wherever the page was opened from (map, list, plan, Navigate), the map is the stack's root.
@@ -159,6 +161,9 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
             )
           }
           entry<SiteHistoryKey> { key -> SiteHistoryScreen(key.siteId, key.siteName, onBack = leave) }
+          entry<PinMoveKey> { key ->
+            PinMoveScreen(key.siteId, key.siteName, onBack = leave, onSignIn = { backStack.add(SignInKey) })
+          }
           entry<SiteTextsKey> { key ->
             SiteTextsScreen(key.siteId, key.siteName, onBack = leave, onSignIn = { backStack.add(SignInKey) })
           }

@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement, R2Bucket } from "./cloudflare";
-import type { ContentFlag, DivePlan, PendingLogin, Rating, Report, Site, SiteEdit, StoreData, User } from "./types";
+import type { ContentFlag, DivePlan, PendingLogin, PinMove, Rating, Report, Site, SiteEdit, StoreData, User } from "./types";
 
 /**
  * The store in Cloudflare D1, on a worker. One table per StoreData list: each row holds the record as JSON (`data`)
@@ -107,7 +107,16 @@ const siteEdits: Table<SiteEdit> = {
   watchMembership: true,
 };
 
-const TABLES = [reports, ratings, sites, users, logins, plans, flags, siteEdits] as Table<unknown>[];
+/** Divers' requests to move a site's pin (lib/pin-moves.ts). Membership watched, for the limits per diver. */
+const pinMoves: Table<PinMove> = {
+  name: "pinMoves",
+  key: (move) => move.id,
+  columns: (move) => ({ site_id: move.siteId, user_id: move.userId, status: move.status }),
+  schema: { columns: ["site_id TEXT NOT NULL", "user_id TEXT NOT NULL", "status TEXT NOT NULL"], indexes: ["site_id", "user_id", "status"] },
+  watchMembership: true,
+};
+
+const TABLES = [reports, ratings, sites, users, logins, plans, flags, siteEdits, pinMoves] as Table<unknown>[];
 
 /** The table names, which are also the StoreData list names. */
 export const STORE_TABLES = TABLES.map((table) => table.name);
@@ -177,7 +186,7 @@ function parseR2Store(raw: string): StoreData {
 }
 
 export function emptyStore(): StoreData {
-  return { reports: [], ratings: [], sites: [], users: [], logins: [], plans: [], flags: [], siteEdits: [] };
+  return { reports: [], ratings: [], sites: [], users: [], logins: [], plans: [], flags: [], siteEdits: [], pinMoves: [] };
 }
 
 export function normalizeStore(parsed: unknown): StoreData {
@@ -191,6 +200,7 @@ export function normalizeStore(parsed: unknown): StoreData {
     plans: Array.isArray(record.plans) ? record.plans : [],
     flags: Array.isArray(record.flags) ? record.flags : [],
     siteEdits: Array.isArray(record.siteEdits) ? record.siteEdits : [],
+    pinMoves: Array.isArray(record.pinMoves) ? record.pinMoves : [],
   };
 }
 
