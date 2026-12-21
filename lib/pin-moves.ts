@@ -94,7 +94,10 @@ export function proposeMove(
   return { move, created: !mine };
 }
 
-function approve(move: PinMove, place: Site | null, reviewerId: string, nowIso: string): void {
+function approve(move: PinMove, place: Site | null, reviewerId: string, nowIso: string, current?: LatLon | null): void {
+  // Measured from where the pin stands when approved, so a catalog move approved after the pin moved since stays on the
+  // list to apply (movesToApply compares the catalog pin with `from`) rather than reading as overtaken.
+  if (current) move.from = { ...current };
   move.status = "approved";
   move.reviewedAt = nowIso;
   move.reviewerId = reviewerId;
@@ -123,7 +126,8 @@ export const MOVE_CHANGED = "The diver changed this request since you opened it.
 /**
  * A moderator approves (a pin added in the app moves now; a catalog one waits for `npm run pin-moves`) or rejects
  * (with an optional reason the diver sees) a move that is waiting. `place`: the store's record of a pin added in the
- * app, null for a catalog site. Throws the refusal in words.
+ * app, null for a catalog site. `current`: where the pin stands now (approving measures the move from there). Throws
+ * the refusal in words.
  */
 export function reviewMove(
   store: StoreData,
@@ -134,6 +138,7 @@ export function reviewMove(
   nowMs: number,
   reason?: string,
   shownAt?: string,
+  current?: LatLon | null,
 ): PinMove {
   const move = store.pinMoves.find((item) => item.id === moveId);
   if (!move) throw new Error("That request is gone.");
@@ -143,7 +148,7 @@ export function reviewMove(
     if (shownAt != null && shownAt !== move.createdAt) throw new Error(MOVE_CHANGED);
     const refusal = approveMoveRefusal(store, move);
     if (refusal) throw new Error(refusal);
-    approve(move, place, moderatorId, nowIso);
+    approve(move, place, moderatorId, nowIso, current ?? (place ? pinOf(place) : null));
     return move;
   }
   const words = reason ? cleanText(reason) : "";

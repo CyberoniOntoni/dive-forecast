@@ -123,9 +123,11 @@ export async function askPinMove(input: unknown): Promise<PinMoveResult> {
     if (!site) return failed(null, "That site is gone.");
     const moderator = (await moderatorId()) === session.userId;
     const own = ownPin(addedPinRecord(readStore(), site.id), session.userId);
-    const outcome = await mutateStore((store) =>
-      proposeMove(store, session.userId, move, pinOf(site), addedPinRecord(store, site.id), Date.now(), { moderator }),
-    );
+    // The pin's spot is read inside the change, so a retry on a conflict (D1) measures from where it stands then.
+    const outcome = await mutateStore((store) => {
+      const place = addedPinRecord(store, site.id);
+      return proposeMove(store, session.userId, move, place ? pinOf(place) : pinOf(site), place, Date.now(), { moderator });
+    });
     const reviewer = readStore().users.find((user) => user.id === session.userId)?.storeReview;
     if (outcome.created && !moderator && !own && !reviewer) {
       runInBackground(notifyModerators(site.name, outcome.move).catch((error) => console.error("Moderator email failed", error)));
@@ -272,16 +274,19 @@ export async function reviewPinMove(moveId: unknown, action: unknown, reason?: u
     if (action === "approve" && (typeof shownAt !== "string" || !shownAt)) return { ok: false, error: "Reload the page and try again." };
     await mutateStore((store) => {
       const siteId = store.pinMoves.find((move) => move.id === moveId)?.siteId;
-      if (action === "approve" && siteId && !findSite(siteId)) throw new Error("That site is gone.");
+      const site = siteId ? findSite(siteId) : null;
+      if (action === "approve" && siteId && !site) throw new Error("That site is gone.");
+      const place = siteId ? addedPinRecord(store, siteId) : null;
       return reviewMove(
         store,
         moveId,
         action,
         moderator,
-        siteId ? addedPinRecord(store, siteId) : null,
+        place,
         Date.now(),
         typeof reason === "string" ? reason : undefined,
         typeof shownAt === "string" ? shownAt : undefined,
+        place ? pinOf(place) : site ? pinOf(site) : null,
       );
     });
     return { ok: true, error: null };

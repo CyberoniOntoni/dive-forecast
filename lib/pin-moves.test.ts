@@ -200,6 +200,17 @@ describe("catalog moves still to apply", () => {
     expect(pinMovedSince({ from: PIN }, { lat: 4.00003, lon: 73 })).toBe(false);
   });
 
+  it("keeps a catalog move approved after the pin moved since on the list, measured from the pin then", () => {
+    const data = store();
+    const first = proposeMove(data, "ann", input(SPOT), PIN, null, T0).move;
+    const second = proposeMove(data, "bob", input({ lat: 4.003, lon: 73.003 }), PIN, null, T0).move;
+    reviewMove(data, first.id, "approve", "mod", null, T0, undefined, first.createdAt, PIN);
+    // The catalog update wrote the first move; the second is approved over it.
+    reviewMove(data, second.id, "approve", "mod", null, T0, undefined, second.createdAt, SPOT);
+    expect(second.from).toEqual(SPOT);
+    expect(movesToApply(data.pinMoves, () => SPOT).map((move) => move.id)).toEqual([second.id]);
+  });
+
   it("writes the latest approved move when two wait on the same pin", () => {
     const first = approved("first", "a", PIN, SPOT, "2026-12-21T05:00:00Z");
     const second = approved("second", "a", PIN, { lat: 4.003, lon: 73.003 }, "2026-12-21T06:00:00Z");

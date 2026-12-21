@@ -436,7 +436,7 @@ export type PinMove = {
   /** When it was asked for, or last changed while it waited, ISO UTC. */
   createdAt: string;
   status: "pending" | "approved" | "rejected";
-  /** Where the pin was when the diver asked. */
+  /** Where the pin was when the diver asked, or, once approved, where it stood when approved. */
   from: LatLon;
   /** Where the diver says the site is. */
   to: LatLon;
