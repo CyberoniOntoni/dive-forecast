@@ -731,14 +731,18 @@ export const SAME_CHANNEL_MAX_TURN_DEG = 30;
 
 /**
  * Whether a lender is in the site's own channel: facing within SAME_CHANNEL_MAX_TURN_DEG of it, and within
- * SAME_CHANNEL_PIN_KM of its pin or in the same reef gap (pinOpening). A wide opening is one channel end to end:
- * Lankan Caves and the Furana pins, 2.5 km apart in North Malé's 3.3 km gap, ran opposite ways when read as two.
+ * SAME_CHANNEL_PIN_KM of its pin, or, where the map puts both in a reef gap (pinOpening), in the same gap however far
+ * apart and never in two. A wide opening is one channel end to end (Lankan Caves and the Furana pins, 2.5 km apart in
+ * North Malé's 3.3 km gap, ran opposite ways when read as two), and two openings are two channels however close
+ * (Furana South and Club Med Corner, between Furanafushi and Hulhumalé, 0.8 km from Furana North).
  */
 function sameChannel(site: ChannelPin, bearing: number, pin: ChannelPin, deg: number): boolean {
   if (Math.abs(((deg - bearing + 540) % 360) - 180) > SAME_CHANNEL_MAX_TURN_DEG) return false;
-  if (distanceKm(pin, site) <= SAME_CHANNEL_PIN_KM) return true;
   const gap = pinOpening(site);
-  return gap != null && gap === pinOpening(pin);
+  const other = pinOpening(pin);
+  // Two pins the map puts in different gaps are different openings, however close: a chain of pins never joins two.
+  if (gap != null && other != null) return gap === other;
+  return distanceKm(pin, site) <= SAME_CHANNEL_PIN_KM;
 }
 
 const pinOpeningMemo = new Map<string, number | null>();
