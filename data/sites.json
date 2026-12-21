@@ -5194,9 +5194,9 @@
       "sourceUrl": "",
       "siteType": "pass",
       "siteTypeSource": "manual",
-      "gridWidthM": 2110,
-      "gridDepthMeanM": 17,
-      "gridDepthMaxM": 27,
+      "gridWidthM": 130,
+      "gridDepthMeanM": 10,
+      "gridDepthMaxM": 13,
       "gridDepthConfidence": "low",
       "gapWidthM": 150
     },
