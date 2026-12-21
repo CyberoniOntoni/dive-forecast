@@ -251,12 +251,27 @@ describe("shared push bearing", () => {
 
   it("gives close pins facing nearly the same way one bearing, and leaves far or turned ones out", () => {
     const own = { lat: 4.4834, lon: 73.6943 };
-    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 2 km off.
-    const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7125)]);
-    expect(mean).toBeCloseTo(327.5, 5);
-    // Seen from the neighbour, the same mean.
-    expect(sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon)])).toBeCloseTo(327.5, 5);
+    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 5.5 km off.
+    const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7438)]);
+    // The neighbour weighs exp(-0.9^2 / 8), a shade under the site's own 1.
+    expect(mean).toBeGreaterThan(327.5);
+    expect(mean).toBeLessThan(327.6);
+    // Seen from the neighbour, the mirror image: as far from 326 as the site's is from 329.
+    const back = sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon)]);
+    expect(back - 326).toBeCloseTo(329 - mean, 9);
     expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
+  });
+
+  it("weighs a pin a few kilometres along the rim less than a close one, so the shared bearing turns smoothly", () => {
+    // Lankan Caves (291) with the Furana channels 2.5 km south (280): close enough to share, not to take over.
+    const lankan = { lat: 4.279091, lon: 73.552601 };
+    const shared = sharedPushBearing(lankan, 291, [at(280, 4.256933, 73.548946)]);
+    expect(shared).toBeGreaterThan(285.5);
+    expect(shared).toBeLessThan(291);
+    // The weight falls with distance: the same pin 4 km off moves the bearing less.
+    const farther = sharedPushBearing(lankan, 291, [at(280, 4.243, 73.548946)]);
+    expect(farther).toBeGreaterThan(shared);
+    expect(farther).toBeLessThan(291);
   });
 
   it("turns the current so its part along the own bearing is the part along the shared one", () => {

@@ -720,9 +720,13 @@ export function channelGroup(
   return group;
 }
 
-/** Whether a lender is in the site's own channel: within PUSH_SHARE_KM of its pin, facing within PUSH_SHARE_MAX_TURN_DEG. */
+/** Catalog channel pins this close, facing within SAME_CHANNEL_MAX_TURN_DEG of each other, are one channel and read one tide. */
+export const SAME_CHANNEL_PIN_KM = 1.5;
+export const SAME_CHANNEL_MAX_TURN_DEG = 30;
+
+/** Whether a lender is in the site's own channel: within SAME_CHANNEL_PIN_KM of its pin, facing within SAME_CHANNEL_MAX_TURN_DEG. */
 function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick<Site, "lat" | "lon">, deg: number): boolean {
-  return distanceKm(pin, site) <= PUSH_SHARE_KM && Math.abs(((deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG;
+  return distanceKm(pin, site) <= SAME_CHANNEL_PIN_KM && Math.abs(((deg - bearing + 540) % 360) - 180) <= SAME_CHANNEL_MAX_TURN_DEG;
 }
 
 /**
@@ -785,26 +789,36 @@ type ChannelSeries = {
   point?: { lat: number; lon: number };
 };
 
-/** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */
-export const PUSH_SHARE_KM = 1.5;
+/**
+ * Catalog channel pins within PUSH_SHARE_KM, facing within PUSH_SHARE_MAX_TURN_DEG of each other, share the push
+ * bearing, weighted by a Gaussian of distance (sigma PUSH_SHARE_SIGMA_KM): the same weights as the map's gaps
+ * (gapPushBearing in lib/flow-gaps.ts).
+ */
+export const PUSH_SHARE_SIGMA_KM = 2;
+export const PUSH_SHARE_KM = 5;
 export const PUSH_SHARE_MAX_TURN_DEG = 30;
 
 /**
  * The bearing the ocean current is projected on for a channel's through-flow push: the mean of its own inward bearing
- * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it.
- * Two openings a kilometre apart read the same ocean cell, tide and lagoon; when the current runs nearly along the
- * rim, a few degrees between their bearings alone used to turn one in and the other out (HP Reef and Middle Point,
- * North Malé, Dec 2026). Their arrows, sample points and the rest of the model keep their own bearings.
+ * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it,
+ * each weighted by a Gaussian of its distance (PUSH_SHARE_SIGMA_KM). Openings a few kilometres apart on one side of an
+ * atoll read the same ocean cell, tide and lagoon; when the current runs nearly along the rim, a few degrees between
+ * their bearings alone used to turn one in and the other out (HP Reef and Middle Point, North Malé, Dec 2026, 0.9 km
+ * apart; then Lankan Caves against the Furana channels 2.5 km south, whose 11 degrees held them in on a falling tide
+ * while Lankan turned out). The weights let the shared bearing turn smoothly along the rim, so a pin at the edge of
+ * another's reach does not jump. Their arrows, sample points and the rest of the model keep their own bearings.
  */
 export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
   let east = Math.sin((bearing * Math.PI) / 180);
   let north = Math.cos((bearing * Math.PI) / 180);
   for (const lender of lenders) {
-    if (distanceKm(lender.pin, site) > PUSH_SHARE_KM) continue;
+    const km = distanceKm(lender.pin, site);
+    if (km > PUSH_SHARE_KM) continue;
     const turn = Math.abs(((lender.deg - bearing + 540) % 360) - 180);
     if (turn > PUSH_SHARE_MAX_TURN_DEG) continue;
-    east += Math.sin((lender.deg * Math.PI) / 180);
-    north += Math.cos((lender.deg * Math.PI) / 180);
+    const weight = Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM));
+    east += weight * Math.sin((lender.deg * Math.PI) / 180);
+    north += weight * Math.cos((lender.deg * Math.PI) / 180);
   }
   return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }
