@@ -2426,37 +2426,37 @@
       "steps": [
         {
           "km": 3,
-          "lat": 3.59913,
-          "lon": 73.5311,
-          "elevationM": -454,
+          "lat": 3.60028,
+          "lon": 73.52724,
+          "elevationM": -275,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 3.60835,
-          "lon": 73.55651,
-          "elevationM": -1308,
+          "lat": 3.6095,
+          "lon": 73.55265,
+          "elevationM": -1285,
           "tid": 40
         },
         {
           "km": 9,
-          "lat": 3.61758,
-          "lon": 73.58191,
-          "elevationM": -1716,
+          "lat": 3.61873,
+          "lon": 73.57805,
+          "elevationM": -1666,
           "tid": 40
         },
         {
           "km": 12,
-          "lat": 3.6268,
-          "lon": 73.60731,
-          "elevationM": -2049,
+          "lat": 3.62795,
+          "lon": 73.60345,
+          "elevationM": -2016,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 3.63603,
-          "lon": 73.63272,
-          "elevationM": -2268,
+          "lat": 3.63718,
+          "lon": 73.62886,
+          "elevationM": -2276,
           "tid": 11
         }
       ]
@@ -6855,37 +6855,37 @@
       "steps": [
         {
           "km": 3,
-          "lat": 4.72501,
-          "lon": 73.51544,
-          "elevationM": -231,
+          "lat": 4.72518,
+          "lon": 73.51742,
+          "elevationM": -312,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 4.75055,
-          "lon": 73.52416,
-          "elevationM": -393,
+          "lat": 4.75056,
+          "lon": 73.52661,
+          "elevationM": -705,
           "tid": 40
         },
         {
           "km": 9,
-          "lat": 4.77609,
-          "lon": 73.53289,
-          "elevationM": -1645,
-          "tid": 11
+          "lat": 4.77594,
+          "lon": 73.5358,
+          "elevationM": -1738,
+          "tid": 40
         },
         {
           "km": 12,
-          "lat": 4.80163,
-          "lon": 73.54162,
-          "elevationM": -1973,
-          "tid": 11
+          "lat": 4.80131,
+          "lon": 73.54499,
+          "elevationM": -1884,
+          "tid": 40
         },
         {
           "km": 15,
-          "lat": 4.82717,
-          "lon": 73.55035,
-          "elevationM": -1966,
+          "lat": 4.82669,
+          "lon": 73.55418,
+          "elevationM": -1979,
           "tid": 40
         }
       ]
@@ -7710,42 +7710,42 @@
     "kuda-kandu-2": {
       "km": 3,
       "open": true,
-      "pinElevationM": -4,
+      "pinElevationM": -2,
       "pinTid": 16,
       "steps": [
         {
           "km": 3,
-          "lat": 4.54165,
-          "lon": 73.68217,
-          "elevationM": -1198,
+          "lat": 4.54524,
+          "lon": 73.67547,
+          "elevationM": -1195,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 4.56072,
-          "lon": 73.70131,
-          "elevationM": -1794,
+          "lat": 4.56585,
+          "lon": 73.69294,
+          "elevationM": -1735,
           "tid": 40
         },
         {
           "km": 9,
-          "lat": 4.5798,
-          "lon": 73.72046,
-          "elevationM": -2097,
+          "lat": 4.58646,
+          "lon": 73.71041,
+          "elevationM": -2053,
           "tid": 40
         },
         {
           "km": 12,
-          "lat": 4.59887,
-          "lon": 73.7396,
-          "elevationM": -2230,
+          "lat": 4.60707,
+          "lon": 73.72788,
+          "elevationM": -2213,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 4.61794,
-          "lon": 73.75874,
-          "elevationM": -2324,
+          "lat": 4.62768,
+          "lon": 73.74535,
+          "elevationM": -2296,
           "tid": 40
         }
       ]
@@ -10897,36 +10897,36 @@
       "steps": [
         {
           "km": 3,
-          "lat": 4.54882,
-          "lon": 73.67085,
+          "lat": 4.54884,
+          "lon": 73.6721,
           "elevationM": -1053,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 4.57061,
-          "lon": 73.68681,
-          "elevationM": -1720,
-          "tid": 44
+          "lat": 4.57044,
+          "lon": 73.68831,
+          "elevationM": -1706,
+          "tid": 40
         },
         {
           "km": 9,
-          "lat": 4.5924,
-          "lon": 73.70277,
+          "lat": 4.59205,
+          "lon": 73.70452,
           "elevationM": -2084,
           "tid": 40
         },
         {
           "km": 12,
-          "lat": 4.61419,
-          "lon": 73.71874,
+          "lat": 4.61365,
+          "lon": 73.72074,
           "elevationM": -2228,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 4.63597,
-          "lon": 73.7347,
+          "lat": 4.63525,
+          "lon": 73.73695,
           "elevationM": -2302,
           "tid": 40
         }
@@ -10978,41 +10978,41 @@
     "miyaru-thila": {
       "km": 3,
       "open": true,
-      "pinElevationM": -6,
+      "pinElevationM": -3,
       "pinTid": 16,
       "steps": [
         {
           "km": 3,
-          "lat": 4.55178,
-          "lon": 73.6665,
+          "lat": 4.55019,
+          "lon": 73.66665,
           "elevationM": -458,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 4.57385,
-          "lon": 73.68207,
+          "lat": 4.57224,
+          "lon": 73.68225,
           "elevationM": -1776,
           "tid": 44
         },
         {
           "km": 9,
-          "lat": 4.59592,
-          "lon": 73.69764,
-          "elevationM": -2119,
-          "tid": 40
+          "lat": 4.59428,
+          "lon": 73.69785,
+          "elevationM": -2088,
+          "tid": 44
         },
         {
           "km": 12,
-          "lat": 4.61799,
-          "lon": 73.71321,
-          "elevationM": -2242,
+          "lat": 4.61633,
+          "lon": 73.71345,
+          "elevationM": -2223,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 4.64006,
-          "lon": 73.72878,
+          "lat": 4.63838,
+          "lon": 73.72906,
           "elevationM": -2305,
           "tid": 40
         }
@@ -11236,42 +11236,42 @@
     "muli-beyru": {
       "km": 3,
       "open": true,
-      "pinElevationM": -1,
+      "pinElevationM": -3,
       "pinTid": 16,
       "steps": [
         {
           "km": 3,
-          "lat": 2.91408,
-          "lon": 73.61209,
-          "elevationM": -175,
+          "lat": 2.91343,
+          "lon": 73.61366,
+          "elevationM": -169,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 2.90565,
-          "lon": 73.63775,
+          "lat": 2.90572,
+          "lon": 73.63955,
           "elevationM": -591,
           "tid": 40
         },
         {
           "km": 9,
-          "lat": 2.89723,
-          "lon": 73.66341,
+          "lat": 2.89801,
+          "lon": 73.66543,
           "elevationM": -1497,
           "tid": 40
         },
         {
           "km": 12,
-          "lat": 2.8888,
-          "lon": 73.68908,
+          "lat": 2.89029,
+          "lon": 73.69132,
           "elevationM": -2099,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 2.88037,
-          "lon": 73.71474,
-          "elevationM": -2262,
+          "lat": 2.88258,
+          "lon": 73.71721,
+          "elevationM": -2266,
           "tid": 40
         }
       ]
@@ -11280,41 +11280,41 @@
       "km": 3,
       "open": true,
       "pinElevationM": -3,
-      "pinTid": 44,
+      "pinTid": 40,
       "steps": [
         {
           "km": 3,
-          "lat": 2.91626,
-          "lon": 73.61076,
-          "elevationM": -175,
+          "lat": 2.9181,
+          "lon": 73.61207,
+          "elevationM": -161,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 2.90456,
-          "lon": 73.63511,
-          "elevationM": -456,
+          "lat": 2.90302,
+          "lon": 73.63447,
+          "elevationM": -539,
           "tid": 40
         },
         {
           "km": 9,
-          "lat": 2.89286,
-          "lon": 73.65945,
-          "elevationM": -1449,
+          "lat": 2.88795,
+          "lon": 73.65688,
+          "elevationM": -1417,
           "tid": 40
         },
         {
           "km": 12,
-          "lat": 2.88117,
-          "lon": 73.68379,
-          "elevationM": -2146,
+          "lat": 2.87288,
+          "lon": 73.67928,
+          "elevationM": -2174,
           "tid": 40
         },
         {
           "km": 15,
-          "lat": 2.86947,
-          "lon": 73.70814,
-          "elevationM": -2269,
+          "lat": 2.8578,
+          "lon": 73.70168,
+          "elevationM": -2267,
           "tid": 40
         }
       ]
