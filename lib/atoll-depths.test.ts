@@ -50,6 +50,21 @@ describe("catalog depths", () => {
     expect(sectionInput({ ...atlas, gridDepthConfidence: "ok" })).toEqual({ channelWidthM: 300, channelDepthM: 12 });
   });
 
+  it("sizes a channel in a hand-traced cut by that cut, never by an older width that disagrees", () => {
+    const sites = new Map(catalog.sites.map((site) => [site.id, site]));
+    const file = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "openings.json"), "utf8")) as {
+      openings: { widthM: number; sites: string[]; handTraced?: boolean }[];
+    };
+    const cuts = file.openings.filter((opening) => opening.handTraced);
+    expect(cuts.length).toBeGreaterThan(50);
+    for (const cut of cuts) {
+      for (const id of cut.sites) {
+        const width = sectionInput(sites.get(id)!).channelWidthM;
+        if (width != null) expect([id, width]).toEqual([id, cut.widthM]);
+      }
+    }
+  });
+
   it("keeps every Atlas width between 100 m and 2.5 km with a confidence", () => {
     const measured = catalog.sites.filter((site) => site.atlasWidthM != null);
     expect(measured.length).toBeGreaterThan(0);

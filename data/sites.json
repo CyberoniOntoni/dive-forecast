@@ -266,7 +266,7 @@
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 18,
       "gridDepthConfidence": "low",
-      "gapWidthM": 300
+      "gapWidthM": 480
     },
     {
       "id": "kudarah-thila",
@@ -306,8 +306,8 @@
       "gridDepthMaxM": 13,
       "gridDepthConfidence": "low",
       "atlasWidthM": 440,
-      "atlasWidthConfidence": "checked",
-      "gapWidthM": 260
+      "atlasWidthConfidence": "low",
+      "gapWidthM": 220
     },
     {
       "id": "fotteyo-kandu",
@@ -326,7 +326,7 @@
       "gridDepthMaxM": 11,
       "gridDepthConfidence": "low",
       "atlasWidthM": 710,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "gapWidthM": 170
     },
     {
@@ -581,8 +581,8 @@
       "gridDepthMaxM": 10,
       "gridDepthConfidence": "low",
       "atlasWidthM": 750,
-      "atlasWidthConfidence": "checked",
-      "gapWidthM": 150
+      "atlasWidthConfidence": "low",
+      "gapWidthM": 200
     },
     {
       "id": "vaadhoo-caves",
@@ -714,7 +714,7 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 720,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "pass",
       "siteTypeSource": "derived",
       "gridWidthM": 160,
@@ -734,14 +734,14 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 460,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "pass",
       "siteTypeSource": "derived",
       "gridWidthM": 280,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
       "gridDepthConfidence": "low",
-      "gapWidthM": 456
+      "gapWidthM": 350
     },
     {
       "id": "kuda-kandu",
@@ -754,7 +754,7 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 1060,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "pass",
       "siteTypeSource": "derived",
       "gridWidthM": 160,
@@ -774,14 +774,14 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 370,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "pass",
       "siteTypeSource": "derived",
       "gridWidthM": 230,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
       "gridDepthConfidence": "low",
-      "gapWidthM": 170
+      "gapWidthM": 255
     },
     {
       "id": "anbaraa",
@@ -878,8 +878,8 @@
       "gridDepthMaxM": 14,
       "gridDepthConfidence": "low",
       "atlasWidthM": 350,
-      "atlasWidthConfidence": "checked",
-      "gapWidthM": 130
+      "atlasWidthConfidence": "low",
+      "gapWidthM": 170
     },
     {
       "id": "rassag-place",
@@ -2045,13 +2045,14 @@
       "diveMaxM": 25,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 260,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "pass",
       "siteTypeSource": "manual",
       "gridWidthM": 230,
       "gridDepthMeanM": 8,
       "gridDepthMaxM": 9,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 170
     },
     {
       "id": "coral-garden-3",
@@ -2605,7 +2606,7 @@
       "gridDepthMaxM": 19,
       "gridDepthConfidence": "low",
       "atlasWidthM": 260,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "gapWidthM": 200
     },
     {
@@ -3040,7 +3041,7 @@
       "gridWidthM": 2310,
       "gridDepthMeanM": 16,
       "gridDepthMaxM": 21,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 220
     },
     {
@@ -3267,13 +3268,13 @@
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 1380,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "channel-thila",
       "siteTypeSource": "derived",
       "gridWidthM": 1360,
       "gridDepthMeanM": 18,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 500
     },
     {
@@ -3962,7 +3963,7 @@
       "gridWidthM": 930,
       "gridDepthMeanM": 24,
       "gridDepthMaxM": 29,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 2700
     },
     {
@@ -5196,7 +5197,7 @@
       "gridWidthM": 2110,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 27,
-      "gridDepthConfidence": "ok",
+      "gridDepthConfidence": "low",
       "gapWidthM": 150
     },
     {
