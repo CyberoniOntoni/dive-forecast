@@ -16,6 +16,7 @@ import {
   proposeMove,
   readMoveInput,
   reviewMove,
+  waitsForCatalog,
   withdrawMove,
 } from "./pin-moves";
 import { ready } from "./ready";
@@ -87,7 +88,7 @@ function pinMoveView(store: StoreData, siteId: string, pin: LatLon, viewerId: st
           to: latest.to,
           note: latest.note ?? null,
           rejectReason: latest.rejectReason ?? null,
-          waitingForCatalog: latest.status === "approved" && catalog != null && !pinMovedSince(latest, pinOf(catalog)),
+          waitingForCatalog: catalog != null && waitsForCatalog(latest, pinOf(catalog)),
           at: latest.reviewedAt ?? latest.createdAt,
         }
       : null,

@@ -211,6 +211,23 @@ describe("catalog moves still to apply", () => {
     expect(movesToApply(data.pinMoves, () => SPOT).map((move) => move.id)).toEqual([second.id]);
   });
 
+  it("refuses to approve a move the pin no longer needs, and drops one whose pin already stands at its spot", () => {
+    const data = store();
+    const near = { lat: SPOT.lat + 0.00002, lon: SPOT.lon };
+    const first = proposeMove(data, "ann", input(SPOT), PIN, null, T0).move;
+    const second = proposeMove(data, "bob", input(near), PIN, null, T0).move;
+    reviewMove(data, first.id, "approve", "mod", null, T0, undefined, first.createdAt, PIN);
+    // The catalog now has the first move: the second asks for (almost) where the pin already is.
+    expect(() => reviewMove(data, second.id, "approve", "mod", null, T0, undefined, second.createdAt, SPOT)).toThrow(
+      /already stands/,
+    );
+    expect(() => reviewMove(data, second.id, "approve", "mod", null, T0, undefined, second.createdAt, { lat: 4.2, lon: 73 })).toThrow(
+      /over 10 km/,
+    );
+    expect(movesToApply(data.pinMoves, () => SPOT)).toEqual([]);
+    expect(movesToApply(data.pinMoves, () => PIN).map((move) => move.id)).toEqual([first.id]);
+  });
+
   it("writes the latest approved move when two wait on the same pin", () => {
     const first = approved("first", "a", PIN, SPOT, "2026-12-21T05:00:00Z");
     const second = approved("second", "a", PIN, { lat: 4.003, lon: 73.003 }, "2026-12-21T06:00:00Z");

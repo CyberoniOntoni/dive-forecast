@@ -1,5 +1,14 @@
 import { requireTermsAccepted } from "./moderation";
-import { metresBetween, moveDistanceRefusal, MOVES_PER_DAY, PENDING_MOVES_MAX, PIN_NOTE_MAX, SAME_SPOT_M } from "./pin-move-limits";
+import {
+  metresBetween,
+  moveDistanceRefusal,
+  MOVES_PER_DAY,
+  PENDING_MOVES_MAX,
+  PIN_MOVE_MAX_KM,
+  PIN_MOVE_MIN_M,
+  PIN_NOTE_MAX,
+  SAME_SPOT_M,
+} from "./pin-move-limits";
 import { cleanText } from "./site-details";
 import type { LatLon, PinMove, Site, StoreData, User } from "./types";
 
@@ -148,7 +157,14 @@ export function reviewMove(
     if (shownAt != null && shownAt !== move.createdAt) throw new Error(MOVE_CHANGED);
     const refusal = approveMoveRefusal(store, move);
     if (refusal) throw new Error(refusal);
-    approve(move, place, moderatorId, nowIso, current ?? (place ? pinOf(place) : null));
+    const pinNow = current ?? (place ? pinOf(place) : null);
+    // The pin may have moved since the diver asked: the move must still be one to make from where it stands now.
+    const distance = pinNow ? metresBetween(pinNow, move.to) : null;
+    if (distance != null && distance < PIN_MOVE_MIN_M) throw new Error("The pin already stands at this spot: reject this request.");
+    if (distance != null && distance > PIN_MOVE_MAX_KM * 1000) {
+      throw new Error(`The pin now stands over ${PIN_MOVE_MAX_KM} km from this spot: reject this request.`);
+    }
+    approve(move, place, moderatorId, nowIso, pinNow);
     return move;
   }
   const words = reason ? cleanText(reason) : "";
@@ -174,16 +190,23 @@ export function pinMovedSince(move: Pick<PinMove, "from">, current: LatLon): boo
 }
 
 /**
- * Approved moves of catalog pins that data/sites.json does not have yet: the catalog pin still stands where the diver
- * saw it. One whose pin stands at its spot is done; one whose pin went somewhere else since was overtaken by a later
- * fix, and is not done again. Oldest first. `catalogPin` gives a catalog site's pin, or null for a site not in it.
+ * An approved catalog move that data/sites.json does not have yet: the catalog pin still stands where it was when the
+ * move was approved, and not already at the move's spot. One whose pin stands at its spot is done; one whose pin went
+ * somewhere else since was overtaken by a later fix, and is not done again.
+ */
+export function waitsForCatalog(move: Pick<PinMove, "status" | "from" | "to">, pin: LatLon): boolean {
+  return move.status === "approved" && !pinMovedSince(move, pin) && metresBetween(pin, move.to) > SAME_SPOT_M;
+}
+
+/**
+ * Approved moves of catalog pins that data/sites.json does not have yet (`waitsForCatalog`), oldest first.
+ * `catalogPin` gives a catalog site's pin, or null for a site not in it.
  */
 export function movesToApply(moves: readonly PinMove[], catalogPin: (siteId: string) => LatLon | null): PinMove[] {
   return moves
     .filter((move) => {
-      if (move.status !== "approved") return false;
       const pin = catalogPin(move.siteId);
-      return pin != null && !pinMovedSince(move, pin);
+      return pin != null && waitsForCatalog(move, pin);
     })
     .sort((a, b) => (a.reviewedAt ?? a.createdAt).localeCompare(b.reviewedAt ?? b.createdAt) || a.id.localeCompare(b.id));
 }
