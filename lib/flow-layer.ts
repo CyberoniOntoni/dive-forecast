@@ -41,7 +41,8 @@ const MAX_STEP_S = 0.05;
 
 /**
  * Speed classes for drawing (knots, lower bound): slack and drifting, mild, strong, very strong. The edges sit between
- * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class. Very strong is a fixed
+ * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class; a wide gap
+ * with no site's arrow is drawn at the slower speed its water has (wideGapShare), often a class lower. Very strong is a fixed
  * pink near the map's stop colour (the canvas cannot read the theme's --stop). Each step changes hue or lightness as well as width, so the legend's four strokes
  * (and the trails) can be told apart: grey slack, white mild, blue strong, red very strong.
  */

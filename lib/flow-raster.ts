@@ -78,7 +78,8 @@ const FEED_MIN_KNOTS = 0.3;
 export const FEED_SHARE = 0.25;
 /**
  * Channels slower than this leave the lagoon's scale alone: slack and barely running gaps would pull the median down
- * and slow the whole lagoon.
+ * and slow the whole lagoon. Read on the band's speed (bandOf): a wide gap slowed for its width still runs, and its
+ * lower speed is the water it is drawn to carry.
  */
 const SCALE_MIN_KNOTS = 0.4;
 /** A fed particle starts at most this far out in the channel's upstream fan, km. */
