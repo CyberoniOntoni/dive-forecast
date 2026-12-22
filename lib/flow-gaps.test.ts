@@ -171,7 +171,9 @@ describe("gapFlows", () => {
     // Too far in, or out to sea: its own gate.
     const deep = { id: "deep", lat: 4.0, lon: 73.6 - 1.6 / (111.32 * Math.cos((4 * Math.PI) / 180)) } as Site;
     const outside = { id: "outside", lat: 4.0, lon: 73.6 + 1 / (111.32 * Math.cos((4 * Math.PI) / 180)) } as Site;
-    expect(gapFlows([EAST_GAP], RIM, ring(series), [deep, outside], time)[0].siteIds).toEqual([]);
+    // Just behind the rim and beside the gap along it (0.3 km in, 0.75 km north): a channel of its own.
+    const beside = { id: "beside", lat: 4.0 + 0.75 / 110.57, lon: 73.6 - 0.3 / (111.32 * Math.cos((4 * Math.PI) / 180)) } as Site;
+    expect(gapFlows([EAST_GAP], RIM, ring(series), [deep, outside, beside], time)[0].siteIds).toEqual([]);
   });
 
   it("heads a gap holding a channel site the way that site's forecast runs", () => {

@@ -1,6 +1,6 @@
 import type { Control, Layer, Map as LeafletMap } from "leaflet";
 import { parseWall } from "./forecast";
-import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
+import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
 import type { FlowAtoll, FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
@@ -467,7 +467,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           const nextLon = lon + velocity[0] * screen * degPerKnotSecond * lonScale * 0.05;
           const from = cellAt(raster, lat, lon);
           const to = cellAt(raster, nextLat, nextLon);
-          if (stopsBetween(raster, from, to) || landAt(raster, nextLat, nextLon)) break;
+          if (stopsBetween(raster, from, to) || shoreBetween(raster, lat, lon, nextLat, nextLon)) break;
           lat = nextLat;
           lon = nextLon;
           points.push([projectX(lon, scale) - ox, projectY(lat, scale) - oy]);

@@ -246,7 +246,7 @@ private fun DrawScope.drawStill(frame: FlowFrame, rasters: List<FlowRaster>, scr
         val onScreen = FlowField.screenFactor(speed)
         val nextLat = lat + frame.velocity[1] * onScreen * degPerKnotSecond * 0.05
         val nextLon = lon + frame.velocity[0] * onScreen * degPerKnotSecond * lonScale * 0.05
-        if (FlowField.stopsBetween(raster, FlowField.cellAt(raster, lat, lon), FlowField.cellAt(raster, nextLat, nextLon)) || FlowField.landAt(raster, nextLat, nextLon)) break
+        if (FlowField.stopsBetween(raster, FlowField.cellAt(raster, lat, lon), FlowField.cellAt(raster, nextLat, nextLon)) || FlowField.shoreBetween(raster, lat, lon, nextLat, nextLon)) break
         lat = nextLat
         lon = nextLon
         line[2 * points] = screen.x(lon)

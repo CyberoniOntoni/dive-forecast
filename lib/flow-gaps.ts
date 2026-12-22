@@ -198,8 +198,8 @@ function followChannels(
 }
 
 /**
- * Whether a pin lies inside a gap's pass: inward of its middle (toward the lagoon along its inward normal) and no
- * farther to the side than half its width plus GAP_SITE_KM. A pin beside the gap along the rim may be a channel of its
+ * Whether a pin lies inside a gap's pass: at least GAP_SITE_KM inward of its middle (toward the lagoon along its
+ * inward normal) and no farther to the side than half its width plus GAP_SITE_KM. A pin beside the gap along the rim may be a channel of its
  * own and keeps its own gate.
  */
 function insidePass(site: { lat: number; lon: number }, opening: ReefOpening, inward: number): boolean {
@@ -210,7 +210,7 @@ function insidePass(site: { lat: number; lon: number }, opening: ReefOpening, in
   const un = Math.cos((inward * Math.PI) / 180);
   const along = east * ue + north * un;
   const across = Math.abs(east * un - north * ue);
-  return along > 0 && across <= opening.widthM / 2000 + GAP_SITE_KM;
+  return along >= GAP_SITE_KM && across <= opening.widthM / 2000 + GAP_SITE_KM;
 }
 
 /** A gap's push bearing: the Gaussian-weighted mean of its own inward bearing and its neighbours' (GAP_PUSH_SIGMA_KM). */

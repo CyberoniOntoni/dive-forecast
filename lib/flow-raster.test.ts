@@ -9,6 +9,7 @@ import {
   KIND_LAND,
   KIND_SEA,
   landAt,
+  shoreBetween,
   stopsBetween,
   velocityAt,
   type FlowChannel,
@@ -780,6 +781,10 @@ describe("FlowParticles", () => {
         for (const ring of core) expect(inside(ring, flock.lat[index], flock.lon[index])).toBe(false);
       }
     }
+    // Zoomed out, a step of ~150 m straight over the islet (water at both ends) still meets it.
+    expect(landAt(raster, 4.0306, 73.4496) || landAt(raster, 4.0306, 73.4516)).toBe(false);
+    expect(shoreBetween(raster, 4.0306, 73.4496, 4.0306, 73.4516)).toBe(true);
+    expect(shoreBetween(raster, 4.0296, 73.4496, 4.0296, 73.4516)).toBe(false);
     // The water slides round the islet rather than through it: right against its west side little runs on east.
     expect(speedAt(raster, 4.0306, 73.4497).east).toBeLessThan(0.3);
   });
