@@ -225,6 +225,8 @@ function main(): void {
     for (const island of islandsNear(ring)) reef.add(island);
     for (const gap of gapsAlong(ring, reef)) {
       if (gap.widthM < OPENING_MIN_M || gap.widthM > OUTLINE_GAP_MAX_M || inClosed(gap, wayId)) continue;
+      // Nor a walked gap that cuts marked replacesMouth stand for: a reef behind the outline splits it (North Ari, 4.159 N).
+      if (handGaps.some((cut) => cut.replacesMouth === true && cut.wayId === wayId && reef.km(cut.lat, cut.lon, gap.lat, gap.lon) <= gap.widthM / 2000)) continue;
       const near = walked.filter((row) => row.wayId === wayId && reef.km(row.lat, row.lon, gap.lat, gap.lon) < gap.widthM / 2000 + SAME_KM);
       // A mouth cut beside an island is replaced too by a walked gap at least as wide: the walk sees the islands, the
       // crest walk did not; and only where its middle lies within the walked gap, so a separate channel nearby keeps its

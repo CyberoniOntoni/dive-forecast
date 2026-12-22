@@ -7192,22 +7192,6 @@
         "south-ari"
       ],
       "wayId": "671807122",
-      "lat": 4.15889,
-      "lon": 72.92057,
-      "widthM": 4894,
-      "alongM": 4525,
-      "reefFlatBridges": false,
-      "sites": [
-        "beyru-thila"
-      ],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "north-ari",
-        "south-ari"
-      ],
-      "wayId": "671807122",
       "lat": 4.18408,
       "lon": 72.9034,
       "widthM": 828,
@@ -8757,6 +8741,38 @@
       "handTraced": true,
       "rimLat": 3.15884,
       "rimLon": 73.49927
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.1688,
+      "lon": 72.9144,
+      "widthM": 1900,
+      "reefFlatBridges": false,
+      "sites": [],
+      "handTraced": true,
+      "rimLat": 4.16878,
+      "rimLon": 72.91437
+    },
+    {
+      "atollIds": [
+        "north-ari",
+        "south-ari"
+      ],
+      "wayId": "671807122",
+      "lat": 4.1508,
+      "lon": 72.9269,
+      "widthM": 2250,
+      "reefFlatBridges": false,
+      "sites": [
+        "beyru-thila"
+      ],
+      "handTraced": true,
+      "rimLat": 4.1509,
+      "rimLon": 72.92704
     }
   ],
   "openCoast": [

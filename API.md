@@ -557,7 +557,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
 `{"apiVersion": 1, "wayId", "outline": [[lat, lon], …], "islands": [[[lat, lon], …], …], "reefs": [[[x0, y0, dx, dy,
 …], …], …]}`: the flow's walls round one outline. `islands` reach over the flow raster's sea margin and include the lagoon's patch and ring
 reefs, solid to the water like land; `reefs` are the
-Atlas reef tops along the rim (`data/rim-reefs.json`), each shape its outer ring then its pools, in the Atlas tiles'
+Atlas reef tops along the rim and just behind it (`data/rim-reefs.json`), each shape its outer ring then its pools, in the Atlas tiles'
 delta encoding (1e-5 degree steps, longitude first). With no reef tops the outline itself is the wall but for the gates.
 `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`; 404 for an unknown outline.
 

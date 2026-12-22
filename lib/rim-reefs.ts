@@ -16,6 +16,8 @@ type RimReefs = {
   byWay: Map<string, ReefShape[]>;
   /** Reef tops inside each outline, too far in to be rim. Only the flow layer reads them. */
   lagoon: Map<string, ReefShape[]>;
+  /** The same just behind the rim, mostly the inner part of a thick rim reef. Only the flow layer reads them. */
+  banks: Map<string, ReefShape[]>;
   /** Reef tops in neither the lists above nor data/shoals.json. Only the boat route reads them. */
   others: ReefShape[];
 };
@@ -28,12 +30,17 @@ export function readLagoonReefs(wayId: string): RimRing[] {
   return (load().lagoon.get(wayId) ?? []).map((shape) => decodeRing(shape[0]));
 }
 
+/** The reefs just behind an outline's rim (`banks`): walls a gap's passage cuts, as it cuts the rim's. */
+export function readReefBanks(wayId: string): ReefShape[] {
+  return load().banks.get(wayId) ?? [];
+}
+
 /** Every outline's reef tops. A missing file means none (the flow layer then walls the whole outline, as before). */
 export function readRimReefs(): Map<string, ReefShape[]> {
   return load().byWay;
 }
 
-/** The rim's reef tops and `others`, along an outline or not (`lagoon` repeats the shoals): what the boat route keeps off besides the shoals. */
+/** The rim's reef tops and `others`, along an outline or not (`lagoon` and `banks` repeat the shoals): what the boat route keeps off besides the shoals. */
 export function readRouteReefs(): ReefShape[] {
   const { byWay, others } = load();
   return [...[...byWay.values()].flat(), ...others];
@@ -42,14 +49,14 @@ export function readRouteReefs(): ReefShape[] {
 function load(): RimReefs {
   if (loaded) return loaded;
   const text = readDataFileIfPresent("rim-reefs.json");
-  loaded = text === null ? { byWay: new Map(), lagoon: new Map(), others: [] } : parseRimReefs(text);
+  loaded = text === null ? { byWay: new Map(), lagoon: new Map(), banks: new Map(), others: [] } : parseRimReefs(text);
   return loaded;
 }
 
 /** The reef tops in a rim-reefs file's text. Each ring is a flat list of an even number of whole numbers. */
 export function parseRimReefs(text: string): RimReefs {
   const parsed: unknown = JSON.parse(text);
-  const { reefs, lagoon = {}, others = [] } = (typeof parsed === "object" && parsed !== null ? parsed : {}) as { reefs?: unknown; lagoon?: unknown; others?: unknown };
+  const { reefs, lagoon = {}, banks = {}, others = [] } = (typeof parsed === "object" && parsed !== null ? parsed : {}) as { reefs?: unknown; lagoon?: unknown; banks?: unknown; others?: unknown };
   const byOutline = (name: string, value: unknown) => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`rim-reefs.json: ${name} is not a map`);
     return new Map(Object.entries(value).map(([wayId, list]) => [wayId, checkShapes(wayId, list)]));
@@ -57,6 +64,7 @@ export function parseRimReefs(text: string): RimReefs {
   return {
     byWay: byOutline("reefs", reefs),
     lagoon: byOutline("lagoon", lagoon),
+    banks: byOutline("banks", banks),
     others: checkShapes("others", others),
   };
 }

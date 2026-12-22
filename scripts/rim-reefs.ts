@@ -40,6 +40,12 @@ const RIM_KM = 1;
 const TOLERANCE_DEG = 0.0004;
 /** The grid the reefs in a lagoon are drawn on, km, and the smallest kept there: half a 200 m cell of the flow layer. */
 const LAGOON_CELL_KM = 0.05;
+/** A lagoon reef this close behind RIM_KM is a bank of the rim, km: the map's cells are 0.2 km, and its reef fringe round islands is one cell. */
+const BANK_KM = 0.3;
+/** Grid cells taken off a bank all round (100 m): the flow layer marks every 200 m cell a reef top's edge touches, half a cell too many. */
+const BANK_TRIM_CELLS = 2;
+const NEAR = 1;
+const FAR = 2;
 const LAGOON_MIN_AREA_M2 = 20000;
 /** Reef tops smaller than this (about 70 m across) are left out: a 200 m cell would not show them. */
 const MIN_AREA_M2 = 5000;
@@ -128,21 +134,24 @@ function main(): void {
     for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
   }
   const lagoon = new Map<string, number[][][]>();
+  const banks = new Map<string, number[][][]>();
   for (const rim of rims) {
     const found = lagoonReefs(rim.ring, zones);
-    points += found.reduce((sum, ring) => sum + ring.length, 0);
-    if (found.length > 0) lagoon.set(rim.wayId, found.map((ring) => [encodeRing(ring)]));
+    for (const [map, rings] of [[lagoon, found.reefs], [banks, found.banks]] as const) {
+      points += rings.reduce((sum, ring) => sum + ring.length, 0);
+      if (rings.length > 0) map.set(rim.wayId, rings.map((ring) => [encodeRing(ring)]));
+    }
   }
   const sorted = (map: Map<string, number[][][]>) => Object.fromEntries([...map].sort(([a], [b]) => a.localeCompare(b)));
   const reefs = sorted(byWay);
   const out = path.join(process.cwd(), "data", "rim-reefs.json");
-  const text = `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs, lagoon: sorted(lagoon), others })}\n`;
+  const text = `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs, lagoon: sorted(lagoon), banks: sorted(banks), others })}\n`;
   // As the app reads it, so an unclosed hand-traced ring stops here and not on the map.
   parseRimReefs(text);
   fs.writeFileSync(out, text);
   console.log(
     `${[...byWay.values()].reduce((sum, list) => sum + list.length, 0)} rim reef tops, ${points} points, on ` +
-      `${byWay.size} outlines, ${[...lagoon.values()].reduce((sum, list) => sum + list.length, 0)} in the lagoons and ${others.length} more for the boat route written to ${path.relative(process.cwd(), out)}`,
+      `${byWay.size} outlines, ${[...lagoon.values()].reduce((sum, list) => sum + list.length, 0)} in the lagoons, ${[...banks.values()].reduce((sum, list) => sum + list.length, 0)} behind the rim and ${others.length} more for the boat route written to ${path.relative(process.cwd(), out)}`,
   );
 }
 
@@ -176,9 +185,10 @@ function cutToBox(ring: readonly (readonly [number, number])[], box: ZoneBox): [
 /**
  * The patch and ring reefs more than RIM_KM inside an outline, as [lon, lat] rings: every Atlas zone together, since
  * crest and flats alone leave a ring reef in pieces, drawn on a LAGOON_CELL_KM grid and each piece's outer edge walked. A ring
- * reef's own pool is no way through, so it is filled.
+ * reef's own pool is no way through, so it is filled. `banks` are the pieces reaching within BANK_KM of that line, most
+ * of them the inner part of a rim reef over RIM_KM thick: a gap's passage has to cut those as it cuts the rim.
  */
-function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): [number, number][][] {
+function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): { reefs: [number, number][][]; banks: [number, number][][] } {
   const box = ringBox(outline);
   const stepLat = LAGOON_CELL_KM / KM_PER_DEG_LAT;
   const stepLon = LAGOON_CELL_KM / (KM_PER_DEG_LON * Math.cos((((box.south + box.north) / 2) * Math.PI) / 180));
@@ -210,45 +220,92 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
       }
     }
   }
+  // Before the rim's part goes, so a bank is trimmed where the water is and not along the line it was cut at.
+  const whole = mask.slice();
   for (let cell = 0; cell < mask.length; cell += 1) {
     if (!mask[cell]) continue;
     const at = { lat: south + (Math.floor(cell / columns) + 0.5) * stepLat, lon: west + ((cell % columns) + 0.5) * stepLon };
-    if (!pointInRing(at.lat, at.lon, outline) || rimEdgeKm(at, outline) <= RIM_KM) mask[cell] = 0;
+    const km = pointInRing(at.lat, at.lon, outline) ? rimEdgeKm(at, outline) : 0;
+    mask[cell] = km <= RIM_KM ? 0 : km <= RIM_KM + BANK_KM ? NEAR : FAR;
   }
-  const found: [number, number][][] = [];
-  const seen = new Uint8Array(mask.length);
-  for (let start = 0; start < mask.length; start += 1) {
-    if (!mask[start] || seen[start]) continue;
+  // The pools: water no way out of but over reef (corner to corner counts as a way). Filled before the banks are trimmed,
+  // or a ring reef's thin side would open and let the water into its pool.
+  const open = new Uint8Array(mask.length);
+  open[0] = 1;
+  for (const queue = [0]; queue.length > 0; ) {
+    const cell = queue.pop()!;
+    const [row, column] = [Math.floor(cell / columns), cell % columns];
+    for (let dr = -1; dr <= 1; dr += 1) {
+      for (let dc = -1; dc <= 1; dc += 1) {
+        const next = (row + dr) * columns + column + dc;
+        if (row + dr < 0 || row + dr >= rows || column + dc < 0 || column + dc >= columns || mask[next] || open[next]) continue;
+        open[next] = 1;
+        queue.push(next);
+      }
+    }
+  }
+  for (let cell = 0; cell < mask.length; cell += 1) if (!mask[cell] && !open[cell]) mask[cell] = whole[cell] = FAR;
+  /** The connected cells round `start` in a grid, marked in `seen`. */
+  const pieceAt = (grid: Uint8Array, seen: Uint8Array, start: number): number[] => {
     const piece = [start];
     seen[start] = 1;
     for (let index = 0; index < piece.length; index += 1) {
       for (const next of [piece[index] - 1, piece[index] + 1, piece[index] - columns, piece[index] + columns]) {
-        if (!mask[next] || seen[next]) continue;
+        if (!grid[next] || seen[next]) continue;
         seen[next] = 1;
         piece.push(next);
       }
     }
-    // Along the piece's outer edge with the reef on the left, from the bottom left corner of its first cell (the lowest
-    // row's westmost, so that corner is on the outer edge), taking the leftmost way at each corner.
-    const reef = (row: number, column: number) => mask[row * columns + column] === 1;
-    const [row0, column0] = [Math.floor(start / columns), start % columns];
-    let [row, column, east, north] = [row0, column0, 1, 0];
-    const edge: [number, number][] = [[column, row]];
-    do {
-      [row, column] = [row + north, column + east];
-      edge.push([column, row]);
-      // The two cells ahead of this corner: left and right of the way it was walked.
-      const left = reef(row + (north - 1 + east) / 2, column + (east - 1 - north) / 2);
-      const right = reef(row + (north - 1 - east) / 2, column + (east - 1 + north) / 2);
-      if (!left) [east, north] = [-north, east];
-      else if (right) [east, north] = [north, -east];
-    } while (row !== row0 || column !== column0);
-    const ring = edge.map(([x, y]) => [west + x * stepLon, south + y * stepLat] as [number, number]);
-    if (ringAreaM2(ring) < LAGOON_MIN_AREA_M2) continue;
-    const simple = simplifyRing(ring, TOLERANCE_DEG) as [number, number][];
-    if (simple.length >= 4) found.push(simple);
+    return piece;
+  };
+  // Split the mask in two: `far` the reefs drawn as they are, `near` the banks less BANK_TRIM_CELLS all round.
+  const far = new Uint8Array(mask.length);
+  const near = new Uint8Array(mask.length);
+  const sorted = new Uint8Array(mask.length);
+  for (let start = 0; start < mask.length; start += 1) {
+    if (!mask[start] || sorted[start]) continue;
+    const piece = pieceAt(mask, sorted, start);
+    const core = piece.some((cell) => mask[cell] === NEAR)
+      ? piece.filter((cell) => {
+          for (let dr = -BANK_TRIM_CELLS; dr <= BANK_TRIM_CELLS; dr += 1) {
+            for (let dc = -BANK_TRIM_CELLS; dc <= BANK_TRIM_CELLS; dc += 1) if (!whole[cell + dr * columns + dc]) return false;
+          }
+          return true;
+        })
+      : [];
+    // A bank too thin to trim stays as it is.
+    for (const cell of core.length > 0 ? core : piece) (core.length > 0 ? near : far)[cell] = 1;
   }
-  return found;
+  /** Each piece's outer edge as a ring. */
+  const trace = (grid: Uint8Array): [number, number][][] => {
+    const found: [number, number][][] = [];
+    const seen = new Uint8Array(grid.length);
+    for (let start = 0; start < grid.length; start += 1) {
+      if (!grid[start] || seen[start]) continue;
+      pieceAt(grid, seen, start);
+      // Along the piece's outer edge with the reef on the left, from the bottom left corner of its first cell (the
+      // lowest row's westmost, so that corner is on the outer edge), taking the leftmost way at each corner.
+      const reef = (row: number, column: number) => grid[row * columns + column] !== 0;
+      const [row0, column0] = [Math.floor(start / columns), start % columns];
+      let [row, column, east, north] = [row0, column0, 1, 0];
+      const edge: [number, number][] = [[column, row]];
+      do {
+        [row, column] = [row + north, column + east];
+        edge.push([column, row]);
+        // The two cells ahead of this corner: left and right of the way it was walked.
+        const left = reef(row + (north - 1 + east) / 2, column + (east - 1 - north) / 2);
+        const right = reef(row + (north - 1 - east) / 2, column + (east - 1 + north) / 2);
+        if (!left) [east, north] = [-north, east];
+        else if (right) [east, north] = [north, -east];
+      } while (row !== row0 || column !== column0);
+      const ring = edge.map(([x, y]) => [west + x * stepLon, south + y * stepLat] as [number, number]);
+      if (ringAreaM2(ring) < LAGOON_MIN_AREA_M2) continue;
+      const simple = simplifyRing(ring, TOLERANCE_DEG) as [number, number][];
+      if (simple.length >= 4) found.push(simple);
+    }
+    return found;
+  };
+  return { reefs: trace(far), banks: trace(near) };
 }
 
 main();

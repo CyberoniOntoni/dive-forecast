@@ -1,5 +1,5 @@
 {
-  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 or 16) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth its middle lies in, where the rest of that mouth is reef.",
+  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 or 16) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef.",
   "gaps": [
     {
       "name": "Vaavu north rim: cut 1.5 km west of Fotteyo Kandu",
@@ -687,6 +687,26 @@
       "lon": 73.4984,
       "widthM": 180,
       "note": "Dark cut between two reef flats, open to the lagoon (the crest walk read 2 km of the reef flat east of it as the gap). Our Sentinel-2 tiles, zoom 14.",
+      "replacesMouth": true
+    },
+    {
+      "name": "North Ari north-east rim: north of the reef at 4.159 N",
+      "traced": "2026-12-22",
+      "wayId": "671807122",
+      "lat": 4.1688,
+      "lon": 72.9144,
+      "widthM": 1900,
+      "note": "Open water between two small rim reefs, one side of the reef 0.4 km behind the outline at 4.159 N. The outline walk took both sides and that reef as one 4.9 km gap. Reef edges from the Atlas zones.",
+      "replacesMouth": true
+    },
+    {
+      "name": "North Ari north-east rim: south of the reef at 4.159 N",
+      "traced": "2026-12-22",
+      "wayId": "671807122",
+      "lat": 4.1508,
+      "lon": 72.9269,
+      "widthM": 2250,
+      "note": "Open water between two small rim reefs, one side of the reef 0.4 km behind the outline at 4.159 N. The outline walk took both sides and that reef as one 4.9 km gap. Reef edges from the Atlas zones.",
       "replacesMouth": true
     }
   ]

@@ -50,16 +50,18 @@ describe("readRimReefs", () => {
   it("gives an outline's lagoon reefs as [lat, lon] rings, and keeps them out of the boat route's", async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "rim-reefs-"));
     fs.mkdirSync(path.join(dir, "data"));
-    fs.writeFileSync(path.join(dir, "data", "rim-reefs.json"), JSON.stringify({ reefs: { "1": [] }, lagoon: { "1": [[RING]] } }));
+    fs.writeFileSync(path.join(dir, "data", "rim-reefs.json"), JSON.stringify({ reefs: { "1": [] }, lagoon: { "1": [[RING]] }, banks: { "2": [[RING]] } }));
     process.chdir(dir);
     vi.resetModules();
-    const { readLagoonReefs, readRouteReefs } = await import("./rim-reefs");
+    const { readLagoonReefs, readReefBanks, readRouteReefs } = await import("./rim-reefs");
     const [ring] = readLagoonReefs("1");
     expect(ring).toHaveLength(5);
     expect(ring[0][0]).toBeCloseTo(4, 5);
     expect(ring[0][1]).toBeCloseTo(73, 5);
     expect(ring[4]).toEqual(ring[0]);
     expect(readLagoonReefs("2")).toEqual([]);
+    expect(readReefBanks("2")).toEqual([[RING]]);
+    expect(readReefBanks("1")).toEqual([]);
     expect(readRouteReefs()).toEqual([]);
   });
 });
