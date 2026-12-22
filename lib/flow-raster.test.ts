@@ -8,6 +8,7 @@ import {
   KIND_LAGOON,
   KIND_LAND,
   KIND_SEA,
+  landAt,
   stopsBetween,
   velocityAt,
   type FlowChannel,
@@ -733,5 +734,53 @@ describe("FlowParticles", () => {
         if (cell >= 0) expect(raster.kind[cell]).not.toBe(KIND_LAND);
       }
     }
+  });
+  it("never draws water over an islet smaller than a cell", () => {
+    // An islet about 90 m across, off any cell centre: no cell is land, yet particles must stop at its shore.
+    const islet: RimRing = [
+      [4.0302, 73.4502],
+      [4.0302, 73.451],
+      [4.031, 73.451],
+      [4.031, 73.4502],
+      [4.0302, 73.4502],
+    ];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands: [ISLAND, islet] }, []);
+    expect(landAt(raster, 4.0306, 73.4506)).toBe(true);
+    expect(landAt(raster, 4.0306, 73.4525)).toBe(false);
+    const inside = (ring: RimRing, lat: number, lon: number) => {
+      let hit = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [la1, lo1] = ring[i];
+        const [la2, lo2] = ring[j];
+        if (la1 > lat !== la2 > lat && lon < lo1 + ((lo2 - lo1) * (lat - la1)) / (la2 - la1)) hit = !hit;
+      }
+      return hit;
+    };
+    // Land is found to the shore's sub-cell (~50 m): a point 30 m inside the shore is land on the raster.
+    const grownIn = (ring: RimRing, km: number): RimRing => {
+      const [south, west] = ring[0];
+      const [north, east] = ring[2];
+      const dLat = km / 110.57;
+      const dLon = km / (111.32 * Math.cos((4 * Math.PI) / 180));
+      return [
+        [south + dLat, west + dLon],
+        [south + dLat, east - dLon],
+        [north - dLat, east - dLon],
+        [north - dLat, west + dLon],
+        [south + dLat, west + dLon],
+      ];
+    };
+    const core = [grownIn(islet, 0.03)];
+    const view = { south: 4.025, west: 73.445, north: 4.036, east: 73.457 };
+    const flock = new FlowParticles(400, 3, seeded(5));
+    for (let step = 0; step < 200; step += 1) {
+      flock.step(0.05, [raster], view, 0.0004, true);
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.rasterOf_(index) < 0) continue;
+        for (const ring of core) expect(inside(ring, flock.lat[index], flock.lon[index])).toBe(false);
+      }
+    }
+    // The water slides round the islet rather than through it: right against its west side little runs on east.
+    expect(speedAt(raster, 4.0306, 73.4497).east).toBeLessThan(0.3);
   });
 });

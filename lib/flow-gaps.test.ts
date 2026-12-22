@@ -159,6 +159,21 @@ describe("gapFlows", () => {
     }
   });
 
+  it("takes a channel pin further inside its pass as that pass, not as a gate of its own", () => {
+    const series = week(0, 0);
+    const time = series[40].time;
+    // 1 km west of the east gap's middle, into the lagoon (edge 0.8 km): past GAP_SITE_KM, within GAP_LOOSE_KM.
+    const inside = { id: "inside", lat: 4.0, lon: 73.6 - 1 / (111.32 * Math.cos((4 * Math.PI) / 180)) } as Site;
+    const inPass = { id: "in-pass", lat: 4.0, lon: 73.599 } as Site;
+    expect(gapFlows([EAST_GAP], RIM, ring(series), [inside], time)[0].siteIds).toEqual(["inside"]);
+    // A pin in the gap itself still comes first, whatever the catalog order.
+    expect(gapFlows([EAST_GAP], RIM, ring(series), [inside, inPass], time)[0].siteIds).toEqual(["in-pass", "inside"]);
+    // Too far in, or out to sea: its own gate.
+    const deep = { id: "deep", lat: 4.0, lon: 73.6 - 1.6 / (111.32 * Math.cos((4 * Math.PI) / 180)) } as Site;
+    const outside = { id: "outside", lat: 4.0, lon: 73.6 + 1 / (111.32 * Math.cos((4 * Math.PI) / 180)) } as Site;
+    expect(gapFlows([EAST_GAP], RIM, ring(series), [deep, outside], time)[0].siteIds).toEqual([]);
+  });
+
   it("heads a gap holding a channel site the way that site's forecast runs", () => {
     const series = week(0, 0);
     const site = { id: "east-pass", lat: 4.002, lon: 73.601 } as Site;

@@ -43,6 +43,7 @@ class FlowFieldTest {
     val openRim: Boolean,
     val kind: String,
     val gate: String,
+    val shore: List<Int>? = null,
     val vEast: List<Int>,
     val vNorth: List<Int>,
     val jets: List<FlowJet>,
@@ -101,6 +102,7 @@ class FlowFieldTest {
     val gate = actual.gate.joinToString("") { it.toString() }
     assertEquals("$name kind", expected.kind, kind)
     assertEquals("$name gate", expected.gate, gate)
+    assertEquals("$name shore", expected.shore, actual.shore?.map { it.toInt() and 0xFFFF })
     var worst = 0
     for (cell in 0 until actual.rows * actual.columns) {
       worst = maxOf(worst, abs(thousandths(actual.vEast[cell]) - expected.vEast[cell]), abs(thousandths(actual.vNorth[cell]) - expected.vNorth[cell]))
