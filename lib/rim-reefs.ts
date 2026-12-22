@@ -12,7 +12,7 @@ let loaded: RimReefs | null = null;
 type ReefShape = number[][];
 type RimReefs = {
   byWay: Map<string, ReefShape[]>;
-  /** Reef tops away from every outline that data/shoals.json leaves out. Only the boat route reads them. */
+  /** Reef tops in neither the lists above nor data/shoals.json. Only the boat route reads them. */
   others: ReefShape[];
 };
 

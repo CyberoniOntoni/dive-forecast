@@ -157,6 +157,12 @@ describe("planRoute", () => {
     expect(crosses(route.points, wall)).toBe(false);
   });
 
+  it("leaves a thin reef beside the start in one straight leg", () => {
+    const strip = box(4.02, 73.4504, 4.04, 73.4506);
+    const route = planRoute({ lat: 4.03, lon: 73.4502 }, { lat: 4.05, lon: 73.4 }, { ...NONE, reefs: [[strip]] });
+    expect(route.points.length).toBeLessThanOrEqual(3);
+  });
+
   it("keeps a margin from a reef narrower than a cell", () => {
     // 22 m wide, its edge 17 m east of the straight line.
     const strip = box(4.02, 73.4505, 4.06, 73.4507);

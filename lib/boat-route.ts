@@ -467,7 +467,7 @@ function legCells(grid: Grid, a: number, b: number): number[] {
 
 /**
  * Drops corners where a straight leg to a later cell crosses nothing blocked and nothing costlier than the worst cell
- * the path itself crossed between them, and no more reef than the path did, so the route keeps its margins and narrow-pass line but loses the grid's zigzag.
+ * the path itself crossed after the first (a leg out of a margin starts in it whichever way it goes), and no more reef than the path did, so the route keeps its margins and narrow-pass line but loses the grid's zigzag.
  */
 function pullStraight(grid: Grid, path: number[]): number[] {
   const kept = [path[0]];
@@ -483,7 +483,7 @@ function pullStraight(grid: Grid, path: number[]): number[] {
       let legReef = 0;
       const clear = cells.every((cell) => {
         legReef += grid.reef[cell];
-        return !grid.flags[cell] && grid.extra[cell] <= worst + 1e-6 && legReef <= pathReef + 1e-3;
+        return !grid.flags[cell] && (cell === path[anchor] || grid.extra[cell] <= worst + 1e-6) && legReef <= pathReef + 1e-3;
       });
       if (clear) reach = next;
       else if (next - reach > PULL_LOOKAHEAD) break;
