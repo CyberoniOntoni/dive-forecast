@@ -39,7 +39,15 @@ describe("catalog depths", () => {
     const atlas = { ...dive, gapWidthM: 480, atlasWidthM: 620 };
     expect(sectionInput({ ...atlas, atlasWidthConfidence: "checked" })).toEqual({ channelWidthM: 620, channelDepthM: 30 });
     expect(sectionInput({ ...atlas, atlasWidthConfidence: "low" })).toEqual({ channelWidthM: 480, channelDepthM: 30 });
-    expect(sectionInput({ gapWidthM: 480 })).toEqual({});
+    // No dive depth: as deep as a pass gets, so a narrow cut is still narrow and a wide one gets no boost.
+    expect(sectionInput({ gapWidthM: 480 })).toEqual({ channelWidthM: 480, channelDepthM: 45 });
+    const boost = (gapWidthM: number) => {
+      const { channelWidthM, channelDepthM } = sectionInput({ gapWidthM });
+      return constrictionFactor(channelWidthM, channelDepthM);
+    };
+    expect(boost(150)).toBe(1.5);
+    expect(boost(220)).toBeCloseTo(1.5, 2);
+    expect(boost(1044)).toBe(1);
     // A thila dived shallower than the grid's mean floor takes the floor, when the crossing is of its own channel.
     const thila = { diveMaxM: 14, gapWidthM: 1900, gridWidthM: 1720, gridDepthMeanM: 19, gridDepthMaxM: 25 };
     expect(sectionInput(thila)).toEqual({ channelWidthM: 1900, channelDepthM: 19 });
@@ -48,6 +56,21 @@ describe("catalog depths", () => {
     expect(sectionInput({ ...thila, gridWidthM: 2600 })).toEqual({ channelWidthM: 1900, channelDepthM: 14 });
     // A published hydraulic section and an ok grid crossing still come first.
     expect(sectionInput({ ...atlas, gridDepthConfidence: "ok" })).toEqual({ channelWidthM: 300, channelDepthM: 12 });
+  });
+
+  it("sizes a channel in a hand-traced cut by that cut, never by an older width that disagrees", () => {
+    const sites = new Map(catalog.sites.map((site) => [site.id, site]));
+    const file = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "openings.json"), "utf8")) as {
+      openings: { widthM: number; sites: string[]; handTraced?: boolean }[];
+    };
+    const cuts = file.openings.filter((opening) => opening.handTraced);
+    expect(cuts.length).toBeGreaterThan(50);
+    for (const cut of cuts) {
+      for (const id of cut.sites) {
+        const width = sectionInput(sites.get(id)!).channelWidthM;
+        if (width != null) expect([id, width]).toEqual([id, cut.widthM]);
+      }
+    }
   });
 
   it("keeps every Atlas width between 100 m and 2.5 km with a confidence", () => {

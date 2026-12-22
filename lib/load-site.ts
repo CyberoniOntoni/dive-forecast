@@ -32,7 +32,8 @@ import {
   type LagoonSource,
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
-import { readOpenings } from "./openings";
+import { readOpenings, type ReefOpening } from "./openings";
+import { GAP_SITE_KM } from "./ring-series";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -677,7 +678,9 @@ async function sharedDriftHours(
     neighbours.filter((item) => channel.has(item.pin)),
     site.sourceUrl !== "user",
   );
-  return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+  // The bearing reads every catalog channel round the rim (rimNeighbours), not only those whose sample point is near
+  // enough to lend drift, so pins of one channel stepped out to different distances still see one set.
+  return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, neighbours)), pending };
 }
 
 /**
@@ -698,31 +701,143 @@ export function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, be
   );
 }
 
+type ChannelPin = Pick<Site, "lat" | "lon"> & Partial<Pick<Site, "atollId" | "sourceUrl">>;
+type ChannelMember = { pin: ChannelPin; deg: number };
+
 /**
- * The lenders in the site's own channel: linked to it by sameChannel steps, through each other too, so pins strung
- * along one channel (each within reach of the next but not of the far end) all pick from one set and read one tide.
+ * The lenders in the site's own channel (channelPartition): every pin of one channel gets the very same set whichever
+ * of them asks and in whatever order the lenders come, so they read one tide and one push bearing. A pin added in the
+ * app is never a catalog pin's lender, so it never joins or splits catalog channels: it takes the channel of the
+ * catalog pin it would join (sameChannel), the nearest, or none.
  */
-export function channelGroup(
-  site: Pick<Site, "lat" | "lon">,
-  bearing: number,
-  lenders: readonly { pin: Pick<Site, "lat" | "lon">; deg: number }[],
-): Set<Pick<Site, "lat" | "lon">> {
-  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [{ pin: site, deg: bearing }];
-  const group = new Set<Pick<Site, "lat" | "lon">>();
-  for (let index = 0; index < members.length; index += 1) {
-    const { pin, deg } = members[index];
-    for (const lender of lenders) {
-      if (group.has(lender.pin) || !sameChannel(pin, deg, lender.pin, lender.deg)) continue;
-      group.add(lender.pin);
-      members.push(lender);
+export function channelGroup(site: ChannelPin, bearing: number, lenders: readonly ChannelMember[]): Set<ChannelPin> {
+  if (site.sourceUrl === "user") {
+    const label = channelPartition(lenders);
+    // In a reef gap, its own gap's catalog pins come first: a loose pin nearer by can be another gap's channel, and
+    // a loose pin whose channel holds another gap's pins is never the app pin's.
+    const gap = pinOpening(site);
+    const inGap = gap != null && lenders.some((lender) => pinOpening(lender.pin) === gap && sameChannel(site, bearing, lender.pin, lender.deg));
+    const otherGap = new Set<number>();
+    if (gap != null) {
+      lenders.forEach((lender, index) => {
+        const its = pinOpening(lender.pin);
+        if (its != null && its !== gap) otherGap.add(label[index]);
+      });
     }
+    let nearest = -1;
+    lenders.forEach((lender, index) => {
+      if (!sameChannel(site, bearing, lender.pin, lender.deg)) return;
+      if (inGap && pinOpening(lender.pin) !== gap) return;
+      if (otherGap.has(label[index])) return;
+      if (nearest < 0 || closer(site, lender.pin, lenders[nearest].pin)) nearest = index;
+    });
+    return new Set(nearest < 0 ? [] : lenders.filter((_, index) => label[index] === label[nearest]).map((lender) => lender.pin));
   }
-  return group;
+  const members = [{ pin: site, deg: bearing }, ...lenders];
+  const label = channelPartition(members);
+  return new Set(lenders.filter((_, index) => label[index + 1] === label[0]).map((lender) => lender.pin));
 }
 
-/** Whether a lender is in the site's own channel: within PUSH_SHARE_KM of its pin, facing within PUSH_SHARE_MAX_TURN_DEG. */
-function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick<Site, "lat" | "lon">, deg: number): boolean {
-  return distanceKm(pin, site) <= PUSH_SHARE_KM && Math.abs(((deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG;
+/** Whether `a` is nearer the site than `b`, ties broken by position so the answer never hangs on order. */
+function closer(site: ChannelPin, a: ChannelPin, b: ChannelPin): boolean {
+  const da = distanceKm(a, site);
+  const db = distanceKm(b, site);
+  if (da !== db) return da < db;
+  return a.lat !== b.lat ? a.lat < b.lat : a.lon < b.lon;
+}
+
+/**
+ * The pins split into channels, as one label per pin. Pins the map puts in one reef gap (pinOpening, facing within
+ * SAME_CHANNEL_MAX_TURN_DEG) are one channel however far apart, and pins in two gaps two however close. Pins in no gap
+ * join each other within SAME_CHANNEL_PIN_KM (sameChannel, through each other too, so pins strung along one channel
+ * read one tide); a string of them that reaches gap pins joins the gap of the nearest one, so it never joins two gaps.
+ * The split hangs only on the set of pins, never on their order.
+ */
+function channelPartition(pins: readonly ChannelMember[]): number[] {
+  const parent = pins.map((_, index) => index);
+  const find = (index: number): number => {
+    while (parent[index] !== index) index = parent[index] = parent[parent[index]];
+    return index;
+  };
+  const join = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+  };
+  const gaps = pins.map(({ pin }) => pinOpening(pin));
+  for (let a = 0; a < pins.length; a += 1) {
+    for (let b = a + 1; b < pins.length; b += 1) {
+      // Gap pins with gap pins and loose pins with loose pins; a loose pin joins a gap below.
+      if ((gaps[a] == null) !== (gaps[b] == null)) continue;
+      if (sameChannel(pins[a].pin, pins[a].deg, pins[b].pin, pins[b].deg)) join(a, b);
+    }
+  }
+  // Each string of loose pins takes the gap of the gap pin nearest any of them that it would join.
+  const best = new Map<number, { gapPin: number; km: number }>();
+  for (let a = 0; a < pins.length; a += 1) {
+    if (gaps[a] != null) continue;
+    for (let b = 0; b < pins.length; b += 1) {
+      if (gaps[b] == null || !sameChannel(pins[a].pin, pins[a].deg, pins[b].pin, pins[b].deg)) continue;
+      const km = distanceKm(pins[a].pin, pins[b].pin);
+      const root = find(a);
+      const kept = best.get(root);
+      const before = kept && (kept.km < km || (kept.km === km && !closer(pins[a].pin, pins[b].pin, pins[kept.gapPin].pin)));
+      if (!before) best.set(root, { gapPin: b, km });
+    }
+  }
+  for (const [root, { gapPin }] of best) join(root, gapPin);
+  return pins.map((_, index) => find(index));
+}
+
+/** Catalog channel pins this close, facing within SAME_CHANNEL_MAX_TURN_DEG of each other, are one channel and read one tide. */
+export const SAME_CHANNEL_PIN_KM = 1.5;
+export const SAME_CHANNEL_MAX_TURN_DEG = 30;
+
+/**
+ * Whether two pins can be one channel: facing within SAME_CHANNEL_MAX_TURN_DEG, and within SAME_CHANNEL_PIN_KM of
+ * each other, or, where the map puts both in a reef gap (pinOpening), in the same gap however far apart and never in
+ * two. A wide opening is one channel end to end (Lankan Caves and the Furana pins, 2.5 km apart in North Malé's 3.3 km
+ * gap, ran opposite ways when read as two), and two openings are two channels however close (Furana South and Club Med
+ * Corner, between Furanafushi and Hulhumalé, 0.8 km from Furana North: the owner's call, Dec 2026).
+ */
+function sameChannel(site: ChannelPin, bearing: number, pin: ChannelPin, deg: number): boolean {
+  if (Math.abs(((deg - bearing + 540) % 360) - 180) > SAME_CHANNEL_MAX_TURN_DEG) return false;
+  const gap = pinOpening(site);
+  const other = pinOpening(pin);
+  if (gap != null && other != null) return gap === other;
+  return distanceKm(pin, site) <= SAME_CHANNEL_PIN_KM;
+}
+
+const pinOpeningMemo = new Map<string, string | null>();
+
+/**
+ * The reef gap of data/openings.json a pin is in, as the map gives a gap its sites (gapFlows in lib/flow-gaps.ts):
+ * among its own outline's gaps (those listing its atoll; all of them for a pin whose atoll has none), its nearest open
+ * gap (not a reef-flat sill), when the pin lies within GAP_SITE_KM of that gap's edge. A pin inside a sill and outside
+ * that gap is the sill's own channel, as the map gives it its own gate. Null for none. Static data, kept per position.
+ */
+function pinOpening(pin: ChannelPin): string | null {
+  const key = `${pin.atollId ?? ""}|${pin.lat},${pin.lon}`;
+  const kept = pinOpeningMemo.get(key);
+  if (kept !== undefined) return kept;
+  const all = readOpenings();
+  const outline = all.filter((opening) => pin.atollId != null && opening.atollIds.includes(pin.atollId));
+  const openings = outline.length > 0 ? outline : all;
+  const edgeKm = (opening: ReefOpening) => distanceKm(pin, opening) - opening.widthM / 2000;
+  let best: ReefOpening | null = null;
+  for (const opening of openings) {
+    if (opening.reefFlatBridges) continue;
+    if (best == null || edgeKm(opening) < edgeKm(best)) best = opening;
+  }
+  const name = (opening: ReefOpening) => `${opening.wayId}@${opening.lat},${opening.lon}`;
+  const sill = openings.find((opening) => opening.reefFlatBridges && edgeKm(opening) <= 0);
+  let found: string | null = null;
+  if (best != null && edgeKm(best) <= 0) found = name(best);
+  else if (sill) found = `sill:${name(sill)}`;
+  else if (best != null && edgeKm(best) <= GAP_SITE_KM) found = name(best);
+  if (pinOpeningMemo.size >= 5000) pinOpeningMemo.clear();
+  pinOpeningMemo.set(key, found);
+  return found;
 }
 
 /**
@@ -785,26 +900,82 @@ type ChannelSeries = {
   point?: { lat: number; lon: number };
 };
 
-/** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */
-export const PUSH_SHARE_KM = 1.5;
+/**
+ * Catalog channel pins within PUSH_SHARE_KM, facing within PUSH_SHARE_MAX_TURN_DEG of each other, share the push
+ * bearing, weighted by a Gaussian of distance (sigma PUSH_SHARE_SIGMA_KM): the same weights as the map's gaps
+ * (gapPushBearing in lib/flow-gaps.ts).
+ */
+export const PUSH_SHARE_SIGMA_KM = 2;
+export const PUSH_SHARE_KM = 5;
 export const PUSH_SHARE_MAX_TURN_DEG = 30;
 
 /**
- * The bearing the ocean current is projected on for a channel's through-flow push: the mean of its own inward bearing
- * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it.
- * Two openings a kilometre apart read the same ocean cell, tide and lagoon; when the current runs nearly along the
- * rim, a few degrees between their bearings alone used to turn one in and the other out (HP Reef and Middle Point,
- * North Malé, Dec 2026). Their arrows, sample points and the rest of the model keep their own bearings.
+ * The bearing the ocean current is projected on for a channel's through-flow push: the weighted mean of the bearings
+ * of the site's own channel (its pins chained within SAME_CHANNEL_PIN_KM and SAME_CHANNEL_MAX_TURN_DEG, channelGroup)
+ * and of the catalog channels within PUSH_SHARE_KM of that channel's centre facing within PUSH_SHARE_MAX_TURN_DEG of
+ * its mean bearing, each weighted by a Gaussian of its distance from the centre (PUSH_SHARE_SIGMA_KM) and by its share
+ * of its own channel. Openings a few kilometres apart on one side of an atoll read the same ocean cell, tide and
+ * lagoon; when the current runs nearly along the rim, a few degrees between their bearings alone used to turn one in
+ * and the other out (HP Reef and Middle Point, North Malé, Dec 2026, 0.9 km apart; then Lankan Caves against the
+ * Furana channels 2.5 km south, whose 11 degrees held them in on a falling tide while Lankan turned out). The weights
+ * let the shared bearing turn smoothly along the rim. Every pin of one channel gets the same bearing; a pin added in
+ * the app, which no catalog pin sees, takes its catalog channel's. Arrows, sample points and the rest of the model
+ * keep each pin's own bearing.
  */
-export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
-  let east = Math.sin((bearing * Math.PI) / 180);
-  let north = Math.cos((bearing * Math.PI) / 180);
-  for (const lender of lenders) {
-    if (distanceKm(lender.pin, site) > PUSH_SHARE_KM) continue;
-    const turn = Math.abs(((lender.deg - bearing + 540) % 360) - 180);
-    if (turn > PUSH_SHARE_MAX_TURN_DEG) continue;
-    east += Math.sin((lender.deg * Math.PI) / 180);
-    north += Math.cos((lender.deg * Math.PI) / 180);
+export function sharedPushBearing(
+  site: Pick<Site, "lat" | "lon"> & Partial<Pick<Site, "sourceUrl">>,
+  bearing: number,
+  lenders: readonly DriftLender[],
+): number {
+  // Pins in one channel (channelGroup) take one bearing: the mean is taken about the channel's centre and facing, not
+  // each pin's own, so two of its pins never get bearings a fraction of a degree apart. A pin added in the app is
+  // never a catalog pin's lender, so where its channel has catalog pins it takes theirs and leaves its own out.
+  const group = channelGroup(site, bearing, lenders);
+  const own = site.sourceUrl === "user" && group.size > 0 ? [] : [{ pin: site, deg: bearing }];
+  const mates = lenders.filter((lender) => group.has(lender.pin));
+  const members = [...own, ...mates];
+  const centre = {
+    lat: members.reduce((sum, member) => sum + member.pin.lat, 0) / members.length,
+    lon: members.reduce((sum, member) => sum + member.pin.lon, 0) / members.length,
+  };
+  const facing = meanBearing(members.map((member) => ({ deg: member.deg, weight: 1 })));
+  // A channel counts once however many dive sites it has: the pins of each channel (the site's own and every other,
+  // grouped the same way, channelGroup) split one weight, so a cluster of pins does not outweigh a channel with one.
+  // Shares are worked out before the reach and turn cut, so a channel half inside it does not jump in weight.
+  const rest = lenders.filter((lender) => !group.has(lender.pin));
+  const restShares = channelShares(rest);
+  const kept = rest
+    .map((lender, index) => ({ lender, share: restShares[index] }))
+    .filter(
+      ({ lender }) =>
+        distanceKm(lender.pin, centre) <= PUSH_SHARE_KM &&
+        Math.abs(((lender.deg - facing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
+    );
+  const all = [...members, ...kept.map(({ lender }) => lender)];
+  const shares = [...members.map(() => 1 / members.length), ...kept.map(({ share }) => share)];
+  return meanBearing(
+    all.map((item, index) => {
+      const km = distanceKm(item.pin, centre);
+      return { deg: item.deg, weight: shares[index] * Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM)) };
+    }),
+  );
+}
+
+/** Each pin's share of its channel's one weight, the pins split into channels as channelPartition splits them. */
+function channelShares(pins: readonly ChannelMember[]): number[] {
+  const label = channelPartition(pins);
+  const count = new Map<number, number>();
+  for (const item of label) count.set(item, (count.get(item) ?? 0) + 1);
+  return label.map((item) => 1 / (count.get(item) ?? 1));
+}
+
+/** The weighted vector mean of compass bearings, degrees in [0, 360). */
+function meanBearing(items: readonly { deg: number; weight: number }[]): number {
+  let east = 0;
+  let north = 0;
+  for (const { deg, weight } of items) {
+    east += weight * Math.sin((deg * Math.PI) / 180);
+    north += weight * Math.cos((deg * Math.PI) / 180);
   }
   return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }

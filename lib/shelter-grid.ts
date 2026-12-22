@@ -1,7 +1,7 @@
 import zlib from "zlib";
 import { toMaldivesWall } from "./forecast";
 import { readIslands } from "./islands";
-import { readOpenings } from "./openings";
+import { readSeaOpenings } from "./openings";
 import {
   allRims,
   anyRim,
@@ -506,7 +506,7 @@ export async function shelterPoint(lat: number, lon: number, time: string): Prom
   const exposure = siteExposure(
     { lat, lon, kind: "lagoon", inwardBearingDeg: null, ownWayId: owner.wayId },
     exposureRings(),
-    readOpenings(),
+    readSeaOpenings(),
     exposureIslands(),
     exposureShoals(),
   );

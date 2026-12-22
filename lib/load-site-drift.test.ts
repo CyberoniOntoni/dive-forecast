@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
+import { channelGroup, clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
 import { distanceKm } from "./geometry";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
@@ -250,13 +250,114 @@ describe("shared push bearing", () => {
   const at = (deg: number, lat = 4.4888, lon = 73.6885) => ({ pin: corner(`m${deg}`, lat, lon), point: { lat, lon }, deg });
 
   it("gives close pins facing nearly the same way one bearing, and leaves far or turned ones out", () => {
-    const own = { lat: 4.4834, lon: 73.6943 };
-    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 2 km off.
-    const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7125)]);
+    // Away from any reef gap (data/openings.json), so distance alone decides the channel.
+    const own = { lat: 14.4834, lon: 73.6943 };
+    const near = (deg: number) => at(deg, 14.4888, 73.6885);
+    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 5.5 km off.
+    const mean = sharedPushBearing(own, 329, [near(326), near(0), at(320, 14.4834, 73.7438)]);
+    // One channel (within 1.5 km and 30 degrees): the mean about its centre, the far pin too far to count.
     expect(mean).toBeCloseTo(327.5, 5);
-    // Seen from the neighbour, the same mean.
-    expect(sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon)])).toBeCloseTo(327.5, 5);
+    // Seen from the neighbour, exactly the same bearing, so a current square to it cannot split them.
+    expect(sharedPushBearing({ lat: 14.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon), at(320, 14.4834, 73.7438)])).toBeCloseTo(mean, 9);
     expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
+  });
+
+  it("makes pins in one wide reef gap one channel, however far apart (Lankan Caves and Furana North, North Malé)", () => {
+    // data/openings.json has one 3.3 km gap from Furana to Lankanfinolhu; the two pins are 2.8 km apart in it.
+    const lankan = at(291, 4.279091, 73.552601);
+    const furanaNorth = at(276, 4.253919, 73.549571);
+    expect(channelGroup(lankan.pin, 291, [furanaNorth]).has(furanaNorth.pin)).toBe(true);
+    // One channel: both get exactly one push bearing.
+    const fromLankan = sharedPushBearing(lankan.pin, 291, [furanaNorth]);
+    expect(sharedPushBearing(furanaNorth.pin, 276, [lankan])).toBeCloseTo(fromLankan, 9);
+    // Furana South, 0.8 km from Furana North but in the next gap (Furanafushi to Hulhumalé), is another channel.
+    const furanaSouth = at(265, 4.246501, 73.549823);
+    expect(channelGroup(furanaNorth.pin, 276, [furanaSouth]).has(furanaSouth.pin)).toBe(false);
+    // Nor through a pin in no gap within 1.5 km of both (here 1.3 km inside, between them).
+    const between = at(270, 4.25, 73.538);
+    expect(channelGroup(furanaNorth.pin, 276, [between, furanaSouth]).has(furanaSouth.pin)).toBe(false);
+    // The whole string as the catalog has it: Lankan's gap holds Manta Point and both Furana North pins, and stops
+    // there; Furana South and Club Med Corner, 4.1 km from Lankan, are the next gap's channel.
+    const manta = at(291, 4.279867, 73.557154);
+    const furanaThila = at(278, 4.256933, 73.548946);
+    const clubMed = at(270, 4.243201, 73.552922);
+    const string = [manta, furanaNorth, furanaThila, furanaSouth, clubMed];
+    expect(channelGroup(lankan.pin, 291, string)).toEqual(new Set([manta.pin, furanaNorth.pin, furanaThila.pin]));
+    expect(channelGroup(clubMed.pin, 270, [lankan, manta, furanaNorth, furanaThila, furanaSouth])).toEqual(new Set([furanaSouth.pin]));
+    // The same pins 2.8 km apart away from any gap are two channels.
+    const far = at(276, 14.253919, 73.549571);
+    expect(channelGroup({ lat: 14.279091, lon: 73.552601 }, 291, [far]).has(far.pin)).toBe(false);
+  });
+
+  it("keeps two close openings' push bearings a fraction of a degree apart (HP Reef and Middle Point, North Malé)", () => {
+    // Two reef gaps 1.1 km apart, so two channels with their own tides, but the push is still shared by distance.
+    const hp = at(326.34, 4.31355, 73.578617);
+    const middle = at(329.16, 4.313319, 73.588768);
+    expect(channelGroup(hp.pin, hp.deg, [middle]).size).toBe(0);
+    const fromHp = sharedPushBearing(hp.pin, hp.deg, [middle]);
+    expect(Math.abs(fromHp - sharedPushBearing(middle.pin, middle.deg, [hp]))).toBeLessThan(0.5);
+  });
+
+  it("weighs a pin a few kilometres along the rim less than a close one, so the shared bearing turns smoothly", () => {
+    // Away from any reef gap: a pin facing 291 with a channel 2.5 km south facing 280, close enough to share, not to take over.
+    const lankan = { lat: 14.279091, lon: 73.552601 };
+    const shared = sharedPushBearing(lankan, 291, [at(280, 14.256933, 73.548946)]);
+    expect(shared).toBeGreaterThan(285.5);
+    expect(shared).toBeLessThan(291);
+    // The weight falls with distance: the same pin 4 km off moves the bearing less.
+    const farther = sharedPushBearing(lankan, 291, [at(280, 14.243, 73.548946)]);
+    expect(farther).toBeGreaterThan(shared);
+    expect(farther).toBeLessThan(291);
+  });
+
+  it("counts a channel once however many dive sites it has", () => {
+    const lankan = { lat: 14.279091, lon: 73.552601 };
+    const one = sharedPushBearing(lankan, 291, [at(280, 14.256933, 73.548946)]);
+    // Three pins within 0.5 km of each other are one channel: they pull as one pin does.
+    const three = sharedPushBearing(lankan, 291, [
+      at(280, 14.256933, 73.548946),
+      at(280, 14.2553, 73.5496),
+      at(280, 14.2585, 73.5489),
+    ]);
+    expect(three).toBeCloseTo(one, 0);
+  });
+
+  it("splits one weight among the pins of the site's own channel", () => {
+    const site = { lat: 14.279, lon: 73.5526 };
+    const other = at(280, 14.261, 73.5571);
+    const alone = sharedPushBearing(site, 291, [other]);
+    // A second pin in the site's channel, 1 km along it: the channel still weighs 1 against the other's.
+    const withMate = sharedPushBearing(site, 291, [at(291, 14.279, 73.5616), other]);
+    expect(withMate).toBeCloseTo(alone, 0);
+  });
+
+  it("weighs a neighbouring channel with two pins 1 km apart as one, seen from either side", () => {
+    const site = { lat: 14.261, lon: 73.5571 };
+    const lone = at(291, 14.279, 73.5526);
+    const alone = sharedPushBearing(site, 280, [lone]);
+    // A second pin 1 km along that channel: one channel still, so it pulls no harder.
+    expect(sharedPushBearing(site, 280, [lone, at(291, 14.279, 73.5616)])).toBeCloseTo(alone, 0);
+  });
+
+  it("gives a pin added in the app its catalog channel's bearing", () => {
+    const lankan = at(291, 14.279091, 73.552601);
+    const manta = at(291, 14.279867, 73.557154);
+    const furana = at(280, 14.256933, 73.548946);
+    const fromLankan = sharedPushBearing(lankan.pin, 291, [manta, furana]);
+    // An app pin 300 m off Lankan facing 305: the catalog pins never see it, so it takes their bearing.
+    const appPin = { lat: 14.2805, lon: 73.5542, sourceUrl: "user" };
+    expect(sharedPushBearing(appPin, 305, [lankan, manta, furana])).toBeCloseTo(fromLankan, 9);
+  });
+
+  it("never lets an app pin bridge two catalog channels", () => {
+    // Two catalog pins 2.8 km apart, each its own channel; an app pin midway, 1.4 km from each.
+    const a = at(290, 14.279, 73.5526);
+    const b = at(278, 14.279, 73.5778);
+    const fromA = sharedPushBearing(a.pin, 290, [b]);
+    const appPin = { lat: 14.279, lon: 73.5645, sourceUrl: "user" };
+    // It joins A's channel (the nearer) and gets A's bearing, not the mean about the midpoint.
+    expect(sharedPushBearing(appPin, 285, [a, b])).toBeCloseTo(fromA, 9);
+    expect(fromA).toBeGreaterThan(286);
   });
 
   it("turns the current so its part along the own bearing is the part along the shared one", () => {

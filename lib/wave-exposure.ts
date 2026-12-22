@@ -141,7 +141,7 @@ export function siteExposure(
   );
   const byRay = segmentsByRay(segments);
   const gaps = openings
-    .map((opening) => ({ at: project(opening.lat, opening.lon), opening }))
+    .map((opening) => ({ at: project(opening.rimLat ?? opening.lat, opening.rimLon ?? opening.lon), opening }))
     .filter(({ at }) => Math.hypot(at[0], at[1]) < RAY_KM + 2);
 
   const raySwell: number[] = [];
@@ -222,16 +222,23 @@ function traceRay(
   for (const { km, wayId } of hits) {
     const point: Vec = [direction[0] * km, direction[1] * km];
     // Only a mouth in the outline this crossing is on: a neighbouring atoll's gap nearby is not a way through this reef.
-    const gap = gaps.find(
+    const mouths = gaps.filter(
       ({ at, opening }) =>
         opening.wayId === wayId && Math.hypot(at[0] - point[0], at[1] - point[1]) <= opening.widthM / 2000 + GAP_SLACK_KM,
     );
-    if (!gap) {
+    if (mouths.length === 0) {
       swell *= REEF_TRANSMISSION;
       continue;
     }
-    const widthKm = gap.opening.widthM / 1000;
-    swell *= (gap.opening.reefFlatBridges ? BRIDGED_GAP : 1) * Math.min(1, Math.sqrt((GAP_SPREAD_WIDTHS * widthKm) / km));
+    // Where mouths overlap (a cut through a wider reef-flat sill), the one that lets in the most counts, whatever the
+    // file's order.
+    const through = Math.max(
+      ...mouths.map(
+        ({ opening }) => (opening.reefFlatBridges ? BRIDGED_GAP : 1) * Math.min(1, Math.sqrt((GAP_SPREAD_WIDTHS * opening.widthM) / 1000 / km)),
+      ),
+    );
+    // Never less than solid reef lets over: far behind a narrow cut the reef beside it lets in more than the cut does.
+    swell *= Math.max(REEF_TRANSMISSION, through);
   }
   // The open water the wind has to raise chop over, up to the first reef.
   const fetchKm = hits[0].km;

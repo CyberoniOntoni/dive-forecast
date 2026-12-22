@@ -32,7 +32,7 @@ const NORMAL_REACH_KM = 1.5;
  * With the monsoon current running almost along the rim, a few tens of degrees between two gaps' bearings alone turned
  * one in and the next out all day, and the map drew a loop between them (Landaa Giraavaru and Kamadhoo, Baa, Dec
  * 2026). Each gap keeps its own bearing for its heading and the tide. Display only: the forecast's own pins share
- * theirs within 1.5 km (sharedPushBearing in lib/load-site.ts).
+ * theirs the same way, within 5 km and 30 degrees (sharedPushBearing in lib/load-site.ts).
  */
 export const GAP_PUSH_SIGMA_KM = 2;
 export const GAP_PUSH_REACH_KM = 5;
