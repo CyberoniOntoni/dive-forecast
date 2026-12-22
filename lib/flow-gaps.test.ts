@@ -238,6 +238,25 @@ describe("gapFlows", () => {
     expect(knots([south, north], [pin], time)[1]).toBe(fast);
   });
 
+  it("takes no speed from a gap its channel site turned round", () => {
+    const samples = ringSamples(RIM);
+    // A current pushing out over the north half of the rim only.
+    const uneven: AtollRing = { samples, series: samples.map((sample) => week(90, sample.on.lat > 4 ? 0.8 : 0)), level: [] };
+    const south = { ...EAST_GAP, lat: 3.98 };
+    const north = { ...EAST_GAP, lat: 4.02 };
+    const pin = { id: "pin", lat: 4.02, lon: 73.6 } as Site;
+    const alone = (opening: ReefOpening, time: string) => gapFlows([opening], RIM, uneven, [], time)[0];
+    const time = week(0, 0).slice(24, 72).map((hour) => hour.time).find((at) => {
+      const [slow, fast] = [alone(south, at), alone(north, at)];
+      return slow.headingDeg === 270 && fast.headingDeg === 90 && slow.knots < fast.knots;
+    })!;
+    expect(time).toBeDefined();
+    const [gap, turned] = gapFlows([south, north], RIM, uneven, [pin], time, true, new Map([["pin", 0.1]]));
+    expect(turned.headingDeg).toBe(270);
+    expect(gap.headingDeg).toBe(270);
+    expect(gap.knots).toBe(alone(south, time).knots);
+  });
+
   it("leaves out a gap with no series near it", () => {
     const samples = ringSamples(RIM);
     const empty: AtollRing = { samples, series: samples.map(() => null), level: [] };

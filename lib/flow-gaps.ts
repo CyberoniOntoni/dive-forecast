@@ -167,7 +167,8 @@ function followChannels(
     if (inward == null) return [];
     // A gap holding channel sites runs the first one's forecast that has one (as the map draws it: flow-layer).
     const own = gap.siteIds.map((id) => channelFlow.get(id)).find((flow) => flow != null && flow !== 0);
-    let incoming = own ? own > 0 : Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
+    const modelledIn = Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
+    let incoming = own ? own > 0 : modelledIn;
     let fixed = gap.siteIds.length > 0;
     if (!fixed) {
       let bestKm = GAP_FOLLOW_KM;
@@ -179,7 +180,7 @@ function followChannels(
         fixed = true;
       }
     }
-    return [{ opening, gap, inward, incoming, fixed, weight: Math.max(gap.knots, 0.01) * opening.widthM }];
+    return [{ opening, gap, inward, modelledIn, incoming, fixed, weight: Math.max(gap.knots, 0.01) * opening.widthM }];
   });
   const neighbours = items.map((item) =>
     items.filter((other) => {
@@ -197,19 +198,21 @@ function followChannels(
   }
   // The bands step (1.2, 3 kn), so of two gaps 2 km apart on one open rim one drew a lone jet beside water that hardly
   // moved (Ukulhas, North Ari, Dec 2026): a gap with no pin takes the mean speed of the gaps on its side running its
-  // way, itself included, by a Gaussian of distance. All means are of the speeds as modelled, so order does not matter.
+  // way, itself included, by a Gaussian of distance. All means are of the speeds as modelled, so order does not matter;
+  // a gap turned from the way it was modelled (by its channel site or its neighbours) lends none, as that speed was the
+  // other way's, and with no speed to go by a gap keeps its own.
   const speeds = items.map((item) => {
     if (item.gap.siteIds.length > 0) return item.gap.knots;
     let sum = 0;
     let total = 0;
     for (const other of items) {
       const km = kmBetween(other.opening, item.opening);
-      if (km > GAP_SPEED_REACH_KM || other.incoming !== item.incoming || !sameSide(other.inward, item.inward)) continue;
+      if (km > GAP_SPEED_REACH_KM || other.incoming !== item.incoming || other.modelledIn !== other.incoming || !sameSide(other.inward, item.inward)) continue;
       const weight = Math.exp(-(km * km) / (2 * GAP_SPEED_SIGMA_KM * GAP_SPEED_SIGMA_KM));
       sum += weight * other.gap.knots;
       total += weight;
     }
-    return round(sum / total, 2);
+    return total > 0 ? round(sum / total, 2) : item.gap.knots;
   });
   items.forEach((item, index) => {
     item.gap.knots = speeds[index];
