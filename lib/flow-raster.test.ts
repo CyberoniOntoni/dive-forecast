@@ -203,6 +203,35 @@ describe("buildFlowRaster", () => {
     expect(raster.gate[cellAt(raster, 4.05, 73.6)]).toBe(0);
   });
 
+  it("turns a channel's jet off an islet in its own gate cell, so its particles are not stopped there", () => {
+    const base = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [] }, [EAST_PASS]);
+    const cell = cellAt(base, 4.0, 73.599);
+    expect(base.gate[cell]).toBe(1);
+    const row = Math.floor(cell / base.columns);
+    const column = cell % base.columns;
+    // A ~20 m islet in the middle of the cell's west sub-column, second row: one sub-cell.
+    const lat = base.south + (row + 1.5 / 4) * base.stepLat;
+    const lon = base.west + (column + 0.5 / 4) * base.stepLon;
+    const dLat = 0.01 / 110.57;
+    const dLon = 0.01 / (111.32 * Math.cos((lat * Math.PI) / 180));
+    const islet: RimRing = [
+      [lat - dLat, lon - dLon],
+      [lat - dLat, lon + dLon],
+      [lat + dLat, lon + dLon],
+      [lat + dLat, lon - dLon],
+      [lat - dLat, lon - dLon],
+    ];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [islet] }, [EAST_PASS]);
+    expect(raster.gate[cell]).toBe(1);
+    expect(raster.shore?.[cell]).toBe(1 << 4);
+    const east = (0.5 / 4 - 0.5) * base.stepLon * 111.32 * Math.cos((4 * Math.PI) / 180);
+    const north = (1.5 / 4 - 0.5) * base.stepLat * 110.57;
+    const length = Math.hypot(east, north);
+    const into = (r: typeof raster) => (r.vEast[cell] * east + r.vNorth[cell] * north) / length;
+    expect(into(base)).toBeGreaterThan(0.5);
+    expect(into(raster)).toBeLessThan(1e-3);
+  });
+
   it("runs the sea next to the reef at the along-reef model's current, not the lagoon behind it", () => {
     // The ring point on the east rim says 1.6 knots along the reef the "incoming" way: inward (west) turned 90°
     // clockwise, so north there. The ocean is still.

@@ -741,9 +741,10 @@ object FlowField {
     val (dr, dc) = nearestLand(raster, cellLatKm, cellLonKm)
     val half = min(cellLatKm, cellLonKm) / 2
     for (cell in 0 until raster.rows * raster.columns) {
-      // A gate's own cells keep their stream: the reef beside a passage is its bank.
-      if (raster.kind[cell] == KIND_LAND || raster.gate[cell].toInt() != 0) continue
-      if (dr[cell] != NO_LAND) {
+      if (raster.kind[cell] == KIND_LAND) continue
+      // A gate's own cells keep their stream past the land nearby (the reef beside a passage is its bank), but not
+      // into an island in the cell itself, where particles would stop.
+      if (raster.gate[cell].toInt() == 0 && dr[cell] != NO_LAND) {
         val toEast = dc[cell] * cellLonKm
         val toNorth = dr[cell] * cellLatKm
         val d = sqrt(toEast * toEast + toNorth * toNorth)
@@ -1417,7 +1418,9 @@ class FlowParticles(val count: Int, val trail: Int, private val random: () -> Do
         } else {
           -1
         }
-      val handedShore = handed >= 0 && FlowField.shoreBetween(rasters[handed], lat, lon, nextLat, nextLon)
+      // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
+      val handedShore = handed >= 0 &&
+        (FlowField.shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || FlowField.shoreBetween(raster, lat, lon, nextLat, nextLon))
       if (handed >= 0 && !handedShore) {
         rasterOf[index] = handed
         this.lat[index] = nextLat

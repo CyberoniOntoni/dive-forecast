@@ -705,9 +705,10 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
   const near = nearestLand(raster, cellLatKm, cellLonKm);
   const half = Math.min(cellLatKm, cellLonKm) / 2;
   for (let cell = 0; cell < rows * columns; cell += 1) {
-    // A gate's own cells keep their stream: the reef beside a passage is its bank, not something it runs into.
-    if (kind[cell] === KIND_LAND || raster.gate[cell]) continue;
-    if (near.dr[cell] !== NO_LAND) {
+    if (kind[cell] === KIND_LAND) continue;
+    // A gate's own cells keep their stream past the land nearby (the reef beside a passage is its bank, not something
+    // it runs into), but not into an island in the cell itself, where particles would stop.
+    if (!raster.gate[cell] && near.dr[cell] !== NO_LAND) {
       const toEast = near.dc[cell] * cellLonKm;
       const toNorth = near.dr[cell] * cellLatKm;
       const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
@@ -1575,7 +1576,9 @@ export class FlowParticles {
           : raster.kind[to] === KIND_SEA && !stopsBetween(raster, from, to)
             ? openLagoonOf(rasters, at, { lat, lon }, nextLat, nextLon)
             : -1;
-      const handedShore = handed >= 0 && shoreBetween(rasters[handed], lat, lon, nextLat, nextLon);
+      // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
+      const handedShore =
+        handed >= 0 && (shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || shoreBetween(raster, lat, lon, nextLat, nextLon));
       if (handed >= 0 && !handedShore) {
         this.rasterOf[index] = handed;
         this.lat[index] = nextLat;
