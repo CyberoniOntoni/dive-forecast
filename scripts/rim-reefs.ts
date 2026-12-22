@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { ATLAS_OVERLAYS, decodeRing, encodeRing, ringAreaM2, simplifyRing } from "../lib/atlas-overlays";
+import { parseRimReefs } from "../lib/rim-reefs";
 import { flowLayerRims, padBox, rimEdgeKm, ringBox } from "../lib/rim";
 import { readShoals } from "../lib/shoals";
 
@@ -100,7 +101,10 @@ function main(): void {
   }
   const reefs = Object.fromEntries([...byWay].sort(([a], [b]) => a.localeCompare(b)));
   const out = path.join(process.cwd(), "data", "rim-reefs.json");
-  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs, others })}\n`);
+  const text = `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs, others })}\n`;
+  // As the app reads it, so an unclosed hand-traced ring stops here and not on the map.
+  parseRimReefs(text);
+  fs.writeFileSync(out, text);
   console.log(
     `${[...byWay.values()].reduce((sum, list) => sum + list.length, 0)} rim reef tops, ${points} points, on ` +
       `${byWay.size} outlines and ${others.length} more for the boat route written to ${path.relative(process.cwd(), out)}`,

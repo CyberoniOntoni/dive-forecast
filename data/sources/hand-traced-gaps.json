@@ -678,6 +678,15 @@
       "lon": 73.12466,
       "widthM": 80,
       "note": "Found on the project's Sentinel-2 mosaic and measured on Esri World Imagery, zoom 16; open from the sea to the lagoon."
+    },
+    {
+      "name": "Meemu north rim: channel 2.8 km east of Mulaku Kandu",
+      "traced": "2026-12-22",
+      "wayId": "671807090",
+      "lat": 3.1575,
+      "lon": 73.4984,
+      "widthM": 180,
+      "note": "Dark cut between two reef flats, open to the lagoon (the crest walk read 2 km of the reef flat east of it as the gap). Our Sentinel-2 tiles, zoom 14."
     }
   ]
 }

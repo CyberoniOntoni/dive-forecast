@@ -4471,7 +4471,8 @@
       "gridDepthMaxM": 7,
       "gridDepthConfidence": "low",
       "atlasWidthM": 790,
-      "atlasWidthConfidence": "checked"
+      "atlasWidthConfidence": "low",
+      "gapWidthM": 180
     },
     {
       "id": "vanhuravalhi-kandu",

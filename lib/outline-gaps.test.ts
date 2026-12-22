@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "./outline-gaps";
+import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, opensThrough, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "./outline-gaps";
 
 const OUTLINE: LatLon[] = [
   [3.9, 73.4],
@@ -142,5 +142,34 @@ describe("reefTopNotGap", () => {
   it("does not count a channel site beyond half the mouth's width plus 0.3 km as in it", () => {
     // 0.9 km north of the middle: past 0.5 + 0.3 km.
     expect(reefTopNotGap(mouth, [{ lat: 4.0 + 0.9 / 110.57, lon: 73.6 }], OUTLINE, reef)).toBe(true);
+  });
+});
+
+describe("opensThrough", () => {
+  const mouth = { lat: 4.0, lon: 73.6, widthM: 1000 };
+  // The east rim's reef flat, 0.7 km wide, whose crest breaks at the mouth; each cut is [south, west, north, east].
+  const flat = (...boxes: [number, number, number, number][]) => {
+    const reef = new ReefIndex(4.0);
+    for (const at of boxes) reef.add(box(...at));
+    return reef;
+  };
+
+  it("is shut by a reef flat behind a break in the crest", () => {
+    // The mouth's own line is clear of reef, so reefTopNotGap lets it through.
+    const reef = flat([3.95, 73.594, 4.05, 73.5985]);
+    expect(reefTopNotGap(mouth, [], OUTLINE, reef)).toBe(false);
+    expect(opensThrough(mouth, OUTLINE, reef)).toBe(false);
+  });
+
+  it("is open through a 100 m cut, straight or bent behind a second reef", () => {
+    expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 3.9995, 73.6], [4.0005, 73.594, 4.05, 73.6]))).toBe(true);
+    const bent = flat([3.95, 73.597, 3.9995, 73.6], [4.0005, 73.597, 4.05, 73.6], [3.9985, 73.5945, 4.0015, 73.5955]);
+    expect(opensThrough(mouth, OUTLINE, bent)).toBe(true);
+  });
+
+  it("does not count a cut past the mouth's end, nor a hairline between two mapped shapes", () => {
+    // 0.9 km north of the middle: past 0.5 + 0.1 km.
+    expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0077, 73.6], [4.0087, 73.594, 4.05, 73.6]))).toBe(false);
+    expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0, 73.6], [4.0001, 73.594, 4.05, 73.6]))).toBe(false);
   });
 });
