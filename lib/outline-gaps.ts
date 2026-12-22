@@ -386,15 +386,23 @@ export function opensThrough(mouth: { lat: number; lon: number; widthM: number }
     return signed < -THROUGH_OUT_KM - 0.1 || signed > inKm + 0.1 ? null : signed;
   };
   const depths = Array.from({ length: size * size }, (_, key) => depth(key % size, Math.floor(key / size)));
-  let deepest = 0;
-  for (const at of depths) if (at != null && at > deepest) deepest = at;
-  const goalKm = Math.min(inKm, deepest - THROUGH_CELL_KM);
   // Reef within half a cell counts, so the walk does not slip through the hairlines between the Atlas' simplified shapes.
   const depthOf = (col: number, row: number) => {
     const at = depths[row * size + col];
     const [x, y] = [rim.x + (col - half) * THROUGH_CELL_KM, rim.y + (row - half) * THROUGH_CELL_KM];
     return at == null || solid.within(mouth.lat + y / 110.57, mouth.lon + x / kmLon, THROUGH_CELL_KM / 2) ? null : at;
   };
+  let deepest = 0;
+  for (const at of depths) if (at != null && at > deepest) deepest = at;
+  // In an arm narrower than the walk is deep the goal is its middle, or where land or reef fills that, the deepest water
+  // beside it. Water under half as deep is the strip a reef leaves along the outline, no way in.
+  let water = deepest / 2;
+  if (deepest - THROUGH_CELL_KM < inKm) {
+    depths.forEach((at, key) => {
+      if (at != null && at > water && depthOf(key % size, Math.floor(key / size)) != null) water = at;
+    });
+  }
+  const goalKm = deepest - THROUGH_CELL_KM < inKm ? Math.max(water - THROUGH_CELL_KM, deepest / 2) : inKm;
   const seen = new Set<number>();
   const queue: [number, number][] = [];
   for (let row = 0; row < size; row += 1) {

@@ -200,4 +200,12 @@ describe("opensThrough", () => {
     expect(opensThrough({ ...mouth, widthM: 500 }, arm, new ReefIndex(4.0))).toBe(true);
     expect(opensThrough({ ...mouth, widthM: 500 }, arm, flat([3.95, 73.597, 4.05, 73.599]))).toBe(false);
   });
+
+  it("is open past an island down the middle of a narrow arm, and closed where reef fills the arm", () => {
+    const arm = box(3.9, 73.6 - 1.2 / 111.05, 4.1, 73.6);
+    const strip = (from: number, to: number) => flat([3.98, 73.6 - to / 111.05, 4.02, 73.6 - from / 111.05]);
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, strip(0.5, 0.7))).toBe(true);
+    // Water only in the 0.15 km between the outline and the reef.
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, strip(0.15, 1.2))).toBe(false);
+  });
 });
