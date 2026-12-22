@@ -19,13 +19,6 @@ import type { Site } from "./types";
 /** How far either side of the outline point nearest a pass site its crossing counts as open, metres. */
 const PASS_OPEN_M = 150;
 
-/**
- * A hand-traced cut narrower than this opens nothing to the route: its place is only good to about 50 m and the route's
- * grid is as coarse, so a track through it could run over the reef beside it. A pass dive site in one still opens the
- * outline, as it did before the cuts were traced.
- */
-const HAND_CUT_MIN_M = 200;
-
 let shapeCache: { blockers: RimRing[]; rims: RimRing[]; gaps: RouteGap[] } | null = null;
 
 /** A planned route with the forecast current along it (null when that could not be read). */
@@ -62,7 +55,7 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
       blockers: [...readIslands().map((island) => island.ring), ...readShoals().map((shoal) => shoal.ring)],
       rims: [...allRims().values()],
       // Only the gaps of the outlines the route reads: a flow-only outline's gaps open nothing here.
-      gaps: readOpenings().filter((opening) => allRims().has(opening.wayId) && !(opening.handTraced && opening.widthM < HAND_CUT_MIN_M)).map(({ lat, lon, widthM, reefFlatBridges }) => ({
+      gaps: readOpenings().filter((opening) => allRims().has(opening.wayId)).map(({ lat, lon, widthM, reefFlatBridges }) => ({
         lat,
         lon,
         widthM,
