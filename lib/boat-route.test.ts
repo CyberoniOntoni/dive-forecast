@@ -157,6 +157,18 @@ describe("planRoute", () => {
     expect(crosses(route.points, wall)).toBe(false);
   });
 
+  it("keeps a margin from a reef narrower than a cell", () => {
+    // 22 m wide, its edge 17 m east of the straight line.
+    const strip = box(4.02, 73.4505, 4.06, 73.4507);
+    const route = planRoute({ lat: 4.0, lon: 73.45035 }, { lat: 4.08, lon: 73.45035 }, { ...NONE, reefs: [[strip]] });
+    const beside = route.points.flatMap(([lat, lon], index) => {
+      const [lat2, lon2] = route.points[index + 1] ?? [lat, lon];
+      return lat <= 4.04 && lat2 >= 4.04 ? [lon + ((lon2 - lon) * (4.04 - lat)) / (lat2 - lat || 1)] : [];
+    });
+    expect(beside.length).toBeGreaterThan(0);
+    for (const lon of beside) expect(Math.min(Math.abs(lon - 73.4505), Math.abs(lon - 73.4507)) * 111000).toBeGreaterThan(100);
+  });
+
   it("opens the outline where a gap whose middle lies inside it meets it", () => {
     const inner = { lat: 4.05, lon: 73.492, widthM: 200, shallow: false };
     const from = { lat: 4.05, lon: 73.51 };

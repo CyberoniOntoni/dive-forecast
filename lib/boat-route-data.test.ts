@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { decodeRing } from "./atlas-overlays";
 import { planLeg } from "./boat-route-data";
 import { pointInRing, ringBox } from "./rim";
-import { readRimReefs } from "./rim-reefs";
+import { readRouteReefs } from "./rim-reefs";
 import { readCatalog } from "./store";
 
 describe("boat route on the real reefs", () => {
   it("crosses a narrow traced cut and a pass between dive sites without going over mapped reef", () => {
-    const reefs = [...readRimReefs().values()].flatMap((shapes) => shapes.map((rings) => rings.map(decodeRing))).map((rings) => ({ rings, box: ringBox(rings[0]) }));
+    const reefs = readRouteReefs().map((rings) => rings.map(decodeRing)).map((rings) => ({ rings, box: ringBox(rings[0]) }));
     const onReef = (lat: number, lon: number) =>
       reefs.some(({ rings, box }) => lat > box.south && lat < box.north && lon > box.west && lon < box.east && pointInRing(lat, lon, rings[0]) && !rings.slice(1).some((pool) => pointInRing(lat, lon, pool)));
     const sites = readCatalog().sites;
@@ -19,6 +19,8 @@ describe("boat route on the real reefs", () => {
       [{ lat: 2.721, lon: 72.8492 }, { lat: 2.7129, lon: 72.8266 }],
       [site("fotteyo-kandu"), site("miyaru-kandu")],
       [site("lankan-caves"), site("banana-reef")],
+      // Past a large reef well inside Baa's outline but joined to its rim.
+      [site("landaa-giraavaru-lagoon"), site("voavah")],
     ];
     for (const [from, to] of legs) {
       const route = planLeg(from, to, sites);

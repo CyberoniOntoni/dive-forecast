@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { ATLAS_OVERLAYS, decodeRing, encodeRing, ringAreaM2, simplifyRing } from "../lib/atlas-overlays";
 import { flowLayerRims, padBox, rimEdgeKm, ringBox } from "../lib/rim";
+import { readShoals } from "../lib/shoals";
 
 /**
  * Builds data/rim-reefs.json for the map's current-flow layer: the reef tops along each atoll's rim, from the Allen
@@ -15,6 +16,10 @@ import { flowLayerRims, padBox, rimEdgeKm, ringBox } from "../lib/rim";
  * change. Where the Atlas has not mapped a rim (parts of the north), only the islands stop the water there. Reefs traced by
  * hand where the Atlas has a hole (data/sources/hand-traced-reefs.json, most likely cloud in its imagery) are added to
  * every outline within RIM_KM, the same way.
+ *
+ * The boat route also needs the reef tops no other file holds: well inside an outline but joined to the rim's reef, so
+ * left out of data/shoals.json, or round reefs with no outline. They go in the file's `others` list, which the flow
+ * layer does not read. Rerun after `npm run shoals` too.
  *
  * Each outline's reef tops are shapes, each its outer ring then any pools in it (holes), as rings in the map tiles'
  * encoding (encodeRing in lib/atlas-overlays.ts: integer steps of 1e-5 degrees), which keeps the file about half the
@@ -30,6 +35,8 @@ const RIM_KM = 1;
 const TOLERANCE_DEG = 0.0004;
 /** Reef tops smaller than this (about 70 m across) are left out: a 200 m cell would not show them. */
 const MIN_AREA_M2 = 5000;
+/** A ring as data/shoals.json writes it, to tell a reef top already there. */
+const shoalKey = (ring: readonly (readonly number[])[]) => `${ring.length} ${ring[0].map((value) => value.toFixed(5)).join(" ")}`;
 /** Pools inside a reef top are kept from this size (half a 200 m cell), so the flow layer leaves them water. */
 const MIN_HOLE_M2 = 20000;
 
@@ -38,6 +45,8 @@ function main(): void {
   const dir = path.join(process.cwd(), "public", overlay.path);
   const rims = [...flowLayerRims()].map(([wayId, ring]) => ({ wayId, ring, box: padBox(ringBox(ring), RIM_KM / 100) }));
   const byWay = new Map<string, number[][][]>();
+  const others: number[][][] = [];
+  const shoals = new Set(readShoals().map((shoal) => shoalKey(shoal.ring)));
   let points = 0;
   for (const file of fs.readdirSync(dir)) {
     if (file === "index.json") continue;
@@ -52,7 +61,7 @@ function main(): void {
           ring.some(([lat, lon]) => lat >= rim.box.south && lat <= rim.box.north && lon >= rim.box.west && lon <= rim.box.east) &&
           ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, rim.ring) <= RIM_KM),
       );
-      if (near.length === 0) continue;
+      if (near.length === 0 && shoals.has(shoalKey(ring))) continue;
       const simple = simplifyRing(
         ring.map(([lat, lon]) => [lon, lat]),
         TOLERANCE_DEG,
@@ -66,6 +75,7 @@ function main(): void {
       });
       points += simple.length + pools.reduce((sum, hole) => sum + hole.length, 0);
       const shape = [encodeRing(simple), ...pools.map(encodeRing)];
+      if (near.length === 0) others.push(shape);
       for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
     }
   }
@@ -82,10 +92,10 @@ function main(): void {
   }
   const reefs = Object.fromEntries([...byWay].sort(([a], [b]) => a.localeCompare(b)));
   const out = path.join(process.cwd(), "data", "rim-reefs.json");
-  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs })}\n`);
+  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones (reef crest and reef flats), CC BY 4.0; plus reefs traced by hand from satellite imagery where the Atlas has a hole (data/sources/hand-traced-reefs.json)", reefs, others })}\n`);
   console.log(
     `${[...byWay.values()].reduce((sum, list) => sum + list.length, 0)} rim reef tops, ${points} points, on ` +
-      `${byWay.size} outlines written to ${path.relative(process.cwd(), out)}`,
+      `${byWay.size} outlines and ${others.length} reef tops away from them written to ${path.relative(process.cwd(), out)}`,
   );
 }
 

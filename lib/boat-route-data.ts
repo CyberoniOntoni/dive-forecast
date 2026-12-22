@@ -4,7 +4,7 @@ import type { LatLon } from "./geometry";
 import { readIslands } from "./islands";
 import { readOpenings } from "./openings";
 import { allRims, CHANNEL_RIM_REACH_KM, nearestRimWithin, type RimRing } from "./rim";
-import { readRimReefs } from "./rim-reefs";
+import { readRouteReefs } from "./rim-reefs";
 import { routeCurrent } from "./route-current-data";
 import type { RouteCurrent } from "./route-current";
 import { readPointDestination } from "./point-destination";
@@ -15,7 +15,7 @@ import type { Site } from "./types";
 
 /**
  * The shapes the boat route keeps to, from data/: OSM islands and Allen Coral Atlas lagoon reef tops and sand shallows
- * (blocked), the reef tops along each rim (data/rim-reefs.json, crossed only as a last resort; on a worker the action
+ * (blocked), every other mapped reef top (data/rim-reefs.json, crossed only as a last resort; on a worker the action
  * loads that file with readyWith), the atoll outlines, and their ways through: reef-crest gaps (data/openings.json) and pass dive sites.
  */
 
@@ -57,7 +57,7 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
     shapeCache = {
       blockers: [...readIslands().map((island) => island.ring), ...readShoals().map((shoal) => shoal.ring)],
       rims: [...allRims().values()],
-      reefs: [...readRimReefs().values()].flatMap((shapes) => shapes.map((rings) => rings.map(decodeRing))),
+      reefs: readRouteReefs().map((rings) => rings.map(decodeRing)),
       // Only the gaps of the outlines the route reads: a flow-only outline's gaps open nothing here.
       gaps: readOpenings().filter((opening) => allRims().has(opening.wayId)).map(({ lat, lon, widthM, reefFlatBridges, rimLat, rimLon }) => ({
         lat,

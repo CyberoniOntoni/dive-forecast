@@ -24,7 +24,7 @@ export type RouteShapes = {
   blockers: readonly RimRing[];
   /** Atoll outlines: their line is crossed only at a gap. */
   rims: readonly RimRing[];
-  /** Reef tops along the outlines, each its outer ring then its pools. Crossed only where there is no other way. */
+  /** Reef tops that do not block, each its outer ring then its pools. Crossed only where there is no other way. */
   reefs?: readonly (readonly RimRing[])[];
   /** Openings in the outlines. A shallow one (a reef-flat sill) is never a way through: unsafe for a boat. */
   gaps: readonly RouteGap[];
@@ -58,6 +58,8 @@ const ENDPOINT_COST = 4;
 const REEF_COST = 60;
 /** This much reef on a path counts as crossing it; less is a clipped corner. */
 const REEF_CROSSED_M = 25;
+/** A cell with more reef in it than this gets the margin of a shape, so a reef narrower than a cell keeps one too. */
+const REEF_MARGIN_SHARE = 0.1;
 /** Rows a cell is split into to measure how much of it is reef, so a cut narrower than a cell still shows. */
 const REEF_ROWS = 4;
 
@@ -77,7 +79,7 @@ type Grid = {
   height: number;
   flags: Uint8Array;
   extra: Float32Array;
-  /** How much of each cell is rim reef top, 0 to 1. */
+  /** How much of each cell is reef top, 0 to 1. */
   reef: Float32Array;
   /** 1 + the index in RouteShapes.gaps of the gap that opened this outline cell; 0 elsewhere. */
   gapOf: Int32Array;
@@ -349,7 +351,7 @@ function addMargins(grid: Grid) {
   const { width, height, flags, reef } = grid;
   const far = MARGIN_CELLS + 1;
   const distance = new Float32Array(width * height).fill(far);
-  for (let cell = 0; cell < flags.length; cell += 1) if (flags[cell] || reef[cell] > 0.5) distance[cell] = 0;
+  for (let cell = 0; cell < flags.length; cell += 1) if (flags[cell] || reef[cell] > REEF_MARGIN_SHARE) distance[cell] = 0;
   const relax = (cell: number, other: number, step: number) => {
     const through = distance[other] + step;
     if (through < distance[cell]) distance[cell] = through;
