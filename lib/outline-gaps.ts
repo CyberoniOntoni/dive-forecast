@@ -313,7 +313,7 @@ function outlineDirection(at: { lat: number; lon: number }, ring: readonly LatLo
 
 /** The grid `opensThrough` walks, km. */
 const THROUGH_CELL_KM = 0.02;
-/** `opensThrough` walks this far beyond a mouth's half width along the outline, km. */
+/** At the outline `opensThrough` walks this far beyond a mouth's half width, km; inside it, as much further as it is deep (45°). */
 const THROUGH_BESIDE_KM = 0.1;
 /** It starts this far outside the outline and must get this far inside, km. */
 const THROUGH_OUT_KM = 0.3;
@@ -322,7 +322,8 @@ const THROUGH_IN_KM = 0.7;
 /**
  * Whether water can get through the rim at a mouth: a path clear of every reef top and island in `solid`, from
  * THROUGH_OUT_KM outside the outline to THROUGH_IN_KM inside it, off the stretch of outline the mouth faces (half its
- * width plus THROUGH_BESIDE_KM either side of its nearest point). The path may bend, so a channel at an angle or behind
+ * width plus THROUGH_BESIDE_KM either side of its nearest point, wider with depth inside, as a channel can run at an
+ * angle to the rim). The path may bend, so a channel at an angle or behind
  * a second reef counts. A crest-walk mouth without one is a break in the mapped crest over unbroken reef flat (Lhaviyani's
  * north rim, Dec 2026), not a gap.
  */
@@ -355,7 +356,7 @@ export function opensThrough(mouth: { lat: number; lon: number; widthM: number }
   const all = Array.from({ length: xs.length - 1 }, (_, index) => index);
   const rim = footOn(0, 0, all);
   // The grid is centred on the outline, and holds everything the walk can reach.
-  const half = Math.ceil((beside + THROUGH_IN_KM + 0.2) / THROUGH_CELL_KM);
+  const half = Math.ceil((beside + 2 * THROUGH_IN_KM + 0.3) / THROUGH_CELL_KM);
   const reach = half * THROUGH_CELL_KM;
   // Any outline nearer a cell than the stretch the mouth faces lies within twice the grid's reach.
   const near = all.filter((index) => footOn(rim.x, rim.y, [index]).km <= 2 * Math.SQRT2 * reach);
@@ -376,8 +377,10 @@ export function opensThrough(mouth: { lat: number; lon: number; widthM: number }
   const depth = (col: number, row: number): number | null => {
     const [x, y] = [rim.x + (col - half) * THROUGH_CELL_KM, rim.y + (row - half) * THROUGH_CELL_KM];
     const foot = footOn(x, y, near);
-    if (foot.km > THROUGH_IN_KM + 0.1 || Math.hypot(foot.x - rim.x, foot.y - rim.y) > beside) return null;
+    const aside = Math.hypot(foot.x - rim.x, foot.y - rim.y);
+    if (foot.km > THROUGH_IN_KM + 0.1 || aside > beside + foot.km) return null;
     const signed = inside(x, y) ? foot.km : -foot.km;
+    if (aside > beside + Math.max(0, signed)) return null;
     if (signed < -THROUGH_OUT_KM - 0.1 || signed > THROUGH_IN_KM + 0.1) return null;
     return solid.within(mouth.lat + y / 110.57, mouth.lon + x / kmLon, THROUGH_CELL_KM / 2) ? null : signed;
   };

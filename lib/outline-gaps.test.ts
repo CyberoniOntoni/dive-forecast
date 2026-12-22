@@ -167,6 +167,19 @@ describe("opensThrough", () => {
     expect(opensThrough(mouth, OUTLINE, bent)).toBe(true);
   });
 
+  it("is open through a narrow channel 35 degrees off the rim's normal", () => {
+    // Banks as strips 25 m tall, each shifted north as it goes in, leaving a 150 m channel through 0.7 km of reef flat.
+    const reef = new ReefIndex(4.0);
+    const [kmLat, kmLon] = [110.57, 111.32 * Math.cos((4 * Math.PI) / 180)];
+    for (let inKm = 0; inKm < 0.7; inKm += 0.025) {
+      const middle = inKm * Math.tan((35 * Math.PI) / 180);
+      const [west, east] = [73.6 - (inKm + 0.026) / kmLon, 73.6 - inKm / kmLon];
+      reef.add(box(3.95, west, 4.0 + (middle - 0.075) / kmLat, east));
+      reef.add(box(4.0 + (middle + 0.075) / kmLat, west, 4.05, east));
+    }
+    expect(opensThrough({ ...mouth, widthM: 150 }, OUTLINE, reef)).toBe(true);
+  });
+
   it("does not count a cut past the mouth's end, nor a hairline between two mapped shapes", () => {
     // 0.9 km north of the middle: past 0.5 + 0.1 km.
     expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0077, 73.6], [4.0087, 73.594, 4.05, 73.6]))).toBe(false);

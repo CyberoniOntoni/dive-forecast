@@ -1,0 +1,131 @@
+{
+  "source": "Places on the rim where the Allen Coral Atlas maps no reef crest or reef flat, or only fragments, but its other zones (reef slope, sheltered and back reef slope, plateau, lagoon) and mostly its bottom types run unbroken across: shallow reef, not a gap. Each found by asking whether every mapped zone together leaves a way through, then checked by eye on both Atlas layers and on satellite imagery; real channels with a shallow mapped floor (Fathima Kandu, Short Cut Channel) are not listed. npm run rim-reefs reads every Atlas zone inside a box as reef top; npm run outline-gaps lists no gap whose middle lies in one.",
+  "closed": [
+    {
+      "name": "Vaavu: west of Ihiga",
+      "wayId": "671807115",
+      "south": 3.674,
+      "west": 73.433,
+      "north": 3.684,
+      "east": 73.456,
+      "note": "Reef slope, with plateau at its deepest (near 73.446 E), right across. The owner knows no opening there."
+    },
+    {
+      "name": "Vaavu: east of Ihiga",
+      "wayId": "671807115",
+      "south": 3.662,
+      "west": 73.471,
+      "north": 3.678,
+      "east": 73.4895,
+      "note": "Reef slope right across. The owner knows no opening there."
+    },
+    {
+      "name": "North Malé: north rim pocket",
+      "wayId": "671807044",
+      "south": 4.699,
+      "west": 73.473,
+      "north": 4.706,
+      "east": 73.483,
+      "note": "A deep pocket closed by reef slope on the sea side and the lagoon side."
+    },
+    {
+      "name": "North Malé: west rim at 4.326 N",
+      "wayId": "671807044",
+      "south": 4.322,
+      "west": 73.339,
+      "north": 4.33,
+      "east": 73.3465,
+      "note": "Reef slope and plateau joining the reef flats either side."
+    },
+    {
+      "name": "North Malé: north-west rim at 4.680 N",
+      "wayId": "671807044",
+      "south": 4.672,
+      "west": 73.432,
+      "north": 4.688,
+      "east": 73.443,
+      "note": "A submerged ridge, reef slope and plateau, unbroken between the reef flats either side."
+    },
+    {
+      "name": "North Malé: east rim at 4.469 N",
+      "wayId": "671807044",
+      "south": 4.464,
+      "west": 73.703,
+      "north": 4.476,
+      "east": 73.715,
+      "note": "Reef slope and shallow lagoon between fragments of reef flat."
+    },
+    {
+      "name": "South Malé: west rim at 3.829 N",
+      "wayId": "671807056",
+      "south": 3.825,
+      "west": 73.368,
+      "north": 3.834,
+      "east": 73.3735,
+      "note": "A strip of reef slope closes the bay behind it from the sea."
+    },
+    {
+      "name": "South Malé: west rim at 4.083 N",
+      "wayId": "671807056",
+      "south": 4.08,
+      "west": 73.395,
+      "north": 4.086,
+      "east": 73.401,
+      "note": "The mouth's middle lies in the lagoon behind unbroken reef; the channels north and south of that reef have their own rows."
+    },
+    {
+      "name": "South Ari: reef tongue south of Mahibadhoo",
+      "wayId": "671807122",
+      "south": 3.734,
+      "west": 72.953,
+      "north": 3.743,
+      "east": 72.969,
+      "note": "Unbroken reef well inside the outline."
+    },
+    {
+      "name": "Gaafu Dhaalu: east rim at 0.444 N",
+      "wayId": "671807065",
+      "south": 0.438,
+      "west": 73.57,
+      "north": 0.4505,
+      "east": 73.581,
+      "note": "Shallow lagoon behind a thin reef slope and crest."
+    },
+    {
+      "name": "Laamu: south rim at 1.819 N",
+      "wayId": "671807128",
+      "south": 1.817,
+      "west": 73.437,
+      "north": 1.821,
+      "east": 73.447,
+      "note": "Reef flat beside the island's west end; the open water west of the reef has its own row."
+    },
+    {
+      "name": "Maamakunudhoo: east rim at 6.230 N",
+      "wayId": "671807032",
+      "south": 6.224,
+      "west": 72.605,
+      "north": 6.235,
+      "east": 72.616,
+      "note": "Shallow lagoon and reef slope 1 km wide."
+    },
+    {
+      "name": "Maamakunudhoo: east rim at 6.260 N",
+      "wayId": "671807032",
+      "south": 6.25,
+      "west": 72.612,
+      "north": 6.27,
+      "east": 72.625,
+      "note": "Shallow lagoon between a reef slope and a back reef slope."
+    },
+    {
+      "name": "Ihavandhippolhu: south-east rim at 6.920 N",
+      "wayId": "671807036",
+      "south": 6.915,
+      "west": 72.963,
+      "north": 6.924,
+      "east": 72.976,
+      "note": "Shallow lagoon and plateau behind a reef slope."
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { ATLAS_OVERLAYS, decodeRing, encodeRing, ringAreaM2, simplifyRing } from
 import { parseRimReefs } from "../lib/rim-reefs";
 import { flowLayerRims, padBox, rimEdgeKm, ringBox } from "../lib/rim";
 import { readShoals } from "../lib/shoals";
+import { readClosedGaps, type ClosedGap } from "./closed-gaps";
 
 /**
  * Builds data/rim-reefs.json for the map's current-flow layer: the reef tops along each atoll's rim, from the Allen
@@ -52,10 +53,28 @@ function main(): void {
   const others: number[][][] = [];
   const shoals = new Set(readShoals().map((shoal) => shoalKey(shoal.ring)));
   let points = 0;
+  // Where every zone together closes the rim, each zone counts as reef top, cut to the box (data/sources/closed-gaps.json).
+  const closed = readClosedGaps();
+  const addClosed = (outer: number[], holes: number[][], isReefTop: boolean) => {
+    if (isReefTop) return;
+    const ring = decodeRing(outer);
+    for (const box of closed) {
+      const cut = cutToBox(ring, box);
+      if (cut.length < 4 || ringAreaM2(cut) < ROUTE_MIN_AREA_M2) continue;
+      const pools = holes.map((flat) => cutToBox(decodeRing(flat), box)).filter((hole) => hole.length >= 4 && ringAreaM2(hole) >= MIN_HOLE_M2);
+      points += cut.length + pools.reduce((sum, hole) => sum + hole.length, 0);
+      const shape = [encodeRing(cut), ...pools.map(encodeRing)];
+      // A box over RIM_KM inside its outline is no wall of the flow layer, but the boat route keeps off it.
+      const rim = rims.find(({ wayId }) => wayId === box.wayId);
+      if (rim && cut.some(([lon, lat]) => rimEdgeKm({ lat, lon }, rim.ring) <= RIM_KM)) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
+      else others.push(shape);
+    }
+  };
   for (const file of fs.readdirSync(dir)) {
     if (file === "index.json") continue;
     const tile = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as [number, ...number[][]][];
     for (const [classIndex, outer, ...holes] of tile) {
+      addClosed(outer, holes, KINDS.has(overlay.classes[classIndex].name));
       if (!KINDS.has(overlay.classes[classIndex].name)) continue;
       const ring = decodeRing(outer);
       if (ring.length < 4) continue;
@@ -94,9 +113,13 @@ function main(): void {
     : [];
   for (const { name, ring } of traced) {
     const near = rims.filter((rim) => ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, rim.ring) <= RIM_KM));
-    if (near.length === 0) console.warn(`Hand-traced reef ${name} is near no outline; left out.`);
     const shape = [encodeRing(ring.map(([lat, lon]) => [lon, lat]))];
     points += ring.length;
+    if (near.length === 0) {
+      // As an Atlas reef top that far in: no wall of the flow layer, but the boat route keeps off it.
+      console.log(`Hand-traced reef ${name} is near no outline: for the boat route only`);
+      others.push(shape);
+    }
     for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
   }
   const reefs = Object.fromEntries([...byWay].sort(([a], [b]) => a.localeCompare(b)));
@@ -109,6 +132,23 @@ function main(): void {
     `${[...byWay.values()].reduce((sum, list) => sum + list.length, 0)} rim reef tops, ${points} points, on ` +
       `${byWay.size} outlines and ${others.length} more for the boat route written to ${path.relative(process.cwd(), out)}`,
   );
+}
+
+/** A [lat, lon] ring cut to a box, as a closed [lon, lat] ring; empty when none of it is inside. */
+function cutToBox(ring: readonly (readonly [number, number])[], box: ClosedGap): [number, number][] {
+  let kept = ring.slice(0, -1).map(([lat, lon]) => [lon, lat] as [number, number]);
+  const sides: [axis: 0 | 1, limit: number, sign: 1 | -1][] = [[0, box.west, 1], [0, box.east, -1], [1, box.south, 1], [1, box.north, -1]];
+  for (const [axis, limit, sign] of sides) {
+    const inside = (point: [number, number]) => (point[axis] - limit) * sign >= 0;
+    kept = kept.flatMap((point, index) => {
+      const last = kept[(index + kept.length - 1) % kept.length];
+      if (inside(point) === inside(last)) return inside(point) ? [point] : [];
+      const share = (limit - last[axis]) / (point[axis] - last[axis]);
+      const edge: [number, number] = [last[0] + (point[0] - last[0]) * share, last[1] + (point[1] - last[1]) * share];
+      return inside(point) ? [edge, point] : [edge];
+    });
+  }
+  return kept.length < 3 ? [] : [...kept, kept[0]];
 }
 
 main();
