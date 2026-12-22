@@ -6,6 +6,7 @@ import { boatRoute } from "./boat-route-data";
 import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat-route-limits";
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
+import { flowKey } from "./channels";
 import { flowLeadOf, followNote, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
 import { alongHeadingFor, flowSite, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
@@ -748,7 +749,7 @@ function requireNotDuplicate(siteId: string, userId: string, time: string, direc
 }
 
 /**
- * A pin that shows a channel's forecast and the channel itself are one place for a dive (forecastReportsForFlow): a
+ * Pins that show one channel's forecast (forecastReportsForFlow) are one place for a dive: a
  * diver who reported this dive at one of them cannot report it again at the other, where it would teach the same
  * forecast twice and earn twice. Any of the diver's own reports counts, a hidden one too, so hiding a report does not
  * open the other pin to the same dive. Checked before the tide fetch and again in the write, so two sends at once
@@ -756,18 +757,21 @@ function requireNotDuplicate(siteId: string, userId: string, time: string, direc
  */
 function requireNotReportedAtFlowMate(reports: readonly Report[], userId: string, site: Site, time: string): void {
   const sites = readCatalog().sites;
-  const leadOf = flowLeadOf(sites);
-  const lead = leadOf(site.id);
+  const flow = flowKey(site, sites);
+  const sharesForecast = (siteId: string) => {
+    const mate = findSite(siteId);
+    return mate != null && flowKey(mate, sites) === flow;
+  };
   const diveMs = parseWall(time);
   const other = reports.find(
     (report) =>
       report.userId === userId &&
       report.siteId !== site.id &&
-      leadOf(report.siteId) === lead &&
-      Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000,
+      Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000 &&
+      sharesForecast(report.siteId),
   );
   if (!other) return;
-  const name = sites.find((item) => item.id === other.siteId)?.name ?? "the channel it shares a forecast with";
+  const name = findSite(other.siteId)?.name ?? "the channel it shares a forecast with";
   throw new Error(`You already reported this dive at ${name}.`);
 }
 

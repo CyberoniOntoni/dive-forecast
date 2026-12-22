@@ -10,6 +10,7 @@ export const DATA_FILES = [
   "sites.json",
   "rims.json",
   "openings.json",
+  "channels.json",
   "islands.json",
   "shoals.json",
   "rim-reefs.json",

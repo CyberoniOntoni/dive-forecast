@@ -1,11 +1,12 @@
 import fs from "fs";
 import path from "path";
 import { resolveBearing } from "../lib/bearing";
+import { channelSite, readChannels } from "../lib/channels";
 import { ACA_MAX_DEPTH_M, pickSeawardKm, SEAWARD_STEPS_KM, sectionFromTransect } from "../lib/floor-sample";
 import { gebcoCenter, gebcoIndex, parseDodsGrid } from "../lib/gebco-grid";
 import { seawardPoint } from "../lib/marine";
 import { rimForAtoll } from "../lib/rim";
-import type { SeawardSite } from "../lib/seaward-floor";
+import type { SeawardFloor, SeawardSite } from "../lib/seaward-floor";
 import { readCatalog } from "../lib/store";
 
 const ELEVATION_URL =
@@ -24,7 +25,10 @@ type SamplePoint = { km: number; lat: number; lon: number };
 async function main(): Promise<void> {
   const catalog = readCatalog();
   const plans: { id: string; pin: SamplePoint; steps: SamplePoint[] }[] = [];
-  for (const site of catalog.sites) {
+  // The channels too (lib/channels.ts): each fetches its own series, seaward of its gap. One round a shared outline
+  // samples the same point whichever atoll asks.
+  const channels = readChannels().map((channel) => channelSite(channel, channel.atollIds[0]));
+  for (const site of [...catalog.sites, ...channels]) {
     const atoll = catalog.atolls.find((item) => item.id === site.atollId);
     if (!atoll) continue;
     const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
@@ -81,6 +85,8 @@ async function main(): Promise<void> {
   console.log(`Control cell ${controlValue} m, TID ${cell(tid.values, gridWindow, control.row, control.col)}.`);
 
   const sites: Record<string, SeawardSite> = {};
+  const channelRows: SeawardFloor["channels"] = {};
+  const channelIds = new Set(channels.map((channel) => channel.id));
   const moved: string[] = [];
   const closed: string[] = [];
   const pinOnLand: string[] = [];
@@ -98,7 +104,9 @@ async function main(): Promise<void> {
     const pinIndex = gebcoIndex(plan.pin.lat, plan.pin.lon);
     const picked = pickSeawardKm(steps);
     const pinElevationM = cell(elevation.values, gridWindow, pinIndex.row, pinIndex.col);
-    sites[plan.id] = {
+    // A channel keeps the step chosen only: the steps are for reading a pin's sampling by eye.
+    if (channelIds.has(plan.id)) channelRows[plan.id] = { km: picked.km, open: picked.open };
+    else sites[plan.id] = {
       km: picked.km,
       open: picked.open,
       pinElevationM,
@@ -117,12 +125,13 @@ async function main(): Promise<void> {
     window: { row0, row1, col0, col1 },
     note: "Open ocean is a GEBCO elevation of -50 m or deeper. The sample stays at 3 km when that cell is open, otherwise the first open step at 6, 9, 12, or 15 km. If none is open, it stays at 3 km. GEBCO is not a channel section. TID is stored so a gravity-predicted cell is not later treated as a sounding.",
     sites,
+    channels: channelRows,
   };
   const tmp = `${OUT_PATH}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(body, null, 2)}\n`);
   fs.renameSync(tmp, OUT_PATH);
 
-  console.log(`${plans.length} sites. Stepped out: ${moved.length}. Still shallow at 15 km: ${closed.length}. Pin cell on land: ${pinOnLand.length}.`);
+  console.log(`${plans.length} sites and channels. Stepped out: ${moved.length}. Still shallow at 15 km: ${closed.length}. Pin cell on land: ${pinOnLand.length}.`);
   for (const line of moved) console.log(`  ${line}`);
   if (closed.length > 0) console.log(`Still shallow: ${closed.join(", ")}`);
   if (pinOnLand.length > 0) console.log(`Pin cell >= 0 m: ${pinOnLand.join(", ")}`);

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { atollForPin } from "./bearing";
+import { flowKey } from "./channels";
 import { readOpenings } from "./openings";
 import { rimForAtoll, rimWayId } from "./rim";
 import { deriveSiteType, followTarget, onRimBand } from "./site-type";
@@ -234,44 +235,36 @@ export function forecastReportsForSite(siteId: string): Report[] {
 
 /**
  * The reports that teach a site's forecast: its own, and where one channel's forecast is shown at more than one pin
- * (a pin with flowFromSiteId and the channel it follows), every report at any of them, so all show the same forecast.
+ * (the dive sites in one reef opening, or a pin with flowFromSiteId and the channel it follows), every report at any of
+ * them, so all show the same forecast.
  */
 export function forecastReportsForFlow(site: Site, sites: readonly Site[]): Report[] {
-  const lead = followTarget(site, sites) ?? site;
-  const ids = new Set([lead.id, site.id]);
-  for (const mate of sites) if (followTarget(mate, sites)?.id === lead.id) ids.add(mate.id);
-  if (ids.size === 1) return forecastReportsForSite(site.id);
-  return countedReports(readStore()).filter((report) => ids.has(report.siteId));
+  return forecastReportsForFlows([site], sites)[0];
 }
 
 /**
- * forecastReportsForFlow for a whole list of sites, in its order: the channels' followers and the counted reports
- * are found once for the list, not once for each site, so the map can ask for every site's on each load.
+ * forecastReportsForFlow for a whole list of sites, in its order: only the sites with a counted report are keyed
+ * beside the list's own, once each, so the map can ask for every site's on each load.
  */
 export function forecastReportsForFlows(list: readonly Site[], sites: readonly Site[]): Report[][] {
-  const followers = new Map<string, string[]>();
-  for (const mate of sites) {
-    const lead = followTarget(mate, sites);
-    if (!lead) continue;
-    const group = followers.get(lead.id);
-    if (group) group.push(mate.id);
-    else followers.set(lead.id, [mate.id]);
-  }
   const counted = countedReports(readStore());
-  const bySite = new Map<string, Report[]>();
+  if (counted.length === 0) return list.map(() => []);
+  const byId = new Map(sites.map((site) => [site.id, site]));
+  const keys = new Map<string, string>();
+  const keyOf = (siteId: string, site: Site | undefined): string => {
+    let key = keys.get(siteId);
+    if (key === undefined) keys.set(siteId, (key = site ? flowKey(site, sites) : siteId));
+    return key;
+  };
+  const byFlow = new Map<string, Report[]>();
   for (const report of counted) {
-    const own = bySite.get(report.siteId);
-    if (own) own.push(report);
-    else bySite.set(report.siteId, [report]);
+    const key = keyOf(report.siteId, byId.get(report.siteId));
+    const same = byFlow.get(key);
+    if (same) same.push(report);
+    else byFlow.set(key, [report]);
   }
-  return list.map((site) => {
-    const lead = followTarget(site, sites) ?? site;
-    const ids = new Set([lead.id, site.id, ...(followers.get(lead.id) ?? [])]);
-    if (ids.size === 1) return bySite.get(site.id) ?? [];
-    return counted.filter((report) => ids.has(report.siteId));
-  });
+  return list.map((site) => byFlow.get(keyOf(site.id, site)) ?? []);
 }
-
 
 /**
  * The site's reports as `viewerId` sees them listed: the store-review account's only to itself, so a reviewer's

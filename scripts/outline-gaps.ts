@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { decodeRing } from "../lib/atlas-overlays";
 import { OPENING_MIN_M } from "../lib/openings";
-import { GAP_SITE_KM } from "../lib/ring-series";
+import { GAP_SITE_KM } from "../lib/gap-distance";
 import { readCatalog } from "../lib/store";
 import { gapsAlong, holdsChannelSite, opensThrough, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "../lib/outline-gaps";
 import { nearestRimPoint } from "../lib/rim";
