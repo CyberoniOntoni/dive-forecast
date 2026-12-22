@@ -155,7 +155,10 @@ export function gapFlows(
   if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
   // Last, so a wide gap's lower speed neither slows a narrow neighbour nor weighs less in settling their way.
   for (const { opening, gap } of flows) {
-    if (gap.siteIds.length === 0) gap.knots = round(gap.knots * wideGapShare(opening.widthM), 2);
+    const share = gap.siteIds.length === 0 ? wideGapShare(opening.widthM) : 1;
+    if (share === 1) continue;
+    gap.bandKnots = gap.knots;
+    gap.knots = round(gap.knots * share, 2);
   }
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;

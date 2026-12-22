@@ -62,8 +62,8 @@ const gaps = [
   { lat: at(0.1)[0], lon: at(0.1)[1], widthM: 300, headingDeg: 80, knots: 1.6, siteIds: ["golden-channel"] },
   { lat: at(0.45)[0], lon: at(0.45)[1], widthM: 150, headingDeg: 200, knots: 0.8, siteIds: [] },
   { lat: at(0.7)[0], lon: at(0.7)[1], widthM: 600, headingDeg: 300, knots: 0.32, siteIds: [] },
-  // Measured wider than its water: its gate must not open the reef beside it.
-  { lat: at(0.15)[0], lon: at(0.15)[1], widthM: 2500, headingDeg: 120, knots: 1.2, siteIds: [] },
+  // Measured wider than its water: its gate must not open the reef beside it. Slowed for its width too.
+  { lat: at(0.15)[0], lon: at(0.15)[1], widthM: 2500, headingDeg: 120, knots: 0.6, bandKnots: 1.2, siteIds: [] },
 ];
 const atoll: FlowAtoll = {
   wayId: WAY_ID,

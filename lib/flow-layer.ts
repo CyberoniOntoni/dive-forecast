@@ -680,7 +680,8 @@ export function gatesOf(atoll: FlowAtoll, arrows: FlowArrows): FlowChannel[] {
       if (Math.abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360;
       knots = own.knots;
     }
-    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000 };
+    const band = !own && gap.bandKnots != null ? { bandKnots: gap.bandKnots } : {};
+    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...band };
   });
   for (const { id, widthM } of atoll.channels) {
     if (inGap.has(id)) continue;

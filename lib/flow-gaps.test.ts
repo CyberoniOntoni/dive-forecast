@@ -271,6 +271,9 @@ describe("gapFlows", () => {
     const [narrow] = gapFlows([EAST_GAP, wide], RIM, ring(series), [], time, true, new Map());
     expect(narrow.knots).toBe(3);
     expect(wideGapShare(0)).toBe(1);
+    // Its band's speed goes with a slowed gap only, for the open rim beside it and to tell whether it runs.
+    const band = (widthM: number) => gapFlows([{ ...EAST_GAP, widthM }], RIM, ring(series), [], time)[0].bandKnots;
+    expect([band(1500), band(4500)]).toEqual([undefined, 3]);
   });
 
   it("leaves out a gap with no series near it", () => {
