@@ -788,4 +788,44 @@ describe("FlowParticles", () => {
     // The water slides round the islet rather than through it: right against its west side little runs on east.
     expect(speedAt(raster, 4.0306, 73.4497).east).toBeLessThan(0.3);
   });
+
+  it("keeps water out of an islet's sub-cells even where it seeds no land, and where they lie on opposite sides", () => {
+    const base = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands: [] }, []);
+    const row = Math.floor((4.03 - base.south) / base.stepLat);
+    const column = Math.floor((73.45 - base.west) / base.stepLon);
+    const cell = row * base.columns + column;
+    // A ~20 m square islet in the middle of one sub-cell (column, row of the 4 x 4), so it covers that sub-cell only.
+    const islet = (subColumn: number, subRow: number): RimRing => {
+      const lat = base.south + (row + (subRow + 0.5) / 4) * base.stepLat;
+      const lon = base.west + (column + (subColumn + 0.5) / 4) * base.stepLon;
+      const dLat = 0.01 / 110.57;
+      const dLon = 0.01 / (111.32 * Math.cos((lat * Math.PI) / 180));
+      return [
+        [lat - dLat, lon - dLon],
+        [lat - dLat, lon + dLon],
+        [lat + dLat, lon + dLon],
+        [lat + dLat, lon - dLon],
+        [lat - dLat, lon - dLon],
+      ];
+    };
+    const flowInto = (islands: RimRing[], east: number, north: number) => {
+      const raster = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands }, []);
+      return raster.vEast[cell] * east + raster.vNorth[cell] * north;
+    };
+    expect(base.vEast[cell]).toBeGreaterThan(0.05);
+    // The only island in the atoll, one sub-cell on the east side: under SHORE_SEED_BITS, so no cell is seeded land.
+    const alone = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands: [islet(3, 1)] }, []);
+    expect(alone.shore?.[cell]).toBe(1 << (1 * 4 + 3));
+    const towardSub = (subColumn: number, subRow: number) => {
+      const east = ((subColumn + 0.5) / 4 - 0.5) * base.stepLon * 111.32 * Math.cos((4.03 * Math.PI) / 180);
+      const north = ((subRow + 0.5) / 4 - 0.5) * base.stepLat * 110.57;
+      const length = Math.hypot(east, north);
+      return [east / length, north / length] as const;
+    };
+    expect(flowInto([islet(3, 1)], ...towardSub(3, 1))).toBeLessThan(1e-3);
+    // Two opposite corners, south-west and north-east: their middle is the cell's own, yet the flow toward the
+    // north-east one is still taken away.
+    expect(flowInto([islet(0, 0), islet(3, 3)], ...towardSub(3, 3))).toBeLessThan(1e-3);
+    expect(flowInto([], ...towardSub(3, 3))).toBeGreaterThan(0.05);
+  });
 });

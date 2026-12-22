@@ -706,45 +706,61 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
   const half = Math.min(cellLatKm, cellLonKm) / 2;
   for (let cell = 0; cell < rows * columns; cell += 1) {
     // A gate's own cells keep their stream: the reef beside a passage is its bank, not something it runs into.
-    if (kind[cell] === KIND_LAND || raster.gate[cell] || near.dr[cell] === NO_LAND) continue;
-    const bits = raster.shore ? raster.shore[cell] : 0;
-    if (bits !== 0) {
-      // An island in the cell itself: none of the flow runs on toward the middle of its covered sub-cells.
-      let subEast = 0;
-      let subNorth = 0;
-      let count = 0;
-      for (let bit = 0; bit < SHORE_SPLIT * SHORE_SPLIT; bit += 1) {
-        if ((bits & (1 << bit)) === 0) continue;
-        subEast += ((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5;
-        subNorth += (Math.floor(bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5;
-        count += 1;
-      }
-      const toEast = (subEast / count) * cellLonKm;
-      const toNorth = (subNorth / count) * cellLatKm;
+    if (kind[cell] === KIND_LAND || raster.gate[cell]) continue;
+    if (near.dr[cell] !== NO_LAND) {
+      const toEast = near.dc[cell] * cellLonKm;
+      const toNorth = near.dr[cell] * cellLatKm;
       const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
-      if (d > 0) {
-        const into = (raster.vEast[cell] * toEast + raster.vNorth[cell] * toNorth) / d;
-        if (into > 0) {
-          raster.vEast[cell] -= (into * toEast) / d;
-          raster.vNorth[cell] -= (into * toNorth) / d;
-        }
-      }
-      continue;
+      // Measured to the land cell's centre: the shore is half a cell nearer.
+      const shore = Math.max(0, d - half);
+      if (d > 0 && shore < SLIDE_KM) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / SLIDE_KM));
     }
-    const toEast = near.dc[cell] * cellLonKm;
-    const toNorth = near.dr[cell] * cellLatKm;
-    const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
-    // Measured to the land cell's centre: the shore is half a cell nearer.
-    const shore = Math.max(0, d - half);
-    if (!(d > 0) || shore >= SLIDE_KM) continue;
-    const ue = toEast / d;
-    const un = toNorth / d;
-    const into = raster.vEast[cell] * ue + raster.vNorth[cell] * un;
-    if (into <= 0) continue;
-    const take = into * (1 - smooth(shore / SLIDE_KM));
-    raster.vEast[cell] -= take * ue;
-    raster.vNorth[cell] -= take * un;
+    // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
+    const bits = raster.shore ? raster.shore[cell] : 0;
+    if (bits !== 0) slideOffShore(raster, cell, bits, cellLatKm, cellLonKm);
   }
+}
+
+/**
+ * Takes away the part of a cell's flow heading toward the covered sub-cells of its island: toward their middle, or,
+ * where they lie on opposite sides so their middle is about the cell's own (two corners, a band across), toward each
+ * in turn.
+ */
+function slideOffShore(raster: FlowRaster, cell: number, bits: number, cellLatKm: number, cellLonKm: number): void {
+  let subEast = 0;
+  let subNorth = 0;
+  let count = 0;
+  for (let bit = 0; bit < SHORE_SPLIT * SHORE_SPLIT; bit += 1) {
+    if ((bits & (1 << bit)) === 0) continue;
+    subEast += ((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5;
+    subNorth += (Math.floor(bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5;
+    count += 1;
+  }
+  const toEast = (subEast / count) * cellLonKm;
+  const toNorth = (subNorth / count) * cellLatKm;
+  const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
+  if (d >= SHORE_SPREAD_KM_SHARE * Math.min(cellLatKm, cellLonKm)) {
+    takeInto(raster, cell, toEast / d, toNorth / d, 1);
+    return;
+  }
+  for (let bit = 0; bit < SHORE_SPLIT * SHORE_SPLIT; bit += 1) {
+    if ((bits & (1 << bit)) === 0) continue;
+    const east = (((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLonKm;
+    const north = ((Math.floor(bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLatKm;
+    const length = Math.sqrt(east * east + north * north);
+    takeInto(raster, cell, east / length, north / length, 1);
+  }
+}
+
+/** Covered sub-cells whose middle lies within this share of a cell of its centre are taken as spread round it. */
+const SHORE_SPREAD_KM_SHARE = 1 / 16;
+
+/** Takes away this share of the part of a cell's flow running along the unit vector (east, north), if any. */
+function takeInto(raster: FlowRaster, cell: number, east: number, north: number, share: number): void {
+  const into = raster.vEast[cell] * east + raster.vNorth[cell] * north;
+  if (!(into > 0)) return;
+  raster.vEast[cell] -= into * share * east;
+  raster.vNorth[cell] -= into * share * north;
 }
 
 /** A cell with at least this many of its 16 shore sub-cells on an island is land the water slides round. */

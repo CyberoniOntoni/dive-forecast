@@ -349,6 +349,9 @@ object FlowField {
     return false
   }
 
+  /** Covered sub-cells whose middle lies within this share of a cell of its centre are taken as spread round it. */
+  private const val SHORE_SPREAD_KM_SHARE = 1.0 / 16
+
   /** A cell with at least this many of its 16 shore sub-cells on an island is land the water slides round. */
   private const val SHORE_SEED_BITS = 4
 
@@ -739,44 +742,53 @@ object FlowField {
     val half = min(cellLatKm, cellLonKm) / 2
     for (cell in 0 until raster.rows * raster.columns) {
       // A gate's own cells keep their stream: the reef beside a passage is its bank.
-      if (raster.kind[cell] == KIND_LAND || raster.gate[cell].toInt() != 0 || dr[cell] == NO_LAND) continue
-      val bits = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
-      if (bits != 0) {
-        // An island in the cell itself: none of the flow runs on toward the middle of its covered sub-cells.
-        var subEast = 0.0
-        var subNorth = 0.0
-        var count = 0
-        for (bit in 0 until SHORE_SPLIT * SHORE_SPLIT) {
-          if (bits and (1 shl bit) == 0) continue
-          subEast += ((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5
-          subNorth += ((bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5
-          count += 1
-        }
-        val partEast = subEast / count * cellLonKm
-        val partNorth = subNorth / count * cellLatKm
-        val dPart = sqrt(partEast * partEast + partNorth * partNorth)
-        if (dPart > 0) {
-          val inward = (raster.vEast[cell].toDouble() * partEast + raster.vNorth[cell].toDouble() * partNorth) / dPart
-          if (inward > 0) {
-            raster.vEast[cell] = (raster.vEast[cell].toDouble() - inward * partEast / dPart).toFloat()
-            raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - inward * partNorth / dPart).toFloat()
-          }
-        }
-        continue
+      if (raster.kind[cell] == KIND_LAND || raster.gate[cell].toInt() != 0) continue
+      if (dr[cell] != NO_LAND) {
+        val toEast = dc[cell] * cellLonKm
+        val toNorth = dr[cell] * cellLatKm
+        val d = sqrt(toEast * toEast + toNorth * toNorth)
+        val shore = max(0.0, d - half)
+        if (d > 0 && shore < SLIDE_KM) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / SLIDE_KM))
       }
-      val toEast = dc[cell] * cellLonKm
-      val toNorth = dr[cell] * cellLatKm
-      val d = sqrt(toEast * toEast + toNorth * toNorth)
-      val shore = max(0.0, d - half)
-      if (!(d > 0) || shore >= SLIDE_KM) continue
-      val ue = toEast / d
-      val un = toNorth / d
-      val into = raster.vEast[cell].toDouble() * ue + raster.vNorth[cell].toDouble() * un
-      if (into <= 0) continue
-      val take = into * (1 - smooth(shore / SLIDE_KM))
-      raster.vEast[cell] = (raster.vEast[cell].toDouble() - take * ue).toFloat()
-      raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - take * un).toFloat()
+      // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
+      val bits = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
+      if (bits != 0) slideOffShore(raster, cell, bits, cellLatKm, cellLonKm)
     }
+  }
+
+  /** lib/flow-raster.ts slideOffShore: toward the covered sub-cells' middle, or each in turn when spread round. */
+  private fun slideOffShore(raster: FlowRaster, cell: Int, bits: Int, cellLatKm: Double, cellLonKm: Double) {
+    var subEast = 0.0
+    var subNorth = 0.0
+    var count = 0
+    for (bit in 0 until SHORE_SPLIT * SHORE_SPLIT) {
+      if (bits and (1 shl bit) == 0) continue
+      subEast += ((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5
+      subNorth += ((bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5
+      count += 1
+    }
+    val toEast = subEast / count * cellLonKm
+    val toNorth = subNorth / count * cellLatKm
+    val d = sqrt(toEast * toEast + toNorth * toNorth)
+    if (d >= SHORE_SPREAD_KM_SHARE * min(cellLatKm, cellLonKm)) {
+      takeInto(raster, cell, toEast / d, toNorth / d, 1.0)
+      return
+    }
+    for (bit in 0 until SHORE_SPLIT * SHORE_SPLIT) {
+      if (bits and (1 shl bit) == 0) continue
+      val east = (((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLonKm
+      val north = (((bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLatKm
+      val length = sqrt(east * east + north * north)
+      takeInto(raster, cell, east / length, north / length, 1.0)
+    }
+  }
+
+  /** lib/flow-raster.ts takeInto: this share of the flow running along the unit vector (east, north), if any. */
+  private fun takeInto(raster: FlowRaster, cell: Int, east: Double, north: Double, share: Double) {
+    val into = raster.vEast[cell].toDouble() * east + raster.vNorth[cell].toDouble() * north
+    if (!(into > 0)) return
+    raster.vEast[cell] = (raster.vEast[cell].toDouble() - into * share * east).toFloat()
+    raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - into * share * north).toFloat()
   }
 
   /** Each cell's offset (rows, columns) to its nearest land cell by two sweeps (lib/flow-raster.ts nearestLand). */
