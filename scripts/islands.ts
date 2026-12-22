@@ -4,7 +4,8 @@ import path from "path";
 /**
  * Builds data/islands.json from OpenStreetMap's land polygons (osmdata.openstreetmap.de, "land-polygons-split-4326",
  * a shapefile of every coastline-closed land area). Keeps the rings in the Maldives, with their area, for the sea
- * state's shelter (lib/islands.ts).
+ * state's shelter (lib/islands.ts). Then adds the land OSM still lacks, mostly reclaimed, from
+ * data/sources/hand-traced-islands.json (found on our Sentinel-2 tiles and checked by eye), each tagged handTraced.
  *
  *   npm run islands -- <path to land_polygons.shp>
  */
@@ -39,14 +40,31 @@ function main(): void {
       if (ring.length >= 4) islands.push({ areaHa: round(areaHa(ring), 2), ring });
     }
   }
+  const traced = readHandTraced();
+  islands.push(...traced);
   islands.sort((a, b) => b.areaHa - a.areaHa);
   const body = {
     attribution:
-      "Island outlines from OpenStreetMap land polygons (osmdata.openstreetmap.de), (c) OpenStreetMap contributors, ODbL. Ring is [lat, lon] pairs, closed.",
+      "Island outlines from OpenStreetMap land polygons (osmdata.openstreetmap.de), (c) OpenStreetMap contributors, ODbL, plus land OSM lacks (handTraced) from data/sources/hand-traced-islands.json, found on Sentinel-2 imagery (contains modified Copernicus Sentinel data). Ring is [lat, lon] pairs, closed.",
     islands,
   };
   fs.writeFileSync(OUT, `${JSON.stringify(body)}\n`);
+  console.log(`${traced.length} hand-traced rings added`);
   console.log(`${islands.length} islands written to ${path.relative(process.cwd(), OUT)}`);
+}
+
+/** The hand-traced rings, closed if the file left them open. */
+function readHandTraced(): { areaHa: number; ring: [number, number][]; handTraced: true }[] {
+  const file = path.join(process.cwd(), "data", "sources", "hand-traced-islands.json");
+  if (!fs.existsSync(file)) return [];
+  const { islands } = JSON.parse(fs.readFileSync(file, "utf8")) as { islands: { name: string; ring: [number, number][] }[] };
+  return islands.map(({ name, ring }) => {
+    if (ring.length < 3) throw new Error(`hand-traced-islands.json: ${name} has too few points`);
+    const closed: [number, number][] = ring.map(([lat, lon]) => [round(lat, 5), round(lon, 5)]);
+    const [first, last] = [closed[0], closed[closed.length - 1]];
+    if (first[0] !== last[0] || first[1] !== last[1]) closed.push([first[0], first[1]]);
+    return { areaHa: round(areaHa(closed), 2), ring: closed, handTraced: true };
+  });
 }
 
 function areaHa(ring: readonly [number, number][]): number {
