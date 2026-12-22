@@ -66,7 +66,13 @@ export const THROUGHFLOW_SLOPE_PER_MS = 0.7;
 const M2_PERIOD_HOURS = 12.42;
 export const CONSTRICTION_EXPONENT = 0.35;
 export const CONSTRICTION_MIN = 1.0;
-export const CONSTRICTION_MAX = 2.5;
+/**
+ * The most a narrow channel lifts its strength (2.5 until model 49; the owner's choice, 22 Dec 2026). No speed measured in
+ * a narrow cut backs more, and at 2.5 the cuts traced then ran very strong most of the week.
+ */
+export const CONSTRICTION_MAX = 1.5;
+/** Depth taken for a measured channel whose dive depth is unknown: as deep as a pass gets, so never more boost than its width shows. */
+const UNKNOWN_CHANNEL_DEPTH_M = 45;
 
 export const REPORT_HALF_LIFE_DAYS = 90;
 export const REPORT_HALF_LIFE_MS = REPORT_HALF_LIFE_DAYS * 24 * 60 * 60 * 1000;
@@ -126,7 +132,7 @@ export const HYDRAULIC_DEPTH_KINDS: readonly DepthKind[] = ["mean", "typical"];
  * so a stated maximum channel depth never sizes a channel. Without one, an "ok" crossing of the Rasheed (2021) bathymetry
  * grid sizes it: its gap width and mean depth. A "low" crossing never does. Without either, a width measured on the Atlas
  * reef edges with the published dive depth sizes it (the owner's choice, 20 Dec 2026: the dive depth stands in for the
- * floor the grid cannot see). Without any of these the factor is 1.
+ * floor the grid cannot see), or a depth on the deep side where none is known. Without a width the factor is 1.
  */
 export function sectionInput(
   site: Pick<
@@ -154,7 +160,8 @@ export function sectionInput(
   // instead (owner, 20 Dec 2026), but only from a crossing of this channel: one that stays off the ocean slope and
   // matches the measured width (`gridFloorFits`); the grid's deepest point never.
   const width = site.atlasWidthConfidence === "checked" ? site.atlasWidthM : site.gapWidthM;
-  if (width != null && site.diveMaxM != null) {
+  if (width != null) {
+    if (site.diveMaxM == null) return { channelWidthM: width, channelDepthM: UNKNOWN_CHANNEL_DEPTH_M };
     const floor = gridFloorFits(site, width) ? (site.gridDepthMeanM ?? 0) : 0;
     return { channelWidthM: width, channelDepthM: Math.max(site.diveMaxM, floor) };
   }

@@ -291,7 +291,7 @@ describe("forecastHours", () => {
     );
     const open = forecastHours({ hours, inwardBearingDeg: 0 });
     const narrow = forecastHours({ hours, inwardBearingDeg: 0, channelWidthM: 50, channelDepthM: 10 });
-    expect(constrictionFactor(50, 10)).toBe(2.5);
+    expect(constrictionFactor(50, 10)).toBe(1.5);
     expect(narrow.map((hour) => hour.strength)).toEqual(open.map((hour) => hour.strength));
     expect(new Set(open.map((hour) => hour.strength)).size).toBeGreaterThan(2);
   });
@@ -471,12 +471,17 @@ describe("forecastHours", () => {
     expect(strengthAt(forecast, "2026-09-23T03:00")).toBe("strong");
     expect(strengthAt(forecast, "2026-09-23T04:00")).toBe("strong");
     expect(strengthAt(forecast, "2026-09-23T05:00")).toBe("strong");
-    // Through a narrow channel the same tide climbs all four bands.
+    // Through a narrow channel a tide 1.6 times as big, strong in open water, tops out very strong.
+    const big = marineFromLevels("2026-09-22T00:00", [...springDay(), ...springDay(), ...springDay()].map((level) => level * 1.6));
+    expect(strengthAt(forecastHours({ hours: big, inwardBearingDeg: 0, reports: [] }), "2026-09-23T04:00")).toBe("strong");
+    const narrowBig = forecastHours({ hours: big, inwardBearingDeg: 0, reports: [], channelWidthM: 50, channelDepthM: 10 });
+    expect(strengthAt(narrowBig, "2026-09-23T04:00")).toBe("too_strong");
+    // The limit on the boost keeps this 1 m spring at strong there.
     const narrow = forecastHours({ hours: spring, inwardBearingDeg: 0, reports: [], channelWidthM: 50, channelDepthM: 10 });
     expect(strengthAt(narrow, "2026-09-23T01:00")).toBe("slack");
     expect(strengthAt(narrow, "2026-09-23T02:00")).toBe("mild");
     expect(strengthAt(narrow, "2026-09-23T03:00")).toBe("strong");
-    expect(strengthAt(narrow, "2026-09-23T04:00")).toBe("too_strong");
+    expect(strengthAt(narrow, "2026-09-23T04:00")).toBe("strong");
 
     const neap = marineFromLevels("2026-09-23T00:00", [0, 0.05, 0.1, 0.15, 0.2, 0.2]);
     const neapForecast = forecastHours({ hours: neap, inwardBearingDeg: 0, reports: [] });
@@ -1206,9 +1211,9 @@ describe("M1: Hydrodynamic Channel Constriction & Tidal Range Modeling", () => {
       expect(constrictionFactor(10000, 1000)).toBe(1.0);
     });
 
-    it("clamps very narrow cuts to maximum C_max = 2.5", () => {
-      // 100m x 10m = 1,000 m^2 -> (31,500 / 1,000)^0.35 ≈ 3.35 -> clamped to 2.5
-      expect(constrictionFactor(100, 10)).toBe(2.5);
+    it("clamps very narrow cuts to maximum C_max = 1.5", () => {
+      // 100m x 10m = 1,000 m^2 -> (31,500 / 1,000)^0.35 ≈ 3.35 -> clamped to 1.5
+      expect(constrictionFactor(100, 10)).toBe(1.5);
     });
 
     it("does not pin measured dive-site passes at the maximum", () => {

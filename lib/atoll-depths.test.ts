@@ -39,7 +39,15 @@ describe("catalog depths", () => {
     const atlas = { ...dive, gapWidthM: 480, atlasWidthM: 620 };
     expect(sectionInput({ ...atlas, atlasWidthConfidence: "checked" })).toEqual({ channelWidthM: 620, channelDepthM: 30 });
     expect(sectionInput({ ...atlas, atlasWidthConfidence: "low" })).toEqual({ channelWidthM: 480, channelDepthM: 30 });
-    expect(sectionInput({ gapWidthM: 480 })).toEqual({});
+    // No dive depth: as deep as a pass gets, so a narrow cut is still narrow and a wide one gets no boost.
+    expect(sectionInput({ gapWidthM: 480 })).toEqual({ channelWidthM: 480, channelDepthM: 45 });
+    const boost = (gapWidthM: number) => {
+      const { channelWidthM, channelDepthM } = sectionInput({ gapWidthM });
+      return constrictionFactor(channelWidthM, channelDepthM);
+    };
+    expect(boost(150)).toBe(1.5);
+    expect(boost(220)).toBeCloseTo(1.5, 2);
+    expect(boost(1044)).toBe(1);
     // A thila dived shallower than the grid's mean floor takes the floor, when the crossing is of its own channel.
     const thila = { diveMaxM: 14, gapWidthM: 1900, gridWidthM: 1720, gridDepthMeanM: 19, gridDepthMaxM: 25 };
     expect(sectionInput(thila)).toEqual({ channelWidthM: 1900, channelDepthM: 19 });
