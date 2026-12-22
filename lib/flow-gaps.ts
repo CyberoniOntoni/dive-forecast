@@ -7,6 +7,7 @@
  */
 import type { AtollRing } from "./atoll-ring";
 import { alongReefHours, forecastHours } from "./forecast";
+import { OPEN_RIM_SHARE } from "./flow-raster";
 import { FLOW_KNOTS, type FlowGap, type FlowReef } from "./flow-wire";
 import { pushedOnSharedBearing } from "./load-site";
 import type { ReefOpening } from "./openings";
@@ -47,6 +48,14 @@ export const GAP_PUSH_SIGMA_KM = 2;
 /** An unpinned gap's speed is the mean of its side's gaps this far off, km, by a Gaussian of distance this wide, km: some gaps wide, since a rim's gaps lie 1.5 to 4 km apart. */
 const GAP_SPEED_REACH_KM = 8;
 const GAP_SPEED_SIGMA_KM = 4;
+/**
+ * The bands are a pass's speeds. A gap this many metres wide starts to be open rim rather than a pass, and from
+ * WIDE_GAP_OPEN_M on it runs at the open rim's share of its band (OPEN_RIM_SHARE), as open water beside it does
+ * (wideGapShare). Before, the north's gaps, mostly 2 to 5 km wide, all drew 3 knots where the sea ran 0.6, and the
+ * lagoons, scaled to them, ran at 0.5 to 0.9 (Thiladhunmathi, Ihavandhippolhu; Dec 2026).
+ */
+export const WIDE_GAP_FROM_M = 1500;
+export const WIDE_GAP_OPEN_M = 2500;
 export const GAP_PUSH_REACH_KM = 5;
 export const GAP_PUSH_MAX_TURN_DEG = 90;
 
@@ -60,14 +69,21 @@ function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
   return Math.hypot((a.lat - b.lat) * KM_PER_DEG_LAT, (a.lon - b.lon) * kmLon);
 }
 
+/** The share of its band's speed a gap this wide runs at: all of it up to WIDE_GAP_FROM_M, OPEN_RIM_SHARE from WIDE_GAP_OPEN_M. */
+export function wideGapShare(widthM: number): number {
+  const t = Math.min(1, Math.max(0, (widthM - WIDE_GAP_FROM_M) / (WIDE_GAP_OPEN_M - WIDE_GAP_FROM_M)));
+  return 1 - t * (1 - OPEN_RIM_SHARE);
+}
+
 /**
  * Every gap of the outline at `time`: where the water heads (along the inward normal, or out along it) and how fast,
  * from the channel model. A gap's width alone does not size it: the constriction factor needs a depth too, which the
- * openings do not carry, so every gap runs unconstricted (the map spreads the flow across the width instead). Catalog channel sites within GAP_SITE_KM of the gap's edge (half its width
- * out from its point), each with its nearest gap only, are listed with it, so the map
- * shows their own forecast there instead. A gap with no series near it, no inward normal or no forecast hour is left
+ * openings do not carry, so every gap runs unconstricted (the map spreads the flow across the width instead).
+ * Catalog channel sites within GAP_SITE_KM of the gap's edge (half its width out from its point), each with its nearest
+ * gap only, are listed with it, so the map shows their own forecast there instead. A gap with no series near it, no inward normal or no forecast hour is left
  * out (the map then has no gate there). With `head` false (a flow-only outline: its ring spans several natural atolls,
- * so the ring mean is no lagoon level) the model runs without the head across the atoll.
+ * so the ring mean is no lagoon level) the model runs without the head across the atoll. A wide gap with no catalog
+ * site in it runs slower, nearer open water's speed (wideGapShare); one with a site keeps the speed on that site's page.
  */
 export function gapFlows(
   openings: readonly ReefOpening[],
@@ -137,6 +153,10 @@ export function gapFlows(
   loose.sort((a, b) => kmBetween(a.site, a.flow.opening) - kmBetween(b.site, b.flow.opening));
   for (const { site, flow } of loose) flow.gap.siteIds.push(site.id);
   if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
+  // Last, so a wide gap's lower speed neither slows a narrow neighbour nor weighs less in settling their way.
+  for (const { opening, gap } of flows) {
+    if (gap.siteIds.length === 0) gap.knots = round(gap.knots * wideGapShare(opening.widthM), 2);
+  }
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
 }

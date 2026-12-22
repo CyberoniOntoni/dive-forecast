@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ringSamples, type AtollRing } from "./atoll-ring";
-import { blendHours, gapFlows, gapPushBearing, reefFlows } from "./flow-gaps";
+import { blendHours, gapFlows, gapPushBearing, reefFlows, wideGapShare } from "./flow-gaps";
 import type { ReefOpening } from "./openings";
 import type { RimRing } from "./rim";
 import type { MarineHour, Site } from "./types";
@@ -255,6 +255,22 @@ describe("gapFlows", () => {
     expect(turned.headingDeg).toBe(270);
     expect(gap.headingDeg).toBe(270);
     expect(gap.knots).toBe(alone(south, time).knots);
+  });
+
+  it("runs a very wide gap at open water's share of its band, but not one a channel site sits in", () => {
+    const series = week(270, 0.3);
+    const time = series.slice(24, 72).find((hour) => gapFlows([EAST_GAP], RIM, ring(series), [], hour.time)[0].knots === 3)!.time;
+    const knots = (widthM: number, sites: Site[] = []) => gapFlows([{ ...EAST_GAP, widthM }], RIM, ring(series), sites, time)[0].knots;
+    expect(knots(1500)).toBe(3);
+    expect(knots(2000)).toBe(2.25);
+    expect(knots(2500)).toBe(1.5);
+    expect(knots(4500)).toBe(1.5);
+    expect(knots(4500, [{ id: "pin", lat: 4.0, lon: 73.6 } as Site])).toBe(3);
+    // A narrow gap beside it still reads its speed before it is lowered.
+    const wide = { ...EAST_GAP, lat: 4.03, widthM: 3000 };
+    const [narrow] = gapFlows([EAST_GAP, wide], RIM, ring(series), [], time, true, new Map());
+    expect(narrow.knots).toBe(3);
+    expect(wideGapShare(0)).toBe(1);
   });
 
   it("leaves out a gap with no series near it", () => {
