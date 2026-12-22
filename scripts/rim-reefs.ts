@@ -258,26 +258,28 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
     }
     return piece;
   };
-  // Split the mask in two: `far` the reefs drawn as they are, `near` the banks less BANK_TRIM_CELLS all round.
+  // Split the mask: `far` the reefs drawn as they are, `near` the banks less BANK_TRIM_CELLS all round, and `thin` the
+  // parts of the banks too thin to trim, as they are.
   const far = new Uint8Array(mask.length);
   const near = new Uint8Array(mask.length);
+  const thin = new Uint8Array(mask.length);
   const sorted = new Uint8Array(mask.length);
   for (let start = 0; start < mask.length; start += 1) {
     if (!mask[start] || sorted[start]) continue;
     const piece = pieceAt(mask, sorted, start);
-    const core = piece.some((cell) => mask[cell] === NEAR)
-      ? piece.filter((cell) => {
-          for (let dr = -BANK_TRIM_CELLS; dr <= BANK_TRIM_CELLS; dr += 1) {
-            for (let dc = -BANK_TRIM_CELLS; dc <= BANK_TRIM_CELLS; dc += 1) if (!whole[cell + dr * columns + dc]) return false;
-          }
-          return true;
-        })
-      : [];
-    // A bank too thin to trim stays as it is.
-    for (const cell of core.length > 0 ? core : piece) (core.length > 0 ? near : far)[cell] = 1;
+    if (!piece.some((cell) => mask[cell] === NEAR)) {
+      for (const cell of piece) far[cell] = 1;
+      continue;
+    }
+    const square: number[] = [];
+    for (let dr = -BANK_TRIM_CELLS; dr <= BANK_TRIM_CELLS; dr += 1) {
+      for (let dc = -BANK_TRIM_CELLS; dc <= BANK_TRIM_CELLS; dc += 1) square.push(dr * columns + dc);
+    }
+    for (const cell of piece) if (square.every((step) => whole[cell + step])) near[cell] = 1;
+    for (const cell of piece) if (!square.some((step) => near[cell + step])) thin[cell] = 1;
   }
-  /** Each piece's outer edge as a ring. */
-  const trace = (grid: Uint8Array): [number, number][][] => {
+  /** The outer edge of each piece of `minAreaM2` or more as a ring. */
+  const trace = (grid: Uint8Array, minAreaM2: number): [number, number][][] => {
     const found: [number, number][][] = [];
     const seen = new Uint8Array(grid.length);
     for (let start = 0; start < grid.length; start += 1) {
@@ -299,13 +301,14 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
         else if (right) [east, north] = [north, -east];
       } while (row !== row0 || column !== column0);
       const ring = edge.map(([x, y]) => [west + x * stepLon, south + y * stepLat] as [number, number]);
-      if (ringAreaM2(ring) < LAGOON_MIN_AREA_M2) continue;
+      if (ringAreaM2(ring) < minAreaM2) continue;
       const simple = simplifyRing(ring, TOLERANCE_DEG) as [number, number][];
-      if (simple.length >= 4) found.push(simple);
+      found.push(simple.length >= 4 ? simple : ring);
     }
     return found;
   };
-  return { reefs: trace(far), banks: trace(near) };
+  // A trimmed bank is smaller than its reef, so all of what is left of it is kept.
+  return { reefs: trace(far, LAGOON_MIN_AREA_M2), banks: [...trace(near, 0), ...trace(thin, LAGOON_MIN_AREA_M2)] };
 }
 
 main();
