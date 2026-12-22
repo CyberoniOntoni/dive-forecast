@@ -107,6 +107,19 @@ describe("planRoute", () => {
     expect(crosses(route.points, reef)).toBe(false);
   });
 
+  it("goes round a thin reef top whichever way it lies to the grid", () => {
+    // 40 m thick, 2.4 km long, level and then turned 45 degrees; the ends 400 m either side of its middle.
+    for (const turn of [0, 45]) {
+      const at = (alongKm: number, acrossKm: number): [number, number] => {
+        const rad = (turn * Math.PI) / 180;
+        return [4 + (acrossKm * Math.cos(rad) + alongKm * Math.sin(rad)) / 110.6, 73.4 + (alongKm * Math.cos(rad) - acrossKm * Math.sin(rad)) / 111];
+      };
+      const strip: RimRing = [at(-1.2, -0.02), at(1.2, -0.02), at(1.2, 0.02), at(-1.2, 0.02), at(-1.2, -0.02)];
+      const [from, to] = [at(0, -0.4), at(0, 0.4)].map(([lat, lon]) => ({ lat, lon }));
+      expect(crosses(planRoute(from, to, { ...NONE, reefs: [[strip]] }).points, strip)).toBe(false);
+    }
+  });
+
   it("takes a cut narrower than a grid cell between two reef tops", () => {
     const south = box(3.9, 73.45, 4.0199, 73.455);
     const north = box(4.0202, 73.45, 4.14, 73.455);

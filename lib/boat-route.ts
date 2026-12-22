@@ -84,26 +84,51 @@ type Grid = {
 };
 
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
-  const directKm = distanceKm(from, to);
-  let best: { grid: Grid; cells: number[]; costKm: number } | null = null;
+  let best: PathFound | null = null;
   for (const { padKm } of ATTEMPTS) {
-    const grid = buildGrid(from, to, shapes, padKm);
-    const found = findPath(grid, from, to);
+    // Only the path is kept, so one search's grid can be freed before the next, wider one is built (a worker has 128 MB).
+    const found = searchWater(from, to, shapes, padKm);
     if (!found) continue;
-    const costKm = found.cost * grid.cellKm;
-    if (!best || costKm < best.costKm) best = { grid, cells: found.cells, costKm };
+    if (!best || found.costKm < best.costKm) best = found;
     // A path over reef is not settled for until the wider water has been searched for a way round it.
-    if (found.cells.reduce((sum, cell) => sum + grid.reef[cell], 0) * grid.cellKm * 1000 < REEF_CROSSED_M) break;
+    if (found.reefM < REEF_CROSSED_M) break;
   }
-  if (best) {
-    const { grid, cells } = best;
-    const pulled = pullStraight(grid, cells);
-    const points: [number, number][] = pulled.map((cell) => cellLatLon(grid, cell));
-    points[0] = [from.lat, from.lon];
-    points[points.length - 1] = [to.lat, to.lon];
-    return { points, lengthKm: polylineKm(points), routed: true, gaps: gapsOnPath(grid, cells, shapes.gaps), directKm };
-  }
+  const directKm = distanceKm(from, to);
+  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm };
   return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm };
+}
+
+type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number; /** Reef crossed away from both ends. */ reefM: number };
+
+/** The cheapest path through the water within padKm of the two ends, or null when there is none. */
+function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): PathFound | null {
+  const grid = buildGrid(from, to, shapes, padKm);
+  const found = findPath(grid, from, to);
+  if (!found) return null;
+  const { cells, cost } = found;
+  let reef = 0;
+  for (let index = 1; index < cells.length; index += 1) {
+    const [lat, lon] = cellLatLon(grid, cells[index]);
+    // An end on its reef has reef to cross whichever way the boat comes.
+    if ([from, to].some((end) => distanceKm(end, { lat, lon }) * 1000 <= ENDPOINT_FREE_M)) continue;
+    reef += reefOnStep(grid, cells[index - 1], cells[index]);
+  }
+  const points: [number, number][] = pullStraight(grid, cells).map((cell) => cellLatLon(grid, cell));
+  points[0] = [from.lat, from.lon];
+  points[points.length - 1] = [to.lat, to.lon];
+  return { points, gaps: gapsOnPath(grid, cells, shapes.gaps), costKm: cost * grid.cellKm, reefM: reef * grid.cellKm * 1000 };
+}
+
+/**
+ * Reef crossed on a step to a neighbouring cell, in cells. A diagonal step also counts the two cells it squeezes between,
+ * or a thin reef lying diagonally to the grid would cost a fraction of its thickness.
+ */
+function reefOnStep(grid: Grid, from: number, to: number): number {
+  const { width, reef } = grid;
+  const dx = (to % width) - (from % width);
+  const dy = Math.floor(to / width) - Math.floor(from / width);
+  if (dx === 0 || dy === 0) return reef[to];
+  return Math.SQRT2 * Math.max(reef[to], (reef[from + dx] + reef[from + dy * width]) / 2);
 }
 
 /** Each ring's box, worked out once per ring. */
@@ -383,7 +408,7 @@ const NEIGHBOURS: readonly [number, number, number][] = [
 
 /** A* over the grid, 8 neighbours, no corner cutting past a blocked cell. Null when the goal is walled off. */
 function findPath(grid: Grid, from: LatLon, to: LatLon): { cells: number[]; cost: number } | null {
-  const { width, height, flags, extra, reef } = grid;
+  const { width, height, flags, extra } = grid;
   const start = cellAt(grid, from);
   const goal = cellAt(grid, to);
   const gx = goal % width;
@@ -408,7 +433,7 @@ function findPath(grid: Grid, from: LatLon, to: LatLon): { cells: number[]; cost
       const next = ny * width + nx;
       if (flags[next] || closed[next]) continue;
       if (dx !== 0 && dy !== 0 && (flags[y * width + nx] || flags[ny * width + x])) continue;
-      const through = cost[cell] + step * (1 + extra[next] + REEF_COST * reef[next]);
+      const through = cost[cell] + step * (1 + extra[next]) + REEF_COST * reefOnStep(grid, cell, next);
       if (through >= cost[next]) continue;
       cost[next] = through;
       came[next] = cell;
@@ -446,10 +471,10 @@ function pullStraight(grid: Grid, path: number[]): number[] {
   while (anchor < path.length - 1) {
     let reach = anchor + 1;
     let worst = grid.extra[path[anchor + 1]];
-    let pathReef = grid.reef[path[anchor]] + grid.reef[path[anchor + 1]];
+    let pathReef = grid.reef[path[anchor]] + reefOnStep(grid, path[anchor], path[anchor + 1]);
     for (let next = anchor + 2; next < path.length; next += 1) {
       worst = Math.max(worst, grid.extra[path[next]]);
-      pathReef += grid.reef[path[next]];
+      pathReef += reefOnStep(grid, path[next - 1], path[next]);
       const cells = legCells(grid, path[anchor], path[next]);
       let legReef = 0;
       const clear = cells.every((cell) => {
