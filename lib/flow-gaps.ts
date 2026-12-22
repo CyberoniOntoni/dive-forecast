@@ -82,8 +82,9 @@ export function wideGapShare(widthM: number): number {
  * Catalog channel sites within GAP_SITE_KM of the gap's edge (half its width out from its point), each with its nearest
  * gap only, are listed with it, so the map shows their own forecast there instead. A gap with no series near it, no inward normal or no forecast hour is left
  * out (the map then has no gate there). With `head` false (a flow-only outline: its ring spans several natural atolls,
- * so the ring mean is no lagoon level) the model runs without the head across the atoll. A wide gap with no catalog
- * site in it runs slower, nearer open water's speed (wideGapShare); one with a site keeps the speed on that site's page.
+ * so the ring mean is no lagoon level) the model runs without the head across the atoll. A wide gap runs
+ * slower, nearer open water's speed (wideGapShare), but where a catalog site in it has an arrow the map runs it at that
+ * site's own speed.
  */
 export function gapFlows(
   openings: readonly ReefOpening[],
@@ -153,9 +154,10 @@ export function gapFlows(
   loose.sort((a, b) => kmBetween(a.site, a.flow.opening) - kmBetween(b.site, b.flow.opening));
   for (const { site, flow } of loose) flow.gap.siteIds.push(site.id);
   if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
-  // Last, so a wide gap's lower speed neither slows a narrow neighbour nor weighs less in settling their way.
+  // Last, so a wide gap's lower speed neither slows a narrow neighbour nor weighs less in settling their way. Gaps with
+  // a site too: the map puts that site's own speed in place of it, and falls back to this when the site has no arrow.
   for (const { opening, gap } of flows) {
-    const share = gap.siteIds.length === 0 ? wideGapShare(opening.widthM) : 1;
+    const share = wideGapShare(opening.widthM);
     if (share === 1) continue;
     gap.bandKnots = gap.knots;
     gap.knots = round(gap.knots * share, 2);

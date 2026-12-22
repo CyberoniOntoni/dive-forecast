@@ -257,7 +257,7 @@ describe("gapFlows", () => {
     expect(gap.knots).toBe(alone(south, time).knots);
   });
 
-  it("runs a very wide gap at open water's share of its band, but not one a channel site sits in", () => {
+  it("runs a very wide gap at open water's share of its band, a channel site in it or not", () => {
     const series = week(270, 0.3);
     const time = series.slice(24, 72).find((hour) => gapFlows([EAST_GAP], RIM, ring(series), [], hour.time)[0].knots === 3)!.time;
     const knots = (widthM: number, sites: Site[] = []) => gapFlows([{ ...EAST_GAP, widthM }], RIM, ring(series), sites, time)[0].knots;
@@ -265,7 +265,7 @@ describe("gapFlows", () => {
     expect(knots(2000)).toBe(2.25);
     expect(knots(2500)).toBe(1.5);
     expect(knots(4500)).toBe(1.5);
-    expect(knots(4500, [{ id: "pin", lat: 4.0, lon: 73.6 } as Site])).toBe(3);
+    expect(knots(4500, [{ id: "pin", lat: 4.0, lon: 73.6 } as Site])).toBe(1.5);
     // A narrow gap beside it still reads its speed before it is lowered.
     const wide = { ...EAST_GAP, lat: 4.03, widthM: 3000 };
     const [narrow] = gapFlows([EAST_GAP, wide], RIM, ring(series), [], time, true, new Map());
