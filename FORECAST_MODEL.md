@@ -32,6 +32,8 @@ Since model 52 the forecast's unit is the **channel**, not the dive site (the ow
 
 Filling and emptying the lagoon does not set these speeds. With each lagoon's area and the summed section of its channels, a 0.15 m/h tide needs a mean of only 0.05 to 0.2 knots through them at most atolls (0.3 to 0.4 at Thaa, Laamu and Gaafaru), against the 2 to 4 knots divers meet, so the push of the ocean current and the head carry the strong hours, and no factor for a lagoon's area or floor depth is applied to its channels.
 
+Checked on the owner's dive logs (GPS drift dives at channel sites, 2022 to 2024, on the HYCOM archive; 22 Dec 2026): 10 of 14 directions right, the same dives as on model 51. A lagoon that sets up until its channels' inflow and outflow balance over 25 hours, taken off each channel's flow, got 9 of 14, so channels are not corrected for it. The sample is too small to tune on.
+
 ## Which model a site gets
 
 Every site has a type (`lib/site-type.ts`, `ADDING_SITES.md` §5): rim pass, channel thila, channel corner, outer reef, lagoon, or strait wall. The type and position pick one of four models:
