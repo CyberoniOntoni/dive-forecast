@@ -15,7 +15,7 @@ import {
   type ExposureShoal,
   type SiteExposure,
 } from "./wave-exposure";
-import { readIslands, WOODED_MIN_HA } from "./islands";
+import { isWooded, readIslands } from "./islands";
 import { readShoals, SHOAL_TRANSMISSION } from "./shoals";
 import { fetchWaves, type WaveComponent, type WaveHour } from "./waves";
 import { fetchWind, type WindHour } from "./wind";
@@ -287,7 +287,7 @@ export function exposureRings(): ExposureRing[] {
 
 /** Every island, for the ray tracer. Reads data/islands.json, so a corrupt file throws here. */
 export function exposureIslands(): ExposureIsland[] {
-  return readIslands().map((island) => ({ ring: island.ring, wooded: island.areaHa >= WOODED_MIN_HA }));
+  return readIslands().map((island) => ({ ring: island.ring, wooded: isWooded(island) }));
 }
 
 /** The tracer's shoals, kept against the readShoals() list they were built from (a new read rebuilds them). */

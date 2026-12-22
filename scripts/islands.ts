@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { ringProblem } from "../lib/rim";
 
 /**
  * Builds data/islands.json from OpenStreetMap's land polygons (osmdata.openstreetmap.de, "land-polygons-split-4326",
@@ -59,10 +60,12 @@ function readHandTraced(): { areaHa: number; ring: [number, number][]; handTrace
   if (!fs.existsSync(file)) return [];
   const { islands } = JSON.parse(fs.readFileSync(file, "utf8")) as { islands: { name: string; ring: [number, number][] }[] };
   return islands.map(({ name, ring }) => {
-    if (ring.length < 3) throw new Error(`hand-traced-islands.json: ${name} has too few points`);
-    const closed: [number, number][] = ring.map(([lat, lon]) => [round(lat, 5), round(lon, 5)]);
+    const closed: [number, number][] = (Array.isArray(ring) ? ring : []).map(([lat, lon]) => [round(lat, 5), round(lon, 5)]);
     const [first, last] = [closed[0], closed[closed.length - 1]];
-    if (first[0] !== last[0] || first[1] !== last[1]) closed.push([first[0], first[1]]);
+    if (first && last && (first[0] !== last[0] || first[1] !== last[1])) closed.push([first[0], first[1]]);
+    // Checked as the app checks islands.json (lib/islands.ts), which refuses the whole file over one bad ring.
+    const problem = ringProblem(closed);
+    if (problem) throw new Error(`hand-traced-islands.json: ${name}: ring ${problem}`);
     return { areaHa: round(areaHa(closed), 2), ring: closed, handTraced: true };
   });
 }
