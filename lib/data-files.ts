@@ -24,7 +24,7 @@ export type DataFile = (typeof DATA_FILES)[number];
 /**
  * Files the app reads only for one feature, fetched by the actions that need them (ready(...)) instead of by every
  * request on a fresh isolate. The shelter grid is 8.5 MB, more than all the other files together, and only the
- * map's sheltered-water layer reads it. The rim reef tops (about 1 MB) are read only by the current-flow layer.
+ * map's sheltered-water layer reads it. The rim reef tops (about 1 MB) are read only by the current-flow layer and the boat route.
  */
 export const ON_DEMAND_DATA_FILES: readonly DataFile[] = ["shelter-grid.json", "rim-reefs.json"];
 

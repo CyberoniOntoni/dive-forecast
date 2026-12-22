@@ -17,7 +17,7 @@ import {
   requirePlanInput,
 } from "./dive-plan";
 import { legMinutes } from "./plan-legs";
-import { ready } from "./ready";
+import { ready, readyWith } from "./ready";
 import { requireTermsAccepted } from "./moderation";
 import { addPlanRecord, deletePlanRecord, findPlan, listMergedSites, plansForOwner, readStore, updatePlanRecord } from "./store";
 import type { DivePlan } from "./types";
@@ -134,7 +134,7 @@ export type PlanLeg = {
  * plans five legs of about a tenth of a second each, so the page asks for each day on its own.
  */
 export async function getPlanDayLegs(id: string, dayIndex: number): Promise<PlanLeg[] | null> {
-  await ready();
+  await readyWith("rim-reefs.json");
   if (!isPlanId(id) || !Number.isInteger(dayIndex) || dayIndex < 0) return null;
   const plan = findPlan(id);
   const day = plan?.days[dayIndex];

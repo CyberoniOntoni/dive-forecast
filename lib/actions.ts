@@ -882,7 +882,7 @@ function inRouteBox(point: { lat: number; lon: number }): boolean {
  * app knows of. Null for an unknown site.
  */
 export async function getBoatRoute(from: { lat: number; lon: number }, destinationId: string): Promise<BoatTrip | null> {
-  await ready();
+  await readyWith("rim-reefs.json");
   const { lat, lon } = from ?? {};
   if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) {
     throw new Error(ROUTE_BAD_POSITION);

@@ -97,6 +97,45 @@ describe("planRoute", () => {
     expect(route.routed).toBe(true);
     expect(crosses(route.points, sliver)).toBe(false);
   });
+
+  it("goes round a rim reef top beside both ends", () => {
+    const reef = box(4.0, 73.45, 4.04, 73.455);
+    const from = { lat: 4.02, lon: 73.4485 };
+    const to = { lat: 4.02, lon: 73.4565 };
+    const route = planRoute(from, to, { ...NONE, reefs: [[reef]] });
+    expect(route.routed).toBe(true);
+    expect(crosses(route.points, reef)).toBe(false);
+  });
+
+  it("takes a cut narrower than a grid cell between two reef tops", () => {
+    const south = box(3.9, 73.45, 4.0199, 73.455);
+    const north = box(4.0202, 73.45, 4.14, 73.455);
+    const route = planRoute({ lat: 4.01, lon: 73.44 }, { lat: 4.01, lon: 73.465 }, { ...NONE, reefs: [[south], [north]] });
+    expect(Math.max(...route.points.map(([lat]) => lat))).toBeLessThan(4.025);
+    expect(route.lengthKm).toBeLessThan(5);
+  });
+
+  it("crosses a reef top only where there is no other way, and as little of it as it can", () => {
+    // The only gap is closed by reef: 550 m thick, 110 m at one place.
+    const thick: RimRing = [
+      [4.04, 73.495], [4.06, 73.495], [4.06, 73.5], [4.0515, 73.5], [4.0515, 73.496], [4.0505, 73.496], [4.0505, 73.5], [4.04, 73.5], [4.04, 73.495],
+    ];
+    const route = planRoute({ lat: 4.045, lon: 73.51 }, { lat: 4.045, lon: 73.485 }, { ...NONE, rims: [ATOLL], reefs: [[thick]], gaps: [{ ...EAST_GAP, widthM: 1000 }] });
+    expect(route.routed).toBe(true);
+    const inNotch = route.points.some(([lat, lon]) => lat > 4.0503 && lat < 4.0517 && lon > 73.495 && lon < 73.5005);
+    expect(inNotch).toBe(true);
+  });
+
+  it("opens the outline where a gap whose middle lies inside it meets it", () => {
+    const inner = { lat: 4.05, lon: 73.492, widthM: 200, shallow: false };
+    const from = { lat: 4.05, lon: 73.51 };
+    const to = { lat: 4.05, lon: 73.48 };
+    expect(planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [inner] }).routed).toBe(false);
+    const cut = { ...inner, rim: { lat: 4.05, lon: 73.5 } };
+    const route = planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [cut] });
+    expect(route.routed).toBe(true);
+    expect(route.gaps).toEqual([cut]);
+  });
 });
 
 describe("forCellsOnLine", () => {

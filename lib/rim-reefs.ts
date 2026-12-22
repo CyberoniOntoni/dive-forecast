@@ -4,7 +4,7 @@ import { readDataFileIfPresent } from "./data-files";
  * The reef tops along each atoll's rim (data/rim-reefs.json, from the Allen Coral Atlas reef zones; npm run
  * rim-reefs), by outline way id: each shape its outer ring then the pools in it, every ring in the map tiles' encoding
  * (encodeRing in lib/atlas-overlays.ts). The
- * current-flow layer stops water on them and lets it cross the rim everywhere else. Read by nothing in the forecast.
+ * current-flow layer stops water on them and lets it cross the rim everywhere else; the boat route keeps off them. Read by nothing in the forecast.
  */
 let loaded: Map<string, number[][][]> | null = null;
 
