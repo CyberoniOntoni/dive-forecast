@@ -2882,9 +2882,9 @@
         "laamu"
       ],
       "wayId": "671807128",
-      "lat": 2.02077,
-      "lon": 73.53618,
-      "widthM": 428,
+      "lat": 2.02066,
+      "lon": 73.5362,
+      "widthM": 403,
       "reefFlatBridges": true,
       "sites": [
         "maabaidhoo-kandu"
@@ -2928,9 +2928,9 @@
         "laamu"
       ],
       "wayId": "671807128",
-      "lat": 2.11024,
-      "lon": 73.55142,
-      "widthM": 303,
+      "lat": 2.11017,
+      "lon": 73.55109,
+      "widthM": 228,
       "reefFlatBridges": false,
       "sites": [],
       "fromTiles": true,
@@ -4374,6 +4374,32 @@
         "sites": [],
         "alongM": 351
       }
+    },
+    {
+      "atollIds": [
+        "gaafu-alif",
+        "gaafu-dhaalu"
+      ],
+      "wayId": "671807065",
+      "lat": 0.19633,
+      "lon": 73.23545,
+      "widthM": 596,
+      "reefFlatBridges": false,
+      "sites": [],
+      "fromTiles": true,
+      "alongM": 437
+    },
+    {
+      "atollIds": [
+        "north-male"
+      ],
+      "wayId": "671807044",
+      "lat": 4.61844,
+      "lon": 73.57775,
+      "widthM": 557,
+      "alongM": 531,
+      "reefFlatBridges": true,
+      "sites": []
     },
     {
       "atollIds": [
@@ -6186,10 +6212,10 @@
         "north-male"
       ],
       "wayId": "671807044",
-      "lat": 4.59424,
-      "lon": 73.59013,
-      "widthM": 794,
-      "alongM": 525,
+      "lat": 4.59426,
+      "lon": 73.59011,
+      "widthM": 800,
+      "alongM": 550,
       "reefFlatBridges": false,
       "sites": [],
       "fromOutline": true
@@ -6199,10 +6225,10 @@
         "north-male"
       ],
       "wayId": "671807044",
-      "lat": 4.63391,
-      "lon": 73.56902,
-      "widthM": 802,
-      "alongM": 475,
+      "lat": 4.63376,
+      "lon": 73.56888,
+      "widthM": 809,
+      "alongM": 525,
       "reefFlatBridges": false,
       "sites": [
         "helengeli-thila"
@@ -6931,20 +6957,6 @@
       "lon": 73.14948,
       "widthM": 1748,
       "alongM": 1550,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
-      "lat": 0.19412,
-      "lon": 73.23609,
-      "widthM": 727,
-      "alongM": 425,
       "reefFlatBridges": false,
       "sites": [],
       "fromOutline": true
@@ -11428,26 +11440,6 @@
         "gaafu-dhaalu"
       ],
       "wayId": "671807065",
-      "lat": 0.19608,
-      "lon": 73.23448,
-      "widthM": 373,
-      "reefFlatBridges": false,
-      "sites": [],
-      "fromTiles": true,
-      "trimmedFrom": {
-        "lat": 0.19633,
-        "lon": 73.23545,
-        "widthM": 596,
-        "sites": [],
-        "alongM": 437
-      }
-    },
-    {
-      "atollIds": [
-        "gaafu-alif",
-        "gaafu-dhaalu"
-      ],
-      "wayId": "671807065",
       "lat": 0.27246,
       "lon": 73.39331,
       "widthM": 616,
@@ -12249,18 +12241,6 @@
       "lon": 73.58437,
       "widthM": 341,
       "alongM": 320,
-      "reefFlatBridges": true,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "north-male"
-      ],
-      "wayId": "671807044",
-      "lat": 4.61844,
-      "lon": 73.57775,
-      "widthM": 557,
-      "alongM": 531,
       "reefFlatBridges": true,
       "sites": []
     },

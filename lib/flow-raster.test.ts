@@ -8,6 +8,8 @@ import {
   KIND_LAGOON,
   KIND_LAND,
   KIND_SEA,
+  landAt,
+  shoreBetween,
   stopsBetween,
   velocityAt,
   type FlowChannel,
@@ -199,6 +201,35 @@ describe("buildFlowRaster", () => {
     expect(-inside.east).toBeLessThan(-inGap.east);
     // Elsewhere on the rim there is no gate.
     expect(raster.gate[cellAt(raster, 4.05, 73.6)]).toBe(0);
+  });
+
+  it("turns a channel's jet off an islet in its own gate cell, so its particles are not stopped there", () => {
+    const base = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [] }, [EAST_PASS]);
+    const cell = cellAt(base, 4.0, 73.599);
+    expect(base.gate[cell]).toBe(1);
+    const row = Math.floor(cell / base.columns);
+    const column = cell % base.columns;
+    // A ~20 m islet in the middle of the cell's west sub-column, second row: one sub-cell.
+    const lat = base.south + (row + 1.5 / 4) * base.stepLat;
+    const lon = base.west + (column + 0.5 / 4) * base.stepLon;
+    const dLat = 0.01 / 110.57;
+    const dLon = 0.01 / (111.32 * Math.cos((lat * Math.PI) / 180));
+    const islet: RimRing = [
+      [lat - dLat, lon - dLon],
+      [lat - dLat, lon + dLon],
+      [lat + dLat, lon + dLon],
+      [lat + dLat, lon - dLon],
+      [lat - dLat, lon - dLon],
+    ];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [islet] }, [EAST_PASS]);
+    expect(raster.gate[cell]).toBe(1);
+    expect(raster.shore?.[cell]).toBe(1 << 4);
+    const east = (0.5 / 4 - 0.5) * base.stepLon * 111.32 * Math.cos((4 * Math.PI) / 180);
+    const north = (1.5 / 4 - 0.5) * base.stepLat * 110.57;
+    const length = Math.hypot(east, north);
+    const into = (r: typeof raster) => (r.vEast[cell] * east + r.vNorth[cell] * north) / length;
+    expect(into(base)).toBeGreaterThan(0.5);
+    expect(into(raster)).toBeLessThan(1e-3);
   });
 
   it("runs the sea next to the reef at the along-reef model's current, not the lagoon behind it", () => {
@@ -733,5 +764,97 @@ describe("FlowParticles", () => {
         if (cell >= 0) expect(raster.kind[cell]).not.toBe(KIND_LAND);
       }
     }
+  });
+  it("never draws water over an islet smaller than a cell", () => {
+    // An islet about 90 m across, off any cell centre: no cell is land, yet particles must stop at its shore.
+    const islet: RimRing = [
+      [4.0302, 73.4502],
+      [4.0302, 73.451],
+      [4.031, 73.451],
+      [4.031, 73.4502],
+      [4.0302, 73.4502],
+    ];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands: [ISLAND, islet] }, []);
+    expect(landAt(raster, 4.0306, 73.4506)).toBe(true);
+    expect(landAt(raster, 4.0306, 73.4525)).toBe(false);
+    const inside = (ring: RimRing, lat: number, lon: number) => {
+      let hit = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [la1, lo1] = ring[i];
+        const [la2, lo2] = ring[j];
+        if (la1 > lat !== la2 > lat && lon < lo1 + ((lo2 - lo1) * (lat - la1)) / (la2 - la1)) hit = !hit;
+      }
+      return hit;
+    };
+    // Land is found to the shore's sub-cell (~50 m): a point 30 m inside the shore is land on the raster.
+    const grownIn = (ring: RimRing, km: number): RimRing => {
+      const [south, west] = ring[0];
+      const [north, east] = ring[2];
+      const dLat = km / 110.57;
+      const dLon = km / (111.32 * Math.cos((4 * Math.PI) / 180));
+      return [
+        [south + dLat, west + dLon],
+        [south + dLat, east - dLon],
+        [north - dLat, east - dLon],
+        [north - dLat, west + dLon],
+        [south + dLat, west + dLon],
+      ];
+    };
+    const core = [grownIn(islet, 0.03)];
+    const view = { south: 4.025, west: 73.445, north: 4.036, east: 73.457 };
+    const flock = new FlowParticles(400, 3, seeded(5));
+    for (let step = 0; step < 200; step += 1) {
+      flock.step(0.05, [raster], view, 0.0004, true);
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.rasterOf_(index) < 0) continue;
+        for (const ring of core) expect(inside(ring, flock.lat[index], flock.lon[index])).toBe(false);
+      }
+    }
+    // Zoomed out, a step of ~150 m straight over the islet (water at both ends) still meets it.
+    expect(landAt(raster, 4.0306, 73.4496) || landAt(raster, 4.0306, 73.4516)).toBe(false);
+    expect(shoreBetween(raster, 4.0306, 73.4496, 4.0306, 73.4516)).toBe(true);
+    expect(shoreBetween(raster, 4.0296, 73.4496, 4.0296, 73.4516)).toBe(false);
+    // The water slides round the islet rather than through it: right against its west side little runs on east.
+    expect(speedAt(raster, 4.0306, 73.4497).east).toBeLessThan(0.3);
+  });
+
+  it("keeps water out of an islet's sub-cells even where it seeds no land, and where they lie on opposite sides", () => {
+    const base = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands: [] }, []);
+    const row = Math.floor((4.03 - base.south) / base.stepLat);
+    const column = Math.floor((73.45 - base.west) / base.stepLon);
+    const cell = row * base.columns + column;
+    // A ~20 m square islet in the middle of one sub-cell (column, row of the 4 x 4), so it covers that sub-cell only.
+    const islet = (subColumn: number, subRow: number): RimRing => {
+      const lat = base.south + (row + (subRow + 0.5) / 4) * base.stepLat;
+      const lon = base.west + (column + (subColumn + 0.5) / 4) * base.stepLon;
+      const dLat = 0.01 / 110.57;
+      const dLon = 0.01 / (111.32 * Math.cos((lat * Math.PI) / 180));
+      return [
+        [lat - dLat, lon - dLon],
+        [lat - dLat, lon + dLon],
+        [lat + dLat, lon + dLon],
+        [lat + dLat, lon - dLon],
+        [lat - dLat, lon - dLon],
+      ];
+    };
+    const flowInto = (islands: RimRing[], east: number, north: number) => {
+      const raster = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands }, []);
+      return raster.vEast[cell] * east + raster.vNorth[cell] * north;
+    };
+    expect(base.vEast[cell]).toBeGreaterThan(0.05);
+    // The only island in the atoll, one sub-cell on the east side: under SHORE_SEED_BITS, so no cell is seeded land.
+    const alone = buildFlowRaster(atoll(uniformLagoon(0.6, 0.2)), { outline: RIM, islands: [islet(3, 1)] }, []);
+    expect(alone.shore?.[cell]).toBe(1 << (1 * 4 + 3));
+    const towardSub = (subColumn: number, subRow: number) => {
+      const east = ((subColumn + 0.5) / 4 - 0.5) * base.stepLon * 111.32 * Math.cos((4.03 * Math.PI) / 180);
+      const north = ((subRow + 0.5) / 4 - 0.5) * base.stepLat * 110.57;
+      const length = Math.hypot(east, north);
+      return [east / length, north / length] as const;
+    };
+    expect(flowInto([islet(3, 1)], ...towardSub(3, 1))).toBeLessThan(1e-3);
+    // Two opposite corners, south-west and north-east: their middle is the cell's own, yet the flow toward the
+    // north-east one is still taken away.
+    expect(flowInto([islet(0, 0), islet(3, 3)], ...towardSub(3, 3))).toBeLessThan(1e-3);
+    expect(flowInto([], ...towardSub(3, 3))).toBeGreaterThan(0.05);
   });
 });

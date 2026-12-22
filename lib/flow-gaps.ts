@@ -17,6 +17,15 @@ import type { Site } from "./types";
 
 export { GAP_SITE_KM } from "./ring-series";
 /**
+ * A channel site in no gap whose nearest running gap's edge is within this goes with that gap on the map, km, rather
+ * than opening a gate of its own: a pin 0.6 to 1.2 km inside a traced pass (Maa Thila behind North Ari's west rim,
+ * Moofushi Kandu, Fushifaru Kandu and Giri, Maaddoo Giri; Dec 2026) is that pass, and its own gate drew
+ * a second, unconnected channel in the lagoon. One opening is one channel. Only a pin inside the pass counts
+ * (insidePass); one beside the gap along the rim keeps its own gate. The forecast's own gap matching (GAP_SITE_KM) is
+ * unchanged.
+ */
+export const GAP_LOOSE_KM = 1.2;
+/**
  * Reach between an unpinned gap's edge and a catalog channel, or another gap's edge, on the same side of the rim that
  * settles its way, km: on the map neighbouring gaps running opposite read as a mistake (followChannels).
  */
@@ -66,7 +75,7 @@ export function gapFlows(
   head = true,
   channelFlow?: ReadonlyMap<string, number>,
 ): FlowGap[] {
-  const flows: { opening: ReefOpening; gap: FlowGap }[] = [];
+  const flows: { opening: ReefOpening; gap: FlowGap; inward: number }[] = [];
   const sills: ReefOpening[] = [];
   const facing: { opening: ReefOpening; inward: number }[] = [];
   for (const opening of openings) {
@@ -95,12 +104,13 @@ export function gapFlows(
       knots: round(knots, 2),
       siteIds: [] as string[],
     };
-    flows.push({ opening, gap });
+    flows.push({ opening, gap, inward });
   }
   // Each channel site goes with its nearest gap that has a flow, when it lies within GAP_SITE_KM of that gap's edge: a
   // pin on the side of a wide gap is that gap, and must not open a second gate beside it. Only gaps left in count, so a
   // pin whose nearest gap has no flow this hour still joins another gap within reach rather than opening its own gate.
   const edgeKm = (site: Site, opening: ReefOpening) => kmBetween(site, opening) - opening.widthM / 2000;
+  const loose: { site: Site; flow: (typeof flows)[number] }[] = [];
   for (const site of channelSites) {
     let best: (typeof flows)[number] | null = null;
     for (const flow of flows) if (!best || edgeKm(site, flow.opening) < edgeKm(site, best.opening)) best = flow;
@@ -108,6 +118,7 @@ export function gapFlows(
     // a neighbouring gap. A pin merely nearer a sill's edge still joins the running gap within reach.
     if (best && edgeKm(site, best.opening) > 0 && sills.some((sill) => edgeKm(site, sill) <= 0)) continue;
     if (best && edgeKm(site, best.opening) <= GAP_SITE_KM) best.gap.siteIds.push(site.id);
+    else if (best && edgeKm(site, best.opening) <= GAP_LOOSE_KM && insidePass(site, best.opening, best.inward)) loose.push({ site, flow: best });
   }
   // The map runs a gap on its first site's forecast (gatesOf in lib/flow-layer.ts), so the first is the pin nearest the
   // gap's middle: in a wide gap a pin on its side must not turn the whole gap (Kuda Faru in Ziyaarai Thila's 3.2 km
@@ -118,6 +129,10 @@ export function gapFlows(
     const km = (id: string) => kmBetween(byId.get(id)!, opening);
     gap.siteIds.sort((a, b) => km(a) - km(b));
   }
+  // A pin further inside its pass than GAP_SITE_KM is still that pass (GAP_LOOSE_KM): it goes after the pins in the gap
+  // itself, nearest the gap's middle first, and so steers the gap only where none is nearer.
+  loose.sort((a, b) => kmBetween(a.site, a.flow.opening) - kmBetween(b.site, b.flow.opening));
+  for (const { site, flow } of loose) flow.gap.siteIds.push(site.id);
   if (channelFlow) followChannels(flows, rim, channelSites, channelFlow);
   const gaps: FlowGap[] = flows.map((flow) => flow.gap);
   return gaps;
@@ -180,6 +195,22 @@ function followChannels(
   for (const item of items) {
     item.gap.headingDeg = Math.round(item.incoming ? item.inward : (item.inward + 180) % 360);
   }
+}
+
+/**
+ * Whether a pin lies inside a gap's pass: at least GAP_SITE_KM inward of its middle (toward the lagoon along its
+ * inward normal) and no farther to the side than half its width plus GAP_SITE_KM. A pin beside the gap along the rim may be a channel of its
+ * own and keeps its own gate.
+ */
+function insidePass(site: { lat: number; lon: number }, opening: ReefOpening, inward: number): boolean {
+  const kmLon = KM_PER_DEG_LON * Math.cos((opening.lat * Math.PI) / 180);
+  const east = (site.lon - opening.lon) * kmLon;
+  const north = (site.lat - opening.lat) * KM_PER_DEG_LAT;
+  const ue = Math.sin((inward * Math.PI) / 180);
+  const un = Math.cos((inward * Math.PI) / 180);
+  const along = east * ue + north * un;
+  const across = Math.abs(east * un - north * ue);
+  return along >= GAP_SITE_KM && across <= opening.widthM / 2000 + GAP_SITE_KM;
 }
 
 /** A gap's push bearing: the Gaussian-weighted mean of its own inward bearing and its neighbours' (GAP_PUSH_SIGMA_KM). */
