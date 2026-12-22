@@ -1,8 +1,10 @@
+import { decodeRing } from "./atlas-overlays";
 import { planRoute, type BoatRoute, type RouteGap, type RouteShapes } from "./boat-route";
 import type { LatLon } from "./geometry";
 import { readIslands } from "./islands";
 import { readOpenings } from "./openings";
 import { allRims, CHANNEL_RIM_REACH_KM, nearestRimWithin, type RimRing } from "./rim";
+import { readRouteReefs } from "./rim-reefs";
 import { routeCurrent } from "./route-current-data";
 import type { RouteCurrent } from "./route-current";
 import { readPointDestination } from "./point-destination";
@@ -13,13 +15,14 @@ import type { Site } from "./types";
 
 /**
  * The shapes the boat route keeps to, from data/: OSM islands and Allen Coral Atlas lagoon reef tops and sand shallows
- * (blocked), the atoll outlines, and their ways through: reef-crest gaps (data/openings.json) and pass dive sites.
+ * (blocked), every other mapped reef top (data/rim-reefs.json, crossed only as a last resort; on a worker the action
+ * loads that file with readyWith), the atoll outlines, and their ways through: reef-crest gaps (data/openings.json) and pass dive sites.
  */
 
 /** How far either side of the outline point nearest a pass site its crossing counts as open, metres. */
 const PASS_OPEN_M = 150;
 
-let shapeCache: { blockers: RimRing[]; rims: RimRing[]; gaps: RouteGap[] } | null = null;
+let shapeCache: { blockers: RimRing[]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
 
 /** A planned route with the forecast current along it (null when that could not be read). */
 export type BoatTrip = BoatRoute & { current: RouteCurrent | null };
@@ -54,16 +57,18 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
     shapeCache = {
       blockers: [...readIslands().map((island) => island.ring), ...readShoals().map((shoal) => shoal.ring)],
       rims: [...allRims().values()],
+      reefs: readRouteReefs().map((rings) => rings.map(decodeRing)),
       // Only the gaps of the outlines the route reads: a flow-only outline's gaps open nothing here.
-      gaps: readOpenings().filter((opening) => allRims().has(opening.wayId)).map(({ lat, lon, widthM, reefFlatBridges }) => ({
+      gaps: readOpenings().filter((opening) => allRims().has(opening.wayId)).map(({ lat, lon, widthM, reefFlatBridges, rimLat, rimLon }) => ({
         lat,
         lon,
         widthM,
         shallow: reefFlatBridges === true,
+        ...(rimLat != null && rimLon != null ? { rim: { lat: rimLat, lon: rimLon } } : {}),
       })),
     };
   }
-  const { blockers, rims, gaps } = shapeCache;
+  const { blockers, rims, reefs, gaps } = shapeCache;
   // A pass dive site is a way through its outline even where the crest map shows no gap. The reach is the one the
   // forecast uses to tie a pass to its outline, so a pass the coarse outline puts inside the lagoon still opens it.
   // Only catalog passes: a diver's pick on an app-added pin never opens the reef to the route. A pin that shows another
@@ -74,5 +79,5 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
       const foot = nearestRimWithin(site, rims, CHANNEL_RIM_REACH_KM);
       return foot ? [{ lat: foot.lat, lon: foot.lon, widthM: PASS_OPEN_M * 2, shallow: false }] : [];
     });
-  return { blockers, rims, gaps: [...gaps, ...passes] };
+  return { blockers, rims, reefs, gaps: [...gaps, ...passes] };
 }

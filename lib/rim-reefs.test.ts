@@ -8,9 +8,10 @@ const RING = [7300000, 400000, 100, 0, 0, 100, -100, 0, 0, -100];
 
 describe("parseRimReefs", () => {
   it("keeps each outline's shapes, outer ring then pools", () => {
-    const reefs = parseRimReefs(JSON.stringify({ reefs: { "1": [[RING, RING]], "2": [] } }));
-    expect(reefs.get("1")).toEqual([[RING, RING]]);
-    expect(reefs.get("2")).toEqual([]);
+    const { byWay, others } = parseRimReefs(JSON.stringify({ reefs: { "1": [[RING, RING]], "2": [] }, others: [[RING]] }));
+    expect(byWay.get("1")).toEqual([[RING, RING]]);
+    expect(byWay.get("2")).toEqual([]);
+    expect(others).toEqual([[RING]]);
   });
 
   it("throws on anything else, so a corrupt file never passes for no reefs", () => {
