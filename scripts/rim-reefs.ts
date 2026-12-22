@@ -293,20 +293,31 @@ function lagoonReefs(outline: RimRing, zones: readonly Zone[], pins: readonly { 
     for (const cell of piece) if (square.every((step) => whole[cell + step])) near[cell] = 1;
     for (const cell of piece) if (!square.some((step) => near[cell + step])) thin[cell] = 1;
   }
-  // A dive site is water, whatever the map says of its pin: no wall within PIN_KM of one, nor of a bank within twice that
-  // (the flow layer walls every cell a bank's edge touches). Deep inside a wide reef (Fihal Faru) the hole is a pool, and filled.
-  for (const pin of pins) {
-    const [y, x] = [(pin.lat - south) / stepLat - 0.5, (pin.lon - west) / stepLon - 0.5];
-    const reach = Math.ceil((2 * PIN_KM) / LAGOON_CELL_KM);
-    for (let row = Math.max(0, Math.round(y) - reach); row <= Math.min(rows - 1, Math.round(y) + reach); row += 1) {
-      for (let column = Math.max(0, Math.round(x) - reach); column <= Math.min(columns - 1, Math.round(x) + reach); column += 1) {
-        const km = Math.hypot(row - y, column - x) * LAGOON_CELL_KM;
-        const cell = row * columns + column;
-        if (km <= PIN_KM) far[cell] = 0;
-        if (km <= 2 * PIN_KM) near[cell] = thin[cell] = 0;
+  // A dive site at a reef's edge is water: no wall within PIN_KM of its pin, nor of a bank within twice that (the flow
+  // layer walls every cell a bank's edge touches). A reef that would lose over half of itself so stays whole (Banana
+  // Reef): the water round it is near enough. Deep inside a wide reef (Fihal Faru) the hole is a pool, and filled.
+  const openRound = (grid: Uint8Array, radiusKm: number) => {
+    const round = new Uint8Array(grid.length);
+    const reach = Math.ceil(radiusKm / LAGOON_CELL_KM);
+    for (const pin of pins) {
+      const [y, x] = [(pin.lat - south) / stepLat - 0.5, (pin.lon - west) / stepLon - 0.5];
+      for (let row = Math.max(0, Math.round(y) - reach); row <= Math.min(rows - 1, Math.round(y) + reach); row += 1) {
+        for (let column = Math.max(0, Math.round(x) - reach); column <= Math.min(columns - 1, Math.round(x) + reach); column += 1) {
+          if (Math.hypot(row - y, column - x) * LAGOON_CELL_KM <= radiusKm) round[row * columns + column] = 1;
+        }
       }
     }
-  }
+    const seen = new Uint8Array(grid.length);
+    for (let start = 0; start < grid.length; start += 1) {
+      if (!round[start] || !grid[start] || seen[start]) continue;
+      const piece = pieceAt(grid, seen, start);
+      const lost = piece.filter((cell) => round[cell]);
+      if (lost.length <= piece.length / 2) for (const cell of lost) grid[cell] = 0;
+    }
+  };
+  openRound(far, PIN_KM);
+  openRound(near, 2 * PIN_KM);
+  openRound(thin, 2 * PIN_KM);
   /** The outer edge of each piece of `minAreaM2` or more as a ring. */
   const trace = (grid: Uint8Array, minAreaM2: number): [number, number][][] => {
     const found: [number, number][][] = [];
