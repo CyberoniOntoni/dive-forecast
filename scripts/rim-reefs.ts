@@ -5,6 +5,7 @@ import { parseRimReefs } from "../lib/rim-reefs";
 import { flowLayerRims, padBox, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimEdgeKm, ringBox, type RimRing } from "../lib/rim";
 import { readShoals } from "../lib/shoals";
 import { clipRing } from "../lib/ring-clip";
+import { readCatalog } from "../lib/store";
 import { readClosedGaps } from "./closed-gaps";
 
 /**
@@ -45,6 +46,10 @@ const LAGOON_CELL_KM = 0.05;
 const BANK_KM = 0.3;
 /** Grid cells taken off a bank all round (100 m): the flow layer marks every 200 m cell a reef top's edge touches, half a cell too many. */
 const BANK_TRIM_CELLS = 2;
+/** Slope taken off a lagoon reef's outside, grid cells (100 m): the water runs there, and divers dive it. */
+const SLOPE_CELLS = 2;
+/** Half the diagonal of a 200 m cell and a little, km (lagoonReefs). */
+const PIN_KM = 0.15;
 const NEAR = 1;
 const FAR = 2;
 const LAGOON_MIN_AREA_M2 = 20000;
@@ -57,6 +62,9 @@ const ROUTE_TOLERANCE_DEG = 0.0002;
 const ROUTE_MIN_AREA_M2 = 1000;
 /** Pools inside a reef top are kept from this size (half a 200 m cell), so the flow layer leaves them water. */
 const MIN_HOLE_M2 = 20000;
+
+/** One Atlas zone: its outer ring, then its holes, and whether it is a reef top (KINDS). */
+type Zone = { rings: [number, number][][]; top: boolean };
 
 function main(): void {
   const overlay = ATLAS_OVERLAYS.reefZones;
@@ -92,13 +100,13 @@ function main(): void {
     }
   };
   // Every zone's shape, for the reefs in the lagoons (lagoonReefs).
-  const zones: [number, number][][][] = [];
+  const zones: Zone[] = [];
   for (const file of fs.readdirSync(dir)) {
     if (file === "index.json") continue;
     const tile = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as [number, ...number[][]][];
     for (const [classIndex, outer, ...holes] of tile) {
       addClosed(outer, holes, KINDS.has(overlay.classes[classIndex].name));
-      zones.push([outer, ...holes].map((flat) => decodeRing(flat).map(([lat, lon]) => [lat, lon])));
+      zones.push({ rings: [outer, ...holes].map((flat) => decodeRing(flat)), top: KINDS.has(overlay.classes[classIndex].name) });
       if (!KINDS.has(overlay.classes[classIndex].name)) continue;
       const ring = decodeRing(outer);
       if (ring.length < 4) continue;
@@ -141,10 +149,11 @@ function main(): void {
     }
     for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
   }
+  const pins = readCatalog().sites;
   const lagoon = new Map<string, number[][][]>();
   const banks = new Map<string, number[][][]>();
   for (const rim of rims) {
-    const found = lagoonReefs(rim.ring, zones);
+    const found = lagoonReefs(rim.ring, zones, pins);
     for (const [map, rings] of [[lagoon, found.reefs], [banks, found.banks]] as const) {
       points += rings.reduce((sum, ring) => sum + ring.length, 0);
       if (rings.length > 0) map.set(rim.wayId, rings.map((ring) => [encodeRing(ring)]));
@@ -176,10 +185,10 @@ function poolsOf(holes: readonly number[][], tolerance: number): [number, number
 /**
  * The patch and ring reefs more than RIM_KM inside an outline, as [lon, lat] rings: every Atlas zone together, since
  * crest and flats alone leave a ring reef in pieces, drawn on a LAGOON_CELL_KM grid and each piece's outer edge walked. A ring
- * reef's own pool is no way through, so it is filled. `banks` are the pieces reaching within BANK_KM of that line, most
- * of them the inner part of a rim reef over RIM_KM thick: a gap's passage has to cut those as it cuts the rim.
+ * reef's own pool is no way through, so it is filled. The slope round its outside is left to the water, and so are the dive sites at its edge. `banks`
+ * are the pieces reaching within BANK_KM of that line, most of them the inner part of a rim reef over RIM_KM thick: a gap's passage has to cut those as it cuts the rim.
  */
-function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): { reefs: [number, number][][]; banks: [number, number][][] } {
+function lagoonReefs(outline: RimRing, zones: readonly Zone[], pins: readonly { lat: number; lon: number }[]): { reefs: [number, number][][]; banks: [number, number][][] } {
   const box = ringBox(outline);
   const stepLat = LAGOON_CELL_KM / KM_PER_DEG_LAT;
   const stepLon = LAGOON_CELL_KM / (KM_PER_DEG_LON * Math.cos((((box.south + box.north) / 2) * Math.PI) / 180));
@@ -189,7 +198,9 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
   const rows = Math.ceil((box.north - south) / stepLat) + 2;
   const columns = Math.ceil((box.east - west) / stepLon) + 2;
   const mask = new Uint8Array(rows * columns);
-  for (const shape of zones) {
+  // Which of its cells are reef crest or flat, not slope or lagoon.
+  const tops = new Uint8Array(rows * columns);
+  for (const { rings: shape, top } of zones) {
     const [outer] = shape;
     if (!outer.some(([lat, lon]) => lat >= box.south && lat <= box.north && lon >= box.west && lon <= box.east)) continue;
     let [low, high] = [Infinity, -Infinity];
@@ -207,7 +218,10 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
       for (let pair = 0; pair + 1 < cross.length; pair += 2) {
         const from = Math.max(1, Math.ceil((cross[pair] - west) / stepLon - 0.5));
         const to = Math.min(columns - 2, Math.ceil((cross[pair + 1] - west) / stepLon - 0.5) - 1);
-        for (let column = from; column <= to; column += 1) mask[row * columns + column] = 1;
+        for (let column = from; column <= to; column += 1) {
+          mask[row * columns + column] = 1;
+          if (top) tops[row * columns + column] = 1;
+        }
       }
     }
   }
@@ -255,11 +269,21 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
   const near = new Uint8Array(mask.length);
   const thin = new Uint8Array(mask.length);
   const sorted = new Uint8Array(mask.length);
+  /** Takes the slope off a lagoon reef: up to SLOPE_CELLS in from the water, as far as no crest or flat is mapped. */
+  const peel = (piece: number[]) => {
+    for (let round = 0; round < SLOPE_CELLS; round += 1) {
+      const edge = piece.filter((cell) => far[cell] && !tops[cell] && [1, -1, columns, -columns].some((step) => !far[cell + step]));
+      for (const cell of edge) far[cell] = 0;
+    }
+  };
   for (let start = 0; start < mask.length; start += 1) {
     if (!mask[start] || sorted[start]) continue;
     const piece = pieceAt(mask, sorted, start);
     if (!piece.some((cell) => mask[cell] === NEAR)) {
+      // Too small to keep, before its slope goes.
+      if (piece.length * LAGOON_CELL_KM * LAGOON_CELL_KM * 1e6 < LAGOON_MIN_AREA_M2) continue;
       for (const cell of piece) far[cell] = 1;
+      peel(piece);
       continue;
     }
     const square: number[] = [];
@@ -268,6 +292,20 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
     }
     for (const cell of piece) if (square.every((step) => whole[cell + step])) near[cell] = 1;
     for (const cell of piece) if (!square.some((step) => near[cell + step])) thin[cell] = 1;
+  }
+  // A dive site is water, whatever the map says of its pin: no wall within PIN_KM of one, nor of a bank within twice that
+  // (the flow layer walls every cell a bank's edge touches). Deep inside a wide reef (Fihal Faru) the hole is a pool, and filled.
+  for (const pin of pins) {
+    const [y, x] = [(pin.lat - south) / stepLat - 0.5, (pin.lon - west) / stepLon - 0.5];
+    const reach = Math.ceil((2 * PIN_KM) / LAGOON_CELL_KM);
+    for (let row = Math.max(0, Math.round(y) - reach); row <= Math.min(rows - 1, Math.round(y) + reach); row += 1) {
+      for (let column = Math.max(0, Math.round(x) - reach); column <= Math.min(columns - 1, Math.round(x) + reach); column += 1) {
+        const km = Math.hypot(row - y, column - x) * LAGOON_CELL_KM;
+        const cell = row * columns + column;
+        if (km <= PIN_KM) far[cell] = 0;
+        if (km <= 2 * PIN_KM) near[cell] = thin[cell] = 0;
+      }
+    }
   }
   /** The outer edge of each piece of `minAreaM2` or more as a ring. */
   const trace = (grid: Uint8Array, minAreaM2: number): [number, number][][] => {
@@ -299,7 +337,7 @@ function lagoonReefs(outline: RimRing, zones: readonly [number, number][][][]): 
     return found;
   };
   // A trimmed bank is smaller than its reef, so all of what is left of it is kept.
-  return { reefs: trace(far, LAGOON_MIN_AREA_M2), banks: [...trace(near, 0), ...trace(thin, LAGOON_MIN_AREA_M2)] };
+  return { reefs: trace(far, MIN_AREA_M2), banks: [...trace(near, 0), ...trace(thin, LAGOON_MIN_AREA_M2)] };
 }
 
 main();
