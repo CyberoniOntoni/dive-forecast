@@ -394,15 +394,10 @@ export function opensThrough(mouth: { lat: number; lon: number; widthM: number }
   };
   let deepest = 0;
   for (const at of depths) if (at != null && at > deepest) deepest = at;
-  // In an arm narrower than the walk is deep the goal is its middle, or where land or reef fills that, the deepest water
-  // beside it. Water under half as deep is the strip a reef leaves along the outline, no way in.
-  let water = deepest / 2;
-  if (deepest - THROUGH_CELL_KM < inKm) {
-    depths.forEach((at, key) => {
-      if (at != null && at > water && depthOf(key % size, Math.floor(key / size)) != null) water = at;
-    });
-  }
-  const goalKm = deepest - THROUGH_CELL_KM < inKm ? Math.max(water - THROUGH_CELL_KM, deepest / 2) : inKm;
+  // An arm of the atoll nowhere THROUGH_IN_KM deep is open once water gets halfway to its middle: land may fill the
+  // middle, and a reef right across the mouth leaves only a strip along the outline. Anywhere else water has to get all
+  // the way, or a blind cove in the reef would pass (Laamu, 2.110 N).
+  const goalKm = deepest - THROUGH_CELL_KM < THROUGH_IN_KM ? deepest / 2 : Math.min(inKm, deepest - THROUGH_CELL_KM);
   const seen = new Set<number>();
   const queue: [number, number][] = [];
   for (let row = 0; row < size; row += 1) {

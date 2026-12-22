@@ -201,10 +201,19 @@ describe("opensThrough", () => {
     expect(opensThrough({ ...mouth, widthM: 500 }, arm, flat([3.95, 73.597, 4.05, 73.599]))).toBe(false);
   });
 
+  it("is closed at a blind cove in the reef, for a mouth that lies deep inside a narrow part", () => {
+    // 2.5 km across, the mouth 1.14 km in, and water only to 0.67 km.
+    const part = box(3.9, 73.6 - 2.5 / 111.05, 4.1, 73.6);
+    const deep = { ...mouth, lon: 73.6 - 1.14 / 111.05, widthM: 230 };
+    expect(opensThrough(deep, part, flat([3.95, 73.6 - 1.0 / 111.05, 4.05, 73.6 - 0.67 / 111.05]))).toBe(false);
+  });
+
   it("is open past an island down the middle of a narrow arm, and closed where reef fills the arm", () => {
     const arm = box(3.9, 73.6 - 1.2 / 111.05, 4.1, 73.6);
     const strip = (from: number, to: number) => flat([3.98, 73.6 - to / 111.05, 4.02, 73.6 - from / 111.05]);
     expect(opensThrough({ ...mouth, widthM: 500 }, arm, strip(0.5, 0.7))).toBe(true);
+    // A wide mouth, with water on the island's far side that it does not reach.
+    expect(opensThrough({ ...mouth, widthM: 1600 }, arm, strip(0.35, 0.75))).toBe(true);
     // Water only in the 0.15 km between the outline and the reef.
     expect(opensThrough({ ...mouth, widthM: 500 }, arm, strip(0.15, 1.2))).toBe(false);
   });
