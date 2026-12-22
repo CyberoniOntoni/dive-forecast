@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forecastSite,
   addReport,
   addReportAction,
   addReviewPhoto,
@@ -660,6 +661,18 @@ describe("addReport guards", () => {
   it("saves when the report was filed", async () => {
     const report = await addReport({ siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" });
     expect(Date.parse(report.filedAt ?? "")).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it("refuses one diver's dive reported again at another dive site in the same reef opening", async () => {
+    const dive = { siteId: "furana-thila", time: "2026-09-27T08:00", direction: "incoming", strength: "mild" };
+    await addReport(dive);
+    await expect(addReport({ ...dive, siteId: "furana-north", time: "2026-09-27T09:00" })).rejects.toThrow("You already reported this dive at Furana Thila.");
+    await expect(addReport({ ...dive, siteId: "furana-south", time: "2026-09-27T09:00" })).resolves.toBeTruthy();
+  });
+
+  it("names the channel site a pin follows, and says nothing of the opening to the others in it", async () => {
+    expect((await forecastSite("kondey-coral-garden")).siteNote).toContain("Kondey");
+    expect((await forecastSite("hp-reef")).siteNote).toBeNull();
   });
 
   it("refuses the same report filed again, but not a different one", async () => {

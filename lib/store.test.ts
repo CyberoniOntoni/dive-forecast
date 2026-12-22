@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readStore, saveRating, setStoreDir, setStorePath } from "./store";
+import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readCatalog, readStore, saveRating, setStoreDir, setStorePath } from "./store";
 import { UNSEEDED_ATOLL_ID, type Report, type Site } from "./types";
 
 // The store under test lives in a fresh temp dir per test, never in data/ (CLAUDE.md § Tests layout).
@@ -65,6 +65,19 @@ describe("forecastReportsForFlow", () => {
     const pin = { ...sampleSite("pin"), sourceUrl: "user", flowFromSiteId: "channel" };
     const list = [...sites, pin];
     expect(forecastReportsForFlows(list, sites)).toEqual(list.map((site) => forecastReportsForFlow(site, sites)));
+  });
+
+  it("teaches one forecast with the reports at every dive site in one reef opening, a pin added in the app included", async () => {
+    const catalog = readCatalog();
+    const inGap = (id: string) => catalog.sites.find((site) => site.id === id)!;
+    const thila = inGap("furana-thila");
+    // Two pins of one wide opening, one in the next opening, and an app pin beside the first.
+    await addUserSite({ ...thila, id: "app-pin", name: "App Kandu", lat: thila.lat + 0.0005, sourceUrl: "user", diverSiteType: "pass" });
+    const reports = { a: "furana-thila", b: "furana-north", c: "furana-south", d: "app-pin" };
+    for (const [id, siteId] of Object.entries(reports)) await addReport({ ...sampleReport(id), siteId });
+    const list = [thila, inGap("furana-north"), inGap("furana-south"), findSite("app-pin")!];
+    const taught = forecastReportsForFlows(list, catalog.sites).map((own) => own.map((report) => report.id).sort());
+    expect(taught).toEqual([["a", "b", "d"], ["a", "b", "d"], ["c"], ["a", "b", "d"]]);
   });
 });
 

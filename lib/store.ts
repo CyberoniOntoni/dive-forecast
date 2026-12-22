@@ -249,7 +249,8 @@ export function forecastReportsForFlow(site: Site, sites: readonly Site[]): Repo
 export function forecastReportsForFlows(list: readonly Site[], sites: readonly Site[]): Report[][] {
   const counted = countedReports(readStore());
   if (counted.length === 0) return list.map(() => []);
-  const byId = new Map(sites.map((site) => [site.id, site]));
+  // Pins added in the app too: a report at one in a channel is of that channel, though the pin itself adds none.
+  const byId = new Map([...listMergedSites(), ...sites, ...list].map((site) => [site.id, site]));
   const keys = new Map<string, string>();
   const keyOf = (siteId: string, site: Site | undefined): string => {
     let key = keys.get(siteId);

@@ -165,11 +165,11 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
     let pending = (ring.pending ?? 0) > 0;
     const rim = rimForAtoll(canonical);
     // Every channel round the outline, each as its own forecast reads it: its own series, shared drift and push.
-    const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
     const headTau = canonical.flowOnly ? Infinity : undefined;
     const channelOpenings = (
       await Promise.all(
         outlineChannels(atoll, mates).map(async ({ site, deg, channel }) => {
+          const outside = fallbackPoint(site, atoll);
           // A channel whose last fetch failed is not waited on again (skipFailed), as with drift lenders: with every
           // channel round a shared outline (about 80 at Ari) a page in an outage would otherwise wait on each.
           const marine = await siteMarineHours(site.lat, site.lon, deg, outside.lat, outside.lon, {
@@ -328,6 +328,15 @@ type CheckedMarine =
     }
   | { ok: false; bearing: number | null; bearingSource: BearingSource | null };
 
+/**
+ * The ocean point a channel falls back on when its own series cannot be fetched: of the atolls drawn on its outline,
+ * the nearest one's, so a channel reads the same series whichever of them asks (its dive sites, the lagoon, the map).
+ */
+function fallbackPoint(site: Pick<Site, "lat" | "lon">, atoll: Atoll): { lat: number; lon: number } {
+  const points = outlineAtolls(atoll).map((owner) => ({ lat: owner.oceanLat, lon: owner.oceanLon }));
+  return points.reduce((best, point) => (distanceKm(point, site) < distanceKm(best, site) ? point : best));
+}
+
 /** Inward bearing and marine fetch. No cache is not ok. A stale series still has hours. A missing atoll has no bearing. */
 async function checkedMarine(
   site: Site,
@@ -339,7 +348,8 @@ async function checkedMarine(
 
   const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
   const { deg: bearing, source: bearingSource } = resolveBearing(site, mates, outside, rimForAtoll(atoll));
-  const marine = await siteMarineHours(site.lat, site.lon, bearing, outside.lat, outside.lon, {
+  const fallback = crossesRim(site, mates) ? fallbackPoint(site, atoll) : outside;
+  const marine = await siteMarineHours(site.lat, site.lon, bearing, fallback.lat, fallback.lon, {
     ...options,
     seawardKm: seawardKmFor(site.id),
   });

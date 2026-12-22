@@ -162,7 +162,8 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
     readChannels()
       .filter((channel) => channel.wayId === wayId)
       .map(async (channel) => {
-        const loaded = await loadSite(channelSite(channel, first.id), sites, first, [], options);
+        // The lagoon's openings just asked for the same points: one that failed there is not waited on again.
+        const loaded = await loadSite(channelSite(channel, first.id), sites, first, [], { ...options, skipFailed: true });
         return loaded.bearing == null ? null : { channel, inwardDeg: loaded.bearing, hours: loaded.hours };
       }),
   );

@@ -7,9 +7,9 @@ import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
 import { flowKey } from "./channels";
-import { flowLeadOf, followNote, siteNoteFor } from "./site-type";
+import { flowLeadOf, followNote, followTarget, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
-import { alongHeadingFor, flowSite, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
+import { alongHeadingFor, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
 import { flowOutlineShapes, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
@@ -566,7 +566,7 @@ export async function forecastSite(siteId: string): Promise<SiteForecast> {
     loadOffshore(atoll).catch(() => undefined),
   ]);
   const sea = seaStateFor(site, catalog.sites, atoll, loaded, offshore);
-  const followed = flowSite(site, catalog.sites);
+  const followed = followTarget(site, catalog.sites);
   return {
     seaState: sea.hours,
     seaStale: sea.stale,
@@ -580,7 +580,7 @@ export async function forecastSite(siteId: string): Promise<SiteForecast> {
     siteType: loaded.siteType,
     forecastRoute: loaded.forecastRoute,
     alongHeadingDeg: loaded.alongHeadingDeg,
-    siteNote: followed === site ? siteNoteFor(loaded.siteType, loaded.forecastRoute) : followNote(followed.name),
+    siteNote: followed ? followNote(followed.name) : siteNoteFor(loaded.siteType, loaded.forecastRoute),
     fetchedAt: loaded.fetchedAt,
   };
 }

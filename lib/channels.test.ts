@@ -124,6 +124,17 @@ describe("the forecast of a channel", () => {
     expect(await openings(fewer)).toEqual(await openings(sites));
   });
 
+  it("falls back on one ocean point whichever of the atolls on its outline asks (Ari)", async () => {
+    const [north, south] = ["north-ari", "south-ari"].map((id) => atolls.find((atoll) => atoll.id === id)!);
+    const channel = readChannels().find((item) => item.atollIds.includes("north-ari") && item.lat < 3.6)!;
+    const fallback = async (atoll: typeof north) => {
+      vi.mocked(Marine.siteMarineHours).mockClear();
+      await loadSite(channelSite(channel, atoll.id), sites, atoll, []);
+      return vi.mocked(Marine.siteMarineHours).mock.calls[0].slice(3, 5);
+    };
+    expect(await fallback(north)).toEqual(await fallback(south));
+  });
+
   it("keeps a curved channel's outgoing heading, told at its pin (HP Reef)", async () => {
     const hp = site("hp-reef");
     expect(hp.outgoingBearingDeg).toBeDefined();
