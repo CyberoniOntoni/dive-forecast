@@ -1,4 +1,6 @@
+import { decodeRing } from "./atlas-overlays";
 import { readDataFileIfPresent } from "./data-files";
+import type { RimRing } from "./rim";
 
 /**
  * The reef tops along each atoll's rim (data/rim-reefs.json, from the Allen Coral Atlas reef zones; npm run
@@ -12,16 +14,26 @@ let loaded: RimReefs | null = null;
 type ReefShape = number[][];
 type RimReefs = {
   byWay: Map<string, ReefShape[]>;
+  /** Reef tops inside each outline, too far in to be rim. Only the flow layer reads them. */
+  lagoon: Map<string, ReefShape[]>;
   /** Reef tops in neither the lists above nor data/shoals.json. Only the boat route reads them. */
   others: ReefShape[];
 };
+
+/**
+ * The patch and ring reefs in an outline's lagoon as solid [lat, lon] rings. The flow layer takes them as it takes
+ * islands: water goes round each, and through any passage between two of them.
+ */
+export function readLagoonReefs(wayId: string): RimRing[] {
+  return (load().lagoon.get(wayId) ?? []).map((shape) => decodeRing(shape[0]));
+}
 
 /** Every outline's reef tops. A missing file means none (the flow layer then walls the whole outline, as before). */
 export function readRimReefs(): Map<string, ReefShape[]> {
   return load().byWay;
 }
 
-/** Every reef top in the file, along an outline or not: what the boat route keeps off besides the shoals. */
+/** The rim's reef tops and `others`, along an outline or not (`lagoon` repeats the shoals): what the boat route keeps off besides the shoals. */
 export function readRouteReefs(): ReefShape[] {
   const { byWay, others } = load();
   return [...[...byWay.values()].flat(), ...others];
@@ -30,17 +42,21 @@ export function readRouteReefs(): ReefShape[] {
 function load(): RimReefs {
   if (loaded) return loaded;
   const text = readDataFileIfPresent("rim-reefs.json");
-  loaded = text === null ? { byWay: new Map(), others: [] } : parseRimReefs(text);
+  loaded = text === null ? { byWay: new Map(), lagoon: new Map(), others: [] } : parseRimReefs(text);
   return loaded;
 }
 
 /** The reef tops in a rim-reefs file's text. Each ring is a flat list of an even number of whole numbers. */
 export function parseRimReefs(text: string): RimReefs {
   const parsed: unknown = JSON.parse(text);
-  const { reefs, others = [] } = (typeof parsed === "object" && parsed !== null ? parsed : {}) as { reefs?: unknown; others?: unknown };
-  if (typeof reefs !== "object" || reefs === null || Array.isArray(reefs)) throw new Error("rim-reefs.json: reefs is not a map");
+  const { reefs, lagoon = {}, others = [] } = (typeof parsed === "object" && parsed !== null ? parsed : {}) as { reefs?: unknown; lagoon?: unknown; others?: unknown };
+  const byOutline = (name: string, value: unknown) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`rim-reefs.json: ${name} is not a map`);
+    return new Map(Object.entries(value).map(([wayId, list]) => [wayId, checkShapes(wayId, list)]));
+  };
   return {
-    byWay: new Map(Object.entries(reefs).map(([wayId, list]) => [wayId, checkShapes(wayId, list)])),
+    byWay: byOutline("reefs", reefs),
+    lagoon: byOutline("lagoon", lagoon),
     others: checkShapes("others", others),
   };
 }

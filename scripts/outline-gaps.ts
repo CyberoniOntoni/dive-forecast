@@ -95,7 +95,7 @@ function main(): void {
     : [];
   // Places every mapped Atlas zone together closes, checked by eye (data/sources/closed-gaps.json): no gap has its middle
   // in one.
-  const closedBoxes = readClosedGaps(ROOT);
+  const closedBoxes = readClosedGaps(ROOT).closed;
   const inClosed = (gap: { lat: number; lon: number }, wayId: string) =>
     closedBoxes.some((box) => box.wayId === wayId && gap.lat >= box.south && gap.lat <= box.north && gap.lon >= box.west && gap.lon <= box.east);
   const traced = new ReefIndex(tracedRings[0]?.[0][0] ?? 4);
