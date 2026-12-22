@@ -110,6 +110,8 @@ export type ReefOpening = {
   wayId: string;
   atollIds: string[];
   reefFlatBridges?: boolean;
+  /** A cut measured by hand on satellite imagery (data/sources/hand-traced-gaps.json): about 50 m off in place, 30 m in width. */
+  handTraced?: boolean;
   /**
    * Where a hand-traced cut meets its outline: the outline's point nearest the cut's middle, which lies on the reef, up
    * to 1 km inside it. The sea state, which tests where a ray crosses the outline, reads the mouth here.
@@ -172,6 +174,7 @@ export function parseOpenings(text: string): ReefOpening[] {
       wayId: opening.wayId as string,
       atollIds: [...(opening.atollIds as string[])],
       reefFlatBridges: opening.reefFlatBridges === true,
+      ...(opening.handTraced === true ? { handTraced: true } : {}),
       ...(opening.rimLat != null ? { rimLat: opening.rimLat as number, rimLon: opening.rimLon as number } : {}),
     };
   });
