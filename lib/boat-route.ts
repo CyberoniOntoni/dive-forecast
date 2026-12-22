@@ -56,8 +56,8 @@ const MARGIN_COST = 0.6;
 const ENDPOINT_COST = 4;
 /** Extra cost of a cell wholly on a rim reef top: a way round up to about this many times as long is taken instead. */
 const REEF_COST = 60;
-/** This much reef on a path counts as crossing it; less is a clipped corner or a sliver the map leaves in a cut. */
-const REEF_CROSSED_M = 100;
+/** This much reef on a path counts as crossing it; less is a clipped corner. */
+const REEF_CROSSED_M = 25;
 /** Rows a cell is split into to measure how much of it is reef, so a cut narrower than a cell still shows. */
 const REEF_ROWS = 4;
 
@@ -90,15 +90,22 @@ export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRo
     const found = searchWater(from, to, shapes, padKm);
     if (!found) continue;
     if (!best || found.costKm < best.costKm) best = found;
-    // A path over reef is not settled for until the wider water has been searched for a way round it.
-    if (found.reefM < REEF_CROSSED_M) break;
+    // A path over reef is not settled for while a way round through wider water could still cost less.
+    if (found.reefM < REEF_CROSSED_M || found.costKm <= shortestOutsideKm(from, to, padKm)) break;
   }
   const directKm = distanceKm(from, to);
   if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm };
   return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm };
 }
 
-type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number; /** Reef crossed away from both ends. */ reefM: number };
+/** The length of the shortest line from one end to the other that leaves the water within padKm of the box round them. */
+function shortestOutsideKm(from: LatLon, to: LatLon, padKm: number): number {
+  const northKm = Math.abs(from.lat - to.lat) * KM_PER_DEG_LAT;
+  const eastKm = Math.abs(from.lon - to.lon) * KM_PER_DEG_LON * Math.cos((((from.lat + to.lat) / 2) * Math.PI) / 180);
+  return Math.min(Math.hypot(eastKm, northKm + 2 * padKm), Math.hypot(northKm, eastKm + 2 * padKm));
+}
+
+type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number; /** Reef crossed. */ reefM: number };
 
 /** The cheapest path through the water within padKm of the two ends, or null when there is none. */
 function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): PathFound | null {
@@ -107,12 +114,7 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   if (!found) return null;
   const { cells, cost } = found;
   let reef = 0;
-  for (let index = 1; index < cells.length; index += 1) {
-    const [lat, lon] = cellLatLon(grid, cells[index]);
-    // An end on its reef has reef to cross whichever way the boat comes.
-    if ([from, to].some((end) => distanceKm(end, { lat, lon }) * 1000 <= ENDPOINT_FREE_M)) continue;
-    reef += reefOnStep(grid, cells[index - 1], cells[index]);
-  }
+  for (let index = 1; index < cells.length; index += 1) reef += reefOnStep(grid, cells[index - 1], cells[index]);
   const points: [number, number][] = pullStraight(grid, cells).map((cell) => cellLatLon(grid, cell));
   points[0] = [from.lat, from.lon];
   points[points.length - 1] = [to.lat, to.lon];

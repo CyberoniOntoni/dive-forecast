@@ -149,6 +149,14 @@ describe("planRoute", () => {
     expect(crosses(route.points, reef)).toBe(false);
   });
 
+  it("looks past the near water for a way round a reef right beside both ends", () => {
+    // A wall 9 km tall and 250 m thick, the ends 200 m off it: the way round is past the first search's 3 km.
+    const wall = box(4.0, 73.45, 4.081, 73.45225);
+    const route = planRoute({ lat: 4.045, lon: 73.4482 }, { lat: 4.045, lon: 73.45405 }, { ...NONE, reefs: [[wall]] });
+    expect(route.routed).toBe(true);
+    expect(crosses(route.points, wall)).toBe(false);
+  });
+
   it("opens the outline where a gap whose middle lies inside it meets it", () => {
     const inner = { lat: 4.05, lon: 73.492, widthM: 200, shallow: false };
     const from = { lat: 4.05, lon: 73.51 };
