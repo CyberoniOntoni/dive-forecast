@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { decodeRing } from "./atlas-overlays";
 import { planLeg } from "./boat-route-data";
-import { pointInRing } from "./rim";
+import { pointInRing, ringBox } from "./rim";
 import { readRimReefs } from "./rim-reefs";
 import { readCatalog } from "./store";
 
 describe("boat route on the real reefs", () => {
   it("crosses a narrow traced cut and a pass between dive sites without going over mapped reef", () => {
-    const reefs = [...readRimReefs().values()].flatMap((shapes) => shapes.map((rings) => rings.map(decodeRing)));
+    const reefs = [...readRimReefs().values()].flatMap((shapes) => shapes.map((rings) => rings.map(decodeRing))).map((rings) => ({ rings, box: ringBox(rings[0]) }));
     const onReef = (lat: number, lon: number) =>
-      reefs.some((rings) => pointInRing(lat, lon, rings[0]) && !rings.slice(1).some((pool) => pointInRing(lat, lon, pool)));
+      reefs.some(({ rings, box }) => lat > box.south && lat < box.north && lon > box.west && lon < box.east && pointInRing(lat, lon, rings[0]) && !rings.slice(1).some((pool) => pointInRing(lat, lon, pool)));
     const sites = readCatalog().sites;
     const site = (id: string) => sites.find((item) => item.id === id)!;
     const legs = [
       // A 160 m cut in Vaavu, from the sea to the lagoon.
       [{ lat: 3.5812, lon: 73.5094 }, { lat: 3.5812, lon: 73.5022 }],
+      // The clear way round lies past the first search's 3 km of water.
+      [{ lat: 2.721, lon: 72.8492 }, { lat: 2.7129, lon: 72.8266 }],
       [site("fotteyo-kandu"), site("miyaru-kandu")],
       [site("lankan-caves"), site("banana-reef")],
     ];

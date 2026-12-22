@@ -126,6 +126,16 @@ describe("planRoute", () => {
     expect(inNotch).toBe(true);
   });
 
+  it("goes to a clear gap past the near water rather than over the reef in a near one", () => {
+    // Outline 44 km tall; the near gap is closed by 550 m of reef, the clear one is 9 km north, past the first search.
+    const tall = box(3.9, 73.4, 4.3, 73.5);
+    const reef = box(4.04, 73.495, 4.06, 73.5);
+    const clear = { lat: 4.13, lon: 73.5, widthM: 400, shallow: false };
+    const route = planRoute({ lat: 4.05, lon: 73.51 }, { lat: 4.05, lon: 73.485 }, { ...NONE, rims: [tall], reefs: [[reef]], gaps: [EAST_GAP, clear] });
+    expect(route.gaps).toEqual([clear]);
+    expect(crosses(route.points, reef)).toBe(false);
+  });
+
   it("opens the outline where a gap whose middle lies inside it meets it", () => {
     const inner = { lat: 4.05, lon: 73.492, widthM: 200, shallow: false };
     const from = { lat: 4.05, lon: 73.51 };

@@ -45,7 +45,7 @@ export type BoatRoute = {
 /** Grid cell edge, metres. Grown for long routes so the grid stays under MAX_CELLS. */
 const CELL_M = 50;
 const MAX_CELLS = 2_000_000;
-/** The searches tried in turn until one finds a path: the water round the two ends it may use, km. */
+/** The searches tried in turn until one finds a path that crosses no reef: the water round the two ends it may use, km. */
 const ATTEMPTS = [{ padKm: 3 }, { padKm: 12 }] as const;
 /** Within this of either end the route may cross shapes: a thila pin sits on its reef, a boat may lie alongside an island. */
 const ENDPOINT_FREE_M = 300;
@@ -56,6 +56,8 @@ const MARGIN_COST = 0.6;
 const ENDPOINT_COST = 4;
 /** Extra cost of a cell wholly on a rim reef top: a way round up to about this many times as long is taken instead. */
 const REEF_COST = 60;
+/** This much reef on a path counts as crossing it; less is a clipped corner or a sliver the map leaves in a cut. */
+const REEF_CROSSED_M = 100;
 /** Rows a cell is split into to measure how much of it is reef, so a cut narrower than a cell still shows. */
 const REEF_ROWS = 4;
 
@@ -83,10 +85,18 @@ type Grid = {
 
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   const directKm = distanceKm(from, to);
+  let best: { grid: Grid; cells: number[]; costKm: number } | null = null;
   for (const { padKm } of ATTEMPTS) {
     const grid = buildGrid(from, to, shapes, padKm);
-    const cells = findPath(grid, from, to);
-    if (!cells) continue;
+    const found = findPath(grid, from, to);
+    if (!found) continue;
+    const costKm = found.cost * grid.cellKm;
+    if (!best || costKm < best.costKm) best = { grid, cells: found.cells, costKm };
+    // A path over reef is not settled for until the wider water has been searched for a way round it.
+    if (found.cells.reduce((sum, cell) => sum + grid.reef[cell], 0) * grid.cellKm * 1000 < REEF_CROSSED_M) break;
+  }
+  if (best) {
+    const { grid, cells } = best;
     const pulled = pullStraight(grid, cells);
     const points: [number, number][] = pulled.map((cell) => cellLatLon(grid, cell));
     points[0] = [from.lat, from.lon];
@@ -372,7 +382,7 @@ const NEIGHBOURS: readonly [number, number, number][] = [
 ];
 
 /** A* over the grid, 8 neighbours, no corner cutting past a blocked cell. Null when the goal is walled off. */
-function findPath(grid: Grid, from: LatLon, to: LatLon): number[] | null {
+function findPath(grid: Grid, from: LatLon, to: LatLon): { cells: number[]; cost: number } | null {
   const { width, height, flags, extra, reef } = grid;
   const start = cellAt(grid, from);
   const goal = cellAt(grid, to);
@@ -387,7 +397,7 @@ function findPath(grid: Grid, from: LatLon, to: LatLon): number[] | null {
   while (heap.size > 0) {
     const cell = heap.pop();
     if (closed[cell]) continue;
-    if (cell === goal) return walkBack(came, goal);
+    if (cell === goal) return { cells: walkBack(came, goal), cost: cost[goal] };
     closed[cell] = 1;
     const x = cell % width;
     const y = Math.floor(cell / width);
