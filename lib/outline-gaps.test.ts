@@ -185,4 +185,19 @@ describe("opensThrough", () => {
     expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0077, 73.6], [4.0087, 73.594, 4.05, 73.6]))).toBe(false);
     expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0, 73.6], [4.0001, 73.594, 4.05, 73.6]))).toBe(false);
   });
+
+  it("asks for a way past a mouth that lies deep inside the outline", () => {
+    // 1.05 km in, with unbroken reef from 0.9 to 1.2 km.
+    const deep = { ...mouth, lon: 73.6 - 1.05 / 111.05 };
+    const wall = (south: number, north: number): [number, number, number, number] => [south, 73.6 - 1.2 / 111.05, north, 73.6 - 0.9 / 111.05];
+    expect(opensThrough(deep, OUTLINE, flat(wall(3.95, 4.05)))).toBe(false);
+    expect(opensThrough(deep, OUTLINE, flat(wall(3.95, 3.999), wall(4.001, 4.05)))).toBe(true);
+  });
+
+  it("asks no more depth than a narrow arm of the atoll has", () => {
+    // An outline 1.2 km across: nowhere in it is 0.7 km from the rim.
+    const arm = box(3.9, 73.6 - 1.2 / 111.05, 4.1, 73.6);
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, new ReefIndex(4.0))).toBe(true);
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, flat([3.95, 73.597, 4.05, 73.599]))).toBe(false);
+  });
 });

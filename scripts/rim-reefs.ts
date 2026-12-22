@@ -4,7 +4,8 @@ import { ATLAS_OVERLAYS, decodeRing, encodeRing, ringAreaM2, simplifyRing } from
 import { parseRimReefs } from "../lib/rim-reefs";
 import { flowLayerRims, padBox, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimEdgeKm, ringBox, type RimRing } from "../lib/rim";
 import { readShoals } from "../lib/shoals";
-import { readClosedGaps, type ZoneBox } from "./closed-gaps";
+import { clipRing } from "../lib/ring-clip";
+import { readClosedGaps } from "./closed-gaps";
 
 /**
  * Builds data/rim-reefs.json for the map's current-flow layer: the reef tops along each atoll's rim, from the Allen
@@ -72,15 +73,22 @@ function main(): void {
     if (isReefTop) return;
     const ring = decodeRing(outer);
     for (const box of closed) {
-      const cut = cutToBox(ring, box);
-      if (cut.length < 4 || ringAreaM2(cut) < ROUTE_MIN_AREA_M2) continue;
-      const pools = holes.map((flat) => cutToBox(decodeRing(flat), box)).filter((hole) => hole.length >= 4 && ringAreaM2(hole) >= MIN_HOLE_M2);
-      points += cut.length + pools.reduce((sum, hole) => sum + hole.length, 0);
-      const shape = [encodeRing(cut), ...pools.map(encodeRing)];
-      // A box over RIM_KM inside its outline is no wall of the flow layer, but the boat route keeps off it.
+      const flip = (part: [number, number][]) => part.map(([lat, lon]) => [lon, lat] as [number, number]);
+      const pools = holes
+        .flatMap((flat) => clipRing(decodeRing(flat), box))
+        .map(flip)
+        .filter((hole) => hole.length >= 4 && ringAreaM2(hole) >= MIN_HOLE_M2);
       const rim = rims.find(({ wayId }) => wayId === box.wayId);
-      if (rim && cut.some(([lon, lat]) => rimEdgeKm({ lat, lon }, rim.ring) <= RIM_KM)) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
-      else others.push(shape);
+      for (const part of clipRing(ring, box)) {
+        const cut = flip(part);
+        if (cut.length < 4 || ringAreaM2(cut) < ROUTE_MIN_AREA_M2) continue;
+        const own = pools.filter((hole) => hole.some(([lon, lat]) => pointInRing(lat, lon, part)));
+        points += cut.length + own.reduce((sum, hole) => sum + hole.length, 0);
+        const shape = [encodeRing(cut), ...own.map(encodeRing)];
+        // A box over RIM_KM inside its outline is no wall of the flow layer, but the boat route keeps off it.
+        if (rim && cut.some(([lon, lat]) => rimEdgeKm({ lat, lon }, rim.ring) <= RIM_KM)) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
+        else others.push(shape);
+      }
     }
   };
   // Every zone's shape, for the reefs in the lagoons (lagoonReefs).
@@ -163,23 +171,6 @@ function poolsOf(holes: readonly number[][], tolerance: number): [number, number
     const kept = simplifyRing(hole, tolerance) as [number, number][];
     return kept.length < 4 ? [] : [kept];
   });
-}
-
-/** A [lat, lon] ring cut to a box, as a closed [lon, lat] ring; empty when none of it is inside. */
-function cutToBox(ring: readonly (readonly [number, number])[], box: ZoneBox): [number, number][] {
-  let kept = ring.slice(0, -1).map(([lat, lon]) => [lon, lat] as [number, number]);
-  const sides: [axis: 0 | 1, limit: number, sign: 1 | -1][] = [[0, box.west, 1], [0, box.east, -1], [1, box.south, 1], [1, box.north, -1]];
-  for (const [axis, limit, sign] of sides) {
-    const inside = (point: [number, number]) => (point[axis] - limit) * sign >= 0;
-    kept = kept.flatMap((point, index) => {
-      const last = kept[(index + kept.length - 1) % kept.length];
-      if (inside(point) === inside(last)) return inside(point) ? [point] : [];
-      const share = (limit - last[axis]) / (point[axis] - last[axis]);
-      const edge: [number, number] = [last[0] + (point[0] - last[0]) * share, last[1] + (point[1] - last[1]) * share];
-      return inside(point) ? [edge, point] : [edge];
-    });
-  }
-  return kept.length < 3 ? [] : [...kept, kept[0]];
 }
 
 /**
