@@ -49,7 +49,16 @@ export type FlowAtoll = {
  * A reef gap's flow: its middle, width, where the water heads (inward normal for a flood, outward for an ebb) and how
  * fast, knots. `siteIds` are the catalog channel sites in it, whose own forecast the map shows there instead.
  */
-export type FlowGap = { lat: number; lon: number; widthM: number; headingDeg: number; knots: number; siteIds: string[] };
+export type FlowGap = {
+  lat: number;
+  lon: number;
+  widthM: number;
+  headingDeg: number;
+  knots: number;
+  siteIds: string[];
+  /** Only on a gap slowed for its width (wideGapShare in lib/flow-gaps.ts): its speed before that, knots. */
+  bandKnots?: number;
+};
 
 /**
  * The current along the outer reef at a point on the outline, knots: positive runs with the outline's inward normal

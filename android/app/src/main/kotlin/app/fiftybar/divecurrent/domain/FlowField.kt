@@ -77,7 +77,17 @@ data class FlowVector(val lat: Double, val lon: Double, val headingDeg: Double, 
 
 /** A gate through the reef this hour: a reef gap or a catalog channel, its arrow and width (km). */
 @Serializable
-data class FlowChannel(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double, val widthKm: Double)
+data class FlowChannel(
+  val lat: Double,
+  val lon: Double,
+  val headingDeg: Double,
+  val knots: Double,
+  val widthKm: Double,
+  /** A gap slowed for its width: its speed before that, knots, which says whether it runs at all. */
+  val bandKnots: Double? = null,
+) {
+  val band: Double get() = bandKnots ?: knots
+}
 
 /** Where particles are fed into a running channel's stream. */
 @Serializable
@@ -505,7 +515,8 @@ object FlowField {
       edgeKm = min(edgeKm, km - widthOf(gate) / 2)
       val weight = 1 / (dx * dx + dy * dy + 1)
       val radians = gate.headingDeg * PI / 180
-      value += gate.knots * (sin(radians) * ne + cos(radians) * nn) * weight
+      // The band's speed, not a wide gap's own: OPEN_RIM_SHARE below must not halve it twice.
+      value += gate.band * (sin(radians) * ne + cos(radians) * nn) * weight
       total += weight
     }
     return if (total > 0) value / total * OPEN_RIM_SHARE * smooth(edgeKm / ACROSS_HANDOVER_KM) else null
@@ -586,7 +597,7 @@ object FlowField {
         if (abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360
         knots = own.knots
       }
-      gates += FlowChannel(gap.lat, gap.lon, headingDeg, knots, gap.widthM / 1000)
+      gates += FlowChannel(gap.lat, gap.lon, headingDeg, knots, gap.widthM / 1000, if (own == null) gap.bandKnots else null)
     }
     for (channel in atoll.channels) {
       if (channel.id in inGap) continue
@@ -619,7 +630,7 @@ object FlowField {
     val raster = emptyRaster(atoll.wayId, padded(Box(south, north, west, east), SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS)
     raster.jets =
       channels
-        .filter { it.knots >= FEED_MIN_KNOTS }
+        .filter { it.band >= FEED_MIN_KNOTS }
         .map { FlowJet(it.lat, it.lon, sin(it.headingDeg * PI / 180), cos(it.headingDeg * PI / 180), widthOf(it)) }
     val rows = raster.rows
     val columns = raster.columns
@@ -974,7 +985,7 @@ object FlowField {
   private fun lagoonScale(raster: FlowRaster, lagoon: Lagoon, channels: List<FlowChannel>, frame: Frame): Double {
     val ratios = ArrayList<Double>()
     for (channel in channels) {
-      if (channel.knots < SCALE_MIN_KNOTS) continue
+      if (channel.band < SCALE_MIN_KNOTS) continue
       val radians = channel.headingDeg * PI / 180
       val inside =
         listOf(1, -1)

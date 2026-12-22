@@ -78,7 +78,8 @@ const FEED_MIN_KNOTS = 0.3;
 export const FEED_SHARE = 0.25;
 /**
  * Channels slower than this leave the lagoon's scale alone: slack and barely running gaps would pull the median down
- * and slow the whole lagoon.
+ * and slow the whole lagoon. Read on the band's speed (bandOf): a wide gap slowed for its width still runs, and its
+ * lower speed is the water it is drawn to carry.
  */
 const SCALE_MIN_KNOTS = 0.4;
 /** A fed particle starts at most this far out in the channel's upstream fan, km. */
@@ -95,7 +96,11 @@ const FADE_OUT_S = 0.7;
 /** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
 export type FlowVector = { lat: number; lon: number; headingDeg: number; knots: number };
 /** A channel's arrow and its width (km), from the catalog's measured width or DEFAULT_CHANNEL_KM. */
-export type FlowChannel = FlowVector & { widthKm: number };
+export type FlowChannel = FlowVector & {
+  widthKm: number;
+  /** A gap slowed for its width: its speed before that, knots (FlowGap.bandKnots), which says whether it runs at all. */
+  bandKnots?: number;
+};
 /** A wall site's forecast this hour: where its arrow points, as a unit vector, and its band speed. */
 type FlowWall = { lat: number; lon: number; east: number; north: number; knots: number };
 /**
@@ -540,6 +545,7 @@ function emptyRaster(wayId: string, box: Box, frame: Frame, cellKm: number, maxC
   };
 }
 
+const bandOf = (channel: FlowChannel) => channel.bandKnots ?? channel.knots;
 const widthOf = (channel: FlowChannel) =>
   Math.max(CHANNEL_KM_RANGE[0], Math.min(CHANNEL_KM_RANGE[1], channel.widthKm > 0 ? channel.widthKm : DEFAULT_CHANNEL_KM));
 
@@ -569,7 +575,7 @@ export function buildFlowRaster(
   const frame = frameAt((south + north) / 2);
   const raster = emptyRaster(atoll.wayId, padded({ south, north, west, east }, SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS);
   raster.jets = channels
-    .filter((site) => site.knots >= FEED_MIN_KNOTS)
+    .filter((site) => bandOf(site) >= FEED_MIN_KNOTS)
     .map((site) => ({
       lat: site.lat,
       lon: site.lon,
@@ -880,7 +886,8 @@ function acrossAt(
     if (km > ACROSS_GATE_KM) continue;
     edgeKm = Math.min(edgeKm, km - widthOf(gate) / 2);
     const radians = (gate.headingDeg * Math.PI) / 180;
-    add(gate, gate.knots * (Math.sin(radians) * ne + Math.cos(radians) * nn));
+    // The band's speed, not a wide gap's own: OPEN_RIM_SHARE below must not halve it twice.
+    add(gate, bandOf(gate) * (Math.sin(radians) * ne + Math.cos(radians) * nn));
   }
   return total > 0 ? (sum / total) * OPEN_RIM_SHARE * smooth(edgeKm / ACROSS_HANDOVER_KM) : null;
 }
@@ -1056,7 +1063,7 @@ function lagoonScale(
 ): number {
   const ratios: number[] = [];
   for (const channel of channels) {
-    if (channel.knots < SCALE_MIN_KNOTS) continue;
+    if (bandOf(channel) < SCALE_MIN_KNOTS) continue;
     const radians = (channel.headingDeg * Math.PI) / 180;
     // Inside is downstream on the flood and upstream on the ebb: of the two points SCALE_AT_KM along the channel's
     // heading, use the one in the lagoon. A channel with both or neither there (an island, off the raster) is skipped.

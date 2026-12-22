@@ -612,6 +612,8 @@ data class ApiFlowGap(
   val knots: Double,
   /** Catalog channel sites in the gap: their own forecast sets its speed and way. */
   val siteIds: List<String> = emptyList(),
+  /** Only on a gap slowed for its width: its speed before that, knots. */
+  val bandKnots: Double? = null,
 )
 
 @Serializable data class ApiFlowReef(val lat: Double, val lon: Double, val knots: Double, val across: Double? = null)

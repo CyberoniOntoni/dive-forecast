@@ -536,7 +536,10 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
 - Speeds are knots. `lagoon` is the lagoon model's flow on a grid over the outline's box (row 0 south, column 0 west,
   cell centres half a step in), `vectors` base64 of signed byte pairs (east, north) in 0.025 knot steps; null when the
   rim has too few openings this hour. `ocean` is the surface current at the ring points 3 km off the outline (the open
-  sea is blended from every atoll's). `gaps` are every reef gap's flow (`headingDeg` where the water goes); a gap with
+  sea is blended from every atoll's). `gaps` are every reef gap's flow (`headingDeg` where the water goes); one over
+  1.5 km wide is slowed for its width, and `bandKnots` is then its speed before that, which the open
+  rim beside it and the cut-offs for a running gap read (absent otherwise, and before 22 Dec 2026; app
+  builds up to 1.0.10 read `knots` for those too, and draw that open rim a little slow). A gap with
   catalog channel `siteIds` takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
   gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 1.2, strong 3, very strong
   4 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned

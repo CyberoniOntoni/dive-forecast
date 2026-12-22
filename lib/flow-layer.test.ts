@@ -5,6 +5,14 @@ import type { FlowAtoll } from "./flow-wire";
 const atoll = (extra: Partial<FlowAtoll>): FlowAtoll => ({ wayId: "1", atollId: "a", lagoon: null, ocean: [], channels: [], walls: [], ...extra });
 
 describe("gatesOf", () => {
+  it("runs a slowed wide gap at its site's own speed, or slowed when the site has no arrow", () => {
+    const wide = atoll({ gaps: [{ lat: 4, lon: 73.6, widthM: 2500, headingDeg: 270, knots: 1.5, bandKnots: 3, siteIds: ["pass"] }] });
+    const [pinned] = gatesOf(wide, new Map([["pass", { lat: 4, lon: 73.6, headingDeg: 270, knots: 1.2 }]]));
+    expect(pinned.knots).toBe(1.2);
+    expect(pinned.bandKnots).toBeUndefined();
+    expect(gatesOf(wide, new Map())[0]).toMatchObject({ knots: 1.5, bandKnots: 3 });
+  });
+
   it("opens every gap at its own flow, and a gap with a catalog site at that site's forecast across the whole gap", () => {
     const gates = gatesOf(
       atoll({

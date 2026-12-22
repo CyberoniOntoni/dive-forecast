@@ -458,6 +458,20 @@ describe("reef tops as the walls", () => {
     expect(speedAt(flooding, 4.02, 73.6025).east).toBeLessThan(0);
   });
 
+  it("goes by a slowed wide gap's band speed for the open rim beside it and for whether it runs", () => {
+    const still = { ...atoll(uniformLagoon(0.2, 0), ringOf(4.0, 73.5, 14, 0, 0)), reef: [{ lat: 3.92, lon: 73.6, knots: 0, across: 0 }] };
+    const gap: FlowChannel = { lat: 4.0, lon: 73.6, headingDeg: 270, knots: 1.2, widthKm: 0.4 };
+    const build = (gate: FlowChannel) => buildFlowRaster(still, { outline: RIM, islands: [], reefs }, [gate]);
+    const slowed = build({ ...gap, knots: 0.6, bandKnots: 1.2 });
+    // 2.2 km up the open rim, out of the gap's own fan: as beside the same gap at full speed.
+    expect(speedAt(slowed, 4.02, 73.6025).east).toBeCloseTo(speedAt(build(gap), 4.02, 73.6025).east, 2);
+    expect(speedAt(slowed, 4.02, 73.6025).east).toBeLessThan(-0.2);
+    // Its own water is at the lower speed, and it still feeds particles below the cut-off.
+    expect(speedAt(slowed, 4.0, 73.6).east).toBeGreaterThan(speedAt(build(gap), 4.0, 73.6).east + 0.3);
+    expect(build({ ...gap, knots: 0.2, bandKnots: 0.4 }).jets).toHaveLength(1);
+    expect(build({ ...gap, knots: 0.2 }).jets).toHaveLength(0);
+  });
+
   it("turns the water along the reef at a wall's pin even where no reef top is mapped", () => {
     // The same open stretch, with a wall pin there running north at 0.8 knots.
     const wall = { lat: 3.985, lon: 73.602, headingDeg: 0, knots: 0.8 };
