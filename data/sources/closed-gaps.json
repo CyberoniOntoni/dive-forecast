@@ -1,0 +1,268 @@
+{
+  "source": "Places on the rim where the Allen Coral Atlas maps no reef crest or reef flat, or only fragments, but its other zones (reef slope, sheltered and back reef slope, plateau, lagoon) and mostly its bottom types run unbroken across: shallow reef, not a gap. Each found by asking whether every mapped zone together leaves a way through, then checked by eye on both Atlas layers and on satellite imagery; real channels with a shallow mapped floor (Fathima Kandu, Short Cut Channel) are not listed. npm run rim-reefs reads every Atlas zone inside a box as reef top; npm run outline-gaps lists no gap whose middle lies in one. reefs lists rim reefs the Atlas maps only, or mostly, as other zones than crest and reef flat (submerged patch reefs with open water either side): npm run rim-reefs reads every zone inside their boxes as reef top too, and the gaps between them are walked as usual.",
+  "closed": [
+    {
+      "name": "Vaavu: west of Ihiga",
+      "wayId": "671807115",
+      "south": 3.674,
+      "west": 73.433,
+      "north": 3.684,
+      "east": 73.456,
+      "note": "Reef slope, with plateau at its deepest (near 73.446 E), right across. The owner knows no opening there."
+    },
+    {
+      "name": "Vaavu: east of Ihiga",
+      "wayId": "671807115",
+      "south": 3.662,
+      "west": 73.471,
+      "north": 3.678,
+      "east": 73.4895,
+      "note": "Reef slope right across. The owner knows no opening there."
+    },
+    {
+      "name": "North Malé: north rim pocket",
+      "wayId": "671807044",
+      "south": 4.699,
+      "west": 73.473,
+      "north": 4.706,
+      "east": 73.483,
+      "note": "A deep pocket closed by reef slope on the sea side and the lagoon side."
+    },
+    {
+      "name": "North Malé: west rim at 4.326 N",
+      "wayId": "671807044",
+      "south": 4.322,
+      "west": 73.339,
+      "north": 4.33,
+      "east": 73.3465,
+      "note": "Reef slope and plateau joining the reef flats either side."
+    },
+    {
+      "name": "North Malé: north-west rim at 4.680 N",
+      "wayId": "671807044",
+      "south": 4.672,
+      "west": 73.432,
+      "north": 4.688,
+      "east": 73.443,
+      "note": "A submerged ridge, reef slope and plateau, unbroken between the reef flats either side."
+    },
+    {
+      "name": "North Malé: east rim at 4.469 N",
+      "wayId": "671807044",
+      "south": 4.464,
+      "west": 73.703,
+      "north": 4.476,
+      "east": 73.715,
+      "note": "Reef slope and shallow lagoon between fragments of reef flat."
+    },
+    {
+      "name": "South Malé: west rim at 3.829 N",
+      "wayId": "671807056",
+      "south": 3.825,
+      "west": 73.368,
+      "north": 3.834,
+      "east": 73.3735,
+      "note": "A strip of reef slope closes the bay behind it from the sea."
+    },
+    {
+      "name": "South Malé: west rim at 4.083 N",
+      "wayId": "671807056",
+      "south": 4.08,
+      "west": 73.395,
+      "north": 4.086,
+      "east": 73.401,
+      "note": "The mouth's middle lies in the lagoon behind unbroken reef; the channels north and south of that reef have their own rows."
+    },
+    {
+      "name": "South Ari: reef tongue south of Mahibadhoo",
+      "wayId": "671807122",
+      "south": 3.734,
+      "west": 72.953,
+      "north": 3.743,
+      "east": 72.969,
+      "note": "Unbroken reef well inside the outline."
+    },
+    {
+      "name": "Gaafu Dhaalu: east rim at 0.444 N",
+      "wayId": "671807065",
+      "south": 0.438,
+      "west": 73.57,
+      "north": 0.4505,
+      "east": 73.581,
+      "note": "Shallow lagoon behind a thin reef slope and crest."
+    },
+    {
+      "name": "Laamu: south rim at 1.819 N",
+      "wayId": "671807128",
+      "south": 1.817,
+      "west": 73.437,
+      "north": 1.821,
+      "east": 73.447,
+      "note": "Reef flat beside the island's west end; the open water west of the reef has its own row."
+    },
+    {
+      "name": "Maamakunudhoo: east rim at 6.230 N",
+      "wayId": "671807032",
+      "south": 6.224,
+      "west": 72.605,
+      "north": 6.235,
+      "east": 72.616,
+      "note": "Shallow lagoon and reef slope 1 km wide."
+    },
+    {
+      "name": "Maamakunudhoo: east rim at 6.260 N",
+      "wayId": "671807032",
+      "south": 6.25,
+      "west": 72.612,
+      "north": 6.27,
+      "east": 72.625,
+      "note": "Shallow lagoon between a reef slope and a back reef slope."
+    },
+    {
+      "name": "Ihavandhippolhu: south-east rim at 6.920 N",
+      "wayId": "671807036",
+      "south": 6.915,
+      "west": 72.963,
+      "north": 6.924,
+      "east": 72.976,
+      "note": "Shallow lagoon and plateau behind a reef slope."
+    },
+    {
+      "name": "North Malé: ring reef on the north-west rim at 4.615 N",
+      "wayId": "671807044",
+      "south": 4.612,
+      "west": 73.3993,
+      "north": 4.618,
+      "east": 73.4053,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "Raa: ring reef at 5.616 N, 72.841 E",
+      "wayId": "671807031",
+      "south": 5.6125,
+      "west": 72.8379,
+      "north": 5.6185,
+      "east": 72.8439,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "Raa: ring reef at 5.435 N, 73.025 E",
+      "wayId": "671807031",
+      "south": 5.4316,
+      "west": 73.0216,
+      "north": 5.4376,
+      "east": 73.0276,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "Meemu: ring reef at 2.953 N, 73.384 E",
+      "wayId": "671807090",
+      "south": 2.9504,
+      "west": 73.3806,
+      "north": 2.9564,
+      "east": 73.3866,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "Laamu: ring reef at 1.819 N, 73.415 E",
+      "wayId": "671807128",
+      "south": 1.8157,
+      "west": 73.4115,
+      "north": 1.8217,
+      "east": 73.4175,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "Thiladhunmathi: ring reef at 6.870 N, 73.098 E",
+      "wayId": "671807028",
+      "south": 6.8674,
+      "west": 73.0951,
+      "north": 6.8734,
+      "east": 73.1011,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "Thiladhunmathi: ring reef at 5.994 N, 73.110 E",
+      "wayId": "671807028",
+      "south": 5.9913,
+      "west": 73.1074,
+      "north": 5.9973,
+      "east": 73.1134,
+      "note": "The mouth's middle lies on a ring reef or in its own pool, 1 to 1.7 km inside the outline; the water beside the reef has its own rows."
+    },
+    {
+      "name": "North Ari: between Ukulhas and the reef east of it",
+      "wayId": "671807122",
+      "south": 4.2195,
+      "west": 72.865,
+      "north": 4.2245,
+      "east": 72.8715,
+      "note": "Water inside the rim, behind the reef 1 km east of Ukulhas; the openings either side of that reef have their own rows."
+    }
+  ],
+  "reefs": [
+    {
+      "name": "North Ari: reef 1.5 km north of Ukulhas",
+      "wayId": "671807122",
+      "south": 4.2314,
+      "west": 72.8603,
+      "north": 4.2378,
+      "east": 72.8668,
+      "note": "22 ha, reef slope, back reef slope and plateau with a little reef flat. A hand outline before ran 0.7 km further north-west, over a faint deep ridge the Atlas maps as no reef; left as water."
+    },
+    {
+      "name": "North Ari: reef 1 km east of Ukulhas",
+      "wayId": "671807122",
+      "south": 4.2121,
+      "west": 72.8736,
+      "north": 4.228,
+      "east": 72.8857,
+      "note": "48 ha, reef slope, back reef slope and plateau with a little reef flat."
+    },
+    {
+      "name": "North Ari: north-east rim reef at 4.197 N",
+      "wayId": "671807122",
+      "south": 4.196,
+      "west": 72.8927,
+      "north": 4.1985,
+      "east": 72.8955,
+      "note": "4 ha, reef slope, back reef slope and plateau."
+    },
+    {
+      "name": "North Ari: north-east rim reef at 4.188 N",
+      "wayId": "671807122",
+      "south": 4.1866,
+      "west": 72.8992,
+      "north": 4.1895,
+      "east": 72.9016,
+      "note": "4 ha, reef slope, back reef slope and plateau."
+    },
+    {
+      "name": "North Ari: north-east rim reef at 4.179 N",
+      "wayId": "671807122",
+      "south": 4.1767,
+      "west": 72.9046,
+      "north": 4.1813,
+      "east": 72.9085,
+      "note": "9 ha, reef slope, back reef slope and plateau."
+    },
+    {
+      "name": "North Ari: north-east rim reef at 4.159 N",
+      "wayId": "671807122",
+      "south": 4.1573,
+      "west": 72.9119,
+      "north": 4.1599,
+      "east": 72.9181,
+      "note": "8 ha, reef slope, back reef slope and plateau."
+    },
+    {
+      "name": "North Ari: north-east rim reef at 4.139 N",
+      "wayId": "671807122",
+      "south": 4.1377,
+      "west": 72.9325,
+      "north": 4.1411,
+      "east": 72.9352,
+      "note": "5 ha, reef slope, back reef slope and plateau."
+    }
+  ]
+}

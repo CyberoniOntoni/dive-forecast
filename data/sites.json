@@ -2690,7 +2690,8 @@
       "gridWidthM": 7690,
       "gridDepthMeanM": 39,
       "gridDepthMaxM": 51,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 2250
     },
     {
       "id": "coral-garden-4",
@@ -4471,7 +4472,8 @@
       "gridDepthMaxM": 7,
       "gridDepthConfidence": "low",
       "atlasWidthM": 790,
-      "atlasWidthConfidence": "checked"
+      "atlasWidthConfidence": "low",
+      "gapWidthM": 180
     },
     {
       "id": "vanhuravalhi-kandu",

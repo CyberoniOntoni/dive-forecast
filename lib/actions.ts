@@ -21,7 +21,7 @@ import { recentReportRows, type RecentReportRow } from "./recent-reports";
 import { currentWallTime, timeZoneForSite, zoneLabel, type SiteTimeZone } from "./site-time";
 import { blockedIds, requireTermsAccepted } from "./moderation";
 import { ready, readyWith } from "./ready";
-import { readRimReefs } from "./rim-reefs";
+import { readLagoonReefs, readReefBanks, readRimReefs } from "./rim-reefs";
 import { runInBackground } from "./cloudflare";
 import { currentSession, requireSession } from "./auth";
 import { requireReviewText, requireSiteDetails, type SiteDetailsInput } from "./site-details";
@@ -833,6 +833,8 @@ export async function getShelterShapes(wayId: string): Promise<{ outline: RimRin
  * An atoll's outline, the islands in and round it, and the reef tops along its rim (encoded rings, lib/rim-reefs.ts),
  * for the current-flow layer: water crosses the rim wherever neither stops it. An outline with no reef tops on file
  * gets none (`reefs` left out), so the layer walls its whole outline but for the gaps, as before there were any.
+ * The reefs in its lagoon go with the islands: solid, and the water goes round them (readLagoonReefs), but for
+ * those just behind the rim, which go with the reef tops so that a gap's passage can cut them (readReefBanks).
  */
 export async function getFlowShapes(
   wayId: string,
@@ -842,8 +844,9 @@ export async function getFlowShapes(
   // Islands over the flow raster's whole sea margin (and a little more, for the box's longitude scale).
   const shapes = flowOutlineShapes(wayId, SEA_MARGIN_KM + 1);
   if (!shapes) return null;
+  const walls = { ...shapes, islands: [...shapes.islands, ...readLagoonReefs(wayId)] };
   const reefs = readRimReefs().get(wayId);
-  return reefs && reefs.length > 0 ? { ...shapes, reefs } : shapes;
+  return reefs && reefs.length > 0 ? { ...walls, reefs: [...reefs, ...readReefBanks(wayId)] } : walls;
 }
 
 /** The sea state at one tapped spot of the layer. */

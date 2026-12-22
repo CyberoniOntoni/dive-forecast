@@ -44,6 +44,9 @@ const NORMAL_REACH_KM = 1.5;
  * theirs the same way, within 5 km and 30 degrees (sharedPushBearing in lib/load-site.ts).
  */
 export const GAP_PUSH_SIGMA_KM = 2;
+/** An unpinned gap's speed is the mean of its side's gaps this far off, km, by a Gaussian of distance this wide, km: some gaps wide, since a rim's gaps lie 1.5 to 4 km apart. */
+const GAP_SPEED_REACH_KM = 8;
+const GAP_SPEED_SIGMA_KM = 4;
 export const GAP_PUSH_REACH_KM = 5;
 export const GAP_PUSH_MAX_TURN_DEG = 90;
 
@@ -144,7 +147,8 @@ export function gapFlows(
  * GAP_FOLLOW_KM edge to edge or twice that centre to centre. The nearest catalog channel within GAP_FOLLOW_KM of the
  * gap's edge on that side sets its way (`channelFlow`: the channel's net flow this hour, positive in, as on its own
  * page). With none, it takes the way its neighbours and itself hold, each weighted by width times speed (a gap holding
- * a channel site by that site's way), over a few passes so a run of gaps settles together. Speeds stay their own.
+ * a channel site by that site's way), over a few passes so a run of gaps settles together. Its speed is then
+ * the mean of its neighbours' and its own.
  */
 function followChannels(
   flows: readonly { opening: ReefOpening; gap: FlowGap }[],
@@ -163,7 +167,8 @@ function followChannels(
     if (inward == null) return [];
     // A gap holding channel sites runs the first one's forecast that has one (as the map draws it: flow-layer).
     const own = gap.siteIds.map((id) => channelFlow.get(id)).find((flow) => flow != null && flow !== 0);
-    let incoming = own ? own > 0 : Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
+    const modelledIn = Math.abs(((gap.headingDeg - inward + 540) % 360) - 180) < 90;
+    let incoming = own ? own > 0 : modelledIn;
     let fixed = gap.siteIds.length > 0;
     if (!fixed) {
       let bestKm = GAP_FOLLOW_KM;
@@ -175,7 +180,7 @@ function followChannels(
         fixed = true;
       }
     }
-    return [{ opening, gap, inward, incoming, fixed, weight: Math.max(gap.knots, 0.01) * opening.widthM }];
+    return [{ opening, gap, inward, modelledIn, incoming, fixed, weight: Math.max(gap.knots, 0.01) * opening.widthM }];
   });
   const neighbours = items.map((item) =>
     items.filter((other) => {
@@ -191,6 +196,27 @@ function followChannels(
       if (vote !== 0) item.incoming = vote > 0;
     });
   }
+  // The bands step (1.2, 3 kn), so of two gaps 2 km apart on one open rim one drew a lone jet beside water that hardly
+  // moved (Ukulhas, North Ari, Dec 2026): a gap with no pin takes the mean speed of the gaps on its side running its
+  // way, itself included, by a Gaussian of distance. All means are of the speeds as modelled, so order does not matter;
+  // a gap turned from the way it was modelled (by its channel site or its neighbours) lends none, as that speed was the
+  // other way's, and with no speed to go by a gap keeps its own.
+  const speeds = items.map((item) => {
+    if (item.gap.siteIds.length > 0) return item.gap.knots;
+    let sum = 0;
+    let total = 0;
+    for (const other of items) {
+      const km = kmBetween(other.opening, item.opening);
+      if (km > GAP_SPEED_REACH_KM || other.incoming !== item.incoming || other.modelledIn !== other.incoming || !sameSide(other.inward, item.inward)) continue;
+      const weight = Math.exp(-(km * km) / (2 * GAP_SPEED_SIGMA_KM * GAP_SPEED_SIGMA_KM));
+      sum += weight * other.gap.knots;
+      total += weight;
+    }
+    return total > 0 ? round(sum / total, 2) : item.gap.knots;
+  });
+  items.forEach((item, index) => {
+    item.gap.knots = speeds[index];
+  });
   // A pinned gap's heading is drawn only where its site has no arrow on the map; it then runs that site's way too.
   for (const item of items) {
     item.gap.headingDeg = Math.round(item.incoming ? item.inward : (item.inward + 180) % 360);
