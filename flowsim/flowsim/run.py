@@ -132,22 +132,36 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
                     best = (r_, i, j)
         mcell.append(best[1:] if best else (min(max(i0, 0), g.ny - 1), min(max(j0, 0), g.nx - 1)))
     mi = xp.asarray([c[0] for c in mcell]); mj = xp.asarray([c[1] for c in mcell])
-    # Each opening's section: the water cells on a line through its read cell, square to its inward axis (the app's,
-    # data.inward_deg), its width across. The flow through it, depth-weighted along the axis, is what a channel model
-    # carries in or out, so it is what each gap's forecast is tuned against.
-    sec_cells, sec_of, sec_n = [], [], []
+    # Each opening's section: a line through the gap's middle, square to its inward axis (the app's, data.inward_deg),
+    # its width across; the water cells on it (1 m deep or more) carry the flow. Each cell stands for the line's length
+    # over the cells it crosses, so a line at 45 degrees is not counted 1.4 times. The flow through it along the axis is
+    # what a channel model carries in or out, so it is what each gap's forecast is tuned against.
+    # Only cells inside the outline count, where the sill is laid: a cell outside it is already on the outer wall, which
+    # falls 2 m per m, so where the outline bends away from the straight line its ends would add 200 m deep water and
+    # dilute the crest's flow.
+    rimside = np.asarray(arr["inside"], dtype=bool)
+    sec_cells, sec_of, sec_n, sec_ds = [], [], [], []
     for k, o in enumerate(mouths):
         b = o.get("inwardDeg")
         if b is None:
             continue
         ne, nn = math.sin(math.radians(b)), math.cos(math.radians(b))
-        half = max(o["widthM"] / 2, dx) / dx; seen = set()
-        for t in np.arange(-half, half + 0.25, 0.5):
-            i = int(round(mcell[k][0] - t * ne)); j = int(round(mcell[k][1] + t * nn))  # along (cos b, -sin b) in (east, north)
-            if 0 <= i < g.ny and 0 <= j < g.nx and h[i, j] >= 1.0 and (i, j) not in seen:
-                seen.add((i, j)); sec_cells.append((i, j)); sec_of.append(k); sec_n.append((ne, nn))
+        fi, fj = g.cell(o["lat"], o["lon"])
+        half = max(o["widthM"] / 2, dx) / dx; crossed = []
+        for t in np.arange(-half, half + 1e-9, 0.25):
+            c = (int(round(fi - t * ne)), int(round(fj + t * nn)))  # along (cos b, -sin b) in (east, north)
+            if 0 <= c[0] < g.ny and 0 <= c[1] < g.nx and c not in crossed:
+                crossed.append(c)
+        ds = 2 * half * dx / max(len(crossed), 1)
+        keep = [c for c in crossed if rimside[c]]
+        if len(keep) < 2:
+            keep = crossed  # the line lies off the outline altogether: take it as it is
+        for i, j in keep:
+            if h[i, j] >= 1.0:
+                sec_cells.append((i, j)); sec_of.append(k); sec_n.append((ne, nn)); sec_ds.append(ds)
     si_ = xp.asarray([c[0] for c in sec_cells], dtype=xp.int64); sj_ = xp.asarray([c[1] for c in sec_cells], dtype=xp.int64)
     sec_of = np.asarray(sec_of, dtype=np.int64); sec_n = np.asarray(sec_n, dtype=np.float32).reshape(-1, 2)
+    sec_ds = np.asarray(sec_ds, dtype=np.float32)
     inside = xp.asarray(arr["inside"])
     cell_area = dx * dx
 
@@ -169,7 +183,7 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
         if len(sec_of):
             D = np.maximum(h_sec + to_host(m.eta[si_, sj_]), 0)
             un = to_host(uc[si_, sj_]) * sec_n[:, 0] + to_host(vc[si_, sj_]) * sec_n[:, 1]
-            Q[k] = np.bincount(sec_of, un * D * dx, len(mouths)); A[k] = np.bincount(sec_of, D * dx, len(mouths))
+            Q[k] = np.bincount(sec_of, un * D * sec_ds, len(mouths)); A[k] = np.bincount(sec_of, D * sec_ds, len(mouths))
         vol[k] = float(to_host((m.eta * inside).sum())) * cell_area
         if k % per_s == 0:
             for q, a in enumerate((m.eta, uc, vc)):
@@ -219,8 +233,9 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
             rec_k["app"] = {q: a_[q] for q in ("widthM", "widthFrom", "depthM", "depthFrom") if q in a_}
         n_k = int((sec_of == k).sum())
         if n_k:
+            wet_m = float(sec_ds[sec_of == k].sum())
             qk = Q[s0:, k]; ak = A[s0:, k]; vin = np.where(ak > 0, qk / np.maximum(ak, 1e-6), 0)
-            rec_k.update(sectionCells=n_k, sectionAreaM2=round(float(ak.mean())), sectionDepthM=round(float(ak.mean() / (n_k * dx)), 1),
+            rec_k.update(sectionCells=n_k, sectionAreaM2=round(float(ak.mean())), sectionWetM=round(wet_m), sectionDepthM=round(float(ak.mean() / wet_m), 1),
                          inMs=[round(float(x), 3) for x in vin], transportM3s=[round(float(x)) for x in qk],
                          inPeakKn=round(float(vin.max() * KN), 2), outPeakKn=round(float(-vin.min() * KN), 2),
                          inShare=round(float((vin > 0).mean()), 3), meanInMs=round(float(vin.mean()), 3))
