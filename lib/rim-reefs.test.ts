@@ -2,7 +2,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseRimReefs } from "./rim-reefs";
+import { decodeRing } from "./atlas-overlays";
+import { pointInRing } from "./rim";
+import { parseRimReefs, readRimReefs as readStoredReefs } from "./rim-reefs";
 
 const RING = [7300000, 400000, 100, 0, 0, 100, -100, 0, 0, -100];
 
@@ -63,5 +65,16 @@ describe("readRimReefs", () => {
     expect(readReefBanks("2")).toEqual([[RING]]);
     expect(readReefBanks("1")).toEqual([]);
     expect(readRouteReefs()).toEqual([]);
+  });
+});
+
+describe("data/rim-reefs.json", () => {
+  it("walls the reef east of Maa Kandu to its outer crest, and leaves the channel beside it open", () => {
+    const shapes = readStoredReefs().get("671807083")!;
+    const onReef = (lat: number, lon: number) => shapes.some(([outer]) => pointInRing(lat, lon, decodeRing(outer)));
+    // The pool behind the crest and the crest east of it, which the Atlas maps as reef slope.
+    expect(onReef(-0.6045, 73.159)).toBe(true);
+    expect(onReef(-0.6, 73.168)).toBe(true);
+    expect(onReef(-0.60935, 73.15191)).toBe(false);
   });
 });

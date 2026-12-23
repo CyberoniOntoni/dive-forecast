@@ -4806,18 +4806,10 @@
       "diveTopM": 7,
       "diveMaxM": 20,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "channelWidthM": 900,
-      "channelDepthM": 30,
-      "channelDepthKind": "max",
-      "channelSourceUrl": "https://sharkrayareas.org/portfolio-item/maa-kandu-isra/",
-      "siteType": "pass",
-      "siteTypeSource": "derived",
-      "gridWidthM": 230,
-      "gridDepthMeanM": 8,
-      "gridDepthMaxM": 10,
-      "gridDepthConfidence": "low",
-      "atlasWidthM": 720,
-      "atlasWidthConfidence": "checked"
+      "siteType": "outer-reef",
+      "siteTypeSource": "manual",
+      "alongReef": true,
+      "gridSeabedDepthM": 77
     },
     {
       "id": "shark-point",

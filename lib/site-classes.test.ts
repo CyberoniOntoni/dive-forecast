@@ -69,6 +69,12 @@ describe("the owner's site classification", () => {
     expect(byId.get("kudadhoo-beyru")?.siteType).toBe("outer-reef");
   });
 
+  it("runs Maa Kandu Beyru along its reef, though its name and the pass 0.8 km off say channel", () => {
+    const beyru = byId.get("maa-kandu-beyru")!;
+    expect(flowsAlongReef(beyru, catalog.sites)).toBe(true);
+    expect(crossesRim(beyru, catalog.sites)).toBe(false);
+  });
+
   it("stores every Corner as a channel corner, except the owner's channel and lagoon ones", () => {
     // The type alone decides the model, so the data must say what the name used to imply.
     // Lundhufushi and Arilandhoo Corner are reef corners 6 to 8 km inside Raa's lagoon (owner's pins).
