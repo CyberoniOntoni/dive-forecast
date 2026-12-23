@@ -15,11 +15,8 @@ export const DRIFT_SMOOTHING_SIGMA_KM = 3;
 /** Neighbours' sample points further than this from the site's own add nothing worth fetching (weight under 2%). */
 export const DRIFT_SMOOTHING_MAX_KM = 8;
 
-/**
- * A sample point's series. `share` (default 1) is its pin's share of its channel: pins of one channel split one weight
- * (driftShares in lib/load-site.ts), so a channel with four dive sites lends as much as one with a single pin.
- */
-export type DriftSample = { point: { lat: number; lon: number }; hours: readonly MarineHour[]; share?: number };
+/** A channel's sample point and the series fetched there. */
+export type DriftSample = { point: { lat: number; lon: number }; hours: readonly MarineHour[] };
 
 /**
  * A lender's series can end earlier or start later than the site's: series are refreshed at different times. Past
@@ -38,7 +35,7 @@ export function driftWeight(distance: number): number {
 
 /**
  * The site's hours with each hour's current replaced by the weighted vector mean of its own current and the
- * neighbours' current at the same hour. Each weight is the pin's channel share times driftWeight. An hour where the
+ * neighbours' current at the same hour. Each weight is driftWeight of the distance. An hour where the
  * site has no current takes the neighbours' mean alone, and keeps none only when no neighbour lends then either (the
  * seasonal curve stands in later). A neighbour lends at an hour it has, or past
  * the ends of its series for up to DRIFT_EDGE_HOLD_HOURS its 25-hour mean at that end; otherwise it lends nothing
@@ -47,16 +44,15 @@ export function driftWeight(distance: number): number {
 export function smoothedDriftHours(own: DriftSample, neighbours: readonly DriftSample[]): MarineHour[] {
   const others = neighbours
     .map((sample) => ({
-      weight: (sample.share ?? 1) * driftWeight(distanceKm(own.point, sample.point)),
+      weight: driftWeight(distanceKm(own.point, sample.point)),
       lend: currentLookup(sample.hours),
     }))
     .filter((item) => item.weight > 0 && item.lend != null);
   if (others.length === 0) return [...own.hours];
-  const ownWeight = own.share ?? 1;
   return own.hours.map((hour) => {
     // A cell with no current at this hour (masked near the reef) takes its neighbours' alone, not the seasonal curve.
     const mine = currentVector(hour);
-    const weight = mine ? ownWeight : 0;
+    const weight = mine ? 1 : 0;
     let east = mine ? weight * mine.east : 0;
     let north = mine ? weight * mine.north : 0;
     let total = weight;

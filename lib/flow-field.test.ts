@@ -1,8 +1,13 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { describe, expect, it } from "vitest";
-import { atollRoles, lagoonFlowGrid, lagoonGrid, oceanPoints, openSeaLand } from "./flow-field";
-import { decodeVectors } from "./flow-wire";
+import { readChannels } from "./channels";
+import { atollRoles, lagoonFlowGrid, lagoonGrid, oceanPoints, openSeaLand, withReportedPins } from "./flow-field";
+import { decodeVectors, type FlowFieldView } from "./flow-wire";
 import { lagoonSink, lagoonSinkCells, sinkAt, type LagoonSource } from "./lagoon-flow";
 import { flowLayerRims, pointInRing, type RimRing } from "./rim";
+import { addReport, addUserSite, setStoreDir } from "./store";
 import type { Atoll, MarineHour, Site } from "./types";
 
 const RIM: RimRing = [
@@ -123,5 +128,29 @@ describe("openSeaLand", () => {
     expect(withAll.every((box) => kept.has(key(box)))).toBe(true);
     const added = without.filter((box) => !new Set(withAll.map(key)).has(key(box)));
     expect(added.some((box) => pointInRing((box.south + box.north) / 2, (box.west + box.east) / 2, rim))).toBe(true);
+  });
+});
+
+describe("withReportedPins", () => {
+  it("runs a gap by a pin added in the app once a report teaches it, and only then", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-pins-"));
+    setStoreDir(dir);
+    try {
+      const [channel, next] = readChannels();
+      const gap = ({ lat, lon }: typeof channel) => ({ lat, lon, widthM: 300, headingDeg: 90, knots: 1.2, siteIds: ["own"] });
+      const box = { south: 0, north: 1, west: 72, east: 73 };
+      const field: FlowFieldView = {
+        time: TIME,
+        atolls: [{ wayId: channel.wayId, atollId: channel.atollIds[0], box, lagoon: null, ocean: [], channels: [], walls: [], gaps: [gap(channel), gap(next)], reef: [] }],
+      };
+      const { lat, lon } = channel;
+      await addUserSite({ id: "app-pin", name: "App Kandu", atollId: channel.atollIds[0], lat, lon, sourceUrl: "user", diverSiteType: "pass" });
+      expect(withReportedPins(field)).toBe(field);
+      await addReport({ id: "r", siteId: "app-pin", time: "2026-12-10T10:00", direction: "outgoing", strength: "strong" });
+      expect(withReportedPins(field).atolls[0].gaps!.map((item) => item.siteIds)).toEqual([["own", "app-pin"], ["own"]]);
+    } finally {
+      setStoreDir(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

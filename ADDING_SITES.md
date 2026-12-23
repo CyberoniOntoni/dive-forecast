@@ -17,7 +17,7 @@ Append to `sites` in `data/sites.json`:
 | `pinPlacement`, `pinNote` | `"imagery"` when the source names the site but gives no usable coordinate and you put the pin on the named channel from imagery (step 3's image); `pinNote` says where, and any other gap it could be. The site page then says "position approximate". |
 | `sourceUrl` | The page the coordinate came from. Never `"user"`, which marks an app-added pin and excludes it from atoll mates. `""` when the owner gave the site from their own knowledge and there is no page to link; record where it came from in `data/sources/` instead. |
 | `diveTopM`, `diveMaxM`, `depthSourceUrl` | Only when a page printed them, or the owner gave them from their own dives (then no `depthSourceUrl`; record it in `data/sources/`). |
-| `channelWidthM`, `channelDepthM`, `channelSourceUrl` | Only for a named channel with a printed measurement. They drive the constriction factor, so a guess changes strength. |
+| `channelWidthM`, `channelDepthM`, `channelSourceUrl` | Only for a named channel with a printed measurement. `npm run channels` sizes the site's reef opening by them when `channelDepthKind` is a mean or typical depth (a maximum or a range is kept but not used), so a guess changes strength. |
 
 Leave the bearing out for now.
 
@@ -92,6 +92,8 @@ npm run site-types -- --write   # store derived types
 ```
 
 The type is derived from the distance to the atoll outline and the name (Kandu, Express, Thila, Giri). If it is wrong, set `siteType` and `"siteTypeSource": "manual"`; a manual type is never overwritten.
+
+**A site in a reef opening shows that opening's forecast** (`lib/channels.ts`): its own bearing, depth and width steer nothing. If its direction looks wrong, look at the opening in `data/openings.json`, not at the pin. After adding channel sites, run `npm run channels -- --write <grid.nc>`: a new dive depth or width can size an opening that had none.
 
 ## 5a. Importing from the dive guide
 

@@ -72,7 +72,7 @@ export const CONSTRICTION_MIN = 1.0;
  */
 export const CONSTRICTION_MAX = 1.5;
 /** Depth taken for a measured channel whose dive depth is unknown: as deep as a pass gets, so never more boost than its width shows. */
-const UNKNOWN_CHANNEL_DEPTH_M = 45;
+export const UNKNOWN_CHANNEL_DEPTH_M = 45;
 
 export const REPORT_HALF_LIFE_DAYS = 90;
 export const REPORT_HALF_LIFE_MS = REPORT_HALF_LIFE_DAYS * 24 * 60 * 60 * 1000;

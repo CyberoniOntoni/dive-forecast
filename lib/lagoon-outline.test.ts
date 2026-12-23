@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bearingOnOwnAtoll, clearLagoonMemo, driftLenders, lagoonSources, outlineAtolls } from "./load-site";
+import { clearLagoonMemo, driftLenders, flowSite, lagoonSources, outlineAtolls, outlineChannels } from "./load-site";
+import { readChannels } from "./channels";
 import * as Marine from "./marine";
-import { seawardKmFor } from "./seaward-floor";
 import { crossesRim } from "./site-type";
 import { readCatalog } from "./store";
 import type { MarineHour } from "./types";
@@ -34,8 +34,8 @@ describe("a lagoon two atolls share", () => {
     const north = catalog.atolls.find((atoll) => atoll.id === "north-ari")!;
     expect(outlineAtolls(north).map((atoll) => atoll.id).sort()).toEqual(["north-ari", "south-ari"]);
     const channelsOf = (atollId: string) =>
-      catalog.sites.filter((site) => site.atollId === atollId && crossesRim(site, catalog.sites)).map((site) => site.id);
-    const opened = new Set((await lagoonSources(north, catalog.sites, { wait: true })).flatMap((source) => source.siteIds ?? source.siteId ?? []));
+      catalog.sites.filter((site) => site.atollId === atollId && crossesRim(site, catalog.sites)).map((site) => flowSite(site, catalog.sites).id);
+    const opened = new Set((await lagoonSources(north, catalog.sites, { wait: true })).flatMap((source) => source.siteId ?? []));
     // Before, North Ari's lagoon sites saw only North Ari's channels, while the map's flow layer joined both.
     expect(channelsOf("south-ari").length).toBeGreaterThan(0);
     for (const id of [...channelsOf("north-ari"), ...channelsOf("south-ari")]) expect(opened.has(id)).toBe(true);
@@ -45,24 +45,25 @@ describe("a lagoon two atolls share", () => {
     const catalog = readCatalog();
     const baa = catalog.atolls.find((atoll) => atoll.id === "baa")!;
     expect(outlineAtolls(baa)).toEqual([baa]);
-    const opened = (await lagoonSources(baa, catalog.sites, { wait: true })).flatMap((source) => source.siteIds ?? source.siteId ?? []);
-    const atollOf = new Map(catalog.sites.map((site) => [site.id, site.atollId]));
+    const opened = (await lagoonSources(baa, catalog.sites, { wait: true })).flatMap((source) => source.siteId ?? []);
+    const ofBaa = readChannels().filter((channel) => channel.atollIds.includes("baa"));
     expect(opened.length).toBeGreaterThan(0);
-    expect(opened.every((id) => atollOf.get(id) === "baa")).toBe(true);
+    // Each gap once, however many dive sites are in it.
+    expect(opened.sort()).toEqual(ofBaa.map((channel) => channel.id).sort());
   });
 });
 
-describe("drift shared across an outline two atolls share", () => {
-  it("lends between channel sites either side of the line between North and South Ari", () => {
+describe("the channels of an outline two atolls share", () => {
+  it("are the same whichever of North and South Ari asks, so drift is lent across the line between them", () => {
     const catalog = readCatalog();
-    const south = catalog.atolls.find((atoll) => atoll.id === "south-ari")!;
-    const moofushi = catalog.sites.find((site) => site.id === "moofushi-kandu")!;
-    expect(moofushi.atollId).toBe("south-ari");
-    // Its sample point as its own forecast places it: its rim-derived bearing and seaward distance.
-    const owners = new Map(outlineAtolls(south).map((atoll) => [atoll.id, atoll]));
-    const { deg } = bearingOnOwnAtoll(moofushi, catalog.sites, owners, south);
-    const own = Marine.seawardPoint(moofushi.lat, moofushi.lon, deg, seawardKmFor(moofushi.id));
-    const lenders = driftLenders(moofushi, catalog.sites, south, own).map((lender) => lender.pin.atollId);
-    expect(lenders).toContain("north-ari");
+    const [north, south] = ["north-ari", "south-ari"].map((id) => catalog.atolls.find((atoll) => atoll.id === id)!);
+    const from = (atoll: typeof north) => outlineChannels(atoll, catalog.sites).map(({ site, deg }) => `${site.id} ${deg}`).sort();
+    expect(from(north)).toEqual(from(south));
+    // Moofushi Kandu's opening, filed under South Ari, borrows from one that holds a North Ari dive site.
+    const moofushi = flowSite(catalog.sites.find((site) => site.id === "moofushi-kandu")!, catalog.sites);
+    const own = outlineChannels(south, catalog.sites).find((item) => item.site.id === moofushi.id)!;
+    const lenders = new Set(driftLenders(moofushi, catalog.sites, south, own.point).map((lender) => lender.site.id));
+    const northern = catalog.sites.filter((site) => site.atollId === "north-ari" && crossesRim(site, catalog.sites));
+    expect(northern.some((site) => lenders.has(flowSite(site, catalog.sites).id))).toBe(true);
   });
 });
