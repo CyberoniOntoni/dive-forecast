@@ -8059,37 +8059,37 @@
       "steps": [
         {
           "km": 3,
-          "lat": 3.54413,
-          "lon": 72.94573,
-          "elevationM": -25,
+          "lat": 3.54719,
+          "lon": 72.94744,
+          "elevationM": -5,
           "tid": 40
         },
         {
           "km": 6,
-          "lat": 3.52945,
-          "lon": 72.96841,
-          "elevationM": -135,
+          "lat": 3.53557,
+          "lon": 72.97184,
+          "elevationM": -213,
           "tid": 40
         },
         {
           "km": 9,
-          "lat": 3.51478,
-          "lon": 72.9911,
-          "elevationM": -263,
+          "lat": 3.52396,
+          "lon": 72.99624,
+          "elevationM": -296,
           "tid": 40
         },
         {
           "km": 12,
-          "lat": 3.5001,
-          "lon": 73.01378,
-          "elevationM": -300,
-          "tid": 17
+          "lat": 3.51234,
+          "lon": 73.02064,
+          "elevationM": -303,
+          "tid": 40
         },
         {
           "km": 15,
-          "lat": 3.48543,
-          "lon": 73.03646,
-          "elevationM": -318,
+          "lat": 3.50072,
+          "lon": 73.04503,
+          "elevationM": -313,
           "tid": 40
         }
       ]
