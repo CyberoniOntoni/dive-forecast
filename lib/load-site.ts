@@ -559,8 +559,9 @@ function lineUpKey(mates: readonly Site[], owners: ReadonlySet<string>): string 
 
 /**
  * A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched.
- * `pushDeg` is the bearing it shares its push on: `deg`, or the outline's normal where its axis was traced by hand, so
- * that openings side by side on one stretch of rim still share it (sharedPushBearing).
+ * `pushDeg` is the bearing the ocean current pushes on: the outline's normal also where the channel's own axis was traced
+ * by hand (alone or beside others), since the current piles water against the rim, not the cut, K was fitted on those
+ * normals, and openings side by side on one stretch of rim must share it (sharedPushBearing).
  */
 export type OutlineChannel = { site: Site; deg: number; pushDeg: number; point: { lat: number; lon: number }; channel: Channel | null };
 
