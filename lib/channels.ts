@@ -86,6 +86,12 @@ export const GAP_LOOSE_KM = 1.2;
 /** How far from the outline a gap's inward normal is looked for, km. */
 export const GAP_NORMAL_REACH_KM = 3;
 
+/** The outline's inward normal at a channel, degrees, whatever its own axis; null with no outline within reach. */
+export function outlineNormal(channel: Pick<Channel, "wayId" | "lat" | "lon">): number | null {
+  const rim = anyRim(channel.wayId);
+  return rim ? rimInwardBearing(channel, rim, GAP_NORMAL_REACH_KM) : null;
+}
+
 /**
  * The channel a pin is in: of its own outline's gaps, the one whose edge is nearest, when the pin lies in it, within
  * GAP_SITE_KM of its edge, or within GAP_LOOSE_KM inward of it. Null for none, and for a pin in a reef-flat sill and
@@ -122,8 +128,7 @@ function findChannel(pin: Pick<Site, "lat" | "lon" | "atollId">): Channel | null
   );
   if (inSill) return null;
   if (km <= GAP_SITE_KM) return channel;
-  const rim = anyRim(channel.wayId);
-  const inward = rim && km <= GAP_LOOSE_KM ? (channel.inwardDeg ?? rimInwardBearing(channel, rim, GAP_NORMAL_REACH_KM)) : null;
+  const inward = km <= GAP_LOOSE_KM ? (channel.inwardDeg ?? outlineNormal(channel)) : null;
   return inward != null && insidePass(pin, channel, inward) ? channel : null;
 }
 

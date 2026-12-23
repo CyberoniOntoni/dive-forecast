@@ -53,6 +53,16 @@ describe("the channels", () => {
     expect(degAt(0.263, 73.3576)).toBeCloseTo(337, 0);
   });
 
+  it("share their push on the outline's normal, not a traced axis, so openings side by side still share it", () => {
+    const channels = outlineChannels(atolls.find((atoll) => atoll.id === "gaafu-dhaalu")!, sites);
+    const at = (lat: number) => channels.find(({ site: { lat: own, id } }) => own === lat && id.startsWith("gap:671807065"))!;
+    // 3 km apart; the axis of the first is 39° off the second's, over the 30° they share within.
+    const [traced, beside] = [at(0.251), at(0.2398)];
+    expect(traced.deg).toBe(8);
+    expect(beside.pushDeg).toBe(beside.deg);
+    expect(Math.abs(traced.pushDeg - beside.pushDeg)).toBeLessThan(30);
+  });
+
   it("refuse a measurement that is not positive", () => {
     expect(() => parseChannels('{"channels":[{"id":"gap:1:4,73","widthM":0}]}')).toThrow(/channel 0/);
     expect(() => parseChannels('{"channels":[{"id":"gap:1:4,73","widthM":300,"depthM":-1}]}')).toThrow(/channel 0/);

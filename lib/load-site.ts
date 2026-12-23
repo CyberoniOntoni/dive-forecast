@@ -32,7 +32,7 @@ import {
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
 import { stampOf } from "./map-inputs";
-import { channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
+import { channelForPin, channelOf, channelSite, outlineNormal, readChannels, type Channel } from "./channels";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -557,8 +557,12 @@ function lineUpKey(mates: readonly Site[], owners: ReadonlySet<string>): string 
   return key;
 }
 
-/** A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched. */
-export type OutlineChannel = { site: Site; deg: number; point: { lat: number; lon: number }; channel: Channel | null };
+/**
+ * A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched.
+ * `pushDeg` is the bearing it shares its push on: `deg`, or the outline's normal where its axis was traced by hand, so
+ * that openings side by side on one stretch of rim still share it (sharedPushBearing).
+ */
+export type OutlineChannel = { site: Site; deg: number; pushDeg: number; point: { lat: number; lon: number }; channel: Channel | null };
 
 /**
  * Every channel round the atoll's outline: each open reef gap (lib/channels.ts), and each catalog channel pin that is
@@ -574,7 +578,8 @@ export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineCh
   if (kept) return kept;
   const place = (site: Site, channel: Channel | null): OutlineChannel => {
     const { deg } = bearingOnOwnAtoll(site, mates, owners, atoll);
-    return { site, deg, point: samplePoint(site, deg), channel };
+    const pushDeg = (channel?.inwardDeg != null ? outlineNormal(channel) : null) ?? deg;
+    return { site, deg, pushDeg, point: samplePoint(site, deg), channel };
   };
   const gaps = readChannels()
     .filter((channel) => wayId !== "" && channel.wayId === wayId)
@@ -637,7 +642,9 @@ async function sharedDriftHours(
   );
   const smoothed = smoothedDriftHours({ point: own, hours }, fetched.filter((item) => item != null));
   // The bearing reads every channel round the rim, not only those whose sample point is near enough to lend drift.
-  const push = sharedPushBearing(site, bearing, neighbourChannels(site, mates, atoll));
+  const ownPush = outlineChannels(atoll, mates).find((item) => item.site.id === site.id)?.pushDeg ?? bearing;
+  const near = neighbourChannels(site, mates, atoll).map((item) => ({ site: item.site, deg: item.pushDeg }));
+  const push = sharedPushBearing(site, ownPush, near);
   return { hours: pushedOnSharedBearing(smoothed, bearing, push), pending };
 }
 
