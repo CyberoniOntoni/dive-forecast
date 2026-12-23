@@ -200,18 +200,14 @@ fun SiteScreen(
   // "Now" moves on while the page stays open (a boat day): the week is re-read when the nearest Maldives hour (the
   // one the map shows) changes, at half past.
   var nowHour by remember { mutableStateOf(MaldivesTime.nearestHour()) }
-  LaunchedEffect(Unit) {
-    while (true) {
-      delay(60_000)
-      nowHour = MaldivesTime.nearestHour()
-    }
-  }
   // Left open or come back to, the hour shown and the forecast move on too, not only "Now". Only while on screen.
   val ticks = rememberCoroutineScope()
   LifecycleStartEffect(viewModel) {
     val ticker =
       ticks.launch {
         while (true) {
+          // Together, or the hour shown would stand beside a "Now" still an hour behind.
+          nowHour = MaldivesTime.nearestHour()
           viewModel.keepCurrent()
           delay(60_000)
         }
