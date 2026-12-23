@@ -561,8 +561,8 @@ function lineUpKey(mates: readonly Site[], owners: ReadonlySet<string>): string 
 
 /**
  * A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched.
- * `pushDeg` is the bearing the ocean current pushes on: at a gap, the way its side of the atoll faces
- * (channelPushBearing), not the gap's own axis; at a loose pin, its own bearing.
+ * `pushDeg` is the bearing the ocean current pushes on: the way its side of the atoll faces (channelPushBearing), not its
+ * own axis.
  */
 export type OutlineChannel = { site: Site; deg: number; pushDeg: number; point: { lat: number; lon: number }; channel: Channel | null };
 
@@ -580,7 +580,7 @@ export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineCh
   if (kept) return kept;
   const place = (site: Site, channel: Channel | null): OutlineChannel => {
     const { deg } = bearingOnOwnAtoll(site, mates, owners, atoll);
-    const pushDeg = (channel ? channelPushBearing(channel) : null) ?? deg;
+    const pushDeg = channelPushBearing(site, rimForAtoll(atoll)) ?? deg;
     return { site, deg, pushDeg, point: samplePoint(site, deg), channel };
   };
   const gaps = readChannels()
@@ -595,9 +595,10 @@ export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineCh
   return found;
 }
 
-/** The bearing the ocean current pushes a channel on before any sharing (OutlineChannel.pushDeg); its own where it is not listed. */
+/** The bearing the ocean current pushes a channel on before any sharing (OutlineChannel.pushDeg), worked out the same where it is not listed: a pin added in the app, in no gap. */
 function ownPushDeg(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number): number {
-  return outlineChannels(atoll, mates).find((item) => item.site.id === site.id)?.pushDeg ?? bearing;
+  const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
+  return listed?.pushDeg ?? channelPushBearing(site, rimForAtoll(atoll)) ?? bearing;
 }
 
 /** The other channels round a channel's outline whose sample points could lend it drift or share its push bearing. */

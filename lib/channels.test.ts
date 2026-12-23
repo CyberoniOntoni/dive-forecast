@@ -175,6 +175,22 @@ describe("the forecast of a channel", () => {
     expect([...opening.flow.values()].every((flow) => flow > 0)).toBe(true);
   });
 
+  it("is pushed the same way at a pin added in the app beside it, in no gap (Lhaviyani's east rim)", async () => {
+    // A steady current nearly along the rim: the outline right at the pin faces 37° off the side of the atoll.
+    const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.7, currentDirectionDeg: 340 }));
+    const fetched = { ok: true as const, hours, fetchedAt: Date.now(), stale: false };
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue(fetched);
+    vi.mocked(Marine.fetchMarine).mockResolvedValue(fetched);
+    const beside = readChannels().find((item) => item.lat.toFixed(4) === "5.5108" && item.lon.toFixed(4) === "73.5097")!;
+    const atoll = atolls.find((item) => item.id === beside.atollIds[0])!;
+    const pin: Site = { id: "added", name: "Added", atollId: atoll.id, lat: 5.5193, lon: 73.5107, sourceUrl: "user", siteType: "pass", siteTypeSource: "manual" };
+    expect(channelForPin(pin)).toBeNull();
+    const ways = async (at: Site) => (await loadSite(at, [...sites, pin], atoll, [])).hours!.map((hour) => hour.direction);
+    const [added, gap] = [await ways(pin), await ways(channelSite(beside, atoll.id))];
+    expect(gap.length).toBeGreaterThan(0);
+    expect(added).toEqual(gap);
+  });
+
   it("keeps a curved channel's outgoing heading, told at its pin (HP Reef)", async () => {
     const hp = site("hp-reef");
     expect(hp.outgoingBearingDeg).toBeDefined();
