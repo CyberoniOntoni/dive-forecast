@@ -278,9 +278,13 @@
       "diveTopM": 12,
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.padi.com/dive-site/maldives/kudarah-thila/",
-      "siteType": "lagoon",
-      "siteTypeSource": "derived",
-      "gridFloorDepthM": 38
+      "siteType": "channel-thila",
+      "siteTypeSource": "manual",
+      "gridWidthM": 3940,
+      "gridDepthMeanM": 30,
+      "gridDepthMaxM": 37,
+      "gridDepthConfidence": "low",
+      "gapWidthM": 4254
     },
     {
       "id": "miyaru-kandu",

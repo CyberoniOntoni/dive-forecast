@@ -98,6 +98,11 @@ describe("a dive site's channel", () => {
     expect(id("furana-south")).not.toBe(id("furana-north"));
   });
 
+  it("holds a thila the outline puts in the lagoon, once it is set as a channel dive (Kudarah Thila, South Ari)", () => {
+    expect(channelOf(site("broken-rock"), sites)).not.toBeNull();
+    expect(channelOf(site("kudarah-thila"), sites)?.id).toBe(channelOf(site("broken-rock"), sites)?.id);
+  });
+
   it("takes a pin well inside its pass, not one beside the gap along the rim", () => {
     const gap = { lat: 4, lon: 73.6, gapWidthM: 400 };
     // The gap faces west (270) into the lagoon.
