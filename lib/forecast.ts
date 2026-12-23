@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/51";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/52";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -72,7 +72,7 @@ export const CONSTRICTION_MIN = 1.0;
  */
 export const CONSTRICTION_MAX = 1.5;
 /** Depth taken for a measured channel whose dive depth is unknown: as deep as a pass gets, so never more boost than its width shows. */
-const UNKNOWN_CHANNEL_DEPTH_M = 45;
+export const UNKNOWN_CHANNEL_DEPTH_M = 45;
 
 export const REPORT_HALF_LIFE_DAYS = 90;
 export const REPORT_HALF_LIFE_MS = REPORT_HALF_LIFE_DAYS * 24 * 60 * 60 * 1000;

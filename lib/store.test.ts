@@ -2,7 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readStore, saveRating, setStoreDir, setStorePath } from "./store";
+import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readCatalog, readStore, reportPlaceOf, saveRating, setStoreDir, setStorePath } from "./store";
+import { diverStats, reportAwards } from "./points";
 import { UNSEEDED_ATOLL_ID, type Report, type Site } from "./types";
 
 // The store under test lives in a fresh temp dir per test, never in data/ (CLAUDE.md § Tests layout).
@@ -65,6 +66,64 @@ describe("forecastReportsForFlow", () => {
     const pin = { ...sampleSite("pin"), sourceUrl: "user", flowFromSiteId: "channel" };
     const list = [...sites, pin];
     expect(forecastReportsForFlows(list, sites)).toEqual(list.map((site) => forecastReportsForFlow(site, sites)));
+  });
+
+  it("teaches one forecast with the reports at every dive site in one reef opening, a pin added in the app included", async () => {
+    const catalog = readCatalog();
+    const inGap = (id: string) => catalog.sites.find((site) => site.id === id)!;
+    const thila = inGap("furana-thila");
+    // Two pins of one wide opening, one in the next opening, and an app pin beside the first.
+    await addUserSite({ ...thila, id: "app-pin", name: "App Kandu", lat: thila.lat + 0.0005, sourceUrl: "user", diverSiteType: "pass" });
+    const reports = { a: "furana-thila", b: "furana-north", c: "furana-south", d: "app-pin" };
+    for (const [id, siteId] of Object.entries(reports)) await addReport({ ...sampleReport(id), siteId });
+    const list = [thila, inGap("furana-north"), inGap("furana-south"), findSite("app-pin")!];
+    const taught = forecastReportsForFlows(list, catalog.sites).map((own) => own.map((report) => report.id).sort());
+    expect(taught).toEqual([["a", "b", "d"], ["a", "b", "d"], ["c"], ["a", "b", "d"]]);
+  });
+
+  it("stops a report teaching any channel once its pin is moved to another opening, and leaves later ones alone", async () => {
+    const catalog = readCatalog();
+    const at = (id: string) => catalog.sites.find((site) => site.id === id)!;
+    const [north, south] = [at("furana-north"), at("furana-south")];
+    await addUserSite({ ...north, id: "app-pin", name: "App Kandu", sourceUrl: "user", diverSiteType: "pass" });
+    await addReport({ ...sampleReport("before"), siteId: "app-pin", filedAt: "2026-12-10T05:00:00Z" });
+    await addReport({ ...sampleReport("after"), siteId: "app-pin", filedAt: "2026-12-12T05:00:00Z" });
+    const taught = (site: Site) => forecastReportsForFlow(site, catalog.sites).map((report) => report.id);
+    const move = (id: string, from: Site, to: Site, reviewedAt: string) =>
+      mutateStore((store) => {
+        const spot = ({ lat, lon }: Site) => ({ lat, lon });
+        store.pinMoves.push({ id, siteId: "app-pin", userId: "a", createdAt: reviewedAt, reviewedAt, status: "approved", from: spot(from), to: spot(to) });
+        Object.assign(store.sites.find((site) => site.id === "app-pin")!, spot(to));
+      });
+    // Moved within its own opening: nothing changes.
+    await move("m0", { ...north, lat: north.lat + 0.0003 }, north, "2026-12-11T04:00:00Z");
+    expect(taught(north)).toEqual(["before", "after"]);
+    await move("m1", north, south, "2026-12-11T05:00:00Z");
+    expect(taught(north)).toEqual([]);
+    expect(taught(south)).toEqual(["after"]);
+    expect(taught(findSite("app-pin")!)).toEqual(["after"]);
+  });
+});
+
+describe("reportPlaceOf", () => {
+  it("counts the dive sites in one reef opening as one place, so a dive at two of them earns once", () => {
+    const placeOf = reportPlaceOf();
+    expect(placeOf("lankan-caves")).toBe(placeOf("furana-north"));
+    expect(placeOf("lankan-caves")).not.toBe(placeOf("furana-south"));
+    expect(placeOf("gone")).toBe("gone");
+    const report = (id: string, siteId: string, time: string, userId = "a"): Report => ({ id, siteId, time, direction: "incoming", strength: "mild", userId });
+    const reports = [
+      report("1", "lankan-caves", "2026-12-01T09:00"),
+      report("2", "furana-north", "2026-12-01T10:00"),
+      report("3", "furana-north", "2026-12-02T10:00", "b"),
+    ];
+    const awards = reportAwards(reports, placeOf);
+    expect(awards.get("2")).toMatchObject({ points: 0, uncounted: "same-dive" });
+    expect(awards.get("3")?.reasons).toEqual(["report"]);
+    // The atoll still counts: a place is a reef opening's id, which no site has.
+    const user = { id: "a", email: "a@x.co", nickname: "Ann", createdAt: "" };
+    const [ann] = diverStats(reports, [user], readCatalog().sites, Date.parse("2026-12-15T00:00:00Z"), [], [], placeOf);
+    expect(ann).toMatchObject({ reports: 1, sites: 1, atolls: 1 });
   });
 });
 

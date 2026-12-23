@@ -6,13 +6,15 @@ import { boatRoute } from "./boat-route-data";
 import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat-route-limits";
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
-import { flowLeadOf, followNote, siteNoteFor } from "./site-type";
+import { flowKey } from "./channels";
+import { followNote, followTarget, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
-import { alongHeadingFor, flowSite, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
+import { alongHeadingFor, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
 import { flowOutlineShapes, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
 import { WALL_HOUR } from "./shelter-limits";
+import { withReportedPins } from "./flow-field";
 import { flowHourInWindow, mapFlowField } from "./flow-field-cache";
 import type { FlowFieldView } from "./flow-wire";
 import { SEA_MARGIN_KM } from "./flow-raster";
@@ -55,6 +57,7 @@ import {
   forecastReportsForSite,
   saveRating,
   saveReviewText,
+  reportPlaceOf,
 } from "./store";
 import {
   STRENGTHS,
@@ -440,7 +443,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
       direction: direction as Direction,
       strength: strength as Strength,
     });
-    return { success: true, error: null, award: reportAwards(countedReports(readStore()), flowLeadOf(readCatalog().sites)).get(report.id) ?? null };
+    return { success: true, error: null, award: reportAwards(countedReports(readStore()), reportPlaceOf()).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
     return { success: false, error };
@@ -565,7 +568,7 @@ export async function forecastSite(siteId: string): Promise<SiteForecast> {
     loadOffshore(atoll).catch(() => undefined),
   ]);
   const sea = seaStateFor(site, catalog.sites, atoll, loaded, offshore);
-  const followed = flowSite(site, catalog.sites);
+  const followed = followTarget(site, catalog.sites);
   return {
     seaState: sea.hours,
     seaStale: sea.stale,
@@ -579,7 +582,7 @@ export async function forecastSite(siteId: string): Promise<SiteForecast> {
     siteType: loaded.siteType,
     forecastRoute: loaded.forecastRoute,
     alongHeadingDeg: loaded.alongHeadingDeg,
-    siteNote: followed === site ? siteNoteFor(loaded.siteType, loaded.forecastRoute) : followNote(followed.name),
+    siteNote: followed ? followNote(followed.name) : siteNoteFor(loaded.siteType, loaded.forecastRoute),
     fetchedAt: loaded.fetchedAt,
   };
 }
@@ -748,7 +751,7 @@ function requireNotDuplicate(siteId: string, userId: string, time: string, direc
 }
 
 /**
- * A pin that shows a channel's forecast and the channel itself are one place for a dive (forecastReportsForFlow): a
+ * Pins that show one channel's forecast (forecastReportsForFlow) are one place for a dive: a
  * diver who reported this dive at one of them cannot report it again at the other, where it would teach the same
  * forecast twice and earn twice. Any of the diver's own reports counts, a hidden one too, so hiding a report does not
  * open the other pin to the same dive. Checked before the tide fetch and again in the write, so two sends at once
@@ -756,18 +759,21 @@ function requireNotDuplicate(siteId: string, userId: string, time: string, direc
  */
 function requireNotReportedAtFlowMate(reports: readonly Report[], userId: string, site: Site, time: string): void {
   const sites = readCatalog().sites;
-  const leadOf = flowLeadOf(sites);
-  const lead = leadOf(site.id);
+  const flow = flowKey(site, sites);
+  const sharesForecast = (siteId: string) => {
+    const mate = findSite(siteId);
+    return mate != null && flowKey(mate, sites) === flow;
+  };
   const diveMs = parseWall(time);
   const other = reports.find(
     (report) =>
       report.userId === userId &&
       report.siteId !== site.id &&
-      leadOf(report.siteId) === lead &&
-      Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000,
+      Math.abs(parseWall(report.time) - diveMs) < SAME_DIVE_HOURS * 3_600_000 &&
+      sharesForecast(report.siteId),
   );
   if (!other) return;
-  const name = sites.find((item) => item.id === other.siteId)?.name ?? "the channel it shares a forecast with";
+  const name = findSite(other.siteId)?.name ?? "the channel it shares a forecast with";
   throw new Error(`You already reported this dive at ${name}.`);
 }
 
@@ -864,7 +870,7 @@ export async function getShelterPoint(lat: number, lon: number, time: string): P
 export async function getFlowField(time: string): Promise<FlowFieldView> {
   await ready();
   if (typeof time !== "string" || !WALL_HOUR.test(time) || !flowHourInWindow(time)) throw new Error("Bad time");
-  return mapFlowField(time);
+  return withReportedPins(await mapFlowField(time));
 }
 
 export type { BoatTrip } from "./boat-route-data";

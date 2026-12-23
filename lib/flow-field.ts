@@ -1,12 +1,12 @@
 import { atollRing } from "./atoll-ring";
 import { lagoonSinkCells, lagoonVelocity, sinkAt, type LagoonSink, type LagoonSource } from "./lagoon-flow";
-import { lagoonSources } from "./load-site";
+import { channelId, channelOf, channelSite, readChannels } from "./channels";
+import { lagoonSources, loadSite } from "./load-site";
 import type { FetchOptions } from "./marine";
 import { flowLayerRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
 import { crossesRim, flowsAlongReef } from "./site-type";
-import { readCatalog } from "./store";
+import { forecastReportsForFlows, listMergedSites, readCatalog } from "./store";
 import { gapFlows, reefFlows } from "./flow-gaps";
-import { readOpenings } from "./openings";
 import { readIslands } from "./islands";
 import { encodeVectors, KNOTS_PER_MS, lagoonKnots, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 import type { Atoll, MarineHour, Site } from "./types";
@@ -158,20 +158,19 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
   const lagoon = sources.length > 0 ? lagoonFlowGrid(lagoonGrid(rim, wayId), sources, time) : null;
   if (!lagoon && ocean.length === 0) return null;
   const channelIds = new Set(roles.flatMap((role) => role.channels.map((channel) => channel.id)));
-  // Each channel's net flow this hour, as on its own page (the lagoon's channel openings run the site's own model).
-  const channelFlow = new Map<string, number>();
-  for (const source of sources) {
-    const flow = source.siteId != null ? source.flow.get(time) : undefined;
-    if (flow != null) channelFlow.set(source.siteId!, flow);
-  }
+  const channels = await Promise.all(
+    readChannels()
+      .filter((channel) => channel.wayId === wayId)
+      .map(async (channel) => {
+        // The lagoon's openings just asked for the same points: one that failed there is not waited on again.
+        const loaded = await loadSite(channelSite(channel, first.id), sites, first, [], { ...options, skipFailed: true });
+        return loaded.bearing == null ? null : { channel, inwardDeg: loaded.bearing, hours: loaded.hours };
+      }),
+  );
   const gaps = gapFlows(
-    readOpenings().filter((opening) => opening.wayId === wayId),
-    rim,
-    ring,
+    channels.filter((item) => item != null),
     sites.filter((site) => channelIds.has(site.id)),
     time,
-    !first.flowOnly,
-    channelFlow,
   );
   return {
     wayId,
@@ -212,4 +211,32 @@ export async function flowField(time: string, options: FetchOptions = { wait: fa
   const found = atolls.filter((item) => item != null);
   const drawn = new Set(found.map((atoll) => atoll.wayId));
   return { time, atolls: found, missing: atolls.length - found.length, land: openSeaLand(drawn) };
+}
+
+/**
+ * The field with the pins divers added in the app joined to the reef gaps they are in (FlowGap.siteIds), where a report
+ * teaches that gap's forecast: the map then runs the gap by the pin's arrow, which has the reports, as it does at a
+ * catalog site. The field itself is built without reports and saved for the hour, so they are joined as it is served. A
+ * pin with no report changes nothing: a gap with no taught forecast keeps its own.
+ */
+export function withReportedPins(field: FlowFieldView): FlowFieldView {
+  const { sites } = readCatalog();
+  const added = listMergedSites().filter((site) => site.sourceUrl === "user");
+  const reports = forecastReportsForFlows(added, sites);
+  const byChannel = new Map<string, string[]>();
+  added.forEach((site, index) => {
+    const channel = reports[index].length > 0 ? channelOf(site, sites) : null;
+    if (channel) byChannel.set(channel.id, [...(byChannel.get(channel.id) ?? []), site.id]);
+  });
+  if (byChannel.size === 0) return field;
+  return {
+    ...field,
+    atolls: field.atolls.map((atoll) => ({
+      ...atoll,
+      gaps: atoll.gaps?.map((gap) => {
+        const pins = byChannel.get(channelId({ wayId: atoll.wayId, lat: gap.lat, lon: gap.lon }));
+        return pins ? { ...gap, siteIds: [...gap.siteIds, ...pins] } : gap;
+      }),
+    })),
+  };
 }

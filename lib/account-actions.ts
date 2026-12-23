@@ -24,7 +24,7 @@ import { localPath } from "./sign-in";
 import { appSetting } from "./cloudflare";
 import { hasAcceptedTerms, isModeratorEmail, requireTermsAccepted } from "./moderation";
 import { deletePhotoBytes } from "./site-photos";
-import { countedReports, listMergedSites, mutateStore, readStore } from "./store";
+import { countedReports, listMergedSites, mutateStore, readStore, reportPlaceOf } from "./store";
 import type { StoreData } from "./types";
 
 export type SignInStep = { ok: boolean; error: string | null; newUser?: boolean; needsNickname?: boolean; needsTerms?: boolean };
@@ -194,7 +194,7 @@ function allDiverStats(store: StoreData): DiverStats[] {
   // The store-review account's reports and ratings earn nothing (lib/review-account.ts).
   const reviewers = storeReviewIds(store.users);
   const ratings = store.ratings.filter((rating) => !(rating.userId && reviewers.has(rating.userId)));
-  return diverStats(countedReports(store), store.users, listMergedSites(), Date.now(), ratings, editsOnShownSites(store));
+  return diverStats(countedReports(store), store.users, listMergedSites(), Date.now(), ratings, editsOnShownSites(store), reportPlaceOf());
 }
 
 /** One diver's numbers, every badge (earned or not) and their ranks, worked out from the whole store. */

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forecastSite,
   addReport,
   addReportAction,
   addReviewPhoto,
@@ -24,6 +25,7 @@ import { FORECAST_MODEL_VERSION } from "./forecast";
 import { marineCacheDir, seawardPoint } from "./marine";
 import { seawardKmFor } from "./seaward-floor";
 import { clearRingMemo, ringSamples } from "./atoll-ring";
+import { flowSite } from "./load-site";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
 import { readPhotoBytes } from "./site-photos";
@@ -230,10 +232,10 @@ describe("addReport", () => {
   });
 });
 
-/** Where a catalog site's marine series is fetched: its seaward sample point, as the app resolves it. */
+/** Where a catalog site's marine series is fetched: its channel's seaward sample point, as the app resolves it. */
 function samplePointFor(siteId: string): { lat: number; lon: number } {
   const catalog = readCatalog();
-  const site = catalog.sites.find((item) => item.id === siteId)!;
+  const site = flowSite(catalog.sites.find((item) => item.id === siteId)!, catalog.sites);
   const atoll = catalog.atolls.find((item) => item.id === site.atollId)!;
   const bearing = inwardBearingDeg(site, catalog.sites, { lat: atoll.oceanLat, lon: atoll.oceanLon }, rimForAtoll(atoll));
   return seawardPoint(site.lat, site.lon, bearing, seawardKmFor(site.id));
@@ -319,8 +321,8 @@ describe("addReport saves the prediction", () => {
     });
     expect(report.predicted).toBeDefined();
     expect(report.predicted?.modelVersion).toBe(FORECAST_MODEL_VERSION);
-    expect(report.predicted?.bearingDeg).toBe(285);
-    expect(report.predicted?.bearingSource).toBe("override");
+    expect(report.predicted?.bearingDeg).toBe(297);
+    expect(report.predicted?.bearingSource).toBe("rim-derived");
     expect(report.predicted?.shown.direction).toMatch(/^(incoming|outgoing)$/);
     expect(report.predicted?.modelOnly).not.toBeNull();
     expect(report.predicted?.issuedAt).toEqual(expect.any(Number));
@@ -659,6 +661,18 @@ describe("addReport guards", () => {
   it("saves when the report was filed", async () => {
     const report = await addReport({ siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" });
     expect(Date.parse(report.filedAt ?? "")).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it("refuses one diver's dive reported again at another dive site in the same reef opening", async () => {
+    const dive = { siteId: "furana-thila", time: "2026-09-27T08:00", direction: "incoming", strength: "mild" };
+    await addReport(dive);
+    await expect(addReport({ ...dive, siteId: "furana-north", time: "2026-09-27T09:00" })).rejects.toThrow("You already reported this dive at Furana Thila.");
+    await expect(addReport({ ...dive, siteId: "furana-south", time: "2026-09-27T09:00" })).resolves.toBeTruthy();
+  });
+
+  it("names the channel site a pin follows, and says nothing of the opening to the others in it", async () => {
+    expect((await forecastSite("kondey-coral-garden")).siteNote).toContain("Kondey");
+    expect((await forecastSite("hp-reef")).siteNote).toBeNull();
   });
 
   it("refuses the same report filed again, but not a different one", async () => {

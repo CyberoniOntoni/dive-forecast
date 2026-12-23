@@ -47,7 +47,8 @@ export type FlowAtoll = {
 
 /**
  * A reef gap's flow: its middle, width, where the water heads (inward normal for a flood, outward for an ebb) and how
- * fast, knots. `siteIds` are the catalog channel sites in it, whose own forecast the map shows there instead.
+ * fast, knots. `siteIds` are the catalog channel sites in it, and pins added in the app
+ * where a report teaches it (withReportedPins in lib/flow-field.ts), whose own forecast the map shows there instead.
  */
 export type FlowGap = {
   lat: number;
