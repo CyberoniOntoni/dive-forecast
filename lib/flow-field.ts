@@ -1,11 +1,11 @@
 import { atollRing } from "./atoll-ring";
 import { lagoonSinkCells, lagoonVelocity, sinkAt, type LagoonSink, type LagoonSource } from "./lagoon-flow";
-import { channelSite, readChannels } from "./channels";
+import { channelId, channelOf, channelSite, readChannels } from "./channels";
 import { lagoonSources, loadSite } from "./load-site";
 import type { FetchOptions } from "./marine";
 import { flowLayerRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
 import { crossesRim, flowsAlongReef } from "./site-type";
-import { readCatalog } from "./store";
+import { forecastReportsForFlows, listMergedSites, readCatalog } from "./store";
 import { gapFlows, reefFlows } from "./flow-gaps";
 import { readIslands } from "./islands";
 import { encodeVectors, KNOTS_PER_MS, lagoonKnots, type FlowAtoll, type FlowFieldView } from "./flow-wire";
@@ -211,4 +211,32 @@ export async function flowField(time: string, options: FetchOptions = { wait: fa
   const found = atolls.filter((item) => item != null);
   const drawn = new Set(found.map((atoll) => atoll.wayId));
   return { time, atolls: found, missing: atolls.length - found.length, land: openSeaLand(drawn) };
+}
+
+/**
+ * The field with the pins divers added in the app joined to the reef gaps they are in (FlowGap.siteIds), where a report
+ * teaches that gap's forecast: the map then runs the gap by the pin's arrow, which has the reports, as it does at a
+ * catalog site. The field itself is built without reports and saved for the hour, so they are joined as it is served. A
+ * pin with no report changes nothing: a gap with no taught forecast keeps its own.
+ */
+export function withReportedPins(field: FlowFieldView): FlowFieldView {
+  const { sites } = readCatalog();
+  const added = listMergedSites().filter((site) => site.sourceUrl === "user");
+  const reports = forecastReportsForFlows(added, sites);
+  const byChannel = new Map<string, string[]>();
+  added.forEach((site, index) => {
+    const channel = reports[index].length > 0 ? channelOf(site, sites) : null;
+    if (channel) byChannel.set(channel.id, [...(byChannel.get(channel.id) ?? []), site.id]);
+  });
+  if (byChannel.size === 0) return field;
+  return {
+    ...field,
+    atolls: field.atolls.map((atoll) => ({
+      ...atoll,
+      gaps: atoll.gaps?.map((gap) => {
+        const pins = byChannel.get(channelId({ wayId: atoll.wayId, lat: gap.lat, lon: gap.lon }));
+        return pins ? { ...gap, siteIds: [...gap.siteIds, ...pins] } : gap;
+      }),
+    })),
+  };
 }

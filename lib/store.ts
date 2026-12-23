@@ -29,6 +29,8 @@ import {
   type Site,
   type SitePhoto,
   type StoreData,
+  type LatLon,
+  type PinMove,
 } from "./types";
 
 const DEFAULT_STORE_FILE = "store.json";
@@ -262,10 +264,13 @@ export function reportPlaceOf(): (siteId: string) => string {
 
 /**
  * forecastReportsForFlow for a whole list of sites, in its order: only the sites with a counted report are keyed
- * beside the list's own, once each, so the map can ask for every site's on each load.
+ * beside the list's own, once each, so the map can ask for every site's on each load. A report filed before its pin was
+ * moved to another forecast (movedSince) teaches neither: the tide and drift saved with it are the old spot's, and the
+ * diver says the dive was not there.
  */
 export function forecastReportsForFlows(list: readonly Site[], sites: readonly Site[]): Report[][] {
-  const counted = countedReports(readStore());
+  const store = readStore();
+  const counted = countedReports(store);
   if (counted.length === 0) return list.map(() => []);
   // Pins added in the app too: a report at one in a channel is of that channel, though the pin itself adds none.
   const byId = new Map([...listMergedSites(), ...sites, ...list].map((site) => [site.id, site]));
@@ -277,12 +282,31 @@ export function forecastReportsForFlows(list: readonly Site[], sites: readonly S
   };
   const byFlow = new Map<string, Report[]>();
   for (const report of counted) {
-    const key = keyOf(report.siteId, byId.get(report.siteId));
+    const site = byId.get(report.siteId);
+    const key = keyOf(report.siteId, site);
+    const from = site && movedSince(store.pinMoves, report);
+    if (from) {
+      const before = withCurrentPlace({ ...site, lat: from.lat, lon: from.lon }, readCatalog());
+      if (keyOf(`${site.id}@${from.lat},${from.lon}`, before) !== key) continue;
+    }
     const same = byFlow.get(key);
     if (same) same.push(report);
     else byFlow.set(key, [report]);
   }
   return list.map((site) => byFlow.get(keyOf(site.id, site)) ?? []);
+}
+
+/** Where the report's pin stood when it was filed, if the pin was moved since ("Wrong pin?", lib/pin-moves.ts), else null. */
+function movedSince(moves: readonly PinMove[], report: Report): LatLon | null {
+  // A report from before filedAt was kept (1 Oct 2026) is older than any move.
+  const filed = report.filedAt ? Date.parse(report.filedAt) : Number.NEGATIVE_INFINITY;
+  let first: { at: number; from: LatLon } | null = null;
+  for (const move of moves) {
+    if (move.siteId !== report.siteId || move.status !== "approved" || !move.reviewedAt) continue;
+    const at = Date.parse(move.reviewedAt);
+    if (at > filed && (first == null || at < first.at)) first = { at, from: move.from };
+  }
+  return first?.from ?? null;
 }
 
 /**

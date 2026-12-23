@@ -80,6 +80,29 @@ describe("forecastReportsForFlow", () => {
     const taught = forecastReportsForFlows(list, catalog.sites).map((own) => own.map((report) => report.id).sort());
     expect(taught).toEqual([["a", "b", "d"], ["a", "b", "d"], ["c"], ["a", "b", "d"]]);
   });
+
+  it("stops a report teaching any channel once its pin is moved to another opening, and leaves later ones alone", async () => {
+    const catalog = readCatalog();
+    const at = (id: string) => catalog.sites.find((site) => site.id === id)!;
+    const [north, south] = [at("furana-north"), at("furana-south")];
+    await addUserSite({ ...north, id: "app-pin", name: "App Kandu", sourceUrl: "user", diverSiteType: "pass" });
+    await addReport({ ...sampleReport("before"), siteId: "app-pin", filedAt: "2026-12-10T05:00:00Z" });
+    await addReport({ ...sampleReport("after"), siteId: "app-pin", filedAt: "2026-12-12T05:00:00Z" });
+    const taught = (site: Site) => forecastReportsForFlow(site, catalog.sites).map((report) => report.id);
+    const move = (id: string, from: Site, to: Site, reviewedAt: string) =>
+      mutateStore((store) => {
+        const spot = ({ lat, lon }: Site) => ({ lat, lon });
+        store.pinMoves.push({ id, siteId: "app-pin", userId: "a", createdAt: reviewedAt, reviewedAt, status: "approved", from: spot(from), to: spot(to) });
+        Object.assign(store.sites.find((site) => site.id === "app-pin")!, spot(to));
+      });
+    // Moved within its own opening: nothing changes.
+    await move("m0", { ...north, lat: north.lat + 0.0003 }, north, "2026-12-11T04:00:00Z");
+    expect(taught(north)).toEqual(["before", "after"]);
+    await move("m1", north, south, "2026-12-11T05:00:00Z");
+    expect(taught(north)).toEqual([]);
+    expect(taught(south)).toEqual(["after"]);
+    expect(taught(findSite("app-pin")!)).toEqual(["after"]);
+  });
 });
 
 describe("reportPlaceOf", () => {

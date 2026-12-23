@@ -14,6 +14,7 @@ import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
 import { flowOutlineShapes, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
 import { WALL_HOUR } from "./shelter-limits";
+import { withReportedPins } from "./flow-field";
 import { flowHourInWindow, mapFlowField } from "./flow-field-cache";
 import type { FlowFieldView } from "./flow-wire";
 import { SEA_MARGIN_KM } from "./flow-raster";
@@ -869,7 +870,7 @@ export async function getShelterPoint(lat: number, lon: number, time: string): P
 export async function getFlowField(time: string): Promise<FlowFieldView> {
   await ready();
   if (typeof time !== "string" || !WALL_HOUR.test(time) || !flowHourInWindow(time)) throw new Error("Bad time");
-  return mapFlowField(time);
+  return withReportedPins(await mapFlowField(time));
 }
 
 export type { BoatTrip } from "./boat-route-data";
