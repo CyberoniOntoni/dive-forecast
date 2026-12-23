@@ -45,6 +45,24 @@ describe("the channels", () => {
     expect([...parseChannels(readDataFile("channels.json")).keys()].sort()).toEqual(channels.map((channel) => channel.id).sort());
   });
 
+  it("take a traced axis over the outline's normal, which cuts obliquely across Fiyoaree's channel", () => {
+    const channels = outlineChannels(atolls.find((atoll) => atoll.id === "gaafu-dhaalu")!, sites);
+    const degAt = (lat: number, lon: number) => channels.find(({ site: at }) => at.lat === lat && at.lon === lon)?.deg;
+    expect(degAt(0.2155, 73.1475)).toBe(5);
+    // None traced: the normal, as before.
+    expect(degAt(0.263, 73.3576)).toBeCloseTo(337, 0);
+  });
+
+  it("share their push on the outline's normal, not a traced axis, so openings side by side still share it", () => {
+    const channels = outlineChannels(atolls.find((atoll) => atoll.id === "gaafu-dhaalu")!, sites);
+    const at = (lat: number) => channels.find(({ site: { lat: own, id } }) => own === lat && id.startsWith("gap:671807065"))!;
+    // 3 km apart; the axis of the first is 39° off the second's, over the 30° they share within.
+    const [traced, beside] = [at(0.251), at(0.2398)];
+    expect(traced.deg).toBe(8);
+    expect(beside.pushDeg).toBe(beside.deg);
+    expect(Math.abs(traced.pushDeg - beside.pushDeg)).toBeLessThan(30);
+  });
+
   it("refuse a measurement that is not positive", () => {
     expect(() => parseChannels('{"channels":[{"id":"gap:1:4,73","widthM":0}]}')).toThrow(/channel 0/);
     expect(() => parseChannels('{"channels":[{"id":"gap:1:4,73","widthM":300,"depthM":-1}]}')).toThrow(/channel 0/);
@@ -133,6 +151,19 @@ describe("the forecast of a channel", () => {
       return vi.mocked(Marine.siteMarineHours).mock.calls[0].slice(3, 5);
     };
     expect(await fallback(north)).toEqual(await fallback(south));
+  });
+
+  it("is pushed on the outline's normal at a traced axis on the fallback ocean point too (Fiyoaree)", async () => {
+    // A steady current toward 100°: across the 5° axis it would push out, on the 35° normal it pushes in.
+    const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.4, currentDirectionDeg: 100 }));
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours, fetchedAt: Date.now(), stale: false, fromFallback: true });
+    const atoll = atolls.find((item) => item.id === "gaafu-dhaalu")!;
+    const channel = readChannels().find((item) => item.lat === 0.2155 && item.inwardDeg === 5)!;
+    const shown = await loadSite(channelSite(channel, atoll.id), sites, atoll, []);
+    expect(shown.hours!.length).toBeGreaterThan(0);
+    expect(shown.hours!.every((hour) => hour.direction === "incoming")).toBe(true);
+    const opening = (await lagoonSources(atoll, sites, {})).find((source) => source.siteId === channel.id)!;
+    expect([...opening.flow.values()].every((flow) => flow > 0)).toBe(true);
   });
 
   it("keeps a curved channel's outgoing heading, told at its pin (HP Reef)", async () => {

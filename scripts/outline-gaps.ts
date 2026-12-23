@@ -53,6 +53,8 @@ const OUTLINE_GAP_MAX_M = 5000;
 const OFF_RIM_KM = 1.5;
 /** A hand-traced gap's middle lies within this of its outline, km (the reef can run 0.5 km inside it). */
 const HAND_GAP_RIM_KM = 1;
+/** A hand-traced channel's axis meets its outline within this of its middle, km: an oblique one is further along than HAND_GAP_RIM_KM. */
+const HAND_GAP_AXIS_KM = 2;
 /** An open gap whose edge comes this near a hand-traced cut's middle already stands for it, km. Nearer than SAME_KM: the
  * cuts are measured one by one, and two channels either side of a small reef lie closer than that. */
 const HAND_SAME_KM = 0.1;
@@ -132,7 +134,7 @@ function main(): void {
   let trimmed = 0;
   const handFile = path.join(ROOT, "data", "sources", "hand-traced-gaps.json");
   const handGaps = fs.existsSync(handFile)
-    ? (JSON.parse(fs.readFileSync(handFile, "utf8")) as { gaps: (Mouth & { wayId: string; replacesMouth?: boolean })[] }).gaps
+    ? (JSON.parse(fs.readFileSync(handFile, "utf8")) as { gaps: (Mouth & { wayId: string; replacesMouth?: boolean; inwardDeg?: number })[] }).gaps
     : [];
   // A cut marked replacesMouth stands for the crest-walk mouth its middle lies in: imagery shows the rest of that mouth
   // is reef (Meemu's north rim, 1984 m of reef flat beside a 180 m cut). Taken out before the walked gaps are matched, so
@@ -317,9 +319,9 @@ function main(): void {
       console.log(`hand-traced gap at ${gap.lat}, ${gap.lon} left out: the gap at ${already.lat}, ${already.lon} stands for it`);
       continue;
     }
-    // The sea state meets the cut where it crosses the outline (rimLat, rimLon).
-    const rim = nearestRimPoint(gap, ring);
-    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true, rimLat: round5(rim.lat), rimLon: round5(rim.lon) };
+    // The sea state meets the cut where it crosses the outline (rimLat, rimLon): along its own axis where that was traced.
+    const rim = (gap.inwardDeg != null ? axisCrossing(gap, gap.inwardDeg, ring) : null) ?? nearestRimPoint(gap, ring);
+    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true, rimLat: round5(rim.lat), rimLon: round5(rim.lon), ...(gap.inwardDeg != null ? { inwardDeg: gap.inwardDeg } : {}) };
     added.push(row);
     handRows.push(row);
     handAdded += 1;
@@ -381,6 +383,24 @@ function insideRing(lat: number, lon: number, ring: readonly LatLon[]): boolean 
     if (aLat > lat !== bLat > lat && lon < ((bLon - aLon) * (lat - aLat)) / (bLat - aLat) + aLon) inside = !inside;
   }
   return inside;
+}
+
+/** Where the line through a gap's middle along its axis crosses the outline, nearest the middle; null for nowhere within HAND_GAP_AXIS_KM. */
+function axisCrossing(gap: Mouth, inwardDeg: number, ring: readonly LatLon[]): { lat: number; lon: number } | null {
+  const kmLon = 111.32 * Math.cos((gap.lat * Math.PI) / 180);
+  const [ux, uy] = [Math.sin((inwardDeg * Math.PI) / 180), Math.cos((inwardDeg * Math.PI) / 180)];
+  let best: number | null = null;
+  for (let index = 0; index + 1 < ring.length; index += 1) {
+    const [ax, ay] = [(ring[index][1] - gap.lon) * kmLon, (ring[index][0] - gap.lat) * 110.57];
+    const [bx, by] = [(ring[index + 1][1] - gap.lon) * kmLon, (ring[index + 1][0] - gap.lat) * 110.57];
+    // Each end's distance to the side of the axis: the piece crosses it where these change sign.
+    const [aSide, bSide] = [ax * uy - ay * ux, bx * uy - by * ux];
+    if (aSide > 0 === bSide > 0) continue;
+    const share = aSide / (aSide - bSide);
+    const along = (ax + share * (bx - ax)) * ux + (ay + share * (by - ay)) * uy;
+    if (Math.abs(along) <= HAND_GAP_AXIS_KM && (best == null || Math.abs(along) < Math.abs(best))) best = along;
+  }
+  return best == null ? null : { lat: gap.lat + (best * uy) / 110.57, lon: gap.lon + (best * ux) / kmLon };
 }
 
 /** Distance from a point to a closed outline, km. */

@@ -263,6 +263,15 @@
       "north": 4.1411,
       "east": 72.9352,
       "note": "5 ha, reef slope, back reef slope and plateau."
+    },
+    {
+      "name": "Gaafu Dhaalu: reef tail south of Maguhdhuvaa",
+      "wayId": "671807065",
+      "south": 0.26,
+      "west": 73.3557,
+      "north": 0.274,
+      "east": 73.3657,
+      "note": "Shallow reef and a patch reef mapped mostly as reef slope and plateau, between the channels west and east of it."
     }
   ]
 }

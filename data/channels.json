@@ -68,9 +68,6 @@
 {"id":"gap:671807065:0.6487,73.1490","widthM":1731,"widthFrom":"gap"},
 {"id":"gap:671807065:0.6250,73.0960","widthM":555,"widthFrom":"gap","depthM":20,"depthFrom":"dive"},
 {"id":"gap:671807065:0.5116,72.9936","widthM":669,"widthFrom":"gap"},
-{"id":"gap:671807065:0.2554,73.3137","widthM":2657,"widthFrom":"gap"},
-{"id":"gap:671807065:0.2684,73.3515","widthM":1469,"widthFrom":"gap"},
-{"id":"gap:671807065:0.2732,73.3668","widthM":1570,"widthFrom":"gap"},
 {"id":"gap:671807065:0.3425,73.5302","widthM":1680,"widthFrom":"gap"},
 {"id":"gap:671807065:0.4563,73.5697","widthM":667,"widthFrom":"gap","depthM":30,"depthFrom":"dive"},
 {"id":"gap:671807128:2.0396,73.5352","widthM":553,"widthFrom":"gap","depthM":30,"depthFrom":"dive"},
@@ -277,7 +274,6 @@
 {"id":"gap:671807065:0.6042,73.0758","widthM":1072,"widthFrom":"gap","depthM":50,"depthFrom":"dive"},
 {"id":"gap:671807065:0.5797,73.0380","widthM":966,"widthFrom":"gap","depthM":45,"depthFrom":"dive"},
 {"id":"gap:671807065:0.4702,72.9938","widthM":1553,"widthFrom":"gap","depthM":40,"depthFrom":"dive"},
-{"id":"gap:671807065:0.2086,73.1495","widthM":1748,"widthFrom":"gap"},
 {"id":"gap:671807065:0.2676,73.4075","widthM":3263,"widthFrom":"gap"},
 {"id":"gap:671807083:-0.6977,73.1781","widthM":1541,"widthFrom":"gap"},
 {"id":"gap:671807083:-0.6093,73.1519","widthM":653,"widthFrom":"gap","depthM":20,"depthFrom":"dive"},
@@ -450,6 +446,11 @@
 {"id":"gap:671807129:2.5568,73.1247","widthM":80,"widthFrom":"gap"},
 {"id":"gap:671807090:3.1575,73.4984","widthM":180,"widthFrom":"gap","depthM":30,"depthFrom":"dive"},
 {"id":"gap:671807122:4.1688,72.9144","widthM":1900,"widthFrom":"gap"},
-{"id":"gap:671807122:4.1508,72.9269","widthM":2250,"widthFrom":"gap"}
+{"id":"gap:671807122:4.1508,72.9269","widthM":2250,"widthFrom":"gap"},
+{"id":"gap:671807065:0.2155,73.1475","widthM":755,"widthFrom":"gap"},
+{"id":"gap:671807065:0.2630,73.3576","widthM":460,"widthFrom":"gap"},
+{"id":"gap:671807065:0.2630,73.3662","widthM":360,"widthFrom":"gap"},
+{"id":"gap:671807065:0.2510,73.3138","widthM":1600,"widthFrom":"gap"},
+{"id":"gap:671807065:0.2398,73.2893","widthM":1250,"widthFrom":"gap"}
 ]
 }

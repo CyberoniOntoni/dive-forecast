@@ -32,7 +32,7 @@ import {
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
 import { stampOf } from "./map-inputs";
-import { channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
+import { channelForPin, channelOf, channelSite, outlineNormal, readChannels, type Channel } from "./channels";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -168,7 +168,7 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
     const headTau = canonical.flowOnly ? Infinity : undefined;
     const channelOpenings = (
       await Promise.all(
-        outlineChannels(atoll, mates).map(async ({ site, deg, channel }) => {
+        outlineChannels(atoll, mates).map(async ({ site, deg, pushDeg, channel }) => {
           const outside = fallbackPoint(site, atoll);
           // A channel whose last fetch failed is not waited on again (skipFailed), as with drift lenders: with every
           // channel round a shared outline (about 80 at Ari) a page in an outage would otherwise wait on each.
@@ -181,9 +181,9 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
             if (marine.pending) pending = true;
             return null;
           }
-          let hours = marine.hours;
+          let hours = pushedOnSharedBearing(marine.hours, deg, pushDeg);
           if (!marine.fromFallback) {
-            const shared = await sharedDriftHours(site, mates, atoll, deg, hours, own);
+            const shared = await sharedDriftHours(site, mates, atoll, deg, marine.hours, own);
             if (shared.pending) pending = true;
             hours = shared.hours;
           }
@@ -355,10 +355,12 @@ async function checkedMarine(
   });
   if (!marine.ok) return { ok: false, bearing, bearingSource };
   // Shared only when the hours are from the site's own seaward point: the lenders are weighed by distance from it.
-  const hours =
-    crossesRim(site, mates) && !marine.fromFallback
-      ? (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, options)).hours
-      : marine.hours;
+  // On the ocean point a channel still takes its push on its own pushDeg (the outline's normal at a traced axis).
+  const hours = !crossesRim(site, mates)
+    ? marine.hours
+    : marine.fromFallback
+      ? pushedOnSharedBearing(marine.hours, bearing, ownPushDeg(site, mates, atoll, bearing))
+      : (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, options)).hours;
 
   return {
     ok: true,
@@ -557,8 +559,13 @@ function lineUpKey(mates: readonly Site[], owners: ReadonlySet<string>): string 
   return key;
 }
 
-/** A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched. */
-export type OutlineChannel = { site: Site; deg: number; point: { lat: number; lon: number }; channel: Channel | null };
+/**
+ * A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched.
+ * `pushDeg` is the bearing the ocean current pushes on: the outline's normal also where the channel's own axis was traced
+ * by hand (alone or beside others), since the current piles water against the rim, not the cut, K was fitted on those
+ * normals, and openings side by side on one stretch of rim must share it (sharedPushBearing).
+ */
+export type OutlineChannel = { site: Site; deg: number; pushDeg: number; point: { lat: number; lon: number }; channel: Channel | null };
 
 /**
  * Every channel round the atoll's outline: each open reef gap (lib/channels.ts), and each catalog channel pin that is
@@ -574,7 +581,8 @@ export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineCh
   if (kept) return kept;
   const place = (site: Site, channel: Channel | null): OutlineChannel => {
     const { deg } = bearingOnOwnAtoll(site, mates, owners, atoll);
-    return { site, deg, point: samplePoint(site, deg), channel };
+    const pushDeg = (channel?.inwardDeg != null ? outlineNormal(channel) : null) ?? deg;
+    return { site, deg, pushDeg, point: samplePoint(site, deg), channel };
   };
   const gaps = readChannels()
     .filter((channel) => wayId !== "" && channel.wayId === wayId)
@@ -586,6 +594,11 @@ export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineCh
   if (channelsMemo.size >= CHANNELS_MEMO_MAX) channelsMemo.clear();
   channelsMemo.set(key, found);
   return found;
+}
+
+/** The bearing the ocean current pushes a channel on before any sharing (OutlineChannel.pushDeg); its own where it is not listed. */
+function ownPushDeg(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number): number {
+  return outlineChannels(atoll, mates).find((item) => item.site.id === site.id)?.pushDeg ?? bearing;
 }
 
 /** The other channels round a channel's outline whose sample points could lend it drift or share its push bearing. */
@@ -637,7 +650,9 @@ async function sharedDriftHours(
   );
   const smoothed = smoothedDriftHours({ point: own, hours }, fetched.filter((item) => item != null));
   // The bearing reads every channel round the rim, not only those whose sample point is near enough to lend drift.
-  const push = sharedPushBearing(site, bearing, neighbourChannels(site, mates, atoll));
+  const ownPush = ownPushDeg(site, mates, atoll, bearing);
+  const near = neighbourChannels(site, mates, atoll).map((item) => ({ site: item.site, deg: item.pushDeg }));
+  const push = sharedPushBearing(site, ownPush, near);
   return { hours: pushedOnSharedBearing(smoothed, bearing, push), pending };
 }
 
