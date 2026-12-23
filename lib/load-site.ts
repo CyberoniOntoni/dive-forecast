@@ -32,7 +32,7 @@ import {
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
 import { stampOf } from "./map-inputs";
-import { channelForPin, channelOf, channelSite, outlineNormal, readChannels, type Channel } from "./channels";
+import { channelPushBearing, channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -355,7 +355,7 @@ async function checkedMarine(
   });
   if (!marine.ok) return { ok: false, bearing, bearingSource };
   // Shared only when the hours are from the site's own seaward point: the lenders are weighed by distance from it.
-  // On the ocean point a channel still takes its push on its own pushDeg (the outline's normal at a traced axis).
+  // On the ocean point a channel still takes its push on its own pushDeg (the way its side of the atoll faces).
   const hours = !crossesRim(site, mates)
     ? marine.hours
     : marine.fromFallback
@@ -561,9 +561,8 @@ function lineUpKey(mates: readonly Site[], owners: ReadonlySet<string>): string 
 
 /**
  * A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched.
- * `pushDeg` is the bearing the ocean current pushes on: the outline's normal also where the channel's own axis was traced
- * by hand (alone or beside others), since the current piles water against the rim, not the cut, K was fitted on those
- * normals, and openings side by side on one stretch of rim must share it (sharedPushBearing).
+ * `pushDeg` is the bearing the ocean current pushes on: at a gap, the way its side of the atoll faces
+ * (channelPushBearing), not the gap's own axis; at a loose pin, its own bearing.
  */
 export type OutlineChannel = { site: Site; deg: number; pushDeg: number; point: { lat: number; lon: number }; channel: Channel | null };
 
@@ -581,7 +580,7 @@ export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineCh
   if (kept) return kept;
   const place = (site: Site, channel: Channel | null): OutlineChannel => {
     const { deg } = bearingOnOwnAtoll(site, mates, owners, atoll);
-    const pushDeg = (channel?.inwardDeg != null ? outlineNormal(channel) : null) ?? deg;
+    const pushDeg = (channel ? channelPushBearing(channel) : null) ?? deg;
     return { site, deg, pushDeg, point: samplePoint(site, deg), channel };
   };
   const gaps = readChannels()

@@ -53,14 +53,23 @@ describe("the channels", () => {
     expect(degAt(0.263, 73.3576)).toBeCloseTo(337, 0);
   });
 
-  it("share their push on the outline's normal, not a traced axis, so openings side by side still share it", () => {
+  it("are pushed the way their side of the atoll faces, not on a traced axis, so openings side by side share it", () => {
     const channels = outlineChannels(atolls.find((atoll) => atoll.id === "gaafu-dhaalu")!, sites);
     const at = (lat: number) => channels.find(({ site: { lat: own, id } }) => own === lat && id.startsWith("gap:671807065"))!;
-    // 3 km apart; the axis of the first is 39° off the second's, over the 30° they share within.
+    // 3 km apart; the axis of the first is 39° off the second's.
     const [traced, beside] = [at(0.251), at(0.2398)];
     expect(traced.deg).toBe(8);
-    expect(beside.pushDeg).toBe(beside.deg);
-    expect(Math.abs(traced.pushDeg - beside.pushDeg)).toBeLessThan(30);
+    expect(Math.abs(traced.pushDeg - beside.pushDeg)).toBeLessThan(15);
+  });
+
+  it("do not take their push from the short line the outline draws across a gap (west of Gan, Huvadhoo)", () => {
+    const channels = outlineChannels(atolls.find((atoll) => atoll.id === "gaafu-dhaalu")!, sites);
+    const at = (lat: number, lon: number) => channels.find(({ site: own }) => own.lat === lat && own.lon === lon)!;
+    const [gan, west] = [at(0.26758, 73.4075), at(0.263, 73.3576)];
+    // The line across the 3.3 km opening faces 28° off the opening beside it; that side of the atoll faces one way.
+    expect(gan.deg).toBeCloseTo(5, 0);
+    expect(west.deg).toBeCloseTo(337, 0);
+    expect(Math.abs(gan.pushDeg - west.pushDeg)).toBeLessThan(10);
   });
 
   it("refuse a measurement that is not positive", () => {
@@ -153,9 +162,9 @@ describe("the forecast of a channel", () => {
     expect(await fallback(north)).toEqual(await fallback(south));
   });
 
-  it("is pushed on the outline's normal at a traced axis on the fallback ocean point too (Fiyoaree)", async () => {
-    // A steady current toward 100°: across the 5° axis it would push out, on the 35° normal it pushes in.
-    const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.4, currentDirectionDeg: 100 }));
+  it("is pushed the way its side of the atoll faces on the fallback ocean point too (Fiyoaree)", async () => {
+    // A steady current toward 100°: across the 5° axis it would push out, on the 31° its side faces it pushes in.
+    const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.7, currentDirectionDeg: 100 }));
     vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours, fetchedAt: Date.now(), stale: false, fromFallback: true });
     const atoll = atolls.find((item) => item.id === "gaafu-dhaalu")!;
     const channel = readChannels().find((item) => item.lat === 0.2155 && item.inwardDeg === 5)!;

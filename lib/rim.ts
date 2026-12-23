@@ -185,6 +185,51 @@ export function rimInwardBearing(
   return (((Math.atan2(sumX, sumY) * 180) / Math.PI) % 360 + 360) % 360;
 }
 
+/** The outline is stepped this finely, km, when its normal is averaged along it (rimSideBearing). */
+const SIDE_STEP_KM = 0.25;
+
+/**
+ * Bearing of the inward normal of the side of the atoll a point is on, degrees: the outline's normals averaged along
+ * it, weighted by a Gaussian of the distance walked from the outline's nearest point (sigma `sigmaKm`).
+ */
+export function rimSideBearing(site: Pick<Site, "lat" | "lon">, ring: RimRing, sigmaKm: number): number | null {
+  const points = ring.map(([lat, lon]) => toKm(lat, lon, site.lat));
+  const pin = toKm(site.lat, site.lon, site.lat);
+  const steps: { x: number; y: number; at: number; km: number }[] = [];
+  let total = 0;
+  let area = 0;
+  let nearest = { at: 0, km: Infinity };
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const [x1, y1] = points[index];
+    const [x2, y2] = points[index + 1];
+    area += (x1 - points[0][0]) * (y2 - points[0][1]) - (x2 - points[0][0]) * (y1 - points[0][1]);
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    if (length === 0) continue;
+    const foot = footOnSegment(pin, [x1, y1], [x2, y2]);
+    const km = Math.hypot(pin[0] - foot[0], pin[1] - foot[1]);
+    if (km < nearest.km) nearest = { at: total + Math.hypot(foot[0] - x1, foot[1] - y1), km };
+    const count = Math.ceil(length / SIDE_STEP_KM);
+    for (let step = 0; step < count; step += 1) {
+      steps.push({ x: -(y2 - y1) / length, y: (x2 - x1) / length, at: total + ((step + 0.5) / count) * length, km: length / count });
+    }
+    total += length;
+  }
+  if (area === 0) return null;
+  let sumX = 0;
+  let sumY = 0;
+  for (const step of steps) {
+    const apart = Math.abs(step.at - nearest.at);
+    const along = Math.min(apart, total - apart);
+    const weight = step.km * Math.exp(-(along * along) / (2 * sigmaKm * sigmaKm));
+    sumX += weight * step.x;
+    sumY += weight * step.y;
+  }
+  // The left of a ring walked counter-clockwise is its inside.
+  if (area < 0) [sumX, sumY] = [-sumX, -sumY];
+  if (Math.hypot(sumX, sumY) < 1e-9) return null;
+  return ((Math.atan2(sumX, sumY) * 180) / Math.PI + 360) % 360;
+}
+
 /** Km from the pin to the outline, 0 when the pin is inside it. */
 export function rimDistanceKm(site: Pick<Site, "lat" | "lon">, ring: RimRing): number {
   if (pointInRing(site.lat, site.lon, ring)) return 0;

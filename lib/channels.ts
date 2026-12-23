@@ -7,7 +7,7 @@
 import { readDataFileIfPresent } from "./data-files";
 import { readOpenings, type ReefOpening } from "./openings";
 import { UNKNOWN_CHANNEL_DEPTH_M } from "./forecast";
-import { anyRim, KM_PER_DEG_LAT, KM_PER_DEG_LON, rimInwardBearing } from "./rim";
+import { anyRim, KM_PER_DEG_LAT, KM_PER_DEG_LON, rimInwardBearing, rimSideBearing } from "./rim";
 import { GAP_SITE_KM, kmBetween } from "./gap-distance";
 import { crossesRim, followTarget } from "./site-type";
 import type { Site } from "./types";
@@ -90,6 +90,20 @@ export const GAP_NORMAL_REACH_KM = 3;
 export function outlineNormal(channel: Pick<Channel, "wayId" | "lat" | "lon">): number | null {
   const rim = anyRim(channel.wayId);
   return rim ? rimInwardBearing(channel, rim, GAP_NORMAL_REACH_KM) : null;
+}
+
+/** How far along the outline the way a channel's side of the atoll faces is averaged (Gaussian sigma), km: as its drift is. */
+export const PUSH_SIDE_SIGMA_KM = 3;
+
+/**
+ * The bearing the ocean current pushes a channel on, before neighbours share it: the way its side of the atoll faces,
+ * the outline's normal averaged along it, whatever the channel's own axis. The current, read on cells of about 8 km,
+ * piles water against that side, not against the one short line the outline draws across a gap: west of Gan (Huvadhoo)
+ * that line tilts 15 to 30° from the reefs beside it, which held the opening out while its neighbours ran in.
+ */
+export function channelPushBearing(channel: Pick<Channel, "wayId" | "lat" | "lon">): number | null {
+  const rim = anyRim(channel.wayId);
+  return rim ? rimSideBearing(channel, rim, PUSH_SIDE_SIGMA_KM) : null;
 }
 
 /**
