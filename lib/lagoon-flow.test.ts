@@ -1,3 +1,4 @@
+import { reefFlows } from "./flow-gaps";
 import { describe, expect, it } from "vitest";
 import { ringSamples, type AtollRing } from "./atoll-ring";
 import { alongReportDirection } from "./forecast";
@@ -106,6 +107,24 @@ describe("rimSources", () => {
     // The square's perimeter is about 88 km.
     expect(total).toBeGreaterThan(80);
     expect(total).toBeLessThan(95);
+  });
+
+  it("pushes the rim the way its side of the atoll faces, not on the outline's normal at the point", () => {
+    // A steady current no tide turns: across the normal it runs in, across the side it runs out.
+    const samples = ringSamples(RIM).map((sample) => ({ ...sample, inwardDeg: 0, pushDeg: 180 }));
+    const hours: MarineHour[] = Array.from({ length: 72 }, (_, index) => ({
+      time: `2026-09-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00`,
+      seaLevelM: 0,
+      currentVelocityMs: 0.5,
+      currentDirectionDeg: 0,
+    }));
+    const ring: AtollRing = { samples, series: samples.map(() => hours), level: hours.map((hour) => ({ time: hour.time, levelM: 0 })) };
+    const flows = rimSources(ring).flatMap((source) => [...source.flow.values()]);
+    expect(flows.length).toBeGreaterThan(0);
+    expect(flows.every((flow) => flow < 0)).toBe(true);
+    const across = reefFlows(ring, hours[36].time).map((reef) => reef.across!);
+    expect(across.length).toBe(samples.length);
+    expect(across.every((knots) => knots < 0)).toBe(true);
   });
 });
 

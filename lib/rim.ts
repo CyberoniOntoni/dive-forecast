@@ -185,14 +185,17 @@ export function rimInwardBearing(
   return (((Math.atan2(sumX, sumY) * 180) / Math.PI) % 360 + 360) % 360;
 }
 
+/** How far along the outline the way a side of the atoll faces is averaged (Gaussian sigma), km: as a channel's drift is. */
+export const PUSH_SIDE_SIGMA_KM = 3;
 /** The outline is stepped this finely, km, when its normal is averaged along it (rimSideBearing). */
 const SIDE_STEP_KM = 0.25;
 
 /**
  * Bearing of the inward normal of the side of the atoll a point is on, degrees: the outline's normals averaged along
- * it, weighted by a Gaussian of the distance walked from the outline's nearest point (sigma `sigmaKm`).
+ * it, weighted by a Gaussian of the distance walked from the outline's nearest point (sigma
+ * PUSH_SIDE_SIGMA_KM). The bearing the ocean current pushes water across the rim on there.
  */
-export function rimSideBearing(site: Pick<Site, "lat" | "lon">, ring: RimRing, sigmaKm: number): number | null {
+export function rimSideBearing(site: Pick<Site, "lat" | "lon">, ring: RimRing): number | null {
   const points = ring.map(([lat, lon]) => toKm(lat, lon, site.lat));
   const pin = toKm(site.lat, site.lon, site.lat);
   const steps: { x: number; y: number; at: number; km: number }[] = [];
@@ -220,7 +223,7 @@ export function rimSideBearing(site: Pick<Site, "lat" | "lon">, ring: RimRing, s
   for (const step of steps) {
     const apart = Math.abs(step.at - nearest.at);
     const along = Math.min(apart, total - apart);
-    const weight = step.km * Math.exp(-(along * along) / (2 * sigmaKm * sigmaKm));
+    const weight = step.km * Math.exp(-(along * along) / (2 * PUSH_SIDE_SIGMA_KM * PUSH_SIDE_SIGMA_KM));
     sumX += weight * step.x;
     sumY += weight * step.y;
   }

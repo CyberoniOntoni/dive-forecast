@@ -92,9 +92,6 @@ export function outlineNormal(channel: Pick<Channel, "wayId" | "lat" | "lon">): 
   return rim ? rimInwardBearing(channel, rim, GAP_NORMAL_REACH_KM) : null;
 }
 
-/** How far along the outline the way a channel's side of the atoll faces is averaged (Gaussian sigma), km: as its drift is. */
-export const PUSH_SIDE_SIGMA_KM = 3;
-
 /**
  * The bearing the ocean current pushes a channel on, before neighbours share it: the way its side of the atoll faces,
  * the outline's normal averaged along it, whatever the channel's own axis. The current, read on cells of about 8 km,
@@ -103,7 +100,7 @@ export const PUSH_SIDE_SIGMA_KM = 3;
  * `at` is a gap's middle or a channel pin in no gap; null with no outline within reach.
  */
 export function channelPushBearing(at: { lat: number; lon: number }, rim: RimRing | null): number | null {
-  return rim && rimEdgeKm(at, rim) <= GAP_NORMAL_REACH_KM ? rimSideBearing(at, rim, PUSH_SIDE_SIGMA_KM) : null;
+  return rim && rimEdgeKm(at, rim) <= GAP_NORMAL_REACH_KM ? rimSideBearing(at, rim) : null;
 }
 
 /**
