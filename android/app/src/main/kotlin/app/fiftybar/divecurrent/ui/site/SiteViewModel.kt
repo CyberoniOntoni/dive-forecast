@@ -81,6 +81,8 @@ class SiteViewModel(
   private var refreshJob: Job? = null
   /** When the page last asked for the forecast, Unix ms. */
   private var askedAt = 0L
+  /** The diver scrubbed to an hour of their own; until then the page keeps to now. */
+  private var hourPicked = false
 
   init {
     viewModelScope.launch {
@@ -113,10 +115,15 @@ class SiteViewModel(
   /** A photo the adder just sent: the site as the server answered, shown at once. */
   fun showSite(site: ApiSite) = _state.update { it.copy(site = site) }
 
-  fun select(index: Int) = _state.update { it.copy(selected = index.coerceIn(0, (it.forecast?.hours?.lastIndex ?: 0).coerceAtLeast(0))) }
+  fun select(index: Int) {
+    hourPicked = true
+    _state.update { it.copy(selected = index.coerceIn(0, (it.forecast?.hours?.lastIndex ?: 0).coerceAtLeast(0))) }
+  }
 
-  fun selectNow() =
+  fun selectNow() {
+    hourPicked = false
     _state.update { s -> s.copy(selected = MaldivesTime.currentIndex(s.forecast?.hours?.map { it.time }.orEmpty())) }
+  }
 
   /**
    * The phone is back online (rememberOnline): while the page shows an offline copy or a failed load, load again, at
@@ -139,8 +146,12 @@ class SiteViewModel(
     startRefresh()
   }
 
-  /** The page is on screen: read the forecast again once it has been open (or left behind) for an hour. */
-  fun refreshIfOld(nowMs: Long = System.currentTimeMillis()) {
+  /**
+   * The page is on screen, at once and each minute: the hour shown moves on with now unless the diver picked one, and
+   * the forecast is read again once the page has been open (or left behind) for an hour.
+   */
+  fun keepCurrent(nowMs: Long = System.currentTimeMillis()) {
+    if (!hourPicked) selectNow()
     if (askedAt == 0L || refreshJob?.isActive == true || _state.value.notFound) return
     if (abs(nowMs - askedAt) >= REFRESH_AFTER_MS) startRefresh()
   }
@@ -161,7 +172,7 @@ class SiteViewModel(
       }
       try {
         val loaded = forecastJob.await().getOrThrow()
-        _state.update { show(it, loaded, keepSelection = it.forecast != null) }
+        _state.update { show(it, loaded, keepSelection = hourPicked) }
       } catch (e: ApiException) {
         val notFound = e is ApiException.Server && e.code == "not_found"
         _state.update { it.copy(loading = false, error = e.message, notFound = notFound) }

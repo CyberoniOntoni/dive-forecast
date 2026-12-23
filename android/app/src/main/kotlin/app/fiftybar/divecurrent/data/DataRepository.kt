@@ -188,13 +188,22 @@ class DataRepository(
   /** Whether the phone holds a copy under each key; for saving an area, so a static tile already kept is not fetched again. */
   suspend fun hasCopy(key: String): Boolean = copyOf(key) != null
 
-  /** Drops the copies under [keys]: an offline area removed. */
+  /** Drops the copies under [keys]: an offline area removed. A damaged cache file keeps them rather than crash. */
   suspend fun deleteCopies(keys: Collection<String>) {
-    keys.chunked(CachedBodyDao.MAX_KEYS).forEach { cache.delete(it) }
+    try {
+      keys.chunked(CachedBodyDao.MAX_KEYS).forEach { cache.delete(it) }
+    } catch (_: SQLiteException) {
+      // Left; they only take room.
+    }
   }
 
   /** About how much the copies under [keys] take on the phone, in bytes (their text, one byte a character). */
-  suspend fun copySize(keys: Collection<String>): Long = keys.chunked(CachedBodyDao.MAX_KEYS).sumOf { cache.size(it) }
+  suspend fun copySize(keys: Collection<String>): Long =
+    try {
+      keys.chunked(CachedBodyDao.MAX_KEYS).sumOf { cache.size(it) }
+    } catch (_: SQLiteException) {
+      0L
+    }
 
   suspend fun shelterPoint(lat: Double, lon: Double, time: String): ApiShelterPoint = api.shelterPoint(lat, lon, time)
 

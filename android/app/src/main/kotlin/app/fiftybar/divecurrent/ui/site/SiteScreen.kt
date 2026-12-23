@@ -206,13 +206,13 @@ fun SiteScreen(
       nowHour = MaldivesTime.nearestHour()
     }
   }
-  // Left open or come back to, the forecast itself moves on too, not only "Now". Only while the page is on screen.
+  // Left open or come back to, the hour shown and the forecast move on too, not only "Now". Only while on screen.
   val ticks = rememberCoroutineScope()
   LifecycleStartEffect(viewModel) {
     val ticker =
       ticks.launch {
         while (true) {
-          viewModel.refreshIfOld()
+          viewModel.keepCurrent()
           delay(60_000)
         }
       }
