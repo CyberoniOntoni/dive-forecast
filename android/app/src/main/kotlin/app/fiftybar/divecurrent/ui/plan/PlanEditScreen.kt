@@ -66,6 +66,7 @@ import app.fiftybar.divecurrent.data.api.ApiPickerSite
 import app.fiftybar.divecurrent.domain.DraftDay
 import app.fiftybar.divecurrent.domain.DraftStop
 import app.fiftybar.divecurrent.domain.PlanDraft
+import app.fiftybar.divecurrent.domain.SiteSearch
 import app.fiftybar.divecurrent.ui.appAccount
 import app.fiftybar.divecurrent.ui.appRepository
 import app.fiftybar.divecurrent.ui.theme.CurrentColors
@@ -377,8 +378,8 @@ private fun SitePickerDialog(sites: List<ApiPickerSite>, onPicked: (ApiPickerSit
   var query by rememberSaveable { mutableStateOf("") }
   val shown =
     remember(query, sites) {
-      val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-      sites.filter { site -> words.all { word -> site.name.lowercase().contains(word) || site.atoll?.lowercase()?.contains(word) == true } }
+      // As the map's search: "Malé" finds Male, whichever way either is written.
+      sites.filter { site -> SiteSearch.matches(site.name, site.atoll, query) }
     }
   AlertDialog(
     onDismissRequest = onDismiss,

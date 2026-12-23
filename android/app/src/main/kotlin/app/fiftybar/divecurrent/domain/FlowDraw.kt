@@ -28,8 +28,8 @@ object FlowDraw {
     listOf(
       SpeedClass(0.0, "Slack", 0xD6E8EE, 1f, 0.38f),
       SpeedClass(0.4, "Mild", 0xEEF7F9, 1.1f, 0.55f),
-      SpeedClass(1.2, "Strong", 0xA8DEF0, 1.4f, 0.7f),
-      SpeedClass(2.0, "Very strong", 0xFFA0A8, 1.7f, 0.8f),
+      SpeedClass(2.0, "Strong", 0xA8DEF0, 1.4f, 0.7f),
+      SpeedClass(3.5, "Very strong", 0xFFA0A8, 1.7f, 0.8f),
     )
 
   /** The class a speed in knots draws in. */
@@ -40,7 +40,7 @@ object FlowDraw {
   }
 
   /** The map's speed for each forecast band, knots (lib/flow-wire.ts FLOW_KNOTS): a pin's arrow as the flow reads it. */
-  val KNOTS: Map<Strength, Double> = mapOf(Strength.Slack to 0.1, Strength.Mild to 0.8, Strength.Strong to 1.6, Strength.TooStrong to 2.5)
+  val KNOTS: Map<Strength, Double> = mapOf(Strength.Slack to 0.1, Strength.Mild to 1.2, Strength.Strong to 3.0, Strength.TooStrong to 4.0)
 
   /** The legend's words; the lagoon part is approximate, and none of it is for navigation (lib/flow-layer.ts FLOW_NOTE). */
   const val NOTE =

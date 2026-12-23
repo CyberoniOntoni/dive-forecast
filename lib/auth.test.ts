@@ -102,7 +102,7 @@ describe("the app's bearer token", () => {
     const file = `.store-test-${crypto.randomUUID()}.json`;
     const users = ["u1", "u2"].map((id) => ({ id, email: `${id}@example.com`, nickname: id, createdAt: "2026-11-01T00:00:00Z" }));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auth-test-"));
-    fs.writeFileSync(path.join(dir, file), JSON.stringify({ reports: [], ratings: [], sites: [], users, logins: [], plans: [], flags: [], siteEdits: [] }));
+    fs.writeFileSync(path.join(dir, file), JSON.stringify({ reports: [], ratings: [], sites: [], users, logins: [], plans: [], flags: [], siteEdits: [], pinMoves: [] }));
     setStoreDir(dir);
     setStorePath(file);
     onTestFinished(() => {

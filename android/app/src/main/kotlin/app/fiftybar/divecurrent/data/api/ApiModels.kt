@@ -612,6 +612,8 @@ data class ApiFlowGap(
   val knots: Double,
   /** Catalog channel sites in the gap: their own forecast sets its speed and way. */
   val siteIds: List<String> = emptyList(),
+  /** Only on a gap slowed for its width: its speed before that, knots. */
+  val bandKnots: Double? = null,
 )
 
 @Serializable data class ApiFlowReef(val lat: Double, val lon: Double, val knots: Double, val across: Double? = null)
@@ -831,3 +833,41 @@ data class ApiTextChange(val field: String, val label: String = "", val cleared:
 
 /** A run of words: kind "same", "added" or "removed". */
 @Serializable data class ApiDiffPart(val kind: String = "same", val text: String = "")
+
+/** A spot on the map, degrees. */
+@Serializable data class ApiLatLon(val lat: Double, val lon: Double)
+
+/** The diver's own request to move a site's pin. */
+@Serializable
+data class ApiMyPinMove(
+  val id: String,
+  val status: String,
+  val to: ApiLatLon,
+  val note: String? = null,
+  val rejectReason: String? = null,
+  /** Approved, on a catalog site whose pin has not moved there yet: it moves with the next catalog update. */
+  val waitingForCatalog: Boolean = false,
+  val at: String = "",
+)
+
+@Serializable data class ApiPinMoveLimits(val note: Int = 300, val minMetres: Int = 10, val maxKm: Int = 10)
+
+/** GET/POST /api/v1/sites/{id}/pin-move and DELETE …/pin-move/{moveId}: "Wrong pin?" (API.md § Pin moves). */
+@Serializable
+data class ApiPinMove(
+  val apiVersion: Int = 1,
+  val siteId: String,
+  val pin: ApiLatLon,
+  val catalog: Boolean = true,
+  val canAsk: Boolean = false,
+  val needsTerms: Boolean = false,
+  val moderator: Boolean = false,
+  /** The diver added this pin: their move needs no review and moves it at once. */
+  val own: Boolean = false,
+  val mine: ApiMyPinMove? = null,
+  /** The pin moved on this answer: the site page and map read the site again. */
+  val moved: Boolean = false,
+  val limits: ApiPinMoveLimits = ApiPinMoveLimits(),
+)
+
+@Serializable data class PinMoveBody(val lat: Double, val lon: Double, val note: String? = null)

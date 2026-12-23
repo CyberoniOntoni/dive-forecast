@@ -310,3 +310,111 @@ function outlineDirection(at: { lat: number; lon: number }, ring: readonly LatLo
   const length = Math.hypot(dx, dy);
   return length > 0 ? [dx / length, dy / length] : [0, 1];
 }
+
+/** The grid `opensThrough` walks, km. */
+const THROUGH_CELL_KM = 0.02;
+/** At the outline `opensThrough` walks this far beyond a mouth's half width, km; inside it, as much further as it is deep (45°). */
+const THROUGH_BESIDE_KM = 0.1;
+/** It starts this far outside the outline and must get this far inside, or this far behind a mouth that lies deeper, km. */
+const THROUGH_OUT_KM = 0.3;
+const THROUGH_IN_KM = 0.7;
+const THROUGH_BEHIND_KM = 0.3;
+
+/**
+ * Whether water can get through the rim at a mouth: a path clear of every reef top and island in `solid`, from
+ * THROUGH_OUT_KM outside the outline to THROUGH_IN_KM inside it, or THROUGH_BEHIND_KM behind the mouth if that is deeper
+ * (as deep as the atoll goes there, on an arm too narrow for either), off the stretch of outline the mouth faces (half its
+ * width plus THROUGH_BESIDE_KM either side of its nearest point, wider with depth inside, as a channel can run at an
+ * angle to the rim). The path may bend, so a channel at an angle or behind
+ * a second reef counts. A crest-walk mouth without one is a break in the mapped crest over unbroken reef flat (Lhaviyani's
+ * north rim, Dec 2026), not a gap.
+ */
+export function opensThrough(mouth: { lat: number; lon: number; widthM: number }, ring: readonly LatLon[], solid: ReefIndex): boolean {
+  const kmLon = solid.kmLonPerDeg;
+  const beside = mouth.widthM / 2000 + THROUGH_BESIDE_KM;
+  const xs = Float64Array.from(ring, ([, lon]) => (lon - mouth.lon) * kmLon);
+  const ys = Float64Array.from(ring, ([lat]) => (lat - mouth.lat) * 110.57);
+  const footOn = (x: number, y: number, among: readonly number[]) => {
+    let best = Infinity;
+    let fx = 0;
+    let fy = 0;
+    for (const index of among) {
+      const ax = xs[index];
+      const ay = ys[index];
+      const dx = xs[index + 1] - ax;
+      const dy = ys[index + 1] - ay;
+      const share = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-12)));
+      const px = ax + share * dx;
+      const py = ay + share * dy;
+      const square = (x - px) * (x - px) + (y - py) * (y - py);
+      if (square < best) {
+        best = square;
+        fx = px;
+        fy = py;
+      }
+    }
+    return { km: Math.sqrt(best), x: fx, y: fy };
+  };
+  const all = Array.from({ length: xs.length - 1 }, (_, index) => index);
+  const rim = footOn(0, 0, all);
+  const inside = (x: number, y: number) => {
+    let result = false;
+    for (let index = 0; index + 1 < xs.length; index += 1) {
+      const ay = ys[index];
+      const by = ys[index + 1];
+      if (ay > y !== by > y && x < ((xs[index + 1] - xs[index]) * (y - ay)) / (by - ay) + xs[index]) result = !result;
+    }
+    return result;
+  };
+  const inKm = Math.max(THROUGH_IN_KM, inside(0, 0) ? rim.km + THROUGH_BEHIND_KM : 0);
+  // The grid is centred on the outline, and holds everything the walk can reach.
+  const half = Math.ceil((beside + 2 * inKm + 0.3) / THROUGH_CELL_KM);
+  const reach = half * THROUGH_CELL_KM;
+  // Any outline nearer a cell than the stretch the mouth faces lies within twice the grid's reach.
+  const near = all.filter((index) => footOn(rim.x, rim.y, [index]).km <= 2 * Math.SQRT2 * reach);
+  const size = 2 * half + 1;
+  /**
+   * How far inside the outline a cell is, km (outside negative), or null beyond the walk's bounds.
+   */
+  const depth = (col: number, row: number): number | null => {
+    const [x, y] = [rim.x + (col - half) * THROUGH_CELL_KM, rim.y + (row - half) * THROUGH_CELL_KM];
+    const foot = footOn(x, y, near);
+    const aside = Math.hypot(foot.x - rim.x, foot.y - rim.y);
+    if (foot.km > inKm + 0.1 || aside > beside + foot.km) return null;
+    const signed = inside(x, y) ? foot.km : -foot.km;
+    if (aside > beside + Math.max(0, signed)) return null;
+    return signed < -THROUGH_OUT_KM - 0.1 || signed > inKm + 0.1 ? null : signed;
+  };
+  const depths = Array.from({ length: size * size }, (_, key) => depth(key % size, Math.floor(key / size)));
+  // Reef within half a cell counts, so the walk does not slip through the hairlines between the Atlas' simplified shapes.
+  const depthOf = (col: number, row: number) => {
+    const at = depths[row * size + col];
+    const [x, y] = [rim.x + (col - half) * THROUGH_CELL_KM, rim.y + (row - half) * THROUGH_CELL_KM];
+    return at == null || solid.within(mouth.lat + y / 110.57, mouth.lon + x / kmLon, THROUGH_CELL_KM / 2) ? null : at;
+  };
+  let deepest = 0;
+  for (const at of depths) if (at != null && at > deepest) deepest = at;
+  // An arm of the atoll nowhere THROUGH_IN_KM deep is open once water gets halfway to its middle: land may fill the
+  // middle, and a reef right across the mouth leaves only a strip along the outline. Anywhere else water has to get all
+  // the way, or a blind cove in the reef would pass (Laamu, 2.110 N).
+  const goalKm = deepest - THROUGH_CELL_KM < THROUGH_IN_KM ? deepest / 2 : Math.min(inKm, deepest - THROUGH_CELL_KM);
+  const seen = new Set<number>();
+  const queue: [number, number][] = [];
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if ((depths[row * size + col] ?? 0) > -THROUGH_OUT_KM || depthOf(col, row) == null) continue;
+      seen.add(row * size + col);
+      queue.push([col, row]);
+    }
+  }
+  while (queue.length > 0) {
+    const [col, row] = queue.pop()!;
+    if (depths[row * size + col]! >= goalKm) return true;
+    for (const [c, r] of [[col + 1, row], [col - 1, row], [col, row + 1], [col, row - 1]]) {
+      if (c < 0 || r < 0 || c >= size || r >= size || seen.has(r * size + c) || depthOf(c, r) == null) continue;
+      seen.add(r * size + c);
+      queue.push([c, r]);
+    }
+  }
+  return false;
+}

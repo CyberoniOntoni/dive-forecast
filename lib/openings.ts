@@ -110,9 +110,21 @@ export type ReefOpening = {
   wayId: string;
   atollIds: string[];
   reefFlatBridges?: boolean;
+  /**
+   * Where a hand-traced cut meets its outline: the outline's point nearest the cut's middle, which lies on the reef, up
+   * to 1 km inside it. The sea state, which tests where a ray crosses the outline, reads the mouth here.
+   */
+  rimLat?: number;
+  rimLon?: number;
+  /**
+   * A hand-traced channel's own axis toward the lagoon, degrees, where the outline crosses its mouth at another angle
+   * (Fiyoaree, 31°). Absent: the outline's inward normal.
+   */
+  inwardDeg?: number;
 };
 
 let loadedOpenings: ReefOpening[] | null = null;
+let loadedSeaOpenings: ReefOpening[] | null = null;
 
 /**
  * The reef-crest mouths in data/openings.json, as the sea state's shelter reads them. A missing file means no mouths:
@@ -128,6 +140,25 @@ export function readOpenings(): ReefOpening[] {
   }
   loadedOpenings = parseOpenings(text);
   return loadedOpenings;
+}
+
+/**
+ * The mouths as the sea state reads them: readOpenings, and the reef-flat sills a hand-traced cut runs through (kept in
+ * the file under sillsReplaced, `cutThrough`). The cut is the channel, but swell still comes over the sill either side.
+ */
+export function readSeaOpenings(): ReefOpening[] {
+  if (loadedSeaOpenings) return loadedSeaOpenings;
+  const text = readDataFileIfPresent("openings.json");
+  loadedSeaOpenings = text === null ? [] : [...parseOpenings(text), ...parseCutSills(text)];
+  return loadedSeaOpenings;
+}
+
+/** The reef-flat sills of an openings file's text that a hand-traced cut runs through. */
+export function parseCutSills(text: string): ReefOpening[] {
+  const { sillsReplaced } = JSON.parse(text) as { sillsReplaced?: unknown };
+  if (sillsReplaced === undefined) return [];
+  if (!Array.isArray(sillsReplaced)) throw new Error("openings.json: sillsReplaced is not a list");
+  return parseOpenings(JSON.stringify({ openings: sillsReplaced.filter((row) => isRecord(row) && row.cutThrough === true) }));
 }
 
 /** The mouths in an openings file's text. Each needs a finite position, a positive width, its outline's way id and atolls. */
@@ -146,13 +177,15 @@ export function parseOpenings(text: string): ReefOpening[] {
       wayId: opening.wayId as string,
       atollIds: [...(opening.atollIds as string[])],
       reefFlatBridges: opening.reefFlatBridges === true,
+      ...(opening.rimLat != null ? { rimLat: opening.rimLat as number, rimLon: opening.rimLon as number } : {}),
+      ...(opening.inwardDeg != null ? { inwardDeg: opening.inwardDeg as number } : {}),
     };
   });
 }
 
 function openingProblem(item: unknown): string | null {
   if (!isRecord(item)) return "is not an object";
-  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges } = item;
+  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges, rimLat, rimLon, inwardDeg } = item;
   if (typeof lat !== "number" || !Number.isFinite(lat) || Math.abs(lat) > 90) return "has no valid lat";
   if (typeof lon !== "number" || !Number.isFinite(lon) || Math.abs(lon) > 180) return "has no valid lon";
   if (typeof widthM !== "number" || !Number.isFinite(widthM) || widthM <= 0) return "has no positive widthM";
@@ -161,6 +194,8 @@ function openingProblem(item: unknown): string | null {
     return "has no atollIds";
   }
   if (reefFlatBridges !== undefined && typeof reefFlatBridges !== "boolean") return "has a reefFlatBridges that is not true or false";
+  if ((rimLat !== undefined || rimLon !== undefined) && !(Number.isFinite(rimLat) && Number.isFinite(rimLon))) return "has no valid rimLat and rimLon";
+  if (inwardDeg !== undefined && !(typeof inwardDeg === "number" && inwardDeg >= 0 && inwardDeg < 360)) return "has no valid inwardDeg";
   return null;
 }
 

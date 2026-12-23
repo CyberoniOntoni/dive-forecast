@@ -118,7 +118,7 @@ export function followTarget<T extends FollowMate>(site: FollowMate, mates: read
 /**
  * Which site's forecast each pin shows: a pin that follows a channel (followTarget) maps to that channel, every other
  * pin to itself. Reports at a channel and its followers teach one forecast (forecastReportsForFlow in lib/store.ts),
- * so they are one place for a diver's dive: one report, one award.
+ * so they are one place for a diver's dive. Dive sites in one reef opening are one place too: reportPlaceOf in lib/store.ts.
  */
 export function flowLeadOf(sites: readonly FollowMate[]): (siteId: string) => string {
   const lead = new Map<string, string>();

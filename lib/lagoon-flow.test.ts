@@ -1,11 +1,9 @@
+import { reefFlows } from "./flow-gaps";
 import { describe, expect, it } from "vitest";
 import { ringSamples, type AtollRing } from "./atoll-ring";
 import { alongReportDirection } from "./forecast";
 import { nowcastGlance } from "./nowcast-glance";
 import {
-  CHANNEL_WEIGHT_KM,
-  channelWeights,
-  gapSources,
   rimLessGaps,
   GRID_FLOOR_LIMIT_M,
   LAGOON_REF_DEPTH_M,
@@ -109,6 +107,24 @@ describe("rimSources", () => {
     // The square's perimeter is about 88 km.
     expect(total).toBeGreaterThan(80);
     expect(total).toBeLessThan(95);
+  });
+
+  it("pushes the rim the way its side of the atoll faces, not on the outline's normal at the point", () => {
+    // A steady current no tide turns: across the normal it runs in, across the side it runs out.
+    const samples = ringSamples(RIM).map((sample) => ({ ...sample, inwardDeg: 0, pushDeg: 180 }));
+    const hours: MarineHour[] = Array.from({ length: 72 }, (_, index) => ({
+      time: `2026-09-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00`,
+      seaLevelM: 0,
+      currentVelocityMs: 0.5,
+      currentDirectionDeg: 0,
+    }));
+    const ring: AtollRing = { samples, series: samples.map(() => hours), level: hours.map((hour) => ({ time: hour.time, levelM: 0 })) };
+    const flows = rimSources(ring).flatMap((source) => [...source.flow.values()]);
+    expect(flows.length).toBeGreaterThan(0);
+    expect(flows.every((flow) => flow < 0)).toBe(true);
+    const across = reefFlows(ring, hours[36].time).map((reef) => reef.across!);
+    expect(across.length).toBe(samples.length);
+    expect(across.every((knots) => knots < 0)).toBe(true);
   });
 });
 
@@ -244,95 +260,6 @@ describe("lagoon glance", () => {
     );
     expect(glance.spoken).toBe("Thila, running E, mild, low confidence");
     expect(glance.arrowBearing).toBe(90);
-  });
-});
-
-describe("channelWeights", () => {
-  it("splits a channel's weight between pins within 0.5 km of each other, chained, and leaves lone pins whole", () => {
-    // Three pins 0.3 km apart in a row (0.6 km end to end) are one channel; one 5 km off is its own.
-    const step = 0.3 / 111.2;
-    const weights = channelWeights([
-      { lat: 4, lon: 73.5 },
-      { lat: 4 + step, lon: 73.5 },
-      { lat: 4 + 2 * step, lon: 73.5 },
-      { lat: 4.045, lon: 73.5 },
-    ]);
-    for (const weight of weights.slice(0, 3)) expect(weight).toBeCloseTo(CHANNEL_WEIGHT_KM / 3);
-    expect(weights[3]).toBe(CHANNEL_WEIGHT_KM);
-    expect(channelWeights([])).toEqual([]);
-  });
-
-  it("does not chain two neighbouring kandus into one through a pin between them", () => {
-    // 0.45 km steps: the middle pin is close to both ends, but the ends are 0.9 km apart, wider than one channel.
-    const step = 0.45 / 111.2;
-    const weights = channelWeights([
-      { lat: 4, lon: 73.5 },
-      { lat: 4 + step, lon: 73.5 },
-      { lat: 4 + 2 * step, lon: 73.5 },
-    ]);
-    expect(weights).toEqual([CHANNEL_WEIGHT_KM / 2, CHANNEL_WEIGHT_KM / 2, CHANNEL_WEIGHT_KM]);
-    expect(channelWeights([{ lat: 4, lon: 73.5 }], 3)).toEqual([3]);
-  });
-
-  it("groups the same whatever order the pins are listed in", () => {
-    // 0, 0.3 and 0.6 km in a row: one channel, even when both ends come before the middle pin.
-    const step = 0.3 / 111.2;
-    const weights = channelWeights([
-      { lat: 4, lon: 73.5 },
-      { lat: 4 + 2 * step, lon: 73.5 },
-      { lat: 4 + step, lon: 73.5 },
-    ]);
-    for (const weight of weights) expect(weight).toBeCloseTo(CHANNEL_WEIGHT_KM / 3);
-  });
-
-  it("gives each hour the strength of the whole flow when it runs straight along the axis", () => {
-    // One opening due west of the site and no sink: the flow runs east-west only, so the axis is 90° and the speed along
-    // it is the full speed. Several sizes of flow span the bands.
-    const times = ["2026-09-01T00:00", "2026-09-01T01:00", "2026-09-01T02:00", "2026-09-01T03:00", "2026-09-01T04:00"];
-    const flows = [0.05, 0.5, 2, 5, -2];
-    const west: LagoonSource = { lat: 4, lon: 73.45, weightKm: 1, flow: new Map(times.map((time, i) => [time, flows[i]])) };
-    const site = { lat: 4, lon: 73.47 };
-    const result = lagoonHours(site, [west], times.map((time) => ({ time, levelM: 0 })));
-    expect(result.axisDeg).toBeCloseTo(90, 6);
-    const bands = new Set<string>();
-    result.hours.forEach((hour, i) => {
-      const u = lagoonVelocity(site, [west], times[i])!;
-      expect(Math.abs(u.north)).toBeLessThan(1e-9);
-      expect(hour.strength).toBe(lagoonStrength(Math.hypot(u.east, u.north)));
-      expect(hour.direction).toBe(flows[i] > 0 ? "incoming" : "outgoing");
-      bands.add(hour.strength);
-    });
-    expect(bands.size).toBeGreaterThanOrEqual(3);
-  });
-});
-
-describe("gapSources", () => {
-  // A square outline round 4.0-4.2 N, 73.0-73.2 E; no ring series, so only the pinned gaps and loose pins open.
-  const rim: RimRing = [
-    [4.0, 73.0],
-    [4.0, 73.2],
-    [4.2, 73.2],
-    [4.2, 73.0],
-    [4.0, 73.0],
-  ];
-  const ring: AtollRing = { samples: [], series: [], level: [] };
-  const flow = (value: number) => new Map([["2026-12-20T10:00", value]]);
-  const pin = (id: string, lat: number, lon: number, value: number) => ({ source: { lat, lon, weightKm: 2, flow: flow(value), siteId: id } });
-  const gap = { lat: 4.0, lon: 73.1, widthM: 400, wayId: "w", atollIds: ["x"] };
-
-  it("counts a gap once by its width, however many dive sites sit in it, on their mean flow", () => {
-    const sources = gapSources([gap], rim, ring, [pin("a", 4.0, 73.1, 0.2), pin("b", 4.001, 73.1005, 0.4)]);
-    expect(sources).toHaveLength(1);
-    expect(sources[0].weightKm).toBeCloseTo(0.4);
-    expect(sources[0].flow.get("2026-12-20T10:00")).toBeCloseTo(0.3);
-    expect(sources[0].siteIds).toEqual(["a", "b"]);
-  });
-
-  it("leaves a sill to the rim, and lets a pin by no gap stand for its measured channel", () => {
-    const sources = gapSources([{ ...gap, reefFlatBridges: true }], rim, ring, [{ ...pin("c", 4.1, 73.2, 0.5), widthM: 300 }]);
-    expect(sources).toHaveLength(1);
-    expect(sources[0].siteId).toBe("c");
-    expect(sources[0].weightKm).toBeCloseTo(0.3);
   });
 });
 

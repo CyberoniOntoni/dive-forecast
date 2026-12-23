@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "./outline-gaps";
+import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, opensThrough, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "./outline-gaps";
 
 const OUTLINE: LatLon[] = [
   [3.9, 73.4],
@@ -142,5 +142,79 @@ describe("reefTopNotGap", () => {
   it("does not count a channel site beyond half the mouth's width plus 0.3 km as in it", () => {
     // 0.9 km north of the middle: past 0.5 + 0.3 km.
     expect(reefTopNotGap(mouth, [{ lat: 4.0 + 0.9 / 110.57, lon: 73.6 }], OUTLINE, reef)).toBe(true);
+  });
+});
+
+describe("opensThrough", () => {
+  const mouth = { lat: 4.0, lon: 73.6, widthM: 1000 };
+  // The east rim's reef flat, 0.7 km wide, whose crest breaks at the mouth; each cut is [south, west, north, east].
+  const flat = (...boxes: [number, number, number, number][]) => {
+    const reef = new ReefIndex(4.0);
+    for (const at of boxes) reef.add(box(...at));
+    return reef;
+  };
+
+  it("is shut by a reef flat behind a break in the crest", () => {
+    // The mouth's own line is clear of reef, so reefTopNotGap lets it through.
+    const reef = flat([3.95, 73.594, 4.05, 73.5985]);
+    expect(reefTopNotGap(mouth, [], OUTLINE, reef)).toBe(false);
+    expect(opensThrough(mouth, OUTLINE, reef)).toBe(false);
+  });
+
+  it("is open through a 100 m cut, straight or bent behind a second reef", () => {
+    expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 3.9995, 73.6], [4.0005, 73.594, 4.05, 73.6]))).toBe(true);
+    const bent = flat([3.95, 73.597, 3.9995, 73.6], [4.0005, 73.597, 4.05, 73.6], [3.9985, 73.5945, 4.0015, 73.5955]);
+    expect(opensThrough(mouth, OUTLINE, bent)).toBe(true);
+  });
+
+  it("is open through a narrow channel 35 degrees off the rim's normal", () => {
+    // Banks as strips 25 m tall, each shifted north as it goes in, leaving a 150 m channel through 0.7 km of reef flat.
+    const reef = new ReefIndex(4.0);
+    const [kmLat, kmLon] = [110.57, 111.32 * Math.cos((4 * Math.PI) / 180)];
+    for (let inKm = 0; inKm < 0.7; inKm += 0.025) {
+      const middle = inKm * Math.tan((35 * Math.PI) / 180);
+      const [west, east] = [73.6 - (inKm + 0.026) / kmLon, 73.6 - inKm / kmLon];
+      reef.add(box(3.95, west, 4.0 + (middle - 0.075) / kmLat, east));
+      reef.add(box(4.0 + (middle + 0.075) / kmLat, west, 4.05, east));
+    }
+    expect(opensThrough({ ...mouth, widthM: 150 }, OUTLINE, reef)).toBe(true);
+  });
+
+  it("does not count a cut past the mouth's end, nor a hairline between two mapped shapes", () => {
+    // 0.9 km north of the middle: past 0.5 + 0.1 km.
+    expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0077, 73.6], [4.0087, 73.594, 4.05, 73.6]))).toBe(false);
+    expect(opensThrough(mouth, OUTLINE, flat([3.95, 73.594, 4.0, 73.6], [4.0001, 73.594, 4.05, 73.6]))).toBe(false);
+  });
+
+  it("asks for a way past a mouth that lies deep inside the outline", () => {
+    // 1.05 km in, with unbroken reef from 0.9 to 1.2 km.
+    const deep = { ...mouth, lon: 73.6 - 1.05 / 111.05 };
+    const wall = (south: number, north: number): [number, number, number, number] => [south, 73.6 - 1.2 / 111.05, north, 73.6 - 0.9 / 111.05];
+    expect(opensThrough(deep, OUTLINE, flat(wall(3.95, 4.05)))).toBe(false);
+    expect(opensThrough(deep, OUTLINE, flat(wall(3.95, 3.999), wall(4.001, 4.05)))).toBe(true);
+  });
+
+  it("asks no more depth than a narrow arm of the atoll has", () => {
+    // An outline 1.2 km across: nowhere in it is 0.7 km from the rim.
+    const arm = box(3.9, 73.6 - 1.2 / 111.05, 4.1, 73.6);
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, new ReefIndex(4.0))).toBe(true);
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, flat([3.95, 73.597, 4.05, 73.599]))).toBe(false);
+  });
+
+  it("is closed at a blind cove in the reef, for a mouth that lies deep inside a narrow part", () => {
+    // 2.5 km across, the mouth 1.14 km in, and water only to 0.67 km.
+    const part = box(3.9, 73.6 - 2.5 / 111.05, 4.1, 73.6);
+    const deep = { ...mouth, lon: 73.6 - 1.14 / 111.05, widthM: 230 };
+    expect(opensThrough(deep, part, flat([3.95, 73.6 - 1.0 / 111.05, 4.05, 73.6 - 0.67 / 111.05]))).toBe(false);
+  });
+
+  it("is open past an island down the middle of a narrow arm, and closed where reef fills the arm", () => {
+    const arm = box(3.9, 73.6 - 1.2 / 111.05, 4.1, 73.6);
+    const strip = (from: number, to: number) => flat([3.98, 73.6 - to / 111.05, 4.02, 73.6 - from / 111.05]);
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, strip(0.5, 0.7))).toBe(true);
+    // A wide mouth, with water on the island's far side that it does not reach.
+    expect(opensThrough({ ...mouth, widthM: 1600 }, arm, strip(0.35, 0.75))).toBe(true);
+    // Water only in the 0.15 km between the outline and the reef.
+    expect(opensThrough({ ...mouth, widthM: 500 }, arm, strip(0.15, 1.2))).toBe(false);
   });
 });

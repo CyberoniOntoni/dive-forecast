@@ -20,8 +20,7 @@ import { applyAxisReports } from "./axis-reports";
 import {
   balancedSources,
   channelSource,
-  channelWeights,
-  gapSources,
+  CHANNEL_WEIGHT_KM,
   lagoonDepthFactor,
   lagoonHours,
   lagoonSink,
@@ -32,7 +31,8 @@ import {
   type LagoonSource,
 } from "./lagoon-flow";
 import { readIslands } from "./islands";
-import { readOpenings } from "./openings";
+import { stampOf } from "./map-inputs";
+import { channelPushBearing, channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { SEAWARD_STEPS_KM } from "./floor-sample";
@@ -51,7 +51,6 @@ import type {
   SiteType,
 } from "./types";
 import { readDataFile } from "./data-files";
-import { withHarmonicTide } from "./harmonic-tide";
 import { readCatalog } from "./store";
 
 
@@ -124,17 +123,16 @@ const lagoonMemo = new Map<string, { at: number } & LagoonOpenings>();
 const lagoonLoadsInFlight = inFlightPerRequest<LagoonOpenings>();
 const sinkMemo = new Map<string, LagoonSink>();
 
-/** Forgets every atoll's lagoon openings and every site's drift lenders, so the next load builds them again. The warm-up starts with it. */
+/** Forgets every atoll's lagoon openings and the channels round it, so the next load builds them again. The warm-up starts with it. */
 export function clearLagoonMemo(): void {
   lagoonMemo.clear();
-  lenderMemo.clear();
+  channelsMemo.clear();
   partnerMemo.clear();
 }
 
 /**
- * The openings of an atoll's lagoon: its porous rim from the ring points, and each channel dive site (pass, channel
- * thila, corner) round its outline with its own net flow, those of an atoll sharing the outline included
- * (outlineAtolls), so North Ari's lagoon sites feel South Ari's channels as the map's flow layer does. Empty when the atoll has no ring level yet. Kept ten minutes per outline and
+ * The openings of an atoll's lagoon: its porous rim from the ring points, and each channel round its outline
+ * (outlineChannels) with its own net flow, those of an atoll sharing the outline included, so North Ari's lagoon sites feel South Ari's channels as the map's flow layer does. Empty when the atoll has no ring level yet. Kept ten minutes per outline and
  * shared by every lagoon site asking at once, unless a ring point or channel was still waiting on its first fetch:
  * then the next load builds them again with whatever has arrived.
  */
@@ -166,52 +164,39 @@ async function lagoonOpenings(atoll: Atoll, mates: readonly Site[], options: Fet
     if (ring.level.length === 0) return { sources: [], reads };
     let pending = (ring.pending ?? 0) > 0;
     const rim = rimForAtoll(canonical);
-    // Atolls drawn on one outline share one lagoon: every channel round it is an opening, whichever atoll it is filed
-    // under, each read as its own forecast reads it (its own atoll's ocean point and drift lenders).
-    const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
-    const channels = mates.filter((mate) => owners.has(mate.atollId) && crossesRim(mate, mates));
-    const fetched = await Promise.all(
-      channels.map(async (channel) => {
-        const { owner, deg } = bearingOnOwnAtoll(channel, mates, owners, atoll);
-        const outside = { lat: owner.oceanLat, lon: owner.oceanLon };
-        // A channel whose last fetch failed is not waited on again (skipFailed), as with drift lenders: with every
-        // channel round a shared outline (about 30 at Ari) a page in an outage would otherwise wait on each.
-        const marine = await siteMarineHours(channel.lat, channel.lon, deg, outside.lat, outside.lon, {
-          ...own,
-          seawardKm: seawardKmFor(channel.id),
-          skipFailed: true,
-        });
-        if (!marine.ok) {
-          if (marine.pending) pending = true;
-          return null;
-        }
-        // The same shared drift the channel's own forecast uses (checkedMarine).
-        if (marine.fromFallback) {
-          const hours = channelTide(channel, mates, owner, deg, marine.hours);
-          return { channel, hours, deg, noHead: headElsewhere(marine) };
-        }
-        const shared = await sharedDriftHours(channel, mates, owner, deg, marine.hours, marine.fetchedAt, own);
-        if (shared.pending) pending = true;
-        return { channel, hours: shared.hours, deg, noHead: false };
-      }),
-    );
-    const loadedChannels = fetched.filter((item) => item != null);
+    // Every channel round the outline, each as its own forecast reads it: its own series, shared drift and push.
+    const headTau = canonical.flowOnly ? Infinity : undefined;
+    const channelOpenings = (
+      await Promise.all(
+        outlineChannels(atoll, mates).map(async ({ site, deg, pushDeg, channel }) => {
+          const outside = fallbackPoint(site, atoll);
+          // A channel whose last fetch failed is not waited on again (skipFailed), as with drift lenders: with every
+          // channel round a shared outline (about 80 at Ari) a page in an outage would otherwise wait on each.
+          const marine = await siteMarineHours(site.lat, site.lon, deg, outside.lat, outside.lon, {
+            ...own,
+            seawardKm: seawardKmFor(site.id),
+            skipFailed: true,
+          });
+          if (!marine.ok) {
+            if (marine.pending) pending = true;
+            return null;
+          }
+          let hours = pushedOnSharedBearing(marine.hours, deg, pushDeg);
+          if (!marine.fromFallback) {
+            const shared = await sharedDriftHours(site, mates, atoll, deg, marine.hours, own);
+            if (shared.pending) pending = true;
+            hours = shared.hours;
+          }
+          // A pin in no gap stands for its channel, as wide as measured there.
+          const widthM = channel?.gapWidthM ?? (site.atlasWidthConfidence === "checked" ? site.atlasWidthM : undefined);
+          const weightKm = widthM != null ? widthM / 1000 : CHANNEL_WEIGHT_KM;
+          return channelSource(site, hours, deg, headElsewhere(marine) ? undefined : ring.level, weightKm, headTau);
+        }),
+      )
+    ).filter((item) => item != null);
     // The rim leaks over reef flats and through gaps, not through islands (openRimSources).
     // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level, so no head across it.
-    const headTau = canonical.flowOnly ? Infinity : undefined;
     const porous = rimSources(ring, headTau);
-    // Each pin's own net flow, as its channel forecast reads it.
-    const pinned = loadedChannels.map((item) => ({
-      source: channelSource(item.channel, item.hours, item.deg, item.noHead ? undefined : ring.level),
-      widthM: item.channel.atlasWidthConfidence === "checked" ? item.channel.atlasWidthM : item.channel.gapWidthM,
-    }));
-    // The reef gaps are the channel openings, each once by its width; the pins only say what their gap does
-    // (gapSources). With no outline, the pins stand for their channels, one shared weight per channel (channelWeights).
-    const wayId = rimWayId(canonical);
-    const weights = channelWeights(pinned.map((item) => item.source));
-    const channelOpenings = rim
-      ? gapSources(readOpenings().filter((opening) => opening.wayId === wayId), rim, ring, pinned, headTau)
-      : pinned.map((item, index) => ({ ...item.source, weightKm: weights[index] }));
     // The water that comes in must go out over a tide or two: the lagoon sets up until it does (balancedSources).
     // Flow-only outlines too: whatever the outline holds, its area is fixed, so over a day what comes in goes out.
     // Each gap's width comes off the rim beside it, so a stretch counts once, as reef flat or as gap (rimLessGaps).
@@ -303,7 +288,8 @@ async function ringLevelFor(
   atoll: Atoll | undefined,
   options: FetchOptions = {},
 ): Promise<RingLevel[] | undefined> {
-  if (!atoll || route !== "channel") return undefined;
+  // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level.
+  if (!atoll || atoll.flowOnly || route !== "channel") return undefined;
   const level = await atollRingLevel(atoll, options);
   return level.length > 0 ? level : undefined;
 }
@@ -342,6 +328,15 @@ type CheckedMarine =
     }
   | { ok: false; bearing: number | null; bearingSource: BearingSource | null };
 
+/**
+ * The ocean point a channel falls back on when its own series cannot be fetched: of the atolls drawn on its outline,
+ * the nearest one's, so a channel reads the same series whichever of them asks (its dive sites, the lagoon, the map).
+ */
+function fallbackPoint(site: Pick<Site, "lat" | "lon">, atoll: Atoll): { lat: number; lon: number } {
+  const points = outlineAtolls(atoll).map((owner) => ({ lat: owner.oceanLat, lon: owner.oceanLon }));
+  return points.reduce((best, point) => (distanceKm(point, site) < distanceKm(best, site) ? point : best));
+}
+
 /** Inward bearing and marine fetch. No cache is not ok. A stale series still has hours. A missing atoll has no bearing. */
 async function checkedMarine(
   site: Site,
@@ -353,17 +348,19 @@ async function checkedMarine(
 
   const outside = { lat: atoll.oceanLat, lon: atoll.oceanLon };
   const { deg: bearing, source: bearingSource } = resolveBearing(site, mates, outside, rimForAtoll(atoll));
-  const marine = await siteMarineHours(site.lat, site.lon, bearing, outside.lat, outside.lon, {
+  const fallback = crossesRim(site, mates) ? fallbackPoint(site, atoll) : outside;
+  const marine = await siteMarineHours(site.lat, site.lon, bearing, fallback.lat, fallback.lon, {
     ...options,
     seawardKm: seawardKmFor(site.id),
   });
   if (!marine.ok) return { ok: false, bearing, bearingSource };
   // Shared only when the hours are from the site's own seaward point: the lenders are weighed by distance from it.
+  // On the ocean point a channel still takes its push on its own pushDeg (the way its side of the atoll faces).
   const hours = !crossesRim(site, mates)
     ? marine.hours
     : marine.fromFallback
-      ? channelTide(site, mates, atoll, bearing, marine.hours)
-      : (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, marine.fetchedAt, options)).hours;
+      ? pushedOnSharedBearing(marine.hours, bearing, ownPushDeg(site, mates, atoll, bearing))
+      : (await sharedDriftHours(site, mates, atoll, bearing, marine.hours, options)).hours;
 
   return {
     ok: true,
@@ -393,11 +390,13 @@ export function routeFor(
 }
 
 /**
- * The site whose forecast a site shows: the catalog site it names in flowFromSiteId, when that one is in the same atoll
- * and shows its own; otherwise the site itself.
+ * The place whose forecast a site shows. A dive site in a reef opening shows that opening's (channelOf): the channel's
+ * place, bearing, section and series, never its own. A site that names another in flowFromSiteId shows what that one
+ * shows. Any other shows its own: walls, strait and lagoon sites, and a channel pin in no mapped opening.
  */
 export function flowSite(site: Site, mates: readonly Site[]): Site {
-  return followTarget(site, mates) ?? site;
+  const channel = channelOf(site, mates);
+  return channel ? channelSite(channel, site.atollId) : (followTarget(site, mates) ?? site);
 }
 
 /** The axis "incoming" means at a strait wall or a wall whose current runs along the reef; null elsewhere or with no atoll. */
@@ -413,12 +412,13 @@ export async function loadSite(
   reports: readonly Report[],
   options: FetchOptions = {},
 ): Promise<SiteLoad> {
-  // A pin inside another site's channel runs on that site's place, bearing and section; it keeps its own type and reports.
+  // A pin in a channel runs on the channel's place, bearing and section; it keeps its own type.
   const flow = flowSite(site, mates);
   const marine = await checkedMarine(flow, mates, atoll, options);
   const route = siteRoute(flow, mates, marine.bearing);
   const siteType = site.siteType ?? null;
-  const outgoingBearingDeg = flow.outgoingBearingDeg ?? null;
+  // A curved channel's outgoing heading is told at the pin (HP Reef), so it comes from the pin, not its opening.
+  const outgoingBearingDeg = (followTarget(site, mates) ?? site).outgoingBearingDeg ?? null;
   if (!marine.ok) return { ...unavailableLoad(marine.bearing, marine.bearingSource, siteType, route), outgoingBearingDeg };
   const loaded = (forecastRoute: ForecastRoute, alongHeadingDeg: number | null, hours: HourForecast[]): SiteLoad => ({
     bearing: marine.bearing,
@@ -518,114 +518,100 @@ export async function reportTideForSite(
   };
 }
 
-/** Where a site's marine series is fetched: its seaward point at its own step-out. */
+/** Where a place's marine series is fetched: its seaward point at its own step-out. */
 function samplePoint(site: Pick<Site, "id" | "lat" | "lon">, bearing: number): { lat: number; lon: number } {
   return seawardPoint(site.lat, site.lon, bearing, seawardKmFor(site.id));
 }
 
 /**
- * Two pins further apart than this cannot have sample points within DRIFT_SMOOTHING_MAX_KM: each sample point is at
- * most the largest GEBCO step-out from its pin.
+ * Two channels further apart than this cannot have sample points within DRIFT_SMOOTHING_MAX_KM: each sample point is
+ * at most the largest GEBCO step-out from its channel.
  */
-const LENDER_PIN_REACH_KM = DRIFT_SMOOTHING_MAX_KM + 2 * Math.max(...SEAWARD_STEPS_KM);
+const LENDER_REACH_KM = DRIFT_SMOOTHING_MAX_KM + 2 * Math.max(...SEAWARD_STEPS_KM);
 
-/** Lender points by site and atoll line-up. Cleared with the lagoon memo, and whenever it grows past this. */
-const LENDER_MEMO_MAX = 2000;
-const lenderMemo = new Map<string, DriftLender[]>();
+/** Every channel round each outline, by the line-up of catalog pins. Cleared with the lagoon memo, and past this many. */
+const CHANNELS_MEMO_MAX = 200;
+const channelsMemo = new Map<string, OutlineChannel[]>();
 
-/** Line-up hashes by mates list and atoll: a map build asks for every site of an atoll with the same list. */
+/** Line-up hashes by mates list and atolls: a map build asks for every site of an atoll with the same list. */
 const lineUpKeys = new WeakMap<readonly Site[], Map<string, string>>();
 
 /**
- * What decides a site's lenders: the place and kind of every pin of the atolls in `owners` (the atoll and those
- * sharing its outline), hashed. Whether a mate crosses the
- * rim depends on the passes near it and on its alongReef and flowFromSiteId, and a fallback bearing on the seeded
- * mates, so any change among them must miss the memo.
+ * What decides which catalog pins are channels of their own: the place and kind of every pin of the atolls in `owners`
+ * (those sharing an outline), hashed. Whether a pin crosses the rim depends on the passes near it and on its alongReef
+ * and flowFromSiteId, and a fallback bearing on the seeded mates, so any change among them must miss the memo.
  */
-function atollMatesKey(atoll: Atoll, mates: readonly Site[], owners: ReadonlySet<string> = new Set([atoll.id])): string {
-  let byAtoll = lineUpKeys.get(mates);
-  if (!byAtoll) lineUpKeys.set(mates, (byAtoll = new Map()));
-  const lineUp = `${atoll.id}|${[...owners].sort().join(",")}`;
-  const kept = byAtoll.get(lineUp);
+function lineUpKey(mates: readonly Site[], owners: ReadonlySet<string>): string {
+  let byAtolls = lineUpKeys.get(mates);
+  if (!byAtolls) lineUpKeys.set(mates, (byAtolls = new Map()));
+  const lineUp = [...owners].sort().join(",");
+  const kept = byAtolls.get(lineUp);
   if (kept) return kept;
-  // FNV-1a and a second, differently seeded and shifted FNV-style mix: 64 bits together, plus the count, so two
-  // line-ups sharing a key is out of reach.
-  let first = 0x811c9dc5;
-  let second = 0x01000193;
-  let count = 0;
-  for (const mate of mates) {
-    if (!owners.has(mate.atollId)) continue;
-    count += 1;
-    const text = `${mate.id}:${mate.lat}:${mate.lon}:${mate.siteType ?? ""}:${mate.siteTypeSource ?? ""}:${mate.sourceUrl}:${mate.inwardBearingDeg ?? ""}:${mate.alongReef ?? ""}:${mate.flowFromSiteId ?? ""}|`;
-    for (let at = 0; at < text.length; at += 1) {
-      const code = text.charCodeAt(at);
-      first = Math.imul(first ^ code, 0x01000193);
-      second = Math.imul(second ^ code, 0x01000193) ^ (second >>> 15);
-    }
-  }
-  const key = `${count}:${(first >>> 0).toString(16)}:${(second >>> 0).toString(16)}`;
-  byAtoll.set(lineUp, key);
+  const key = stampOf(
+    ...mates
+      .filter((mate) => owners.has(mate.atollId))
+      .map(
+        (mate) =>
+          `${mate.id}:${mate.lat}:${mate.lon}:${mate.siteType ?? ""}:${mate.siteTypeSource ?? ""}:${mate.sourceUrl}:${mate.inwardBearingDeg ?? ""}:${mate.alongReef ?? ""}:${mate.flowFromSiteId ?? ""}`,
+      ),
+  );
+  byAtolls.set(lineUp, key);
   return key;
 }
 
-/** A catalog pin that lends a site its drift, and where its series is fetched. */
-export type DriftLender = { pin: Site; point: { lat: number; lon: number }; deg: number };
+/**
+ * A channel round an outline: its place as the forecast reads it, its inward bearing and where its series is fetched.
+ * `pushDeg` is the bearing the ocean current pushes on: the way its side of the atoll faces (channelPushBearing), not its
+ * own axis.
+ */
+export type OutlineChannel = { site: Site; deg: number; pushDeg: number; point: { lat: number; lon: number }; channel: Channel | null };
 
 /**
- * The sample points that lend a site their drift (lib/drift-smoothing.ts): those of the other catalog channel sites
- * round its outline, an atoll sharing it included (outlineAtolls; crossing the rim, so passes, channel thilas, corners
- * and funnel walls) within DRIFT_SMOOTHING_MAX_KM of its own sample point. Pins added in the app never lend, so a new pin never shifts the catalog's forecasts; they
- * still borrow. How much each lends is decided once their series are in (driftShares). Kept per site and atoll
- * line-up: resolving a bearing walks the outline.
+ * Every channel round the atoll's outline: each open reef gap (lib/channels.ts), and each catalog channel pin that is
+ * in none (Beyru Thila, off an open coast), which stands for a channel of its own. An atoll sharing the outline is the
+ * same sea and lagoon (outlineAtolls), so its pins count too. Dive sites in a gap add nothing, and nor do pins added in
+ * the app, in a gap or not.
  */
-export function driftLenders(
-  site: Site,
-  mates: readonly Site[],
-  atoll: Atoll,
-  own: { lat: number; lon: number },
-): DriftLender[] {
-  return rimNeighbours(site, mates, atoll).filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
-}
-
-/**
- * The other catalog channel sites round the site's outline whose pins are within LENDER_PIN_REACH_KM, each with its
- * sample point, before the drift's limit on how far apart the sample points may be: the drift lenders are these
- * within DRIFT_SMOOTHING_MAX_KM of the site's sample point, and a channel's pins (channelGroup) are found among all
- * of them, so two pins in one channel stepped out to very different distances still read one tide.
- */
-function rimNeighbours(site: Site, mates: readonly Site[], atoll: Atoll): DriftLender[] {
-  // An atoll sharing the outline (North and South Ari) is the same sea: its channels lend across the line between them.
+export function outlineChannels(atoll: Atoll, mates: readonly Site[]): OutlineChannel[] {
   const owners = new Map(outlineAtolls(atoll).map((owner) => [owner.id, owner]));
-  const key = `${atoll.id}|${atoll.rimSourceUrl}|${site.id}|${site.lat}|${site.lon}|${atollMatesKey(atoll, mates, new Set(owners.keys()))}`;
-  const kept = lenderMemo.get(key);
+  const wayId = atoll.rimSourceUrl ? rimWayId(atoll) : "";
+  const key = `${atoll.id}|${atoll.rimSourceUrl}|${lineUpKey(mates, new Set(owners.keys()))}`;
+  const kept = channelsMemo.get(key);
   if (kept) return kept;
-  const found = mates
-    .filter(
-      (mate) =>
-        mate.id !== site.id &&
-        owners.has(mate.atollId) &&
-        mate.sourceUrl !== "user" &&
-        distanceKm(mate, site) <= LENDER_PIN_REACH_KM &&
-        crossesRim(mate, mates),
-    )
-    .map((mate) => {
-      // Each lender's sample point as its own forecast places it: its own atoll's ocean point and outline.
-      const { deg } = bearingOnOwnAtoll(mate, mates, owners, atoll);
-      return { pin: mate, point: samplePoint(mate, deg), deg };
-    });
-  if (lenderMemo.size >= LENDER_MEMO_MAX) lenderMemo.clear();
-  lenderMemo.set(key, found);
+  const place = (site: Site, channel: Channel | null): OutlineChannel => {
+    const { deg } = bearingOnOwnAtoll(site, mates, owners, atoll);
+    const pushDeg = channelPushBearing(site, rimForAtoll(atoll)) ?? deg;
+    return { site, deg, pushDeg, point: samplePoint(site, deg), channel };
+  };
+  const gaps = readChannels()
+    .filter((channel) => wayId !== "" && channel.wayId === wayId)
+    .map((channel) => place(channelSite(channel, atoll.id), channel));
+  const loose = mates
+    .filter((mate) => owners.has(mate.atollId) && mate.sourceUrl !== "user" && crossesRim(mate, mates) && !channelForPin(mate))
+    .map((mate) => place(mate, null));
+  const found = [...gaps, ...loose];
+  if (channelsMemo.size >= CHANNELS_MEMO_MAX) channelsMemo.clear();
+  channelsMemo.set(key, found);
   return found;
 }
 
+/** The bearing the ocean current pushes a channel on before any sharing (OutlineChannel.pushDeg), worked out the same where it is not listed: a pin added in the app, in no gap. */
+function ownPushDeg(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number): number {
+  const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
+  return listed?.pushDeg ?? channelPushBearing(site, rimForAtoll(atoll)) ?? bearing;
+}
+
+/** The other channels round a channel's outline whose sample points could lend it drift or share its push bearing. */
+function neighbourChannels(site: Site, mates: readonly Site[], atoll: Atoll): OutlineChannel[] {
+  return outlineChannels(atoll, mates).filter((item) => item.site.id !== site.id && distanceKm(item.site, site) <= LENDER_REACH_KM);
+}
+
 /**
- * Channel shares among the site and the lenders whose series loaded: pins within SAME_CHANNEL_KM of each other are
- * one channel and split one weight (channelWeights, as the lagoon's openings do), the site's own pin included. A
- * channel lends once however many dive sites it has, and a pin that could not lend leaves its share to the others.
+ * The channels that lend a channel their drift (lib/drift-smoothing.ts): those round its outline whose sample points
+ * lie within DRIFT_SMOOTHING_MAX_KM of its own. Each channel lends once, however many dive sites it has.
  */
-export function driftShares(site: Site, loaded: readonly Site[]): { own: number; lenders: number[] } {
-  const shares = channelWeights([site, ...loaded], 1);
-  return { own: shares[0], lenders: shares.slice(1) };
+export function driftLenders(site: Site, mates: readonly Site[], atoll: Atoll, own: { lat: number; lon: number }): OutlineChannel[] {
+  return neighbourChannels(site, mates, atoll).filter((item) => distanceKm(item.point, own) <= DRIFT_SMOOTHING_MAX_KM);
 }
 
 /** A series fit to lend its drift: fetched at the lender's own sample point, fresh by age and by its newest hour. */
@@ -634,10 +620,10 @@ export function lendsDrift(marine: MarineFetch): marine is Extract<MarineFetch, 
 }
 
 /**
- * A channel site's hours with the drift it shares with its lenders. Each lender is fetched at its own sample point;
- * one failed or stale lends nothing, and so does one still on its first fetch when the caller does not wait
- * (wait: false); `pending` says one was.
- * The one path for a channel's own forecast and for its opening in the lagoon flow.
+ * A channel's hours with the drift it shares with its lenders, pushed on the bearing it shares with its neighbours.
+ * Each lender is fetched at its own sample point; one failed or stale lends nothing, and so does one still on its first
+ * fetch when the caller does not wait (wait: false); `pending` says one was. The one path for a channel's own forecast
+ * and for its opening in the lagoon flow.
  */
 async function sharedDriftHours(
   site: Site,
@@ -645,166 +631,74 @@ async function sharedDriftHours(
   atoll: Atoll,
   bearing: number,
   hours: MarineHour[],
-  fetchedAt: number,
   options: FetchOptions,
 ): Promise<{ hours: MarineHour[]; pending: boolean }> {
   const own = samplePoint(site, bearing);
-  const lenders = driftLenders(site, mates, atoll, own);
   let pending = false;
   const fetched = await Promise.all(
-    lenders.map(async ({ pin, point }) => {
+    driftLenders(site, mates, atoll, own).map(async ({ point }): Promise<DriftSample | null> => {
       // Waits as the caller does. The map (wait: false) never waits: a lender with no cache yet is queued and lends
       // nothing this time, until the warm-up or the next request fills it in. A site page, a report's saved prediction
       // and the warm-up wait for it, so what is saved with a report is the forecast the same hour shows a moment later.
       // A lender whose last fetch failed is not waited on again (skipFailed): during an Open-Meteo outage a page would
-      // otherwise sit through one timeout per uncached lender. No tide: a lender lends its current, and its sea level
-      // to its channel, whose tide sameChannelLevels works out at the channel's own point.
+      // otherwise sit through one timeout per uncached lender. No tide: a lender lends its current only.
       const marine = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true, tide: false });
-      if (lendsDrift(marine)) return { pin, point, hours: marine.hours, fetchedAt: marine.fetchedAt };
+      if (lendsDrift(marine)) return { point, hours: marine.hours };
       if (!marine.ok && marine.pending) pending = true;
       return null;
     }),
   );
-  const loaded = fetched.filter((item) => item != null);
-  const shares = driftShares(site, loaded.map((item) => item.pin));
-  const samples: DriftSample[] = loaded.map((item, index) => ({ point: item.point, hours: item.hours, share: shares.lenders[index] }));
-  const smoothed = smoothedDriftHours({ point: own, hours, share: shares.own }, samples);
-  const neighbours = rimNeighbours(site, mates, atoll);
-  const channel = channelGroup(site, bearing, neighbours);
-  const levelled = sameChannelLevels(
-    { pin: site, hours: smoothed, fetchedAt, point: own },
-    loaded.filter((item) => channel.has(item.pin)),
-    neighbours.filter((item) => channel.has(item.pin)),
-    site.sourceUrl !== "user",
-  );
-  return { hours: pushedOnSharedBearing(levelled, bearing, sharedPushBearing(site, bearing, lenders)), pending };
+  const smoothed = smoothedDriftHours({ point: own, hours }, fetched.filter((item) => item != null));
+  // The bearing reads every channel round the rim, not only those whose sample point is near enough to lend drift.
+  const ownPush = ownPushDeg(site, mates, atoll, bearing);
+  const near = neighbourChannels(site, mates, atoll).map((item) => ({ site: item.site, deg: item.pushDeg }));
+  const push = sharedPushBearing(site, ownPush, near);
+  return { hours: pushedOnSharedBearing(smoothed, bearing, push), pending };
 }
 
 /**
- * A channel site's hours from its atoll's ocean point (its own seaward fetch failed) with its channel's harmonic tide:
- * the drift is not shared (the lenders are weighed by distance from the site's own sample point), but the tide needs
- * no feed, so the pin still turns with its channel mates (sameChannelLevels), not a few minutes apart. The replay puts
- * its fixtures' tide on the same way. A site that does not cross the rim keeps its hours.
+ * Channels within PUSH_SHARE_KM, facing within PUSH_SHARE_MAX_TURN_DEG of each other, share the push bearing, weighted
+ * by a Gaussian of distance (sigma PUSH_SHARE_SIGMA_KM).
  */
-export function channelTide(site: Site, mates: readonly Site[], atoll: Atoll, bearing: number, hours: MarineHour[]): MarineHour[] {
-  if (!crossesRim(site, mates)) return hours;
-  const neighbours = rimNeighbours(site, mates, atoll);
-  const channel = channelGroup(site, bearing, neighbours);
-  return sameChannelLevels(
-    { pin: site, hours, fetchedAt: 0, point: samplePoint(site, bearing) },
-    [],
-    neighbours.filter((item) => channel.has(item.pin)),
-    site.sourceUrl !== "user",
-  );
-}
-
-/**
- * The lenders in the site's own channel: linked to it by sameChannel steps, through each other too, so pins strung
- * along one channel (each within reach of the next but not of the far end) all pick from one set and read one tide.
- */
-export function channelGroup(
-  site: Pick<Site, "lat" | "lon">,
-  bearing: number,
-  lenders: readonly { pin: Pick<Site, "lat" | "lon">; deg: number }[],
-): Set<Pick<Site, "lat" | "lon">> {
-  const members: { pin: Pick<Site, "lat" | "lon">; deg: number }[] = [{ pin: site, deg: bearing }];
-  const group = new Set<Pick<Site, "lat" | "lon">>();
-  for (let index = 0; index < members.length; index += 1) {
-    const { pin, deg } = members[index];
-    for (const lender of lenders) {
-      if (group.has(lender.pin) || !sameChannel(pin, deg, lender.pin, lender.deg)) continue;
-      group.add(lender.pin);
-      members.push(lender);
-    }
-  }
-  return group;
-}
-
-/** Whether a lender is in the site's own channel: within PUSH_SHARE_KM of its pin, facing within PUSH_SHARE_MAX_TURN_DEG. */
-function sameChannel(site: Pick<Site, "lat" | "lon">, bearing: number, pin: Pick<Site, "lat" | "lon">, deg: number): boolean {
-  return distanceKm(pin, site) <= PUSH_SHARE_KM && Math.abs(((deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG;
-}
-
-/**
- * The site's hours with the sea level of its channel: of its own series and those of the catalog channels in the same
- * channel (sameChannel) that loaded, the one fetched last (the newest Open-Meteo run; the pin id breaks a tie), so
- * every pin of one channel reads one tide. Each pin's series is refreshed on its own clock, and two runs of the ocean
- * model a few hours apart move the turn of the tide by up to an hour: three pins in one channel then turned an hour
- * apart, one outgoing while the others were incoming (Himandhoo, North Ari, Dec 2026). An hour the chosen series lacks
- * keeps the site's own level; the current is untouched.
- *
- * The harmonic tide too (MarineHour.tideM, which the forecast's tide reads): each pin's is worked out at its own
- * seaward point, a few minutes apart where one is stepped out further. It does not change with the model run, so it is
- * not taken from the series fetched last: given the points, every pin works its tide out at the point of the pin with
- * the lowest id in the channel (`channel`, every pin in it whether or not its series loaded, since the tide needs only
- * the point; the mates that loaded when it is not given), for every one of its own hours, so the pins agree from
- * refresh to refresh and where their series start a day apart. Without points, the chosen series' tide is taken only
- * where it has one at every one of this site's hours, so the site's tide is all one series or all its own.
- */
-export function sameChannelLevels(
-  own: ChannelSeries & { hours: MarineHour[] },
-  mates: readonly ChannelSeries[],
-  channel: readonly { pin: Pick<Site, "id">; point: { lat: number; lon: number } }[] = mates.flatMap((mate) =>
-    mate.point ? [{ pin: mate.pin, point: mate.point }] : [],
-  ),
-  ownSetsTide = true,
-): MarineHour[] {
-  let chosen: ChannelSeries = own;
-  for (const mate of mates) {
-    if (mate.fetchedAt > chosen.fetchedAt || (mate.fetchedAt === chosen.fetchedAt && mate.pin.id < chosen.pin.id)) chosen = mate;
-  }
-  // A pin added in the app never sets its catalog channel's tide (as it never lends drift): it reads theirs.
-  let tideFrom: { pin: Pick<Site, "id">; point?: { lat: number; lon: number } } = ownSetsTide || channel.length === 0 ? own : channel[0];
-  for (const member of channel) if (member.pin.id < tideFrom.pin.id) tideFrom = member;
-  const level = new Map(chosen.hours.map((hour) => [hour.time, hour.seaLevelM]));
-  const levelled =
-    chosen === own
-      ? own.hours
-      : own.hours.map((hour) => {
-          const shared = level.get(hour.time);
-          // A masked or missing hour (null) in the chosen series lacks a level too: the site keeps its own.
-          return shared == null ? hour : { ...hour, seaLevelM: shared };
-        });
-  if (own.point && tideFrom.point) {
-    return tideFrom === own ? levelled : withHarmonicTide(tideFrom.point.lat, tideFrom.point.lon, levelled);
-  }
-  if (chosen === own) return own.hours;
-  const tide = new Map(chosen.hours.map((hour) => [hour.time, hour.tideM]));
-  const shareTide = own.hours.every((hour) => {
-    const shared = tide.get(hour.time);
-    return typeof shared === "number" && Number.isFinite(shared);
-  });
-  return shareTide ? levelled.map((hour) => ({ ...hour, tideM: tide.get(hour.time) })) : levelled;
-}
-
-/** A pin's series for sameChannelLevels: `point` is where it was fetched, where its harmonic tide was worked out. */
-type ChannelSeries = {
-  pin: Pick<Site, "id">;
-  hours: readonly MarineHour[];
-  fetchedAt: number;
-  point?: { lat: number; lon: number };
-};
-
-/** Catalog channel pins this close, facing within PUSH_SHARE_MAX_TURN_DEG of each other, take one push bearing. */
-export const PUSH_SHARE_KM = 1.5;
+export const PUSH_SHARE_SIGMA_KM = 2;
+export const PUSH_SHARE_KM = 5;
 export const PUSH_SHARE_MAX_TURN_DEG = 30;
 
 /**
- * The bearing the ocean current is projected on for a channel's through-flow push: the mean of its own inward bearing
- * and those of the catalog channels within PUSH_SHARE_KM of its pin that face within PUSH_SHARE_MAX_TURN_DEG of it.
- * Two openings a kilometre apart read the same ocean cell, tide and lagoon; when the current runs nearly along the
- * rim, a few degrees between their bearings alone used to turn one in and the other out (HP Reef and Middle Point,
- * North Malé, Dec 2026). Their arrows, sample points and the rest of the model keep their own bearings.
+ * The bearing the ocean current is projected on for a channel's through-flow push: the weighted mean of its own and
+ * those of the channels near it on its side of the rim. Openings a few kilometres apart on one side of an atoll read
+ * the same ocean cell, tide and lagoon; when the current runs nearly along the rim, a few degrees between their
+ * bearings alone used to turn one in and the other out (HP Reef and Middle Point, North Malé, Dec 2026, 0.9 km apart;
+ * then Lankan Caves against the Furana channels 2.5 km south; on the map Landaa Giraavaru and Kamadhoo, Baa). The
+ * weights let the shared bearing turn smoothly along the rim. Arrows, sample points and the rest of the model keep each
+ * channel's own bearing.
  */
-export function sharedPushBearing(site: Pick<Site, "lat" | "lon">, bearing: number, lenders: readonly DriftLender[]): number {
-  let east = Math.sin((bearing * Math.PI) / 180);
-  let north = Math.cos((bearing * Math.PI) / 180);
-  for (const lender of lenders) {
-    if (distanceKm(lender.pin, site) > PUSH_SHARE_KM) continue;
-    const turn = Math.abs(((lender.deg - bearing + 540) % 360) - 180);
-    if (turn > PUSH_SHARE_MAX_TURN_DEG) continue;
-    east += Math.sin((lender.deg * Math.PI) / 180);
-    north += Math.cos((lender.deg * Math.PI) / 180);
+export function sharedPushBearing(
+  site: Pick<Site, "lat" | "lon">,
+  bearing: number,
+  others: readonly { site: Pick<Site, "lat" | "lon">; deg: number }[],
+): number {
+  const near = others.filter(
+    (other) =>
+      distanceKm(other.site, site) <= PUSH_SHARE_KM &&
+      Math.abs(((other.deg - bearing + 540) % 360) - 180) <= PUSH_SHARE_MAX_TURN_DEG,
+  );
+  return meanBearing([
+    { deg: bearing, weight: 1 },
+    ...near.map((other) => {
+      const km = distanceKm(other.site, site);
+      return { deg: other.deg, weight: Math.exp(-(km * km) / (2 * PUSH_SHARE_SIGMA_KM * PUSH_SHARE_SIGMA_KM)) };
+    }),
+  ]);
+}
+
+/** The weighted vector mean of compass bearings, degrees in [0, 360). */
+function meanBearing(items: readonly { deg: number; weight: number }[]): number {
+  let east = 0;
+  let north = 0;
+  for (const { deg, weight } of items) {
+    east += weight * Math.sin((deg * Math.PI) / 180);
+    north += weight * Math.cos((deg * Math.PI) / 180);
   }
   return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
 }

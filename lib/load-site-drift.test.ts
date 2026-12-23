@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, driftShares, loadSite, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
+import { clearLagoonMemo, driftLenders, loadSite, outlineChannels, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
 import { distanceKm } from "./geometry";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
@@ -147,14 +147,6 @@ describe("shared drift at a channel site", () => {
     expect(user).toBe(0);
   });
 
-  it("splits one weight among the pins of one channel, the site's own pin included", () => {
-    const twin = corner("twin", catalogMate.lat + 0.001, catalogMate.lon);
-    const sameChannel = corner("same-channel", site.lat + 0.001, site.lon);
-    expect(driftShares(site, [catalogMate])).toEqual({ own: 1, lenders: [1] });
-    expect(driftShares(site, [catalogMate, twin])).toEqual({ own: 1, lenders: [0.5, 0.5] });
-    expect(driftShares(site, [sameChannel, catalogMate])).toEqual({ own: 0.5, lenders: [0.5, 1] });
-  });
-
   it("waits for lenders as the caller does, so a report saves the forecast the page shows a moment later", async () => {
     await throughflowWith([site, catalogMate], { ok: true, hours: series(0.3, 220), fetchedAt: Date.now(), stale: false });
     const calls = vi.mocked(Marine.fetchMarine).mock.calls;
@@ -198,11 +190,11 @@ describe("shared drift at a channel site", () => {
   it("gives a lagoon site's channel openings the same shared drift", async () => {
     // A real outline (North Malé), so the lagoon model runs; every point but the lender's has a calm sea.
     const northMale: Atoll = { ...atoll, id: "north-male", rimSourceUrl: "https://www.openstreetmap.org/way/671807044", oceanLat: 4.45451, oceanLon: 73.7604 };
-    const a = { ...site, atollId: northMale.id };
-    const b = { ...catalogMate, atollId: northMale.id };
     const lagoon: Site = { ...site, id: "lagoon-site", atollId: northMale.id, siteType: "lagoon", lat: 4.40, lon: 73.55, inwardBearingDeg: undefined };
-    const mates = [a, b, lagoon];
-    const lenderPoint = Marine.seawardPoint(b.lat, b.lon, 220);
+    const mates = [lagoon];
+    // One of the outline's own channels: its current reaches the others only as lent drift, since each one's own series
+    // is calm.
+    const lenderPoint = outlineChannels(northMale, mates)[0].point;
     const isLender = (lat: number, lon: number) =>
       Math.abs(lat - lenderPoint.lat) < 1e-9 && Math.abs(lon - lenderPoint.lon) < 1e-9;
     const run = async (lenderStale: boolean) => {
@@ -222,41 +214,34 @@ describe("shared drift at a channel site", () => {
     expect(JSON.stringify(shared.hours)).not.toBe(JSON.stringify(unshared.hours));
     clearLagoonMemo();
   });
-
-  it("splits channel shares only among the lenders that loaded", async () => {
-    const twin = corner("twin", site.lat + 0.002, site.lon); // same channel as the site, 0.2 km
-    const other = corner("other", site.lat + 3 / 110.57, site.lon); // another channel, 3 km
-    const twinPoint = Marine.seawardPoint(twin.lat, twin.lon, 220);
-    const near = (a: { lat: number; lon: number }, lat: number, lon: number) =>
-      Math.abs(a.lat - lat) < 1e-9 && Math.abs(a.lon - lon) < 1e-9;
-    const throughflow = async (mates: Site[]) => {
-      vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours: series(0, 0), fetchedAt: Date.now(), stale: false });
-      vi.mocked(Marine.fetchMarine).mockImplementation(async (lat, lon) =>
-        near(twinPoint, lat, lon)
-          ? { ok: true, hours: series(0.3, 220), fetchedAt: 1, stale: true }
-          : { ok: true, hours: series(0.3, 220), fetchedAt: Date.now(), stale: false },
-      );
-      return (await reportTideForSite(site, mates, atoll, series(0, 0)[48].time))?.throughflowM ?? null;
-    };
-    // The stale twin lends nothing, and the site keeps its channel's whole weight, as if the twin were not there.
-    const withStaleTwin = await throughflow([site, twin, other]);
-    const withoutTwin = await throughflow([site, other]);
-    expect(withStaleTwin).not.toBeNull();
-    expect(withStaleTwin!).toBeCloseTo(withoutTwin!, 12);
-  });
 });
 
 describe("shared push bearing", () => {
-  const at = (deg: number, lat = 4.4888, lon = 73.6885) => ({ pin: corner(`m${deg}`, lat, lon), point: { lat, lon }, deg });
+  const at = (deg: number, lat = 4.4888, lon = 73.6885) => ({ site: { lat, lon }, deg });
 
   it("gives close pins facing nearly the same way one bearing, and leaves far or turned ones out", () => {
-    const own = { lat: 4.4834, lon: 73.6943 };
-    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 2 km off.
-    const mean = sharedPushBearing(own, 329, [at(326), at(0), at(320, 4.4834, 73.7125)]);
-    expect(mean).toBeCloseTo(327.5, 5);
-    // Seen from the neighbour, the same mean.
-    expect(sharedPushBearing({ lat: 4.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon)])).toBeCloseTo(327.5, 5);
+    const own = { lat: 14.4834, lon: 73.6943 };
+    const near = (deg: number) => at(deg, 14.4888, 73.6885);
+    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 5.5 km off.
+    const mean = sharedPushBearing(own, 329, [near(326), near(0), at(320, 14.4834, 73.7438)]);
+    // The two pull on each other by a Gaussian of the distance, the far one and the turned one not at all.
+    expect(mean).toBeGreaterThan(327.4);
+    expect(mean).toBeLessThan(327.8);
+    // Seen from the neighbour, a fraction of a degree apart, so a current square to it hardly splits them.
+    expect(sharedPushBearing({ lat: 14.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon), at(320, 14.4834, 73.7438)])).toBeCloseTo(mean, 0);
     expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
+  });
+
+  it("weighs a pin a few kilometres along the rim less than a close one, so the shared bearing turns smoothly", () => {
+    // A channel facing 291 with a channel 2.5 km south facing 280, close enough to share, not to take over.
+    const lankan = { lat: 14.279091, lon: 73.552601 };
+    const shared = sharedPushBearing(lankan, 291, [at(280, 14.256933, 73.548946)]);
+    expect(shared).toBeGreaterThan(285.5);
+    expect(shared).toBeLessThan(291);
+    // The weight falls with distance: the same pin 4 km off moves the bearing less.
+    const farther = sharedPushBearing(lankan, 291, [at(280, 14.243, 73.548946)]);
+    expect(farther).toBeGreaterThan(shared);
+    expect(farther).toBeLessThan(291);
   });
 
   it("turns the current so its part along the own bearing is the part along the shared one", () => {

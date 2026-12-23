@@ -24,6 +24,8 @@ export type SeawardFloor = {
   doi: string;
   openOceanM: number;
   sites: Record<string, SeawardSite>;
+  /** Each channel's step (lib/channels.ts), by its id. */
+  channels?: Record<string, Pick<SeawardSite, "km" | "open">>;
 };
 
 let cached: SeawardFloor | null | undefined;
@@ -35,9 +37,10 @@ export function readSeawardFloor(): SeawardFloor | null {
   return cached;
 }
 
-/** Kilometres seaward for a catalog site. Unknown ids, a closed shelf, and a bad table stay at 3 km. */
+/** Kilometres seaward for a catalog site or a channel. Unknown ids, a closed shelf, and a bad table stay at 3 km. */
 export function seawardKmFor(siteId: string): number {
-  const site = readSeawardFloor()?.sites[siteId];
+  const floor = readSeawardFloor();
+  const site = floor?.sites[siteId] ?? floor?.channels?.[siteId];
   if (!site?.open) return DEFAULT_SEAWARD_KM;
   const km = site.km;
   return (SEAWARD_STEPS_KM as readonly number[]).includes(km) ? km : DEFAULT_SEAWARD_KM;

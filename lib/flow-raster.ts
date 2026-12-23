@@ -78,7 +78,8 @@ const FEED_MIN_KNOTS = 0.3;
 export const FEED_SHARE = 0.25;
 /**
  * Channels slower than this leave the lagoon's scale alone: slack and barely running gaps would pull the median down
- * and slow the whole lagoon.
+ * and slow the whole lagoon. Read on the band's speed (bandOf): a wide gap slowed for its width still runs, and its
+ * lower speed is the water it is drawn to carry.
  */
 const SCALE_MIN_KNOTS = 0.4;
 /** A fed particle starts at most this far out in the channel's upstream fan, km. */
@@ -95,7 +96,11 @@ const FADE_OUT_S = 0.7;
 /** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
 export type FlowVector = { lat: number; lon: number; headingDeg: number; knots: number };
 /** A channel's arrow and its width (km), from the catalog's measured width or DEFAULT_CHANNEL_KM. */
-export type FlowChannel = FlowVector & { widthKm: number };
+export type FlowChannel = FlowVector & {
+  widthKm: number;
+  /** A gap slowed for its width: its speed before that, knots (FlowGap.bandKnots), which says whether it runs at all. */
+  bandKnots?: number;
+};
 /** A wall site's forecast this hour: where its arrow points, as a unit vector, and its band speed. */
 type FlowWall = { lat: number; lon: number; east: number; north: number; knots: number };
 /**
@@ -127,6 +132,13 @@ export type FlowRaster = {
    * gates), so the outline itself is no wall.
    */
   openRim?: boolean;
+  /**
+   * Where islands cover part of a cell that is not land: its 4 × 4 sub-cells (~50 m) whose centres an island covers,
+   * bit (sub-row × 4 + sub-column) counted from the south-west. A ~200 m cell is land only when an island covers its
+   * centre, so without these water ran up to half a cell over every shore and over islets smaller than a cell
+   * (landAt). Absent on the open-sea raster, whose islands are boxes.
+   */
+  shore?: Uint16Array;
   /** The channels running at FEED_MIN_KNOTS or faster this hour (a mild reef-flat gap included, slack left out): where particles are fed in, so each channel shows its stream. */
   jets: { lat: number; lon: number; east: number; north: number; widthKm: number }[];
   /**
@@ -202,6 +214,88 @@ function fillRings(raster: FlowRaster, rings: readonly RimRing[], value: number)
       for (let column = from; column <= to; column += 1) kind[row * columns + column] = value;
     }
   }
+}
+
+/** Sub-cells a side of a cell in FlowRaster.shore. */
+const SHORE_SPLIT = 4;
+
+/**
+ * FlowRaster.shore: for each cell that is not land, the sub-cells whose centres an island covers (row by row, even-odd
+ * crossings, as fillRings on a grid SHORE_SPLIT times finer).
+ */
+function shoreBits(raster: FlowRaster, islands: readonly RimRing[]): Uint16Array {
+  const { south, west, stepLat, stepLon, rows, columns, kind } = raster;
+  const bits = new Uint16Array(rows * columns);
+  const subLat = stepLat / SHORE_SPLIT;
+  const subLon = stepLon / SHORE_SPLIT;
+  const subRows = rows * SHORE_SPLIT;
+  const subColumns = columns * SHORE_SPLIT;
+  const crossings: number[] = [];
+  for (const ring of islands) {
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    for (const [lat] of ring) {
+      minLat = Math.min(minLat, lat);
+      maxLat = Math.max(maxLat, lat);
+    }
+    const firstRow = Math.max(0, Math.floor((minLat - south) / subLat - 0.5));
+    const lastRow = Math.min(subRows - 1, Math.ceil((maxLat - south) / subLat - 0.5));
+    for (let subRow = firstRow; subRow <= lastRow; subRow += 1) {
+      const lat = south + (subRow + 0.5) * subLat;
+      crossings.length = 0;
+      for (let index = 0; index + 1 < ring.length; index += 1) {
+        const [lat1, lon1] = ring[index];
+        const [lat2, lon2] = ring[index + 1];
+        if (lat1 > lat !== lat2 > lat) crossings.push(lon1 + ((lon2 - lon1) * (lat - lat1)) / (lat2 - lat1));
+      }
+      crossings.sort((a, b) => a - b);
+      const row = Math.floor(subRow / SHORE_SPLIT);
+      const bitRow = (subRow % SHORE_SPLIT) * SHORE_SPLIT;
+      for (let pair = 0; pair + 1 < crossings.length; pair += 2) {
+        const from = Math.max(0, Math.ceil((crossings[pair] - west) / subLon - 0.5));
+        const to = Math.min(subColumns - 1, Math.floor((crossings[pair + 1] - west) / subLon - 0.5));
+        for (let subColumn = from; subColumn <= to; subColumn += 1) {
+          const cell = row * columns + Math.floor(subColumn / SHORE_SPLIT);
+          if (kind[cell] !== KIND_LAND) bits[cell] |= 1 << (bitRow + (subColumn % SHORE_SPLIT));
+        }
+      }
+    }
+  }
+  return bits;
+}
+
+/**
+ * Whether a point of the raster is land: a land cell, or an island's sub-cell in FlowRaster.shore. Particles stop
+ * and new ones are not placed there, so no water is drawn over an island's shore or an islet smaller than a cell.
+ */
+export function landAt(raster: FlowRaster, lat: number, lon: number): boolean {
+  const y = (lat - raster.south) / raster.stepLat;
+  const x = (lon - raster.west) / raster.stepLon;
+  const row = Math.floor(y);
+  const column = Math.floor(x);
+  if (row < 0 || row >= raster.rows || column < 0 || column >= raster.columns) return false;
+  const cell = row * raster.columns + column;
+  if (raster.kind[cell] === KIND_LAND) return true;
+  const bits = raster.shore ? raster.shore[cell] : 0;
+  if (bits === 0) return false;
+  const subRow = Math.min(SHORE_SPLIT - 1, Math.floor((y - row) * SHORE_SPLIT));
+  const subColumn = Math.min(SHORE_SPLIT - 1, Math.floor((x - column) * SHORE_SPLIT));
+  return (bits & (1 << (subRow * SHORE_SPLIT + subColumn))) !== 0;
+}
+
+/**
+ * Whether an island's sub-cell lies on the straight step from one point to another (landAt every half sub-cell along
+ * it, the end included): at low zoom a step spans several sub-cells, and an islet smaller than a cell must not be
+ * stepped over.
+ */
+export function shoreBetween(raster: FlowRaster, lat1: number, lon1: number, lat2: number, lon2: number): boolean {
+  const span = Math.max(Math.abs(lat2 - lat1) / raster.stepLat, Math.abs(lon2 - lon1) / raster.stepLon) * SHORE_SPLIT;
+  const steps = Math.max(1, Math.ceil(2 * span));
+  for (let step = 1; step <= steps; step += 1) {
+    const t = step / steps;
+    if (landAt(raster, lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)) return true;
+  }
+  return false;
 }
 
 /** The outline is judged walled or open in pieces this long, km. */
@@ -451,6 +545,7 @@ function emptyRaster(wayId: string, box: Box, frame: Frame, cellKm: number, maxC
   };
 }
 
+const bandOf = (channel: FlowChannel) => channel.bandKnots ?? channel.knots;
 const widthOf = (channel: FlowChannel) =>
   Math.max(CHANNEL_KM_RANGE[0], Math.min(CHANNEL_KM_RANGE[1], channel.widthKm > 0 ? channel.widthKm : DEFAULT_CHANNEL_KM));
 
@@ -480,7 +575,7 @@ export function buildFlowRaster(
   const frame = frameAt((south + north) / 2);
   const raster = emptyRaster(atoll.wayId, padded({ south, north, west, east }, SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS);
   raster.jets = channels
-    .filter((site) => site.knots >= FEED_MIN_KNOTS)
+    .filter((site) => bandOf(site) >= FEED_MIN_KNOTS)
     .map((site) => ({
       lat: site.lat,
       lon: site.lon,
@@ -492,6 +587,7 @@ export function buildFlowRaster(
   ({ south, west, north, east } = raster);
   fillRing(raster, outline, KIND_LAGOON);
   for (const island of shapes.islands) fillRing(raster, island, KIND_LAND);
+  raster.shore = shoreBits(raster, shapes.islands);
   const reefTops =
     shapes.reefs && shapes.reefs.length > 0
       ? reefMask(raster, shapes.reefs.map((shape) => shape.map((flat) => decodeRing(flat))), frame)
@@ -615,22 +711,72 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
   const near = nearestLand(raster, cellLatKm, cellLonKm);
   const half = Math.min(cellLatKm, cellLonKm) / 2;
   for (let cell = 0; cell < rows * columns; cell += 1) {
-    // A gate's own cells keep their stream: the reef beside a passage is its bank, not something it runs into.
-    if (kind[cell] === KIND_LAND || raster.gate[cell] || near.dr[cell] === NO_LAND) continue;
-    const toEast = near.dc[cell] * cellLonKm;
-    const toNorth = near.dr[cell] * cellLatKm;
-    const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
-    // Measured to the land cell's centre: the shore is half a cell nearer.
-    const shore = Math.max(0, d - half);
-    if (!(d > 0) || shore >= SLIDE_KM) continue;
-    const ue = toEast / d;
-    const un = toNorth / d;
-    const into = raster.vEast[cell] * ue + raster.vNorth[cell] * un;
-    if (into <= 0) continue;
-    const take = into * (1 - smooth(shore / SLIDE_KM));
-    raster.vEast[cell] -= take * ue;
-    raster.vNorth[cell] -= take * un;
+    if (kind[cell] === KIND_LAND) continue;
+    // A gate's own cells keep their stream past the land nearby (the reef beside a passage is its bank, not something
+    // it runs into), but not into an island in the cell itself, where particles would stop.
+    if (!raster.gate[cell] && near.dr[cell] !== NO_LAND) {
+      const toEast = near.dc[cell] * cellLonKm;
+      const toNorth = near.dr[cell] * cellLatKm;
+      const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
+      // Measured to the land cell's centre: the shore is half a cell nearer.
+      const shore = Math.max(0, d - half);
+      if (d > 0 && shore < SLIDE_KM) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / SLIDE_KM));
+    }
+    // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
+    const bits = raster.shore ? raster.shore[cell] : 0;
+    if (bits !== 0) slideOffShore(raster, cell, bits, cellLatKm, cellLonKm);
   }
+}
+
+/**
+ * Takes away the part of a cell's flow heading toward the covered sub-cells of its island: toward their middle, or,
+ * where they lie on opposite sides so their middle is about the cell's own (two corners, a band across), toward each
+ * in turn.
+ */
+function slideOffShore(raster: FlowRaster, cell: number, bits: number, cellLatKm: number, cellLonKm: number): void {
+  let subEast = 0;
+  let subNorth = 0;
+  let count = 0;
+  for (let bit = 0; bit < SHORE_SPLIT * SHORE_SPLIT; bit += 1) {
+    if ((bits & (1 << bit)) === 0) continue;
+    subEast += ((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5;
+    subNorth += (Math.floor(bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5;
+    count += 1;
+  }
+  const toEast = (subEast / count) * cellLonKm;
+  const toNorth = (subNorth / count) * cellLatKm;
+  const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
+  if (d >= SHORE_SPREAD_KM_SHARE * Math.min(cellLatKm, cellLonKm)) {
+    takeInto(raster, cell, toEast / d, toNorth / d, 1);
+    return;
+  }
+  for (let bit = 0; bit < SHORE_SPLIT * SHORE_SPLIT; bit += 1) {
+    if ((bits & (1 << bit)) === 0) continue;
+    const east = (((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLonKm;
+    const north = ((Math.floor(bit / SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLatKm;
+    const length = Math.sqrt(east * east + north * north);
+    takeInto(raster, cell, east / length, north / length, 1);
+  }
+}
+
+/** Covered sub-cells whose middle lies within this share of a cell of its centre are taken as spread round it. */
+const SHORE_SPREAD_KM_SHARE = 1 / 16;
+
+/** Takes away this share of the part of a cell's flow running along the unit vector (east, north), if any. */
+function takeInto(raster: FlowRaster, cell: number, east: number, north: number, share: number): void {
+  const into = raster.vEast[cell] * east + raster.vNorth[cell] * north;
+  if (!(into > 0)) return;
+  raster.vEast[cell] -= into * share * east;
+  raster.vNorth[cell] -= into * share * north;
+}
+
+/** A cell with at least this many of its 16 shore sub-cells on an island is land the water slides round. */
+const SHORE_SEED_BITS = 4;
+
+function bitCount(bits: number): number {
+  let count = 0;
+  for (let rest = bits; rest !== 0; rest &= rest - 1) count += 1;
+  return count;
 }
 
 /** No land found: a cell offset no raster reaches. */
@@ -646,7 +792,8 @@ function nearestLand(raster: FlowRaster, cellLatKm: number, cellLonKm: number): 
   const dr = new Int16Array(rows * columns).fill(NO_LAND);
   const dc = new Int16Array(rows * columns).fill(NO_LAND);
   for (let cell = 0; cell < rows * columns; cell += 1) {
-    if (kind[cell] === KIND_LAND) {
+    // An island covering a quarter of a cell or more counts too, so water slides round islets smaller than a cell.
+    if (kind[cell] === KIND_LAND || (raster.shore != null && bitCount(raster.shore[cell]) >= SHORE_SEED_BITS)) {
       dr[cell] = 0;
       dc[cell] = 0;
     }
@@ -739,7 +886,8 @@ function acrossAt(
     if (km > ACROSS_GATE_KM) continue;
     edgeKm = Math.min(edgeKm, km - widthOf(gate) / 2);
     const radians = (gate.headingDeg * Math.PI) / 180;
-    add(gate, gate.knots * (Math.sin(radians) * ne + Math.cos(radians) * nn));
+    // The band's speed, not a wide gap's own: OPEN_RIM_SHARE below must not halve it twice.
+    add(gate, bandOf(gate) * (Math.sin(radians) * ne + Math.cos(radians) * nn));
   }
   return total > 0 ? (sum / total) * OPEN_RIM_SHARE * smooth(edgeKm / ACROSS_HANDOVER_KM) : null;
 }
@@ -915,7 +1063,7 @@ function lagoonScale(
 ): number {
   const ratios: number[] = [];
   for (const channel of channels) {
-    if (channel.knots < SCALE_MIN_KNOTS) continue;
+    if (bandOf(channel) < SCALE_MIN_KNOTS) continue;
     const radians = (channel.headingDeg * Math.PI) / 180;
     // Inside is downstream on the flood and upstream on the ebb: of the two points SCALE_AT_KM along the channel's
     // heading, use the one in the lagoon. A channel with both or neither there (an island, off the raster) is skipped.
@@ -1286,7 +1434,7 @@ export class FlowParticles {
       const lon = view.west + this.random() * (view.east - view.west);
       for (let at = 0; at < rasters.length; at += 1) {
         const cell = cellAt(rasters[at], lat, lon);
-        if (cell < 0 || rasters[at].kind[cell] === KIND_LAND) continue;
+        if (cell < 0 || landAt(rasters[at], lat, lon)) continue;
         // The open sea only where no atoll's raster is: over an atoll that one decides (an island there is land).
         if (rasters[at].regional && coveredByAtoll(rasters, lat, lon)) break;
         // Over a neighbour's reef, lagoon or island, that neighbour's raster decides.
@@ -1325,7 +1473,7 @@ export class FlowParticles {
         const lat = jet.lat + (along * jet.north + across * jet.east) / KM_PER_DEG_LAT;
         const lon = jet.lon + (along * jet.east - across * jet.north) / kmLon;
         const cell = cellAt(rasters[at], lat, lon);
-        if (cell < 0 || rasters[at].kind[cell] === KIND_LAND) return false;
+        if (cell < 0 || landAt(rasters[at], lat, lon)) return false;
         this.lat[index] = lat;
         this.lon[index] = lon;
         this.rasterOf[index] = at;
@@ -1435,7 +1583,10 @@ export class FlowParticles {
           : raster.kind[to] === KIND_SEA && !stopsBetween(raster, from, to)
             ? openLagoonOf(rasters, at, { lat, lon }, nextLat, nextLon)
             : -1;
-      if (handed >= 0) {
+      // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
+      const handedShore =
+        handed >= 0 && (shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || shoreBetween(raster, lat, lon, nextLat, nextLon));
+      if (handed >= 0 && !handedShore) {
         this.rasterOf[index] = handed;
         this.lat[index] = nextLat;
         this.lon[index] = nextLon;
@@ -1448,7 +1599,7 @@ export class FlowParticles {
       const intoOther =
         (raster.regional && coveredByAtoll(rasters, nextLat, nextLon)) ||
         (!raster.regional && raster.kind[to] === KIND_SEA && otherAtollSaysNotSea(rasters, at, nextLat, nextLon));
-      if (stopsBetween(raster, from, to) || intoOther) {
+      if (handedShore || stopsBetween(raster, from, to) || intoOther || shoreBetween(raster, lat, lon, nextLat, nextLon)) {
         this.life[index] = Math.min(this.life[index], this.age[index] + FADE_OUT_S);
         this.speed[index] = 0;
         continue;

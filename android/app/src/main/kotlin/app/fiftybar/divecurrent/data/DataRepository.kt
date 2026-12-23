@@ -186,15 +186,24 @@ class DataRepository(
   suspend fun atlasTile(folder: String, file: String): String = loadText(Keys.atlas(folder, file)) { api.atlasTile(folder, file) }
 
   /** Whether the phone holds a copy under each key; for saving an area, so a static tile already kept is not fetched again. */
-  suspend fun hasCopy(key: String): Boolean = cache.get(key) != null
+  suspend fun hasCopy(key: String): Boolean = copyOf(key) != null
 
-  /** Drops the copies under [keys]: an offline area removed. */
+  /** Drops the copies under [keys]: an offline area removed. A damaged cache file keeps them rather than crash. */
   suspend fun deleteCopies(keys: Collection<String>) {
-    keys.chunked(CachedBodyDao.MAX_KEYS).forEach { cache.delete(it) }
+    try {
+      keys.chunked(CachedBodyDao.MAX_KEYS).forEach { cache.delete(it) }
+    } catch (_: SQLiteException) {
+      // Left; they only take room.
+    }
   }
 
   /** About how much the copies under [keys] take on the phone, in bytes (their text, one byte a character). */
-  suspend fun copySize(keys: Collection<String>): Long = keys.chunked(CachedBodyDao.MAX_KEYS).sumOf { cache.size(it) }
+  suspend fun copySize(keys: Collection<String>): Long =
+    try {
+      keys.chunked(CachedBodyDao.MAX_KEYS).sumOf { cache.size(it) }
+    } catch (_: SQLiteException) {
+      0L
+    }
 
   suspend fun shelterPoint(lat: Double, lon: Double, time: String): ApiShelterPoint = api.shelterPoint(lat, lon, time)
 
@@ -215,7 +224,7 @@ class DataRepository(
 
   /** Network first, then the last copy, as [load], for a body kept as plain text. */
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
-    fetchOrCopy(key, fetch) { error -> cache.get(key)?.json ?: throw error }
+    fetchOrCopy(key, fetch) { error -> copyOf(key)?.json ?: throw error }
 
   private suspend fun <T> load(
     key: String,
@@ -269,8 +278,16 @@ class DataRepository(
       false
     }
 
+  /** The copy under [key], or null when there is none or a damaged cache file cannot give it: no copy, not a crash. */
+  private suspend fun copyOf(key: String): CachedBody? =
+    try {
+      cache.get(key)
+    } catch (_: SQLiteException) {
+      null
+    }
+
   private suspend fun <T> cached(key: String, serializer: KSerializer<T>, error: ApiException?): Loaded<T>? {
-    val body = cache.get(key) ?: return null
+    val body = copyOf(key) ?: return null
     val value =
       try {
         ApiJson.decodeFromString(serializer, body.json)

@@ -184,6 +184,15 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
   suspend fun withdrawSiteEdit(token: String, siteId: String, editId: String): ApiSiteTexts =
     send("DELETE", listOf("api", "v1", "sites", siteId, "texts", editId), null, token)
 
+  /** "Wrong pin?": where the pin is, and the diver's own request to move it (API.md § Pin moves). */
+  suspend fun pinMove(token: String, siteId: String): ApiPinMove = get<ApiPinMove>(listOf("api", "v1", "sites", siteId, "pin-move"), token).first
+
+  suspend fun askPinMove(token: String, siteId: String, body: PinMoveBody): ApiPinMove =
+    post(listOf("api", "v1", "sites", siteId, "pin-move"), ApiJson.encodeToString(body), token)
+
+  suspend fun withdrawPinMove(token: String, siteId: String, moveId: String): ApiPinMove =
+    send("DELETE", listOf("api", "v1", "sites", siteId, "pin-move", moveId), null, token)
+
   suspend fun addSite(token: String, site: AddSiteBody): ApiSiteSaved =
     post(listOf("api", "v1", "sites"), ApiJson.encodeToString(site), token)
 

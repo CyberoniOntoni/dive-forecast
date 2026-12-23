@@ -97,6 +97,94 @@ describe("planRoute", () => {
     expect(route.routed).toBe(true);
     expect(crosses(route.points, sliver)).toBe(false);
   });
+
+  it("goes round a rim reef top beside both ends", () => {
+    const reef = box(4.0, 73.45, 4.04, 73.455);
+    const from = { lat: 4.02, lon: 73.4485 };
+    const to = { lat: 4.02, lon: 73.4565 };
+    const route = planRoute(from, to, { ...NONE, reefs: [[reef]] });
+    expect(route.routed).toBe(true);
+    expect(crosses(route.points, reef)).toBe(false);
+  });
+
+  it("goes round a thin reef top whichever way it lies to the grid", () => {
+    // 40 m thick, 2.4 km long, level and then turned 45 degrees; the ends 400 m either side of its middle.
+    for (const turn of [0, 45]) {
+      const at = (alongKm: number, acrossKm: number): [number, number] => {
+        const rad = (turn * Math.PI) / 180;
+        return [4 + (acrossKm * Math.cos(rad) + alongKm * Math.sin(rad)) / 110.6, 73.4 + (alongKm * Math.cos(rad) - acrossKm * Math.sin(rad)) / 111];
+      };
+      const strip: RimRing = [at(-1.2, -0.02), at(1.2, -0.02), at(1.2, 0.02), at(-1.2, 0.02), at(-1.2, -0.02)];
+      const [from, to] = [at(0, -0.4), at(0, 0.4)].map(([lat, lon]) => ({ lat, lon }));
+      expect(crosses(planRoute(from, to, { ...NONE, reefs: [[strip]] }).points, strip)).toBe(false);
+    }
+  });
+
+  it("takes a cut narrower than a grid cell between two reef tops", () => {
+    const south = box(3.9, 73.45, 4.0199, 73.455);
+    const north = box(4.0202, 73.45, 4.14, 73.455);
+    const route = planRoute({ lat: 4.01, lon: 73.44 }, { lat: 4.01, lon: 73.465 }, { ...NONE, reefs: [[south], [north]] });
+    expect(Math.max(...route.points.map(([lat]) => lat))).toBeLessThan(4.025);
+    expect(route.lengthKm).toBeLessThan(5);
+  });
+
+  it("crosses a reef top only where there is no other way, and as little of it as it can", () => {
+    // The only gap is closed by reef: 550 m thick, 110 m at one place.
+    const thick: RimRing = [
+      [4.04, 73.495], [4.06, 73.495], [4.06, 73.5], [4.0515, 73.5], [4.0515, 73.496], [4.0505, 73.496], [4.0505, 73.5], [4.04, 73.5], [4.04, 73.495],
+    ];
+    const route = planRoute({ lat: 4.045, lon: 73.51 }, { lat: 4.045, lon: 73.485 }, { ...NONE, rims: [ATOLL], reefs: [[thick]], gaps: [{ ...EAST_GAP, widthM: 1000 }] });
+    expect(route.routed).toBe(true);
+    const inNotch = route.points.some(([lat, lon]) => lat > 4.0503 && lat < 4.0517 && lon > 73.495 && lon < 73.5005);
+    expect(inNotch).toBe(true);
+  });
+
+  it("goes to a clear gap past the near water rather than over the reef in a near one", () => {
+    // Outline 44 km tall; the near gap is closed by 550 m of reef, the clear one is 9 km north, past the first search.
+    const tall = box(3.9, 73.4, 4.3, 73.5);
+    const reef = box(4.04, 73.495, 4.06, 73.5);
+    const clear = { lat: 4.13, lon: 73.5, widthM: 400, shallow: false };
+    const route = planRoute({ lat: 4.05, lon: 73.51 }, { lat: 4.05, lon: 73.485 }, { ...NONE, rims: [tall], reefs: [[reef]], gaps: [EAST_GAP, clear] });
+    expect(route.gaps).toEqual([clear]);
+    expect(crosses(route.points, reef)).toBe(false);
+  });
+
+  it("looks past the near water for a way round a reef right beside both ends", () => {
+    // A wall 9 km tall and 250 m thick, the ends 200 m off it: the way round is past the first search's 3 km.
+    const wall = box(4.0, 73.45, 4.081, 73.45225);
+    const route = planRoute({ lat: 4.045, lon: 73.4482 }, { lat: 4.045, lon: 73.45405 }, { ...NONE, reefs: [[wall]] });
+    expect(route.routed).toBe(true);
+    expect(crosses(route.points, wall)).toBe(false);
+  });
+
+  it("leaves a thin reef beside the start in one straight leg", () => {
+    const strip = box(4.02, 73.4504, 4.04, 73.4506);
+    const route = planRoute({ lat: 4.03, lon: 73.4502 }, { lat: 4.05, lon: 73.4 }, { ...NONE, reefs: [[strip]] });
+    expect(route.points.length).toBeLessThanOrEqual(3);
+  });
+
+  it("keeps a margin from a reef narrower than a cell", () => {
+    // 22 m wide, its edge 17 m east of the straight line.
+    const strip = box(4.02, 73.4505, 4.06, 73.4507);
+    const route = planRoute({ lat: 4.0, lon: 73.45035 }, { lat: 4.08, lon: 73.45035 }, { ...NONE, reefs: [[strip]] });
+    const beside = route.points.flatMap(([lat, lon], index) => {
+      const [lat2, lon2] = route.points[index + 1] ?? [lat, lon];
+      return lat <= 4.04 && lat2 >= 4.04 ? [lon + ((lon2 - lon) * (4.04 - lat)) / (lat2 - lat || 1)] : [];
+    });
+    expect(beside.length).toBeGreaterThan(0);
+    for (const lon of beside) expect(Math.min(Math.abs(lon - 73.4505), Math.abs(lon - 73.4507)) * 111000).toBeGreaterThan(100);
+  });
+
+  it("opens the outline where a gap whose middle lies inside it meets it", () => {
+    const inner = { lat: 4.05, lon: 73.492, widthM: 200, shallow: false };
+    const from = { lat: 4.05, lon: 73.51 };
+    const to = { lat: 4.05, lon: 73.48 };
+    expect(planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [inner] }).routed).toBe(false);
+    const cut = { ...inner, rim: { lat: 4.05, lon: 73.5 } };
+    const route = planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [cut] });
+    expect(route.routed).toBe(true);
+    expect(route.gaps).toEqual([cut]);
+  });
 });
 
 describe("forCellsOnLine", () => {

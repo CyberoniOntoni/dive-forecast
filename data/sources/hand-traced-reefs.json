@@ -4,7 +4,7 @@
     {
       "name": "Vaavu: reef between Fufalhi Kandu and Dhiggiri Kandu",
       "traced": "2026-11-30",
-      "note": "The Atlas maps no reef crest and only a few reef-flat points on it. The west edge runs along the edge of a hazy image tile and clouds; the reef may reach further west there.",
+      "note": "The Atlas maps no reef crest and only a few reef-flat points on it. West of here the Atlas' other zones close the rim (data/sources/closed-gaps.json).",
       "ring": [
         [
           3.67177,
@@ -362,100 +362,117 @@
       ]
     },
     {
-      "name": "North Ari: reef 1.5 km north of Ukulhas",
-      "traced": "2026-12-10",
-      "note": "Narrow reef on Ari's north-east rim. The Atlas maps only a sliver of it as reef top.",
+      "name": "Addu: north rim reef east of Maa Kandu",
+      "traced": "2026-12-23",
+      "note": "One reef, crest unbroken from the channel's edge to 73.177 E, with a shallow weedy pool behind it. The Atlas maps the crest and the pool as reef slope and only the lagoon side as reef flat, so the outer half of the reef was open water.",
       "ring": [
         [
-          4.24308,
-          72.8561
+          -0.608,
+          73.1548
         ],
         [
-          4.24205,
-          72.85808
+          -0.607,
+          73.1556
         ],
         [
-          4.23778,
-          72.8628
+          -0.606,
+          73.1563
         ],
         [
-          4.23393,
-          72.86607
+          -0.605,
+          73.1573
         ],
         [
-          4.23179,
-          72.86624
+          -0.6041,
+          73.1588
         ],
         [
-          4.23197,
-          72.86435
+          -0.6035,
+          73.16
         ],
         [
-          4.23521,
-          72.86194
+          -0.6028,
+          73.1616
         ],
         [
-          4.23949,
-          72.85765
+          -0.6022,
+          73.1632
         ],
         [
-          4.24162,
-          72.85576
+          -0.6017,
+          73.1644
         ],
         [
-          4.24308,
-          72.8561
-        ]
-      ]
-    },
-    {
-      "name": "North Ari: reef 1 km east of Ukulhas",
-      "traced": "2026-12-10",
-      "note": "Narrow reef with a small islet near its south end. The Atlas maps only a sliver of it as reef top.",
-      "ring": [
-        [
-          4.22709,
-          72.87397
+          -0.6008,
+          73.1656
         ],
         [
-          4.22667,
-          72.87612
+          -0.5998,
+          73.1668
         ],
         [
-          4.22239,
-          72.87912
+          -0.599,
+          73.168
         ],
         [
-          4.21812,
-          72.88256
+          -0.5983,
+          73.1694
         ],
         [
-          4.21385,
-          72.88514
+          -0.5978,
+          73.1712
         ],
         [
-          4.21256,
-          72.88471
+          -0.5972,
+          73.1728
         ],
         [
-          4.21299,
-          72.88342
+          -0.5968,
+          73.1742
         ],
         [
-          4.21726,
-          72.87998
+          -0.5962,
+          73.1755
         ],
         [
-          4.22154,
-          72.87655
+          -0.5958,
+          73.1768
         ],
         [
-          4.22496,
-          72.87414
+          -0.5985,
+          73.1768
         ],
         [
-          4.22709,
-          72.87397
+          -0.6005,
+          73.173
+        ],
+        [
+          -0.603,
+          73.169
+        ],
+        [
+          -0.6045,
+          73.165
+        ],
+        [
+          -0.6062,
+          73.162
+        ],
+        [
+          -0.6075,
+          73.16
+        ],
+        [
+          -0.609,
+          73.157
+        ],
+        [
+          -0.6088,
+          73.1556
+        ],
+        [
+          -0.608,
+          73.1548
         ]
       ]
     }

@@ -12,6 +12,7 @@ import app.fiftybar.divecurrent.data.api.ApiPlanDay
 import app.fiftybar.divecurrent.data.api.ApiPlanLeg
 import app.fiftybar.divecurrent.data.api.ApiPlanLegs
 import app.fiftybar.divecurrent.data.api.ApiPlanSummary
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,9 @@ class PlanViewModel(
   private val _state = MutableStateFlow(PlanUiState())
   val state: StateFlow<PlanUiState> = _state.asStateFlow()
 
+  // Before init, which starts the first load: an initializer after it would forget that load.
+  private var load: Job? = null
+
   init {
     viewModelScope.launch {
       repository.cachedPlan(planId)?.let { cached -> _state.update { show(it, cached) } }
@@ -60,7 +64,9 @@ class PlanViewModel(
   }
 
   fun refresh() {
-    viewModelScope.launch {
+    // One at a time: an older read must not put its legs under a newer plan.
+    load?.cancel()
+    load = viewModelScope.launch {
       _state.update { it.copy(loading = true) }
       try {
         val loaded = repository.plan(planId, account.sessions.current()?.token)
@@ -98,6 +104,16 @@ class PlanViewModel(
 
   companion object {
     /**
+     * The days (by index) of [next] whose legs from [before] still hold: the same dives at the same times and boat
+     * speed. An edited day's old legs go at once; a day left with one dive gets no new ones to replace them.
+     */
+    fun daysUnchanged(before: ApiPlan?, next: ApiPlan): Set<Int> {
+      if (before == null || before.boatSpeedKn != next.boatSpeedKn) return emptySet()
+      fun dives(day: ApiPlanDay?) = day?.stops?.map { Triple(it.siteId, it.time, it.lat to it.lon) }
+      return next.days.indices.filter { dives(before.days.getOrNull(it)) == dives(next.days[it]) }.toSet()
+    }
+
+    /**
      * The legs to show under [day], or null when there are none to trust. The phone keeps each day's legs apart from
      * the plan, so an old copy of the legs may belong to a version of the plan from before it was edited: next to a
      * plan just fetched, only legs just fetched are used, and any copy must join as many dives as the day has.
@@ -109,15 +125,20 @@ class PlanViewModel(
     }
   }
 
-  private fun show(current: PlanUiState, loaded: Loaded<ApiPlan>): PlanUiState =
-    current.copy(
+  private fun show(current: PlanUiState, loaded: Loaded<ApiPlan>): PlanUiState {
+    val same = daysUnchanged(current.plan, loaded.value)
+    return current.copy(
       plan = loaded.value,
+      legs = current.legs.filterKeys { it in same },
+      totals = current.totals.filterKeys { it in same },
+      legsFailed = current.legsFailed.filter { it in same }.toSet(),
       savedAt = loaded.savedAt,
       fromCache = loaded.fromCache,
       loading = false,
       error = loaded.offlineError?.message,
       notFound = false,
     )
+  }
 }
 
 data class PlansUiState(

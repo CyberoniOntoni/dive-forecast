@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flowField } from "./flow-field";
-import { clearLagoonMemo, lagoonSources, outlineAtolls } from "./load-site";
+import { clearLagoonMemo, flowSite, lagoonSources, outlineAtolls } from "./load-site";
 import * as Marine from "./marine";
 import { rimForAtoll } from "./rim";
 import { crossesRim } from "./site-type";
@@ -56,8 +56,8 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
       const swing = Math.sqrt(mid.reduce((sum, value) => sum + (value - mean) ** 2, 0) / mid.length);
       expect(Math.abs(mean)).toBeLessThanOrEqual(0.05 * Math.max(swing, 1e-6));
       const owners = new Set(outlineAtolls(atoll).map((owner) => owner.id));
-      const channels = catalog.sites.filter((site) => owners.has(site.atollId) && crossesRim(site, catalog.sites)).map((site) => site.id);
-      const opened = new Set(sources.flatMap((source) => source.siteIds ?? source.siteId ?? []));
+      const channels = catalog.sites.filter((site) => owners.has(site.atollId) && crossesRim(site, catalog.sites)).map((site) => flowSite(site, catalog.sites).id);
+      const opened = new Set(sources.flatMap((source) => source.siteId ?? []));
       for (const id of channels) expect(opened.has(id)).toBe(true);
     },
   );

@@ -47,6 +47,7 @@ function rasterOut(raster: FlowRaster) {
     openRim: raster.openRim === true,
     kind: digits(raster.kind),
     gate: digits(raster.gate),
+    shore: raster.shore ? Array.from(raster.shore) : null,
     vEast: thousandths(raster.vEast),
     vNorth: thousandths(raster.vNorth),
     jets: raster.jets,

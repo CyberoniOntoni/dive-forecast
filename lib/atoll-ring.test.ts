@@ -3,6 +3,8 @@ import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { atollRing, clearRingMemo, ringSamples, RING_POINTS } from "./atoll-ring";
 import { marineCacheDir, newSeriesReads } from "./marine";
+import { channelPushBearing, readChannels } from "./channels";
+import { kmBetween } from "./gap-distance";
 import { rimForAtoll } from "./rim";
 import type { Atoll, MarineHour } from "./types";
 
@@ -70,6 +72,23 @@ describe("atollRing", () => {
 });
 
 describe("ringSamples", () => {
+  it("push the open rim as the channel beside it is pushed", () => {
+    // Every channel within 1 km of a ring point, on every outline: the gap and the rim must not run opposite ways.
+    let compared = 0;
+    for (const item of catalog.atolls) {
+      const ring = rimForAtoll(item);
+      if (!ring) continue;
+      for (const sample of ringSamples(ring)) {
+        for (const channel of readChannels()) {
+          if (!channel.atollIds.includes(item.id) || kmBetween(channel, sample.on) > 1) continue;
+          compared += 1;
+          expect(Math.abs(((channelPushBearing(channel, ring)! - sample.pushDeg + 540) % 360) - 180), channel.id).toBeLessThan(25);
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(20);
+  });
+
   it("puts the opening between two samples on the outline halfway round it, not on the chord across a bend", () => {
     // An L-shaped outline: going round the corner, the chord between the samples either side cuts across the inside.
     const ring: [number, number][] = [

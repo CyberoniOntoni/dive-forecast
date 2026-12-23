@@ -1,6 +1,6 @@
 import type { Control, Layer, Map as LeafletMap } from "leaflet";
 import { parseWall } from "./forecast";
-import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, KIND_LAND, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
+import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
 import type { FlowAtoll, FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
@@ -41,15 +41,16 @@ const MAX_STEP_S = 0.05;
 
 /**
  * Speed classes for drawing (knots, lower bound): slack and drifting, mild, strong, very strong. The edges sit between
- * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class. Very strong is a fixed
+ * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class; a wide gap
+ * with no site's arrow is drawn at the slower speed its water has (wideGapShare), often a class lower. Very strong is a fixed
  * pink near the map's stop colour (the canvas cannot read the theme's --stop). Each step changes hue or lightness as well as width, so the legend's four strokes
  * (and the trails) can be told apart: grey slack, white mild, blue strong, red very strong.
  */
 export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; width: number; alpha: number }[] = [
   { from: 0, label: "Slack", rgb: "150, 182, 194", width: 1, alpha: 0.4 },
   { from: 0.4, label: "Mild", rgb: "238, 247, 249", width: 1.2, alpha: 0.58 },
-  { from: 1.2, label: "Strong", rgb: "120, 200, 255", width: 1.6, alpha: 0.78 },
-  { from: 2, label: "Very strong", rgb: "255, 140, 152", width: 2, alpha: 0.88 },
+  { from: 2, label: "Strong", rgb: "120, 200, 255", width: 1.6, alpha: 0.78 },
+  { from: 3.5, label: "Very strong", rgb: "255, 140, 152", width: 2, alpha: 0.88 },
 ];
 
 export function flowClass(knots: number): number {
@@ -454,7 +455,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         let lon = start.lng;
         const raster = active.find((item) => {
           const cell = cellAt(item, lat, lon);
-          return cell >= 0 && item.kind[cell] !== KIND_LAND;
+          return cell >= 0 && !landAt(item, lat, lon);
         });
         if (!raster) continue;
         const points: [number, number][] = [[projectX(lon, scale) - ox, projectY(lat, scale) - oy]];
@@ -467,7 +468,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           const nextLon = lon + velocity[0] * screen * degPerKnotSecond * lonScale * 0.05;
           const from = cellAt(raster, lat, lon);
           const to = cellAt(raster, nextLat, nextLon);
-          if (stopsBetween(raster, from, to)) break;
+          if (stopsBetween(raster, from, to) || shoreBetween(raster, lat, lon, nextLat, nextLon)) break;
           lat = nextLat;
           lon = nextLon;
           points.push([projectX(lon, scale) - ox, projectY(lat, scale) - oy]);
@@ -680,7 +681,8 @@ export function gatesOf(atoll: FlowAtoll, arrows: FlowArrows): FlowChannel[] {
       if (Math.abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360;
       knots = own.knots;
     }
-    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000 };
+    const band = !own && gap.bandKnots != null ? { bandKnots: gap.bandKnots } : {};
+    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...band };
   });
   for (const { id, widthM } of atoll.channels) {
     if (inGap.has(id)) continue;

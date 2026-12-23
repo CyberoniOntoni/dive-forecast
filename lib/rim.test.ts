@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { inwardBearingDeg, resolveBearing } from "./bearing";
-import { allRims, nearestRimWithin, parseRims, pointInRing, rimFilePresent, rimForAtoll, rimInwardBearing, type RimRing } from "./rim";
+import { allRims, nearestRimWithin, parseRims, pointInRing, rimFilePresent, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
 import type { Catalog, Site } from "./types";
 
 // A 0.2 degree square centered on the origin, closed.
@@ -143,6 +143,25 @@ describe("seeded catalog bearings", () => {
       const lon = site.lon + (Math.sin(radians) * 1) / (111.32 * Math.cos((site.lat * Math.PI) / 180));
       expect(pointInRing(lat, lon, rim), `${site.id} at ${deg.toFixed(0)} deg`).toBe(true);
     }
+  });
+});
+
+describe("rimSideBearing", () => {
+  it("points inward from every side, whichever way the ring is walked", () => {
+    for (const ring of [SQUARE, [...SQUARE].reverse()]) {
+      expect(rimSideBearing(pin(0, -0.099), ring)).toBeCloseTo(90, 0);
+      expect(rimSideBearing(pin(-0.099, 0), ring)! % 360).toBeCloseTo(0, 0);
+      // The corner where the ring starts and ends reads both its sides.
+      expect(rimSideBearing(pin(-0.1, -0.1), ring)).toBeCloseTo(45, 0);
+    }
+  });
+
+  it("hardly follows a short tilted line across a gap, which the normal at the pin does", () => {
+    // 3.3 km of the south side, 28 degrees off it.
+    const tilted: RimRing = [[-0.1, -0.1], [-0.108, -0.015], [-0.092, 0.015], [-0.1, 0.1], [0.1, 0.1], [0.1, -0.1], [-0.1, -0.1]];
+    const off = (deg: number | null) => Math.min(deg!, 360 - deg!);
+    expect(off(rimInwardBearing(pin(-0.1, 0), tilted))).toBeGreaterThan(20);
+    expect(off(rimSideBearing(pin(-0.1, 0), tilted))).toBeLessThan(15);
   });
 });
 

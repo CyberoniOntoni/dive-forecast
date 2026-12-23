@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { atollForPin } from "./bearing";
+import { flowKey } from "./channels";
 import { readOpenings } from "./openings";
 import { rimForAtoll, rimWayId } from "./rim";
 import { deriveSiteType, followTarget, onRimBand } from "./site-type";
@@ -28,6 +29,8 @@ import {
   type Site,
   type SitePhoto,
   type StoreData,
+  type LatLon,
+  type PinMove,
 } from "./types";
 
 const DEFAULT_STORE_FILE = "store.json";
@@ -153,6 +156,20 @@ export function siteRecord(store: StoreData, siteId: string): Site | null {
   return catalogById().get(siteId) ?? store.sites.find((site) => site.id === siteId) ?? null;
 }
 
+/** The catalog's own record of a site (data/sites.json), or null for a pin added in the app. */
+export function catalogSite(siteId: string): Site | null {
+  return catalogById().get(siteId) ?? null;
+}
+
+/**
+ * The store's record of a pin added in the app, which a move changes in place; null for a catalog site (a published
+ * site wins over a store copy with the same id, as in siteRecord) or an unknown one.
+ */
+export function addedPinRecord(store: StoreData, siteId: string): Site | null {
+  if (catalogById().has(siteId)) return null;
+  return store.sites.find((site) => site.id === siteId && site.sourceUrl === "user") ?? null;
+}
+
 let catalogIndex: { raw: string; byId: Map<string, Site> } | null = null;
 
 /** The catalog's sites by id, parsed once while data/sites.json is unchanged (siteRecord runs once per edited site). */
@@ -220,44 +237,77 @@ export function forecastReportsForSite(siteId: string): Report[] {
 
 /**
  * The reports that teach a site's forecast: its own, and where one channel's forecast is shown at more than one pin
- * (a pin with flowFromSiteId and the channel it follows), every report at any of them, so all show the same forecast.
+ * (the dive sites in one reef opening, or a pin with flowFromSiteId and the channel it follows), every report at any of
+ * them, so all show the same forecast.
  */
 export function forecastReportsForFlow(site: Site, sites: readonly Site[]): Report[] {
-  const lead = followTarget(site, sites) ?? site;
-  const ids = new Set([lead.id, site.id]);
-  for (const mate of sites) if (followTarget(mate, sites)?.id === lead.id) ids.add(mate.id);
-  if (ids.size === 1) return forecastReportsForSite(site.id);
-  return countedReports(readStore()).filter((report) => ids.has(report.siteId));
+  return forecastReportsForFlows([site], sites)[0];
 }
 
 /**
- * forecastReportsForFlow for a whole list of sites, in its order: the channels' followers and the counted reports
- * are found once for the list, not once for each site, so the map can ask for every site's on each load.
+ * The place each site's reports are for, as points count it: sites that show one forecast (flowKey) are one place, as
+ * they are to forecastReportsForFlow. Each site is keyed once, when first asked.
  */
-export function forecastReportsForFlows(list: readonly Site[], sites: readonly Site[]): Report[][] {
-  const followers = new Map<string, string[]>();
-  for (const mate of sites) {
-    const lead = followTarget(mate, sites);
-    if (!lead) continue;
-    const group = followers.get(lead.id);
-    if (group) group.push(mate.id);
-    else followers.set(lead.id, [mate.id]);
-  }
-  const counted = countedReports(readStore());
-  const bySite = new Map<string, Report[]>();
-  for (const report of counted) {
-    const own = bySite.get(report.siteId);
-    if (own) own.push(report);
-    else bySite.set(report.siteId, [report]);
-  }
-  return list.map((site) => {
-    const lead = followTarget(site, sites) ?? site;
-    const ids = new Set([lead.id, site.id, ...(followers.get(lead.id) ?? [])]);
-    if (ids.size === 1) return bySite.get(site.id) ?? [];
-    return counted.filter((report) => ids.has(report.siteId));
-  });
+export function reportPlaceOf(): (siteId: string) => string {
+  const sites = readCatalog().sites;
+  const byId = new Map(listMergedSites().map((site) => [site.id, site]));
+  const places = new Map<string, string>();
+  return (siteId) => {
+    let place = places.get(siteId);
+    if (place === undefined) {
+      const site = byId.get(siteId);
+      places.set(siteId, (place = site ? flowKey(site, sites) : siteId));
+    }
+    return place;
+  };
 }
 
+/**
+ * forecastReportsForFlow for a whole list of sites, in its order: only the sites with a counted report are keyed
+ * beside the list's own, once each, so the map can ask for every site's on each load. A report filed before its pin was
+ * moved to another forecast (movedSince) teaches neither: the tide and drift saved with it are the old spot's, and the
+ * diver says the dive was not there.
+ */
+export function forecastReportsForFlows(list: readonly Site[], sites: readonly Site[]): Report[][] {
+  const store = readStore();
+  const counted = countedReports(store);
+  if (counted.length === 0) return list.map(() => []);
+  // Pins added in the app too: a report at one in a channel is of that channel, though the pin itself adds none.
+  const byId = new Map([...listMergedSites(), ...sites, ...list].map((site) => [site.id, site]));
+  const keys = new Map<string, string>();
+  const keyOf = (siteId: string, site: Site | undefined): string => {
+    let key = keys.get(siteId);
+    if (key === undefined) keys.set(siteId, (key = site ? flowKey(site, sites) : siteId));
+    return key;
+  };
+  const byFlow = new Map<string, Report[]>();
+  for (const report of counted) {
+    const site = byId.get(report.siteId);
+    const key = keyOf(report.siteId, site);
+    const from = site && movedSince(store.pinMoves, report);
+    if (from) {
+      const before = withCurrentPlace({ ...site, lat: from.lat, lon: from.lon }, readCatalog());
+      if (keyOf(`${site.id}@${from.lat},${from.lon}`, before) !== key) continue;
+    }
+    const same = byFlow.get(key);
+    if (same) same.push(report);
+    else byFlow.set(key, [report]);
+  }
+  return list.map((site) => byFlow.get(keyOf(site.id, site)) ?? []);
+}
+
+/** Where the report's pin stood when it was filed, if the pin was moved since ("Wrong pin?", lib/pin-moves.ts), else null. */
+function movedSince(moves: readonly PinMove[], report: Report): LatLon | null {
+  // A report from before filedAt was kept (1 Oct 2026) is older than any move.
+  const filed = report.filedAt ? Date.parse(report.filedAt) : Number.NEGATIVE_INFINITY;
+  let first: { at: number; from: LatLon } | null = null;
+  for (const move of moves) {
+    if (move.siteId !== report.siteId || move.status !== "approved" || !move.reviewedAt) continue;
+    const at = Date.parse(move.reviewedAt);
+    if (at > filed && (first == null || at < first.at)) first = { at, from: move.from };
+  }
+  return first?.from ?? null;
+}
 
 /**
  * The site's reports as `viewerId` sees them listed: the store-review account's only to itself, so a reviewer's

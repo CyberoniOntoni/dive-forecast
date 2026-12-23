@@ -111,17 +111,6 @@ describe("smoothedDriftHours", () => {
     expect(out[35].currentVelocityMs).toBeCloseTo(0.4, 10);
   });
 
-  it("lets a channel's pins split one weight", () => {
-    const own = { point: here, hours: [hour("t", 0, 0)] };
-    const lone = smoothedDriftHours(own, [{ point: here, hours: [hour("t", 0.4, 0)] }])[0];
-    const split = smoothedDriftHours(own, [
-      { point: here, hours: [hour("t", 0.4, 0)], share: 0.5 },
-      { point: here, hours: [hour("t", 0.4, 0)], share: 0.5 },
-    ])[0];
-    expect(split.currentVelocityMs).toBeCloseTo(lone.currentVelocityMs!, 12);
-    expect(lone.currentVelocityMs).toBeCloseTo(0.2, 12);
-  });
-
   it("holds exactly the 25-hour mean at each end, for 48 hours and no longer", () => {
     const at = (i: number) => new Date(Date.UTC(2026, 10, 20, 0) + i * 3_600_000).toISOString().slice(0, 16);
     // The lender runs from hour 100 to 159, its northward current equal to its hour: every window has its own mean.

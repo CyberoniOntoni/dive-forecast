@@ -1,7 +1,6 @@
 import type { AtollRing } from "./atoll-ring";
-import { pointInRing, rimInwardBearing, type RimRing } from "./rim";
-import type { ReefOpening } from "./openings";
-import { GAP_SITE_KM, kmBetween, seriesNear } from "./ring-series";
+import { pointInRing, type RimRing } from "./rim";
+import { kmBetween } from "./gap-distance";
 import { landBackedShares } from "./rim-land";
 import { netFlowSeries, parseWall } from "./forecast";
 import { distanceKm } from "./geometry";
@@ -48,7 +47,7 @@ const KM_PER_DEG_LON = 111.32;
 
 /**
  * An opening in the rim: where it is, how much rim it stands for, and its net flow (positive in) by hour. `siteId`
- * marks a channel dive site's opening (channelSource); without it, a stretch of rim.
+ * marks a channel's opening (channelSource); without it, a stretch of rim.
  */
 export type LagoonSource = {
   lat: number;
@@ -56,11 +55,9 @@ export type LagoonSource = {
   weightKm: number;
   flow: ReadonlyMap<string, number>;
   siteId?: string;
-  /** Every catalog channel pin in a reef gap that runs on their flow (gapSources); siteId is the first of them. */
-  siteIds?: readonly string[];
 };
 
-/** A stretch of rim (reef flat or unpinned gap) rather than a channel dive site: the openings that give the lagoon's water back. */
+/** A stretch of rim (reef flat, open coast) rather than a channel: the openings that give the lagoon's water back. */
 export function isRimOpening(source: LagoonSource): boolean {
   return source.siteId == null;
 }
@@ -80,7 +77,7 @@ function flowByTime(hours: readonly MarineHour[], flow: readonly (number | null)
  * The porous rim: each ring sample on the outline and a midpoint between each pair of neighbours (halfway along the
  * outline, RingSample.between, since model 42; the chord's midpoint before, which round a curve lay inside), so 24 openings
  * for 12 samples, each standing for its share of the perimeter. A sample's flow is the channel model's net flow at
- * its sample point, along its inward normal, against the ring level; a midpoint takes the mean of its neighbours.
+ * its sample point, pushed the way its side of the atoll faces, against the ring level; a midpoint takes the mean of its neighbours.
  * Samples with no series are left out with their midpoints.
  */
 export function rimSources(ring: AtollRing, headTauHours?: number): LagoonSource[] {
@@ -91,7 +88,7 @@ export function rimSources(ring: AtollRing, headTauHours?: number): LagoonSource
     if (!hours) return null;
     return flowByTime(
       hours,
-      netFlowSeries({ hours, inwardBearingDeg: sample.inwardDeg, ringLevel: ring.level, headTauHours }),
+      netFlowSeries({ hours, inwardBearingDeg: sample.pushDeg, ringLevel: ring.level, headTauHours }),
     );
   });
   let perimeter = 0;
@@ -131,119 +128,8 @@ export function openRimSources(sources: readonly LagoonSource[], rim: RimRing, i
 }
 
 /**
- * Channel pins this close together are dives in one channel (a pass and its thila or corner), not two openings.
- * Checked on the catalog: every pair within 0.5 km sits in one channel (Embudhoo Express and Thila 0.08 km, Kandooma
- * Thila, Caves and Cocoa Corner, Fushifaru Kandu and Giri); from about 0.8 km neighbouring kandus start to pair up
- * (Felidhoo and Keyodhoo, 0.99 km).
- */
-export const SAME_CHANNEL_KM = 0.5;
-/** The widest one channel's pins may spread: neighbouring kandus pair up from about 0.8 km (Felidhoo–Keyodhoo 0.99). */
-const CHANNEL_SPAN_KM = 0.8;
-
-/**
- * Each channel pin's share of a channel's weight (CHANNEL_WEIGHT_KM unless given): pins chained within SAME_CHANNEL_KM
- * of each other are one channel and split its weight evenly, so a channel with three dive sites counts once, not three
- * times. A pin joins a group only when it is also within CHANNEL_SPAN_KM of every pin already in it, so a pin between
- * two neighbouring kandus cannot chain them into one. Each pin keeps its own net flow. Returned in the order given.
- */
-export function channelWeights(points: readonly Point[], weightKm: number = CHANNEL_WEIGHT_KM): number[] {
-  const groups: number[][] = [];
-  const groupOf: number[] = [];
-  // Pins with the most neighbours go first, then by position, so a pin between two others seeds their group and the
-  // result does not depend on the order the pins are listed in.
-  const neighbours = points.map(
-    (point) => points.filter((other) => other !== point && distanceKm(other, point) <= SAME_CHANNEL_KM).length,
-  );
-  const order = points
-    .map((_, index) => index)
-    .sort(
-      (a, b) =>
-        neighbours[b] - neighbours[a] || points[a].lat - points[b].lat || points[a].lon - points[b].lon || a - b,
-    );
-  order.forEach((index) => {
-    const point = points[index];
-    const found = groups.findIndex(
-      (members) =>
-        members.some((member) => distanceKm(points[member], point) <= SAME_CHANNEL_KM) &&
-        members.every((member) => distanceKm(points[member], point) <= CHANNEL_SPAN_KM),
-    );
-    if (found >= 0) {
-      groups[found].push(index);
-      groupOf[index] = found;
-    } else {
-      groupOf[index] = groups.push([index]) - 1;
-    }
-  });
-  return points.map((_, index) => weightKm / groups[groupOf[index]].length);
-}
-
-/** How far from the outline a gap's inward normal is looked for, km (as the map's gaps, lib/flow-gaps.ts). */
-const GAP_NORMAL_REACH_KM = 1.5;
-
-/** A channel dive site's opening and the widths measured for its channel, for gapSources. */
-export type ChannelOpening = { source: LagoonSource; widthM?: number };
-
-/**
- * The lagoon's channel openings are the reef gaps of the outline, not the dive sites (owner, 20 Dec 2026: the
- * channels drive the exchange; a dive site in one only tells what its channel does). Each gap of data/openings.json
- * on the outline counts once, by its width in km, however many pins sit in it. A gap with catalog channel pins
- * (within GAP_SITE_KM of its edge, each with its nearest gap only) runs on their net flow, averaged hour by hour, and
- * keeps it as a channel opening (siteId, so the water budget leaves it alone); one with none runs the channel model on
- * the ring's series at the gap (seriesNear) and gives water back like the rest of the rim. A gap a reef flat bridges is
- * a sill, not a channel, and is left to the porous rim. A channel pin by no mapped gap (a cut the gap list misses)
- * stands for its channel: pins in one channel (channelWeights) share one opening as wide as their measured channel, or
- * CHANNEL_WEIGHT_KM where none is measured. `headTauHours` Infinity drops the head across the atoll at unpinned gaps,
- * as for the rim of a flow-only outline.
- */
-export function gapSources(
-  openings: readonly ReefOpening[],
-  rim: RimRing,
-  ring: AtollRing,
-  channels: readonly ChannelOpening[],
-  headTauHours?: number,
-): LagoonSource[] {
-  const gaps = openings
-    .filter((opening) => !opening.reefFlatBridges)
-    .map((opening) => ({ opening, inward: rimInwardBearing(opening, rim, GAP_NORMAL_REACH_KM), pins: [] as LagoonSource[] }));
-  const edgeKm = (point: Point, opening: ReefOpening) => kmBetween(point, opening) - opening.widthM / 2000;
-  const loose: ChannelOpening[] = [];
-  for (const channel of channels) {
-    let best: (typeof gaps)[number] | null = null;
-    for (const gap of gaps) if (!best || edgeKm(channel.source, gap.opening) < edgeKm(channel.source, best.opening)) best = gap;
-    if (best && edgeKm(channel.source, best.opening) <= GAP_SITE_KM) best.pins.push(channel.source);
-    else loose.push(channel);
-  }
-  const sources: LagoonSource[] = [];
-  for (const { opening, inward, pins } of gaps) {
-    const weightKm = opening.widthM / 1000;
-    if (pins.length > 0) {
-      sources.push({
-        lat: opening.lat,
-        lon: opening.lon,
-        weightKm,
-        flow: meanFlow(pins.map((pin) => pin.flow)),
-        siteId: pins[0].siteId,
-        siteIds: pins.flatMap((pin) => pin.siteId ?? []),
-      });
-      continue;
-    }
-    if (inward == null) continue;
-    const hours = seriesNear(opening, ring);
-    if (!hours) continue;
-    const flow = netFlowSeries({ hours, inwardBearingDeg: inward, ringLevel: ring.level, headTauHours });
-    sources.push({ lat: opening.lat, lon: opening.lon, weightKm, flow: flowByTime(hours, flow) });
-  }
-  const shares = channelWeights(loose.map((channel) => channel.source), 1);
-  loose.forEach((channel, index) => {
-    const widthKm = channel.widthM != null && channel.widthM > 0 ? channel.widthM / 1000 : CHANNEL_WEIGHT_KM;
-    sources.push({ ...channel.source, weightKm: widthKm * shares[index] });
-  });
-  return sources;
-}
-
-/**
  * The porous rim (rimSources, openRimSources) stands for every stretch of the outline not backed by land, the reef
- * gaps included, so once the gaps are openings of their own (gapSources) their width comes off the rim: each channel
+ * gaps included, so once the gaps are openings of their own (lib/channels.ts) their width comes off the rim: each channel
  * opening's width is taken from the rim openings nearest it, the nearest first, the next taking what it has not
  * room for, so a stretch of rim is counted once, as reef flat or as gap. Returned in the order given; channel
  * openings unchanged.
@@ -264,21 +150,6 @@ export function rimLessGaps(rim: readonly LagoonSource[], openings: readonly Lag
     }
   }
   return rim.map((source, index) => ({ ...source, weightKm: left[index] }));
-}
-
-/** Hour by hour mean of several flows, over the hours each has. */
-function meanFlow(flows: readonly ReadonlyMap<string, number>[]): Map<string, number> {
-  if (flows.length === 1) return new Map(flows[0]);
-  const sum = new Map<string, { total: number; count: number }>();
-  for (const flow of flows) {
-    for (const [time, value] of flow) {
-      const item = sum.get(time) ?? { total: 0, count: 0 };
-      item.total += value;
-      item.count += 1;
-      sum.set(time, item);
-    }
-  }
-  return new Map([...sum].map(([time, { total, count }]) => [time, total / count]));
 }
 
 /** Hours each side of an hour over which the lagoon's net exchange must come to nothing (balancedSources): 25 in all. */

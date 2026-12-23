@@ -2,7 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { readOpenings } from "../lib/openings";
+import { readSeaOpenings } from "../lib/openings";
 import { allRims, boxesOverlap, KM_PER_DEG_LAT, padBox, pointInRing, rimEdgeKm, ringBox, type RimRing } from "../lib/rim";
 import { exposureIslands, exposureRings, exposureShoals } from "../lib/sea-state";
 import {
@@ -43,7 +43,7 @@ function buildAtoll(wayId: string): ShelterAtollGrid {
   const allIslands = exposureIslands();
   const islands = allIslands.map(({ ring }) => ({ ring, box: ringBox(ring) })).filter(({ box }) => boxesOverlap(box, reach));
   const rings = exposureRings();
-  const openings = readOpenings();
+  const openings = readSeaOpenings();
   const shoals = exposureShoals();
 
   // Whose water each spot is follows the layer's one rule (seaOwner): this atoll's lagoon or sea, another atoll's

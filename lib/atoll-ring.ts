@@ -1,7 +1,7 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
 import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type SeriesReads } from "./marine";
-import { pointInRing, rimForAtoll, rimInwardBearing, type RimRing } from "./rim";
+import { pointInRing, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
 /** Points spaced evenly round an atoll's outline. Their mean residual level stands for the lagoon's. */
@@ -15,13 +15,15 @@ const KM_PER_DEG_LON = 111.32;
 export type { RingLevel };
 
 /**
- * A point on the outline, its inward normal there, and its sample point 3 km out to sea. `between` is the outline point
+ * A point on the outline, its inward normal there, and its sample point 3 km out to sea. `pushDeg` is the bearing the
+ * ocean current pushes water across the rim on there: the way its side of the atoll faces, as at the channels beside it. `between` is the outline point
  * halfway along the outline to the next sample (the next in the list, round to the first), where the lagoon model's
  * porous rim puts the opening between the two.
  */
 export type RingSample = {
   on: { lat: number; lon: number };
   inwardDeg: number;
+  pushDeg: number;
   seaward: { lat: number; lon: number };
   between: { lat: number; lon: number };
 };
@@ -63,7 +65,7 @@ export function ringSamples(ring: RimRing): RingSample[] {
     const out = seawardPoint(on.lat, on.lon, normal);
     const reversed = pointInRing(out.lat, out.lon, ring);
     const inwardDeg = reversed ? (normal + 180) % 360 : normal;
-    placed.push({ sample: { on, inwardDeg, seaward: reversed ? seawardPoint(on.lat, on.lon, inwardDeg) : out }, along });
+    placed.push({ sample: { on, inwardDeg, pushDeg: rimSideBearing(on, ring) ?? inwardDeg, seaward: reversed ? seawardPoint(on.lat, on.lon, inwardDeg) : out }, along });
   }
   // Halfway along the outline to the next sample, not the chord's midpoint: round a curve the chord cuts across the
   // lagoon, and an opening there was a spring or drain kilometres inside it (4 km at Ari's north end).

@@ -188,6 +188,9 @@ fun AccountScreen(
     ) {
       if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
       state.error?.let { Text(it, color = colors.stop, style = MaterialTheme.typography.bodyMedium) }
+      if (state.me == null && state.error != null) {
+        OutlinedButton(onClick = { viewModel.load() }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Try again") }
+      }
       state.note?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.incoming, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
       }

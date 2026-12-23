@@ -39,6 +39,9 @@ import kotlinx.serialization.Serializable
 /** "Suggest an edit" for a site's About the site and How to dive it; the name comes along for the title. */
 @Serializable data class SiteTextsKey(val siteId: String, val siteName: String) : NavKey
 
+/** "Wrong pin?": put a site's pin where the site really is, for a moderator to check; the name comes along for the title. */
+@Serializable data class PinMoveKey(val siteId: String, val siteName: String) : NavKey
+
 /** A site's text history: every approved edit still standing, as the web's /sites/<id>/history. */
 @Serializable data class SiteHistoryKey(val siteId: String, val siteName: String) : NavKey
 
