@@ -700,7 +700,8 @@ without the `removed` ones. `startedWith` names the texts the site had before an
 "Wrong pin?": any signed-in diver who agreed to the content rules puts a site's pin where they say the site is, as on
 the web's site page (`components/PinMoveCard.tsx`, `lib/pin-move-actions.ts`). Moderators approve or reject it on the
 web, seeing both spots on a map. Approving moves a pin added in the app at once (its forecast follows the new spot); a
-catalog pin moves with the next catalog update (`npm run pin-moves`), and until then `mine.waitingForCatalog` is true.
+catalog pin moves with the next catalog update (`npm run pin-moves`), and until then `mine.waitingForCatalog` is true
+(false once a later approved move on that site overtakes it).
 The diver who added a pin moves it at once (`own`), with no review and no limit; a moderator's own move is approved at
 once. All three take the app's token and answer with the form below,
 `Cache-Control: private, no-store`. A refusal is 400 with the web form's words ("That is over 10 km away: add it as a

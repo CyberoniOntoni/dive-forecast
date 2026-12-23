@@ -8,6 +8,7 @@ import {
   latestMoveBySite,
   MOVE_CHANGED,
   movesToApply,
+  nextCatalogMove,
   pinMovedSince,
   proposeMove,
   readMoveInput,
@@ -232,6 +233,9 @@ describe("catalog moves still to apply", () => {
     const first = approved("first", "a", PIN, SPOT, "2026-12-21T05:00:00Z");
     const second = approved("second", "a", PIN, { lat: 4.003, lon: 73.003 }, "2026-12-21T06:00:00Z");
     expect(latestMoveBySite([first, second]).get("a")).toBe(second);
+    // What a diver is told waits is the move the update will make, not one overtaken by a later approval.
+    expect(nextCatalogMove([second, first], "a", PIN)).toBe(second);
+    expect(nextCatalogMove([first, second], "a", second.to)).toBeNull();
   });
 });
 

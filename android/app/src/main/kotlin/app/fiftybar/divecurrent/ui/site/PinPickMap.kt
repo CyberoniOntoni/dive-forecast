@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.fiftybar.divecurrent.data.api.ApiLatLon
+import app.fiftybar.divecurrent.domain.PinMoveMath
 import app.fiftybar.divecurrent.ui.map.BaseMap
 import app.fiftybar.divecurrent.ui.map.styleJson
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
@@ -52,7 +53,7 @@ private const val PICKED_GREEN = 0xFF5EE0A0.toInt()
 /**
  * A satellite map for "Wrong pin?", as the web's: the pin now as a red ring, and once the diver taps, the new spot as a
  * green dot joined to it by a dashed line. A tap anywhere moves the dot; pinch and drag move the map. It opens on the
- * pin at zoom 15, close enough to tell a channel from the reef beside it.
+ * pin, or framed on both spots when one is picked already ([PinMoveMath.zoomFor]).
  */
 @Composable
 fun PinPickMap(pin: ApiLatLon, picked: ApiLatLon?, onPick: (ApiLatLon) -> Unit, label: String, modifier: Modifier = Modifier) {
@@ -76,7 +77,13 @@ fun PinPickMap(pin: ApiLatLon, picked: ApiLatLon?, onPick: (ApiLatLon) -> Unit, 
     }
     lifecycle.addObserver(observer)
     mapView.getMapAsync { m ->
-      m.cameraPosition = CameraPosition.Builder().target(LatLng(pin.lat, pin.lon)).zoom(15.0).build()
+      // With a spot already picked (a move still waiting, or the screen turned) both show, however far apart.
+      val spot = picked ?: pin
+      m.cameraPosition =
+        CameraPosition.Builder()
+          .target(LatLng((pin.lat + spot.lat) / 2, (pin.lon + spot.lon) / 2))
+          .zoom(PinMoveMath.zoomFor(PinMoveMath.metres(pin.lat, pin.lon, spot.lat, spot.lon)))
+          .build()
       m.uiSettings.isRotateGesturesEnabled = false
       m.uiSettings.isTiltGesturesEnabled = false
       m.uiSettings.isCompassEnabled = false

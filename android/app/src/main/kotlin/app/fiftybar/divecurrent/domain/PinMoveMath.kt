@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -30,6 +31,17 @@ object PinMoveMath {
     val north = cos(fromLat * rad) * sin(toLat * rad) - sin(fromLat * rad) * cos(toLat * rad) * cos((toLon - fromLon) * rad)
     return ((atan2(east, north) / rad) % 360 + 360) % 360
   }
+
+  /**
+   * The zoom a map centred between two spots this far apart opens at to show both: [CLOSE_ZOOM], close enough to tell a
+   * channel from the reef beside it, or further out for a long move. A map tile is 512 dp wide at zoom 0.
+   */
+  fun zoomFor(metres: Double): Double = min(CLOSE_ZOOM, ln(40_075_017.0 / 512 * SPOTS_APART_DP / maxOf(metres, 1.0)) / ln(2.0))
+
+  const val CLOSE_ZOOM = 15.0
+
+  /** Both spots fit this far apart on the shortest map the screen shows (a small phone, with the form below it). */
+  private const val SPOTS_APART_DP = 180
 
   /** "350 m north-east", or "1.4 km south". */
   fun summary(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): String {

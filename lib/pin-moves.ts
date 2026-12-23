@@ -211,6 +211,12 @@ export function movesToApply(moves: readonly PinMove[], catalogPin: (siteId: str
     .sort((a, b) => (a.reviewedAt ?? a.createdAt).localeCompare(b.reviewedAt ?? b.createdAt) || a.id.localeCompare(b.id));
 }
 
+/** The approved move that a catalog site's pin will make at the next update: another diver's later one overtakes it. */
+export function nextCatalogMove(moves: readonly PinMove[], siteId: string, pin: LatLon): PinMove | null {
+  const onSite = moves.filter((move) => move.siteId === siteId);
+  return latestMoveBySite(movesToApply(onSite, () => pin)).get(siteId) ?? null;
+}
+
 /**
  * The move to write into the catalog for each site: the latest approved one, when several wait on the same pin.
  * Others on that site were approved before it and are overtaken by it.
