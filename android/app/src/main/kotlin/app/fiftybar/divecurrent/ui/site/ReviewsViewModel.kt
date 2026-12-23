@@ -32,7 +32,13 @@ data class ReviewsUiState(
   val error: String? = null,
   /** "Rating saved.", "Photo added." */
   val note: String? = null,
-)
+) {
+  /** The state with the card as just read. A review typed and not saved yet stays: reading the card must not lose it. */
+  fun showing(card: ApiReviews): ReviewsUiState {
+    val unsaved = draft.trim() != this.card?.mine?.review.orEmpty().trim()
+    return copy(card = card, loading = false, error = null, draft = if (unsaved) draft else card.mine?.review.orEmpty())
+  }
+}
 
 /**
  * The site page's ratings and reviews, as the web's card (components/SiteReviews.tsx): the diver's own score, review
@@ -84,7 +90,7 @@ class ReviewsViewModel(
         val card = account.reviews(siteId)
         _state.update {
           if (writes != before) it.copy(loading = false)
-          else it.copy(card = card, loading = false, error = null, draft = card.mine?.review.orEmpty())
+          else it.showing(card)
         }
       } catch (e: ApiException) {
         _state.update { it.copy(loading = false, error = if (it.card == null) e.message else null) }

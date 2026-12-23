@@ -422,7 +422,15 @@ fun MapScreen(
         offlineLine = atollId.takeIf { it.isNotEmpty() }?.let { offlineChoice.line(it) },
         rows = shown,
         total = state.rows.size,
-        strength = picked,
+        emptyLine =
+          SiteSearch.emptyLine(
+            total = state.rows.size,
+            matching = inAtoll.size,
+            shown = shown.size,
+            searched = SiteSearch.normalize(query).isNotEmpty(),
+            inAtoll = atollId.isNotEmpty(),
+            strengthWord = picked?.let(::strengthWord),
+          ),
         onOpenSite = onOpenSite,
         onRefresh = viewModel::refresh,
         onAddSite = { addHint = true },
@@ -565,7 +573,8 @@ private fun NowList(
   offlineLine: String?,
   rows: List<SiteRow>,
   total: Int,
-  strength: Strength?,
+  /** Why no site is listed; null when some are. */
+  emptyLine: String?,
   onOpenSite: (String) -> Unit,
   onRefresh: () -> Unit,
   onAddSite: () -> Unit,
@@ -619,9 +628,9 @@ private fun NowList(
     state.error?.let {
       Text(it, color = colors.stop, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
-    if (strength != null && rows.isEmpty() && total > 0) {
+    emptyLine?.let {
       Text(
-        "No site runs ${strengthWord(strength)} now. Tap the count again to show them all.",
+        it,
         style = MaterialTheme.typography.bodyMedium,
         color = colors.mist,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),

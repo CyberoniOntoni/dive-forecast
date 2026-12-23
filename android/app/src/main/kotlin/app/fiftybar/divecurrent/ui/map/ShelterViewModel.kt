@@ -78,7 +78,9 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
 
   fun step(by: Int) {
     val hours = _state.value.hours
-    val at = hours.indexOf(_state.value.time)
+    // From the hour already asked for while it loads, so quick taps each count.
+    val from = chosen?.takeIf { load?.isActive == true && it in hours } ?: _state.value.time
+    val at = hours.indexOf(from)
     if (at < 0) return
     val target = hours.getOrNull(at + by) ?: return
     chosen = target

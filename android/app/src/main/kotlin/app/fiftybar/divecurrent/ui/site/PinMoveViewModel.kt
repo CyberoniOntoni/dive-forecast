@@ -7,6 +7,7 @@ import app.fiftybar.divecurrent.data.DataRepository
 import app.fiftybar.divecurrent.data.SignedOutException
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.ApiLatLon
+import app.fiftybar.divecurrent.data.api.ApiMyPinMove
 import app.fiftybar.divecurrent.data.api.ApiPinMove
 import app.fiftybar.divecurrent.data.api.PinMoveBody
 import app.fiftybar.divecurrent.data.session.Session
@@ -23,7 +24,7 @@ data class PinMoveUiState(
   val loading: Boolean = false,
   /** The form as the server last answered it; null until loaded. */
   val form: ApiPinMove? = null,
-  /** The spot the diver tapped; starts at their waiting request's. */
+  /** The spot the diver tapped; starts at their standing move's ([standing]). */
   val picked: ApiLatLon? = null,
   val note: String = "",
   val busy: Boolean = false,
@@ -47,12 +48,35 @@ data class PinMoveUiState(
       return PinMoveMath.summary(f.pin.lat, f.pin.lon, p.lat, p.lon)
     }
 
-  /** Something picked or typed that differs from the waiting request (or there is none): leaving would lose it. */
+  /**
+   * The diver's move still to happen: waiting for a moderator, or approved on a catalog site whose pin moves with the
+   * next catalog update. Its spot stays on the map, or a move just sent would look undone.
+   */
+  val standing: ApiMyPinMove?
+    get() = form?.mine?.takeIf { it.status == "pending" || (it.status == "approved" && it.waitingForCatalog) }
+
+  /** The spot on the map is the approved move's own: where the pin will go, not a new pick. */
+  val approvedSpot: Boolean
+    get() = standing?.let { it.status == "approved" && it.to == picked } ?: false
+
+  /** Something picked or typed that differs from the standing move (or there is none): leaving would lose it. */
   val dirty: Boolean
     get() {
-      val waiting = form?.mine?.takeIf { it.status == "pending" }
-      return picked != null && (waiting == null || picked != waiting.to || note != waiting.note.orEmpty())
+      val move = standing
+      // Only a waiting request's note can be changed; an approved move takes a new spot, as a new request.
+      return picked != null && (move == null || picked != move.to || (move.status == "pending" && note != move.note.orEmpty()))
     }
+
+  /**
+   * The state with the form as the server just answered it, the standing move's spot on the map. With [keepTyped] (the
+   * form only read again, as after signing in again), a spot or note not sent yet stays.
+   */
+  fun showing(form: ApiPinMove, done: String?, keepTyped: Boolean = false): PinMoveUiState {
+    val next = copy(loading = false, busy = false, form = form, error = null, done = done)
+    val move = next.standing
+    if (keepTyped && (dirty || (standing == null && note.isNotBlank()))) return next.copy(picked = picked ?: move?.to)
+    return next.copy(picked = move?.to, note = move?.takeIf { it.status == "pending" }?.note.orEmpty())
+  }
 }
 
 /**
@@ -80,7 +104,7 @@ class PinMoveViewModel(
     _state.update { it.copy(loading = true, error = null) }
     viewModelScope.launch {
       try {
-        show(account.pinMove(siteId), done = null)
+        show(account.pinMove(siteId), done = null, keepTyped = true)
       } catch (_: SignedOutException) {
         _state.update { it.copy(loading = false) }
       } catch (e: ApiException) {
@@ -138,12 +162,11 @@ class PinMoveViewModel(
   fun acceptTerms() =
     act {
       account.acceptTerms()
-      show(account.pinMove(siteId), done = null)
+      show(account.pinMove(siteId), done = null, keepTyped = true)
     }
 
-  private fun show(form: ApiPinMove, done: String?) {
-    val waiting = form.mine?.takeIf { it.status == "pending" }
-    _state.update { it.copy(loading = false, busy = false, form = form, picked = waiting?.to, note = waiting?.note.orEmpty(), error = null, done = done) }
+  private fun show(form: ApiPinMove, done: String?, keepTyped: Boolean = false) {
+    _state.update { it.showing(form, done, keepTyped) }
   }
 
   private fun act(block: suspend () -> Unit) {

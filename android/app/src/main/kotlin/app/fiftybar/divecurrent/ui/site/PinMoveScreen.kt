@@ -137,6 +137,7 @@ fun PinMoveScreen(siteId: String, siteName: String, onBack: () -> Unit, onSignIn
     PinPickMap(
       pin = form.pin,
       picked = state.picked,
+      answer = form,
       onPick = viewModel::pick,
       label = "Satellite map of $siteName. Tap where the site really is.",
       modifier = Modifier.fillMaxWidth().weight(1f),
@@ -158,7 +159,9 @@ fun PinMoveScreen(siteId: String, siteName: String, onBack: () -> Unit, onSignIn
         Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.incoming, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
       }
       Text(
-        state.summary?.let { "New spot $it of the pin now (red ring)." }
+        state.summary?.let {
+          if (state.approvedSpot) "The pin will move $it, to the green dot. The red ring is where it is now." else "New spot $it of the pin now (red ring)."
+        }
           ?: "Tap the map where the site really is. The red ring is where the pin is now.",
         style = MaterialTheme.typography.bodyMedium,
         color = colors.mist,
