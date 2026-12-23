@@ -93,7 +93,12 @@ and 100 m: if the pass speeds barely change, the coarser grid is enough.
 
 ## Results file
 
-`.json`, format 1: run, atolls, device, cell size, time step, clock (Maldives local time, as in the app), the
+`.json`, format 2: run, atolls, device, cell size, time step, clock (Maldives local time, as in the app), the
 forcing summary, every input assumption (each lagoon's depth and source, each rim opening's sill and source), then
 for every dive site 10-minute east and north current and level after spin-up, its main flow axis and summary
 (peak, mean, share of time over 1 and 1.5 kn), current at each rim opening, and the lagoon's net inflow in m3/s.
+Each rim opening is one of the app's channels: it carries the app's channel `id` (`gap:<way>:<lat>,<lon>`, as in
+`data/channels.json`), its `inwardDeg` (the same bearing the app forecasts it on), the app's width and depth for it
+(`app`), and the flow through its section: `inMs` (section-mean speed along `inwardDeg`, + into the lagoon) and
+`transportM3s` every 10 minutes, with `inPeakKn`, `outPeakKn` and `inShare`. That is what each channel's forecast is
+tuned against. Gaps a reef flat bridges are not channels in the app and get no sill here either.

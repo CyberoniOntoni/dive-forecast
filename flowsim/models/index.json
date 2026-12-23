@@ -10,14 +10,14 @@
    1084,
    932
   ],
-  "islands": 249,
-  "rimOpenings": 61,
+  "islands": 252,
+  "rimOpenings": 41,
   "sillSources": {
    "owner": 4,
-   "bathymetry grid": 39,
-   "default": 8,
-   "owner, catalog": 5,
-   "chart Pub. 173": 5
+   "bathymetry grid": 18,
+   "default": 11,
+   "owner, catalog": 4,
+   "chart Pub. 173": 4
   },
   "lagoons": {
    "gaafu-alif,gaafu-dhaalu": {
@@ -25,6 +25,6 @@
     "source": "looked up Dec 19: Huvadhoo lagoon up to 85 m (PADI, travel.padi.com/d/huvadhu-atoll) or 90 m with the atoll averaging about 80 m (liveaboard.com/diving/maldives/huvadhoo-atoll); 70 m taken as the floor below the rim slopes, short of those maxima. Terrain deeper than this is kept"
    }
   },
-  "lagoonAreaKm2": 2928
+  "lagoonAreaKm2": 2929
  }
 }

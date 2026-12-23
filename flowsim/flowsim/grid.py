@@ -10,7 +10,7 @@ subcell fields are built whole, so a 50 m grid of a big atoll needs several GB o
     readings come from satellite depths that can stop short of the floor, so there the rules below apply.
   * Lagoon floor elsewhere: terrarium zoom 10 (ETOPO/GEBCO class), held at least the atoll's lagoon depth
     (channel_depths.json, then data/sites.json lagoonMeanDepthM, then a default).
-  * Rim openings: data/openings.json mouths. Open water in a mouth gets the opening's sill depth from, in order:
+  * Rim openings: data/openings.json gaps that no reef flat bridges (the app's channels, data/channels.json). Open water in a mouth gets the opening's sill depth from, in order:
     your depths (channel_depths.json), a published section, the least depth in NGA Pub. 173 (pub173.json), a
     satellite grid crossing rated ok, a depth looked up (looked_up.json), the dive max depth of a pass in it, the
     default. Other open water on the rim (inside the outline within RIM_BAND_M of it, or outside within
@@ -343,7 +343,10 @@ def build(run, dx, cache, log=print):
     for o in data.openings():
         if not (g.domain["south"] < o["lat"] < g.domain["north"] and g.domain["west"] < o["lon"] < g.domain["east"]):
             continue
+        if o.get("reefFlatBridges"):
+            continue  # a reef flat crosses it: a sill, not a channel (the app runs no channel there either)
         s, src = data.sill_for(o["sites"], sites_by_id, cfg, o)
+        ident = {"id": data.channel_id(o), "inwardDeg": (lambda b: None if b is None else round(b))(data.inward_deg(o))}
         cx, cy = g.px(o["lat"], o["lon"], d)
         r = (o["widthM"] / 2 + 300) / d
         j0, j1 = int(max(cx - r, 0)), int(min(cx + r + 1, fx)); i0, i1 = int(max(cy - r, 0)), int(min(cy + r + 1, fy))
@@ -367,7 +370,7 @@ def build(run, dx, cache, log=print):
             m = disc & deepenable_rim[i0:i1, j0:j1]
             sill[i0:i1, j0:j1][m] = shaped[m]
             s = crest
-            mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": crest, "bedM": deep,
+            mouths.append({**ident, "lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": crest, "bedM": deep,
                            "meanM": round(float(shaped[m].mean()), 1) if m.any() else None, "source": src, "sites": o["sites"]})
             continue
         m = disc & deepenable_rim[i0:i1, j0:j1]
@@ -378,7 +381,7 @@ def build(run, dx, cache, log=print):
             sill[i0:i1, j0:j1][m] = np.minimum(np.maximum(s, gd[m]), MAX_DEPTH_M)
         else:
             sill[i0:i1, j0:j1][m] = s
-        mouths.append({"lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
+        mouths.append({**ident, "lat": o["lat"], "lon": o["lon"], "widthM": o["widthM"], "sillM": s, "source": src, "sites": o["sites"]})
     # Channels drive the flow, dive-site pins never add an opening: a pin no rim opening lists only lends the open
     # water round it (never reef) the owner's own depth for that channel, where there is one.
     listed = {sid for o in mouths for sid in o["sites"]}; extra = []

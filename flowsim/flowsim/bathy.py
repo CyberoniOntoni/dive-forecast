@@ -153,6 +153,8 @@ def extract(names=None, log=print):
                 rec.update(sillM=s, confidence="ok" if s >= SATURATED_M else "low",
                            note="chart-based depth" if s >= SATURATED_M else f"shallower than {SATURATED_M:.0f} m: satellite part, may stop short of the floor")
             old[sill_key(o)] = rec
+        live = {sill_key(o) for o in data.openings()}
+        old = {k: v for k, v in old.items() if k in live}  # gaps since closed or retraced
         with open(SILLS, "w", encoding="utf-8") as f:
             json.dump({"note": "Rim-opening sills on the Rasheed 2021 grid (python -m flowsim bathy): the depth of the deepest way across the rim "
                                "from the lagoon to the sea within the opening's half width plus 400 m. confidence ok = 20 m or deeper (chart "

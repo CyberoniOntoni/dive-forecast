@@ -56,6 +56,66 @@ def openings():
     return load("data/openings.json")["openings"]
 
 
+def channel_id(o):
+    """The app's id for a reef gap's channel (lib/channels.ts channelId), so results line up with its forecasts."""
+    return f"gap:{o['wayId']}:{o['lat']:.4f},{o['lon']:.4f}"
+
+
+def channels():
+    """The app's measurements for each channel (data/channels.json, npm run channels), by id."""
+    try:
+        return {c["id"]: c for c in load("data/channels.json")["channels"]}
+    except FileNotFoundError:
+        return {}
+
+
+def _inside(x, y, px, py):
+    inside = False
+    for k in range(len(px) - 1):
+        if (py[k] > y) != (py[k + 1] > y) and x < px[k] + (y - py[k]) * (px[k + 1] - px[k]) / (py[k + 1] - py[k]):
+            inside = not inside
+    return inside
+
+
+def inward_deg(o, reach_km=3.0, smooth_km=1.5, probe_km=1.0):
+    """A gap's axis toward the lagoon: its hand-traced inwardDeg, else the outline's inward normal averaged over the
+    outline within smooth_km of the gap, as the app's rimInwardBearing does (lib/rim.ts). None with no outline near."""
+    if o.get("inwardDeg") is not None:
+        return float(o["inwardDeg"])
+    ring = outlines().get(str(o.get("wayId")))
+    if not ring:
+        return None
+    import math
+    lat0 = o["lat"]; kx = 111.32 * math.cos(math.radians(lat0)); ky = 110.57
+    px = [(q[1] - o["lon"]) * kx for q in ring]; py = [(q[0] - o["lat"]) * ky for q in ring]
+    feet = []
+    for k in range(len(px) - 1):
+        dx, dy = px[k + 1] - px[k], py[k + 1] - py[k]; L = math.hypot(dx, dy)
+        if L == 0:
+            continue
+        t = max(0.0, min(1.0, -(px[k] * dx + py[k] * dy) / (L * L)))
+        fx, fy = px[k] + t * dx, py[k] + t * dy
+        feet.append((math.hypot(fx, fy), fx, fy, dx / L, dy / L, L))
+    if not feet:
+        return None
+    closest = min(f[0] for f in feet)
+    if closest > reach_km:
+        return None
+    anchor = closest if closest > 0.8 else 0.0
+    sx = sy = 0.0
+    for dist, fx, fy, ux, uy, L in feet:
+        w = dist - anchor
+        if w >= smooth_km:
+            continue
+        nx, ny = -uy, ux
+        if not _inside(fx + nx * probe_km, fy + ny * probe_km, px, py):
+            nx, ny = -nx, -ny
+        sx += L * (1 - w / smooth_km) * nx; sy += L * (1 - w / smooth_km) * ny
+    if sx == 0 and sy == 0:
+        return None
+    return math.degrees(math.atan2(sx, sy)) % 360
+
+
 def looked_up():
     with open(os.path.join(TOOL, "looked_up.json"), encoding="utf-8") as f:
         return json.load(f)["sites"]

@@ -132,6 +132,22 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
                     best = (r_, i, j)
         mcell.append(best[1:] if best else (min(max(i0, 0), g.ny - 1), min(max(j0, 0), g.nx - 1)))
     mi = xp.asarray([c[0] for c in mcell]); mj = xp.asarray([c[1] for c in mcell])
+    # Each opening's section: the water cells on a line through its read cell, square to its inward axis (the app's,
+    # data.inward_deg), its width across. The flow through it, depth-weighted along the axis, is what a channel model
+    # carries in or out, so it is what each gap's forecast is tuned against.
+    sec_cells, sec_of, sec_n = [], [], []
+    for k, o in enumerate(mouths):
+        b = o.get("inwardDeg")
+        if b is None:
+            continue
+        ne, nn = math.sin(math.radians(b)), math.cos(math.radians(b))
+        half = max(o["widthM"] / 2, dx) / dx; seen = set()
+        for t in np.arange(-half, half + 0.25, 0.5):
+            i = int(round(mcell[k][0] - t * ne)); j = int(round(mcell[k][1] + t * nn))  # along (cos b, -sin b) in (east, north)
+            if 0 <= i < g.ny and 0 <= j < g.nx and h[i, j] >= 1.0 and (i, j) not in seen:
+                seen.add((i, j)); sec_cells.append((i, j)); sec_of.append(k); sec_n.append((ne, nn))
+    si_ = xp.asarray([c[0] for c in sec_cells], dtype=xp.int64); sj_ = xp.asarray([c[1] for c in sec_cells], dtype=xp.int64)
+    sec_of = np.asarray(sec_of, dtype=np.int64); sec_n = np.asarray(sec_n, dtype=np.float32).reshape(-1, 2)
     inside = xp.asarray(arr["inside"])
     cell_area = dx * dx
 
@@ -139,6 +155,8 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
     steps = int(round(SAMPLE_S / float(m.dt)))
     S = {k: np.zeros((ns, len(flat)), np.float32) for k in ("eta", "u", "v")}
     M = {k: np.zeros((ns, len(mouths)), np.float32) for k in ("eta", "u", "v")}
+    Q = np.zeros((ns, len(mouths)), np.float32); A = np.zeros((ns, len(mouths)), np.float32)
+    h_sec = h[[c[0] for c in sec_cells], [c[1] for c in sec_cells]].astype(np.float32) if sec_cells else np.zeros(0, np.float32)
     vol = np.zeros(ns)
     co = max(1, int(round(200 / dx)))  # hourly maps kept at 200 m or coarser
     cy, cx = g.ny // co, g.nx // co
@@ -148,6 +166,10 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
         uc, vc = m.centred()
         for q, a in (("eta", m.eta), ("u", uc), ("v", vc)):
             S[q][k] = to_host(a[ci, cj]); M[q][k] = to_host(a[mi, mj])
+        if len(sec_of):
+            D = np.maximum(h_sec + to_host(m.eta[si_, sj_]), 0)
+            un = to_host(uc[si_, sj_]) * sec_n[:, 0] + to_host(vc[si_, sj_]) * sec_n[:, 1]
+            Q[k] = np.bincount(sec_of, un * D * dx, len(mouths)); A[k] = np.bincount(sec_of, D * dx, len(mouths))
         vol[k] = float(to_host((m.eta * inside).sum())) * cell_area
         if k % per_s == 0:
             for q, a in enumerate((m.eta, uc, vc)):
@@ -187,16 +209,32 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
             "peakKn": round(float(sp.max()), 2), "meanKn": round(float(sp.mean()), 2),
             "shareOver1Kn": round(float((sp > 1).mean()), 3), "shareOver1_5Kn": round(float((sp > 1.5).mean()), 3),
             "u": [round(float(x), 3) for x in u], "v": [round(float(x), 3) for x in v], "eta": [round(float(x), 3) for x in e]})
-    mouth_out = [{**o, "cell": list(mcell[k]), "cellDepthM": round(float(h[mcell[k]]), 1), "cellsAcross": round(o["widthM"] / dx, 1), "u": [round(float(x), 3) for x in M["u"][s0:, k]], "v": [round(float(x), 3) for x in M["v"][s0:, k]]}
-                 for k, o in enumerate(mouths)]
+    app = data.channels()
+    mouth_out = []
+    for k, o in enumerate(mouths):
+        rec_k = {**o, "cell": list(mcell[k]), "cellDepthM": round(float(h[mcell[k]]), 1), "cellsAcross": round(o["widthM"] / dx, 1),
+                 "u": [round(float(x), 3) for x in M["u"][s0:, k]], "v": [round(float(x), 3) for x in M["v"][s0:, k]]}
+        a_ = app.get(o.get("id"))
+        if a_:
+            rec_k["app"] = {q: a_[q] for q in ("widthM", "widthFrom", "depthM", "depthFrom") if q in a_}
+        n_k = int((sec_of == k).sum())
+        if n_k:
+            qk = Q[s0:, k]; ak = A[s0:, k]; vin = np.where(ak > 0, qk / np.maximum(ak, 1e-6), 0)
+            rec_k.update(sectionCells=n_k, sectionAreaM2=round(float(ak.mean())), sectionDepthM=round(float(ak.mean() / (n_k * dx)), 1),
+                         inMs=[round(float(x), 3) for x in vin], transportM3s=[round(float(x)) for x in qk],
+                         inPeakKn=round(float(vin.max() * KN), 2), outPeakKn=round(float(-vin.min() * KN), 2),
+                         inShare=round(float((vin > 0).mean()), 3), meanInMs=round(float(vin.mean()), 3))
+        mouth_out.append(rec_k)
     dv = np.gradient(vol[s0:], SAMPLE_S)
     res = {
-        "tool": "flowsim", "format": 1, "run": key, "atolls": r["atolls"],
+        "tool": "flowsim", "format": 2, "run": key, "atolls": r["atolls"],
         "created": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "device": device_name(), "seconds": round(took), "dxM": dx, "timeStepS": round(float(m.dt), 3),
         "clock": "Maldives local time (UTC+5), as in the app", "from": times[0], "sampleMinutes": SAMPLE_S // 60,
         "samples": len(site_out[0]["u"]) if site_out else 0, "spinupHours": SPINUP_H,
-        "units": {"u": "m/s toward east", "v": "m/s toward north", "eta": "m", "axisDeg": "bearing of the main flow axis, 0-180"},
+        "units": {"u": "m/s toward east", "v": "m/s toward north", "eta": "m", "axisDeg": "bearing of the main flow axis, 0-180",
+                  "inMs": "an opening's section-mean flow along its inwardDeg, m/s, + into the lagoon",
+                  "transportM3s": "flow through the opening's section, m3/s, + into the lagoon"},
         "grid": rec, "forcing": F["summary"],
         "physics": {"equations": "2-D depth-averaged nonlinear shallow water", "manningReef": solver.MANNING_REEF,
                     "manning": solver.MANNING, "eddyViscosity": solver.NU, "windDrag": solver.CD_WIND if F["wind"] is not None else None,
