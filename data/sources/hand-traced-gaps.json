@@ -1,5 +1,5 @@
 {
-  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 or 16) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef.",
+  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 or 16) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal.",
   "gaps": [
     {
       "name": "Vaavu north rim: cut 1.5 km west of Fotteyo Kandu",
@@ -708,6 +708,66 @@
       "widthM": 2250,
       "note": "Open water between two small rim reefs, one side of the reef 0.4 km behind the outline at 4.159 N. The outline walk took both sides and that reef as one 4.9 km gap. Reef edges from the Atlas zones.",
       "replacesMouth": true
+    },
+    {
+      "name": "Gaafu Dhaalu south rim: channel between Fiyoaree's reef and the island reef to its east",
+      "traced": "2026-12-23",
+      "wayId": "671807065",
+      "lat": 0.2155,
+      "lon": 73.1475,
+      "widthM": 755,
+      "inwardDeg": 5,
+      "note": "Deep water between two steep reef edges running nearly north to south; the walked gap (1748 m, middle on the oblique outline) took in the western end of the eastern reef and its island. Esri World Imagery, zoom 16.",
+      "replacesMouth": true,
+      "gridWidthM": 850,
+      "gridDepthMeanM": 16,
+      "gridDepthMaxM": 18
+    },
+    {
+      "name": "Gaafu Dhaalu south rim: channel west of Maguhdhuvaa",
+      "traced": "2026-12-23",
+      "wayId": "671807065",
+      "lat": 0.263,
+      "lon": 73.3576,
+      "widthM": 460,
+      "note": "Narrow deep channel between the big reef to the west and the reef tail south of Maguhdhuvaa; the crest walk's mouth (1469 m) lay on the big reef's north-east flat. Esri World Imagery, zoom 16.",
+      "replacesMouth": true,
+      "gridWidthM": 400,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 15
+    },
+    {
+      "name": "Gaafu Dhaalu south rim: channel east of Maguhdhuvaa",
+      "traced": "2026-12-23",
+      "wayId": "671807065",
+      "lat": 0.263,
+      "lon": 73.3662,
+      "widthM": 360,
+      "note": "Narrow deep channel between the patch reef on Maguhdhuvaa's reef tail and the reef to the east; the crest walk's mouth was 1570 m, middle in the lagoon. Esri World Imagery, zoom 16.",
+      "replacesMouth": true,
+      "gridWidthM": 420,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 18
+    },
+    {
+      "name": "Gaafu Dhaalu south rim: channel 5 km west of Maguhdhuvaa",
+      "traced": "2026-12-23",
+      "wayId": "671807065",
+      "lat": 0.251,
+      "lon": 73.3138,
+      "widthM": 1600,
+      "inwardDeg": 8,
+      "note": "Open channel between the submerged ridge beside the reef north-east of Vaadhoo and the big reef to the east; the crest walk's mouth (2657 m) overlapped the reef on both sides. Esri World Imagery, zoom 15.",
+      "replacesMouth": true
+    },
+    {
+      "name": "Gaafu Dhaalu south rim: channel north-east of Vaadhoo",
+      "traced": "2026-12-23",
+      "wayId": "671807065",
+      "lat": 0.2398,
+      "lon": 73.2893,
+      "widthM": 1250,
+      "note": "Deep water between Vaadhoo's reef and the submerged ridge off the reef to its north-east, running on either side of the narrow reef behind; neither walk listed it. Water also crosses the ridge (the Rasheed grid runs 2.2 km across, mean 28 m). Esri World Imagery, zoom 15."
     }
   ]
 }

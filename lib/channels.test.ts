@@ -45,6 +45,14 @@ describe("the channels", () => {
     expect([...parseChannels(readDataFile("channels.json")).keys()].sort()).toEqual(channels.map((channel) => channel.id).sort());
   });
 
+  it("take a traced axis over the outline's normal, which cuts obliquely across Fiyoaree's channel", () => {
+    const channels = outlineChannels(atolls.find((atoll) => atoll.id === "gaafu-dhaalu")!, sites);
+    const degAt = (lat: number, lon: number) => channels.find(({ site: at }) => at.lat === lat && at.lon === lon)?.deg;
+    expect(degAt(0.2155, 73.1475)).toBe(5);
+    // None traced: the normal, as before.
+    expect(degAt(0.263, 73.3576)).toBeCloseTo(337, 0);
+  });
+
   it("refuse a measurement that is not positive", () => {
     expect(() => parseChannels('{"channels":[{"id":"gap:1:4,73","widthM":0}]}')).toThrow(/channel 0/);
     expect(() => parseChannels('{"channels":[{"id":"gap:1:4,73","widthM":300,"depthM":-1}]}')).toThrow(/channel 0/);

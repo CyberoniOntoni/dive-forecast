@@ -32,6 +32,8 @@ export type Channel = {
   /** Absent where nothing gives one: the section is then taken as deep as a pass gets (UNKNOWN_CHANNEL_DEPTH_M). */
   depthM?: number;
   depthFrom?: ChannelDepthFrom;
+  /** Its axis toward the lagoon where traced by hand; else the outline's inward normal is taken. */
+  inwardDeg?: number;
 };
 
 /** A channel's id from its gap. Openings are kept to five decimals, so four tell any two apart. */
@@ -68,9 +70,9 @@ export function readChannels(): Channel[] {
   const channels = openings
     .filter((opening) => !opening.reefFlatBridges)
     .map((opening): Channel => {
-      const { wayId, atollIds, lat, lon } = opening;
+      const { wayId, atollIds, lat, lon, inwardDeg } = opening;
       const id = channelId(opening);
-      return { gapWidthM: opening.widthM, widthM: opening.widthM, widthFrom: "gap", ...measured.get(id), id, wayId, atollIds, lat, lon };
+      return { gapWidthM: opening.widthM, widthM: opening.widthM, widthFrom: "gap", ...measured.get(id), id, wayId, atollIds, lat, lon, ...(inwardDeg != null ? { inwardDeg } : {}) };
     });
   loaded = { from: openings, channels };
   return channels;
@@ -121,7 +123,7 @@ function findChannel(pin: Pick<Site, "lat" | "lon" | "atollId">): Channel | null
   if (inSill) return null;
   if (km <= GAP_SITE_KM) return channel;
   const rim = anyRim(channel.wayId);
-  const inward = rim && km <= GAP_LOOSE_KM ? rimInwardBearing(channel, rim, GAP_NORMAL_REACH_KM) : null;
+  const inward = rim && km <= GAP_LOOSE_KM ? (channel.inwardDeg ?? rimInwardBearing(channel, rim, GAP_NORMAL_REACH_KM)) : null;
   return inward != null && insidePass(pin, channel, inward) ? channel : null;
 }
 
@@ -149,9 +151,9 @@ const asSites = new WeakMap<Channel, Map<string, Site>>();
 const channelBySite = new WeakMap<Site, Channel>();
 
 /**
- * A channel as the forecast reads a place: a pass at the gap's middle, facing along the outline's inward normal there,
- * with the channel's own section. `atollId` is the atoll asking, for its ocean point where the channel's own series
- * cannot be fetched; atolls on one outline share its channels.
+ * A channel as the forecast reads a place: a pass at the gap's middle, facing along the outline's inward normal there
+ * (or its traced axis), with the channel's own section. `atollId` is the atoll asking, for its ocean point where the
+ * channel's own series cannot be fetched; atolls on one outline share its channels.
  */
 export function channelSite(channel: Channel, atollId: string): Site {
   let byAtoll = asSites.get(channel);
@@ -170,6 +172,7 @@ export function channelSite(channel: Channel, atollId: string): Site {
       channelWidthM: channel.widthM,
       channelDepthM: channel.depthM ?? UNKNOWN_CHANNEL_DEPTH_M,
       channelDepthKind: "typical",
+      ...(channel.inwardDeg != null ? { inwardBearingDeg: channel.inwardDeg } : {}),
     };
     byAtoll.set(atollId, site);
     channelBySite.set(site, channel);

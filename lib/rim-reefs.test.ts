@@ -77,4 +77,13 @@ describe("data/rim-reefs.json", () => {
     expect(onReef(-0.6, 73.168)).toBe(true);
     expect(onReef(-0.60935, 73.15191)).toBe(false);
   });
+
+  it("walls the reef on both sides of the channels by Fiyoaree and Maguhdhuvaa, not the channels", () => {
+    const shapes = readStoredReefs().get("671807065")!;
+    const onReef = (lat: number, lon: number) => shapes.some(([outer]) => pointInRing(lat, lon, decodeRing(outer)));
+    // The patch reef on the tail south of Maguhdhuvaa, and the tail itself, which the Atlas maps mostly as slope.
+    expect(onReef(0.2625, 73.3625)).toBe(true);
+    expect(onReef(0.268, 73.3585)).toBe(true);
+    for (const [lat, lon] of [[0.2155, 73.1475], [0.263, 73.3576], [0.263, 73.3662], [0.251, 73.3138], [0.2398, 73.2893]]) expect(onReef(lat, lon)).toBe(false);
+  });
 });

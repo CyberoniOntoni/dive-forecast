@@ -116,6 +116,11 @@ export type ReefOpening = {
    */
   rimLat?: number;
   rimLon?: number;
+  /**
+   * A hand-traced channel's own axis toward the lagoon, degrees, where the outline crosses its mouth at another angle
+   * (Fiyoaree, 31°). Absent: the outline's inward normal.
+   */
+  inwardDeg?: number;
 };
 
 let loadedOpenings: ReefOpening[] | null = null;
@@ -173,13 +178,14 @@ export function parseOpenings(text: string): ReefOpening[] {
       atollIds: [...(opening.atollIds as string[])],
       reefFlatBridges: opening.reefFlatBridges === true,
       ...(opening.rimLat != null ? { rimLat: opening.rimLat as number, rimLon: opening.rimLon as number } : {}),
+      ...(opening.inwardDeg != null ? { inwardDeg: opening.inwardDeg as number } : {}),
     };
   });
 }
 
 function openingProblem(item: unknown): string | null {
   if (!isRecord(item)) return "is not an object";
-  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges, rimLat, rimLon } = item;
+  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges, rimLat, rimLon, inwardDeg } = item;
   if (typeof lat !== "number" || !Number.isFinite(lat) || Math.abs(lat) > 90) return "has no valid lat";
   if (typeof lon !== "number" || !Number.isFinite(lon) || Math.abs(lon) > 180) return "has no valid lon";
   if (typeof widthM !== "number" || !Number.isFinite(widthM) || widthM <= 0) return "has no positive widthM";
@@ -189,6 +195,7 @@ function openingProblem(item: unknown): string | null {
   }
   if (reefFlatBridges !== undefined && typeof reefFlatBridges !== "boolean") return "has a reefFlatBridges that is not true or false";
   if ((rimLat !== undefined || rimLon !== undefined) && !(Number.isFinite(rimLat) && Number.isFinite(rimLon))) return "has no valid rimLat and rimLon";
+  if (inwardDeg !== undefined && !(typeof inwardDeg === "number" && inwardDeg >= 0 && inwardDeg < 360)) return "has no valid inwardDeg";
   return null;
 }
 

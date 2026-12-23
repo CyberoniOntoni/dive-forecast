@@ -132,7 +132,7 @@ function main(): void {
   let trimmed = 0;
   const handFile = path.join(ROOT, "data", "sources", "hand-traced-gaps.json");
   const handGaps = fs.existsSync(handFile)
-    ? (JSON.parse(fs.readFileSync(handFile, "utf8")) as { gaps: (Mouth & { wayId: string; replacesMouth?: boolean })[] }).gaps
+    ? (JSON.parse(fs.readFileSync(handFile, "utf8")) as { gaps: (Mouth & { wayId: string; replacesMouth?: boolean; inwardDeg?: number })[] }).gaps
     : [];
   // A cut marked replacesMouth stands for the crest-walk mouth its middle lies in: imagery shows the rest of that mouth
   // is reef (Meemu's north rim, 1984 m of reef flat beside a 180 m cut). Taken out before the walked gaps are matched, so
@@ -319,7 +319,7 @@ function main(): void {
     }
     // The sea state meets the cut where it crosses the outline (rimLat, rimLon).
     const rim = nearestRimPoint(gap, ring);
-    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true, rimLat: round5(rim.lat), rimLon: round5(rim.lon) };
+    const row: Row = { atollIds, wayId: gap.wayId, lat: gap.lat, lon: gap.lon, widthM: gap.widthM, reefFlatBridges: false, sites: [], handTraced: true, rimLat: round5(rim.lat), rimLon: round5(rim.lon), ...(gap.inwardDeg != null ? { inwardDeg: gap.inwardDeg } : {}) };
     added.push(row);
     handRows.push(row);
     handAdded += 1;
