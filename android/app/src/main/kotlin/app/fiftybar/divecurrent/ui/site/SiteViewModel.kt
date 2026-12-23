@@ -116,7 +116,8 @@ class SiteViewModel(
   fun showSite(site: ApiSite) = _state.update { it.copy(site = site) }
 
   fun select(index: Int) {
-    hourPicked = true
+    // Back on now (the Today chip, or scrubbed there) is not an hour of their own.
+    hourPicked = index != MaldivesTime.currentIndex(_state.value.forecast?.hours?.map { it.time }.orEmpty())
     _state.update { it.copy(selected = index.coerceIn(0, (it.forecast?.hours?.lastIndex ?: 0).coerceAtLeast(0))) }
   }
 
