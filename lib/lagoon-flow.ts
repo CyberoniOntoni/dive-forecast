@@ -77,7 +77,7 @@ function flowByTime(hours: readonly MarineHour[], flow: readonly (number | null)
  * The porous rim: each ring sample on the outline and a midpoint between each pair of neighbours (halfway along the
  * outline, RingSample.between, since model 42; the chord's midpoint before, which round a curve lay inside), so 24 openings
  * for 12 samples, each standing for its share of the perimeter. A sample's flow is the channel model's net flow at
- * its sample point, along its inward normal, against the ring level; a midpoint takes the mean of its neighbours.
+ * its sample point, pushed the way its side of the atoll faces, against the ring level; a midpoint takes the mean of its neighbours.
  * Samples with no series are left out with their midpoints.
  */
 export function rimSources(ring: AtollRing, headTauHours?: number): LagoonSource[] {
@@ -88,7 +88,7 @@ export function rimSources(ring: AtollRing, headTauHours?: number): LagoonSource
     if (!hours) return null;
     return flowByTime(
       hours,
-      netFlowSeries({ hours, inwardBearingDeg: sample.inwardDeg, ringLevel: ring.level, headTauHours }),
+      netFlowSeries({ hours, inwardBearingDeg: sample.pushDeg, ringLevel: ring.level, headTauHours }),
     );
   });
   let perimeter = 0;

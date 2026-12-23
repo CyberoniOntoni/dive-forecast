@@ -79,7 +79,7 @@ export function reefFlows(ring: AtollRing, time: string, head = true): FlowReef[
     const alongHeadingDeg = (sample.inwardDeg + 90) % 360;
     const hour = alongReefHours({ hours, alongHeadingDeg }).find((item) => item.time === time);
     if (!hour) return;
-    const cross = forecastHours({ hours, inwardBearingDeg: sample.inwardDeg, ringLevel: head ? ring.level : undefined }).find(
+    const cross = forecastHours({ hours, inwardBearingDeg: sample.pushDeg, ringLevel: head ? ring.level : undefined }).find(
       (item) => item.time === time,
     );
     reef.push({
