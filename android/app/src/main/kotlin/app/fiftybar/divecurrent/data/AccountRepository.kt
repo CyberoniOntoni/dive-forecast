@@ -48,7 +48,8 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
   suspend fun me(): ApiMe? {
     val session = sessions.current() ?: return null
     val me = authed { api.me(session.token) }
-    sessions.remember(me.nickname, me.blocked.map { it.lowercase() }.toSet(), me.addedSiteIds.toSet())
+    // Signed out or in as someone else meanwhile: this answer is not theirs.
+    if (sessions.current()?.token == session.token) sessions.remember(me.nickname, me.blocked.map { it.lowercase() }.toSet(), me.addedSiteIds.toSet())
     return me
   }
 

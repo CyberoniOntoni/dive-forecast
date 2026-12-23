@@ -54,6 +54,10 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
   val backStack = rememberNavBackStack(*start.toTypedArray())
   // A screen that leaves by itself (signed in, signed out) never pops the map: an empty back stack would crash.
   val leave: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
+  // A second tap before the new screen has covered the button opens it once, not twice.
+  fun push(key: NavKey) {
+    if (backStack.lastOrNull() != key) backStack.add(key)
+  }
   val sessions = appAccount().sessions
   // A plan link tapped while the app was already open: its page goes on top of wherever the diver was.
   LaunchedEffect(linkedPlanId) {
@@ -107,9 +111,9 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
     // Covered, the map's search, chips and list are out of TalkBack's reach: only the screen on top is there.
     Box(if (backStack.lastOrNull() != MapKey) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
     MapScreen(
-      onOpenSite = { id -> backStack.add(SiteKey(id)) },
-      onNavigateTo = { id, name, lat, lon -> backStack.add(NavigateKey(id, name, lat, lon)) },
-      onAddSite = { lat, lon -> backStack.add(AddSiteKey(lat, lon)) },
+      onOpenSite = { id -> push(SiteKey(id)) },
+      onNavigateTo = { id, name, lat, lon -> push(NavigateKey(id, name, lat, lon)) },
+      onAddSite = { lat, lon -> push(AddSiteKey(lat, lon)) },
       showSite = showOnMap,
       onShown = { showOnMap = null },
       peekSite = peekOnMap,
@@ -130,12 +134,12 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               lat = key.lat,
               lon = key.lon,
               onBack = leave,
-              onSignIn = { backStack.add(SignInKey) },
+              onSignIn = { push(SignInKey) },
               // The new site's page takes the form's place, so Back goes to the map.
               onAdded = { site ->
                 if (backStack.lastOrNull() == key) {
                   leave()
-                  backStack.add(SiteKey(site.id))
+                  push(SiteKey(site.id))
                 }
               },
             )
@@ -145,11 +149,11 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               siteId = key.siteId,
               reportAt = key.reportAt,
               onBack = leave,
-              onSignIn = { backStack.add(SignInKey) },
-              onNavigate = { site -> backStack.add(NavigateKey(site.id, site.name, site.lat, site.lon)) },
-              onEditTexts = { site -> backStack.add(SiteTextsKey(site.id, site.name)) },
-              onTextHistory = { site -> backStack.add(SiteHistoryKey(site.id, site.name)) },
-              onMovePin = { site -> backStack.add(PinMoveKey(site.id, site.name)) },
+              onSignIn = { push(SignInKey) },
+              onNavigate = { site -> push(NavigateKey(site.id, site.name, site.lat, site.lon)) },
+              onEditTexts = { site -> push(SiteTextsKey(site.id, site.name)) },
+              onTextHistory = { site -> push(SiteHistoryKey(site.id, site.name)) },
+              onMovePin = { site -> push(PinMoveKey(site.id, site.name)) },
               // Pulled down: the map under the page previews the site while the pull goes on (null: let go short).
               onPeekMap = { site -> peekOnMap = site?.onMap() },
               // Wherever the page was opened from (map, list, plan, Navigate), the map is the stack's root.
@@ -162,10 +166,10 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
           }
           entry<SiteHistoryKey> { key -> SiteHistoryScreen(key.siteId, key.siteName, onBack = leave) }
           entry<PinMoveKey> { key ->
-            PinMoveScreen(key.siteId, key.siteName, onBack = leave, onSignIn = { backStack.add(SignInKey) })
+            PinMoveScreen(key.siteId, key.siteName, onBack = leave, onSignIn = { push(SignInKey) })
           }
           entry<SiteTextsKey> { key ->
-            SiteTextsScreen(key.siteId, key.siteName, onBack = leave, onSignIn = { backStack.add(SignInKey) })
+            SiteTextsScreen(key.siteId, key.siteName, onBack = leave, onSignIn = { push(SignInKey) })
           }
           entry<NavigatePickKey> { key ->
             NavigatePickScreen(
@@ -174,7 +178,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               onPick = { site ->
                 if (backStack.lastOrNull() == key) {
                   leave()
-                  backStack.add(NavigateKey(site.id, site.name, site.lat, site.lon))
+                  push(NavigateKey(site.id, site.name, site.lat, site.lon))
                 }
               },
             )
@@ -182,7 +186,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
           entry<NavigateKey> { key -> NavigateScreen(key.destinationId, key.name, key.lat, key.lon, onBack = leave) }
           entry<SignInKey> { key ->
             val root = isTabRoot(key)
-            val toScoreboard: () -> Unit = { if (backStack.getOrNull(backStack.size - 2) == ScoreboardKey) leave() else backStack.add(ScoreboardKey) }
+            val toScoreboard: () -> Unit = { if (backStack.getOrNull(backStack.size - 2) == ScoreboardKey) leave() else push(ScoreboardKey) }
             SignInScreen(
               onDone = { if (root) swapYou(AccountKey) else leave() },
               onBack = leave.takeUnless { root },
@@ -194,22 +198,22 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
             AccountScreen(
               onBack = leave.takeUnless { root },
               onSignedOut = { if (backStack.lastOrNull() == key) { if (root) swapYou(SignInKey) else leave() } },
-              onPlans = { backStack.add(PlansKey) },
+              onPlans = { push(PlansKey) },
               // From the scoreboard's own "You" button: back to it, not a second scoreboard (and account) on top.
-              onScoreboard = { if (backStack.getOrNull(backStack.size - 2) == ScoreboardKey) leave() else backStack.add(ScoreboardKey) },
-              onMyPage = { nickname -> backStack.add(DiverKey(nickname)) },
+              onScoreboard = { if (backStack.getOrNull(backStack.size - 2) == ScoreboardKey) leave() else push(ScoreboardKey) },
+              onMyPage = { nickname -> push(DiverKey(nickname)) },
             )
           }
           entry<ScoreboardKey> {
             ScoreboardScreen(
               onBack = leave,
-              onDiver = { nickname -> backStack.add(DiverKey(nickname)) },
-              onSite = { id -> backStack.add(SiteKey(id)) },
+              onDiver = { nickname -> push(DiverKey(nickname)) },
+              onSite = { id -> push(SiteKey(id)) },
               // Opened from the You tab: go back to it rather than stack a second account (or sign-in) on top, which
               // the tab bar would also take for the tab's own screen.
               onAccount = { signedIn ->
                 val you = if (signedIn) AccountKey else SignInKey
-                if (backStack.getOrNull(backStack.size - 2) == you) leave() else if (you !in backStack) backStack.add(you) else {
+                if (backStack.getOrNull(backStack.size - 2) == you) leave() else if (you !in backStack) push(you) else {
                   while (backStack.lastOrNull() != you) backStack.removeLastOrNull()
                 }
               },
@@ -221,26 +225,26 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               onBack = leave,
               // Opened from the account screen ("My public page"): go back to it rather than stack a second one.
               onAccount = {
-                if (backStack.getOrNull(backStack.size - 2) == AccountKey) leave() else backStack.add(AccountKey)
+                if (backStack.getOrNull(backStack.size - 2) == AccountKey) leave() else push(AccountKey)
               },
-              onSignIn = { backStack.add(SignInKey) },
+              onSignIn = { push(SignInKey) },
             )
           }
           entry<PlansKey> { key ->
             PlansScreen(
               onBack = leave.takeUnless { isTabRoot(key) },
-              onOpenPlan = { id -> backStack.add(PlanKey(id)) },
-              onNewPlan = { backStack.add(PlanEditKey()) },
-              onSignIn = { backStack.add(SignInKey) },
+              onOpenPlan = { id -> push(PlanKey(id)) },
+              onNewPlan = { push(PlanEditKey()) },
+              onSignIn = { push(SignInKey) },
             )
           }
           entry<PlanKey> { key ->
             PlanScreen(
               planId = key.planId,
               onBack = leave,
-              onOpenSite = { id -> backStack.add(SiteKey(id)) },
-              onReport = { id, time -> backStack.add(SiteKey(id, reportAt = time)) },
-              onEdit = { backStack.add(PlanEditKey(key.planId)) },
+              onOpenSite = { id -> push(SiteKey(id)) },
+              onReport = { id, time -> push(SiteKey(id, reportAt = time)) },
+              onEdit = { push(PlanEditKey(key.planId)) },
             )
           }
           entry<PlanEditKey> { key ->
@@ -251,7 +255,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               onSaved = { id ->
                 if (backStack.lastOrNull() == key) {
                   leave()
-                  if (key.planId == null) backStack.add(PlanKey(id))
+                  if (key.planId == null) push(PlanKey(id))
                 }
               },
               // The deleted plan's page goes too.
@@ -261,7 +265,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
                   if (backStack.lastOrNull() == key.planId?.let(::PlanKey)) leave()
                 }
               },
-              onSignIn = { backStack.add(SignInKey) },
+              onSignIn = { push(SignInKey) },
             )
           }
         },

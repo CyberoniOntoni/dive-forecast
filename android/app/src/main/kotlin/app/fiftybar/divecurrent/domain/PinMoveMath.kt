@@ -33,15 +33,23 @@ object PinMoveMath {
   }
 
   /**
-   * The zoom a map centred between two spots this far apart opens at to show both: [CLOSE_ZOOM], close enough to tell a
-   * channel from the reef beside it, or further out for a long move. A map tile is 512 dp wide at zoom 0.
+   * The zoom at which a map this big, centred between two spots, shows both clear of its edges: [CLOSE_ZOOM], close
+   * enough to tell a channel from the reef beside it, or further out for a long move. The world is 512 dp wide at zoom 0.
    */
-  fun zoomFor(metres: Double): Double = min(CLOSE_ZOOM, ln(40_075_017.0 / 512 * SPOTS_APART_DP / maxOf(metres, 1.0)) / ln(2.0))
+  fun zoomFor(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, widthDp: Double, heightDp: Double): Double {
+    val east = maxOf(metres(fromLat, fromLon, fromLat, toLon), 1.0)
+    val north = maxOf(metres(fromLat, fromLon, toLat, fromLon), 1.0)
+    val dpPerMetre = min(room(widthDp) / east, room(heightDp) / north)
+    return min(CLOSE_ZOOM, ln(40_075_017.0 / 512 * dpPerMetre) / ln(2.0))
+  }
+
+  /** What is left of a map's side between its margins; a sliver of a map (the keyboard up) still gives some. */
+  private fun room(sideDp: Double): Double = maxOf(sideDp - 2 * EDGE_DP, sideDp / 4, 8.0)
 
   const val CLOSE_ZOOM = 15.0
 
-  /** Both spots fit this far apart on the shortest map the screen shows (a small phone, with the form below it). */
-  private const val SPOTS_APART_DP = 180
+  /** Kept clear along the map's edges: a spot's dot and its ring are 14 dp from the middle out. */
+  const val EDGE_DP = 32.0
 
   /** "350 m north-east", or "1.4 km south". */
   fun summary(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): String {

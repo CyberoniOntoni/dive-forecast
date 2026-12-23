@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 data class SiteUiState(
   val site: ApiSite? = null,
@@ -78,6 +79,8 @@ class SiteViewModel(
   // Declared before init, which starts the first load: an initializer after it would reset what that load set.
   private var networkBack: Job? = null
   private var refreshJob: Job? = null
+  /** When the page last asked for the forecast, Unix ms. */
+  private var askedAt = 0L
 
   init {
     viewModelScope.launch {
@@ -136,8 +139,17 @@ class SiteViewModel(
     startRefresh()
   }
 
-  private fun startRefresh(): Job =
-    viewModelScope.launch {
+  /** The page is on screen: read the forecast again once it has been open (or left behind) for an hour. */
+  fun refreshIfOld(nowMs: Long = System.currentTimeMillis()) {
+    if (askedAt == 0L || refreshJob?.isActive == true || _state.value.notFound) return
+    if (abs(nowMs - askedAt) >= REFRESH_AFTER_MS) startRefresh()
+  }
+
+  private fun startRefresh(): Job {
+    // One at a time, so an older answer cannot land on a newer one.
+    refreshJob?.cancel()
+    askedAt = System.currentTimeMillis()
+    return viewModelScope.launch {
       _state.update { it.copy(loading = true) }
       // The site and its forecast load side by side; a failed site load keeps whatever copy is showing.
       val siteJob = async { runCatching { repository.site(siteId) } }
@@ -155,6 +167,7 @@ class SiteViewModel(
         _state.update { it.copy(loading = false, error = e.message, notFound = notFound) }
       }
     }.also { refreshJob = it }
+  }
 
   fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours) }
 
@@ -224,5 +237,9 @@ class SiteViewModel(
       fromCache = loaded.fromCache,
       notFound = false,
     )
+  }
+
+  private companion object {
+    const val REFRESH_AFTER_MS = 3_600_000L
   }
 }

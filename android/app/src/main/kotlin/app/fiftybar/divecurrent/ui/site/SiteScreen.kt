@@ -85,6 +85,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -100,6 +101,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fiftybar.divecurrent.BuildConfig
@@ -117,6 +119,7 @@ import app.fiftybar.divecurrent.ui.components.ReportDialog
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -202,6 +205,18 @@ fun SiteScreen(
       delay(60_000)
       nowHour = MaldivesTime.nearestHour()
     }
+  }
+  // Left open or come back to, the forecast itself moves on too, not only "Now". Only while the page is on screen.
+  val ticks = rememberCoroutineScope()
+  LifecycleStartEffect(viewModel) {
+    val ticker =
+      ticks.launch {
+        while (true) {
+          viewModel.refreshIfOld()
+          delay(60_000)
+        }
+      }
+    onStopOrDispose { ticker.cancel() }
   }
   val week = remember(forecast, nowHour) { forecast?.takeIf { it.hours.isNotEmpty() }?.let { WeekView(it) } }
   val selected = state.selected.coerceIn(0, hours.lastIndex.coerceAtLeast(0))

@@ -452,7 +452,8 @@ internal fun DayChart(week: WeekView, selected: Int, onSelect: (Int) -> Unit, on
       }
     }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(8.dp).clip(CircleShape).background(colors.outgoing))
+      // The picked bar's own colour: bars are teal, amber, red or white by the way and strength.
+      Box(Modifier.size(8.dp).clip(CircleShape).background(week.glances.getOrNull(selected)?.let { colors.tone(it.tone) } ?: colors.foam))
       Text(" Bars: flow", style = MaterialTheme.typography.bodySmall, color = colors.mist)
       Box(Modifier.padding(start = 12.dp).size(14.dp, 2.5.dp).clip(RoundedCornerShape(2.dp)).background(colors.tide))
       Text(" Line: tide", style = MaterialTheme.typography.bodySmall, color = colors.mist, modifier = Modifier.weight(1f))

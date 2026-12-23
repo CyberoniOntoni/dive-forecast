@@ -2,6 +2,7 @@ package app.fiftybar.divecurrent.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PinMoveMathTest {
@@ -21,10 +22,16 @@ class PinMoveMathTest {
 
   @Test
   fun opensFarEnoughOutToShowBothSpots() {
-    assertEquals(15.0, PinMoveMath.zoomFor(0.0), 0.0)
-    assertEquals(15.0, PinMoveMath.zoomFor(330.0), 0.0)
-    // 512 dp of map at zoom 0 is the way round the world: 10 km at the zoom chosen spans 180 dp.
-    val metresPerDp = 40_075_017.0 / 512 / Math.pow(2.0, PinMoveMath.zoomFor(10_000.0))
-    assertEquals(180.0, 10_000 / metresPerDp, 0.01)
+    // 512 dp of map at zoom 0 is the way round the world.
+    fun dp(metres: Double, zoom: Double) = metres / (40_075_017.0 / 512 / Math.pow(2.0, zoom))
+    assertEquals(15.0, PinMoveMath.zoomFor(4.0, 73.0, 4.0, 73.0, 360.0, 300.0), 0.0)
+    assertEquals(15.0, PinMoveMath.zoomFor(4.0, 73.0, 4.0021, 73.0021, 360.0, 300.0), 0.0)
+    // Far apart, the spots fill the map up to its margins, whichever side is the tight one.
+    val north = PinMoveMath.metres(4.0, 73.0, 4.08, 73.0)
+    assertEquals(300 - 64.0, dp(north, PinMoveMath.zoomFor(4.0, 73.0, 4.08, 73.0, 360.0, 300.0)), 0.01)
+    val east = PinMoveMath.metres(4.0, 73.0, 4.0, 73.08)
+    assertEquals(360 - 64.0, dp(east, PinMoveMath.zoomFor(4.0, 73.0, 4.0, 73.08, 360.0, 300.0)), 0.01)
+    // A map squeezed by the keyboard still shows both.
+    assertTrue(dp(north, PinMoveMath.zoomFor(4.0, 73.0, 4.08, 73.0, 360.0, 60.0)) < 60)
   }
 }

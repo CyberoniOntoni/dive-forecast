@@ -67,10 +67,14 @@ data class PinMoveUiState(
       return picked != null && (move == null || picked != move.to || (move.status == "pending" && note != move.note.orEmpty()))
     }
 
-  /** The state with the form as the server just answered it, the standing move's spot on the map. */
-  fun showing(form: ApiPinMove, done: String?): PinMoveUiState {
+  /**
+   * The state with the form as the server just answered it, the standing move's spot on the map. With [keepTyped] (the
+   * form only read again, as after signing in again), a spot or note not sent yet stays.
+   */
+  fun showing(form: ApiPinMove, done: String?, keepTyped: Boolean = false): PinMoveUiState {
     val next = copy(loading = false, busy = false, form = form, error = null, done = done)
     val move = next.standing
+    if (keepTyped && (dirty || (standing == null && note.isNotBlank()))) return next.copy(picked = picked ?: move?.to)
     return next.copy(picked = move?.to, note = move?.takeIf { it.status == "pending" }?.note.orEmpty())
   }
 }
@@ -100,7 +104,7 @@ class PinMoveViewModel(
     _state.update { it.copy(loading = true, error = null) }
     viewModelScope.launch {
       try {
-        show(account.pinMove(siteId), done = null)
+        show(account.pinMove(siteId), done = null, keepTyped = true)
       } catch (_: SignedOutException) {
         _state.update { it.copy(loading = false) }
       } catch (e: ApiException) {
@@ -158,11 +162,11 @@ class PinMoveViewModel(
   fun acceptTerms() =
     act {
       account.acceptTerms()
-      show(account.pinMove(siteId), done = null)
+      show(account.pinMove(siteId), done = null, keepTyped = true)
     }
 
-  private fun show(form: ApiPinMove, done: String?) {
-    _state.update { it.showing(form, done) }
+  private fun show(form: ApiPinMove, done: String?, keepTyped: Boolean = false) {
+    _state.update { it.showing(form, done, keepTyped) }
   }
 
   private fun act(block: suspend () -> Unit) {

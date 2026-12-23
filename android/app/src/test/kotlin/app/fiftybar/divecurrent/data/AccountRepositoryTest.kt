@@ -314,4 +314,18 @@ class AccountRepositoryTest {
       saved = session
     }
   }
+
+  @Test
+  fun `an answer about the diver before does not land on the one signed in since`() = runTest {
+    account.sessions.set(Session("old.sig", "Manta", 9000))
+    server.dispatcher =
+      object : okhttp3.mockwebserver.Dispatcher() {
+        override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+          account.sessions.set(Session("new.sig", "Turtle", 9000))
+          return reply(200, """{"apiVersion":1,"id":"d1","nickname":"Manta","addedSiteIds":["a"]}""")
+        }
+      }
+    account.me()
+    assertEquals(Session("new.sig", "Turtle", 9000), account.sessions.current())
+  }
 }

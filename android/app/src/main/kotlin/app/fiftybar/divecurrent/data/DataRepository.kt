@@ -186,7 +186,7 @@ class DataRepository(
   suspend fun atlasTile(folder: String, file: String): String = loadText(Keys.atlas(folder, file)) { api.atlasTile(folder, file) }
 
   /** Whether the phone holds a copy under each key; for saving an area, so a static tile already kept is not fetched again. */
-  suspend fun hasCopy(key: String): Boolean = cache.get(key) != null
+  suspend fun hasCopy(key: String): Boolean = copyOf(key) != null
 
   /** Drops the copies under [keys]: an offline area removed. */
   suspend fun deleteCopies(keys: Collection<String>) {
@@ -215,7 +215,7 @@ class DataRepository(
 
   /** Network first, then the last copy, as [load], for a body kept as plain text. */
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
-    fetchOrCopy(key, fetch) { error -> cache.get(key)?.json ?: throw error }
+    fetchOrCopy(key, fetch) { error -> copyOf(key)?.json ?: throw error }
 
   private suspend fun <T> load(
     key: String,
@@ -269,8 +269,16 @@ class DataRepository(
       false
     }
 
+  /** The copy under [key], or null when there is none or a damaged cache file cannot give it: no copy, not a crash. */
+  private suspend fun copyOf(key: String): CachedBody? =
+    try {
+      cache.get(key)
+    } catch (_: SQLiteException) {
+      null
+    }
+
   private suspend fun <T> cached(key: String, serializer: KSerializer<T>, error: ApiException?): Loaded<T>? {
-    val body = cache.get(key) ?: return null
+    val body = copyOf(key) ?: return null
     val value =
       try {
         ApiJson.decodeFromString(serializer, body.json)

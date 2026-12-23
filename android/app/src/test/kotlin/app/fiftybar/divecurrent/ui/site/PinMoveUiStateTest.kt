@@ -44,4 +44,17 @@ class PinMoveUiStateTest {
     assertNull(picked.showing(answer("approved"), "Saved.").picked)
     assertNull(picked.showing(answer("rejected"), null).picked)
   }
+
+  @Test
+  fun readingTheFormAgainKeepsWhatIsNotSentYet() {
+    val fresh = ApiPinMove(siteId = "s", pin = pin, canAsk = true)
+    // Signed in again after the sign-in ran out on Send.
+    val back = picked.showing(fresh, null, keepTyped = true)
+    assertEquals(spot, back.picked)
+    assertEquals("GPS", back.note)
+    // A note typed before any spot stays too.
+    assertEquals("GPS", picked.copy(picked = null).showing(fresh, null, keepTyped = true).note)
+    // Nothing typed: the standing move's own spot shows.
+    assertEquals(spot, PinMoveUiState().showing(answer("pending", note = "GPS"), null, keepTyped = true).picked)
+  }
 }

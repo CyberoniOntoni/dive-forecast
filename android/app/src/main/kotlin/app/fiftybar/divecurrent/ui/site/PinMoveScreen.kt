@@ -137,6 +137,7 @@ fun PinMoveScreen(siteId: String, siteName: String, onBack: () -> Unit, onSignIn
     PinPickMap(
       pin = form.pin,
       picked = state.picked,
+      answer = form,
       onPick = viewModel::pick,
       label = "Satellite map of $siteName. Tap where the site really is.",
       modifier = Modifier.fillMaxWidth().weight(1f),
