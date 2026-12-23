@@ -5,7 +5,7 @@
 {"id":"gap:671807083:-0.6661,73.1942","widthM":945,"widthFrom":"gap"},
 {"id":"gap:671807029:5.4391,73.6153","widthM":717,"widthFrom":"gap"},
 {"id":"gap:671807029:5.4633,73.5707","widthM":805,"widthFrom":"gap","depthM":16,"depthFrom":"dive"},
-{"id":"gap:671807029:5.4947,73.5247","widthM":840,"widthFrom":"atlas","depthM":30,"depthFrom":"published"},
+{"id":"gap:671807029:5.4947,73.5247","widthM":700,"widthFrom":"published","depthM":30,"depthFrom":"published"},
 {"id":"gap:671807029:5.4993,73.5171","widthM":518,"widthFrom":"gap"},
 {"id":"gap:671807029:5.5108,73.5097","widthM":857,"widthFrom":"gap","depthM":22,"depthFrom":"dive"},
 {"id":"gap:671807029:5.4839,73.3969","widthM":460,"widthFrom":"atlas","depthM":30,"depthFrom":"dive"},

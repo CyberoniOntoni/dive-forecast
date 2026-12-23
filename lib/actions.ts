@@ -7,7 +7,7 @@ import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
 import { flowKey } from "./channels";
-import { flowLeadOf, followNote, followTarget, siteNoteFor } from "./site-type";
+import { followNote, followTarget, siteNoteFor } from "./site-type";
 import { forecastAtReport } from "./forecast-log";
 import { alongHeadingFor, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
@@ -56,6 +56,7 @@ import {
   forecastReportsForSite,
   saveRating,
   saveReviewText,
+  reportPlaceOf,
 } from "./store";
 import {
   STRENGTHS,
@@ -441,7 +442,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
       direction: direction as Direction,
       strength: strength as Strength,
     });
-    return { success: true, error: null, award: reportAwards(countedReports(readStore()), flowLeadOf(readCatalog().sites)).get(report.id) ?? null };
+    return { success: true, error: null, award: reportAwards(countedReports(readStore()), reportPlaceOf()).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
     return { success: false, error };

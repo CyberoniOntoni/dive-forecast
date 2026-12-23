@@ -12,8 +12,8 @@ import { GAP_SITE_KM, kmBetween } from "./gap-distance";
 import { crossesRim, followTarget } from "./site-type";
 import type { Site } from "./types";
 
-/** Where a channel's width comes from: the gap as traced, or the Atlas width measured across it at a pin. */
-export type ChannelWidthFrom = "gap" | "atlas";
+/** Where a channel's width comes from: a published section, the gap as traced, or the Atlas width measured across it at a pin. */
+export type ChannelWidthFrom = "published" | "gap" | "atlas";
 /** Where its depth comes from: a published mean or typical depth, the bathymetry grid, or how deep it is dived. */
 export type ChannelDepthFrom = "published" | "grid" | "dive";
 

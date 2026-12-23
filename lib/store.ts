@@ -243,6 +243,24 @@ export function forecastReportsForFlow(site: Site, sites: readonly Site[]): Repo
 }
 
 /**
+ * The place each site's reports are for, as points count it: sites that show one forecast (flowKey) are one place, as
+ * they are to forecastReportsForFlow. Each site is keyed once, when first asked.
+ */
+export function reportPlaceOf(): (siteId: string) => string {
+  const sites = readCatalog().sites;
+  const byId = new Map(listMergedSites().map((site) => [site.id, site]));
+  const places = new Map<string, string>();
+  return (siteId) => {
+    let place = places.get(siteId);
+    if (place === undefined) {
+      const site = byId.get(siteId);
+      places.set(siteId, (place = site ? flowKey(site, sites) : siteId));
+    }
+    return place;
+  };
+}
+
+/**
  * forecastReportsForFlow for a whole list of sites, in its order: only the sites with a counted report are keyed
  * beside the list's own, once each, so the map can ask for every site's on each load.
  */

@@ -55,8 +55,8 @@ function filedMs(report: Report): number {
 
 /**
  * Every report's award, in the order they were filed. Reports without a diver earn nothing and are left out.
- * `placeOf` names the place a report is for: a pin that shows a channel's forecast is that channel (flowLeadOf in
- * lib/site-type.ts), so one dive reported at both pins earns once and the second pin is no pathfinder.
+ * `placeOf` names the place a report is for: the dive sites that show one forecast are one place (reportPlaceOf in
+ * lib/store.ts), so one dive reported at two of them earns once and the second is no pathfinder.
  */
 export function reportAwards(reports: readonly Report[], placeOf: (siteId: string) => string = (siteId) => siteId): Map<string, ReportAward> {
   const ordered = [...reports]
@@ -136,8 +136,9 @@ export function diverStats(
   nowMs: number = Date.now(),
   ratings: readonly Rating[] = [],
   siteEdits: readonly SiteEdit[] = [],
+  /** The place each report is for (reportPlaceOf in lib/store.ts); by default only follower pins join their channel. */
+  placeOf: (siteId: string) => string = flowLeadOf(sites),
 ): DiverStats[] {
-  const placeOf = flowLeadOf(sites);
   const awards = reportAwards(reports, placeOf);
   const rated = countedRatings(ratings);
   // A ban takes back a diver's live text; revisions of theirs others wrote over stay standing but earn nothing.
@@ -168,9 +169,9 @@ export function diverStats(
         mine.filter((item) => item.report.time.slice(0, 7) === month).reduce((sum, item) => sum + item.award.points, 0) +
         myRatings.filter((item) => item.day.slice(0, 7) === month).length * POINTS.rating +
         myEdits.filter((item) => item.day.slice(0, 7) === month).length * POINTS.edit;
-      // A channel and the pins that show its forecast are one site here too, as the rules say.
+      // Pins that show one forecast are one site here too, as the rules say.
       const siteIds = new Set(counted.map((report) => placeOf(report.siteId)));
-      const atollIds = new Set([...siteIds].map((id) => atollOf.get(id)).filter((id): id is string => id != null));
+      const atollIds = new Set(counted.map((report) => atollOf.get(report.siteId)).filter((id): id is string => id != null));
       const bestStreak = longestDayRun(counted.map((report) => report.time.slice(0, 10)));
       const fresh = mine.filter((item) => item.award.reasons.includes("fresh")).length;
       const scout = sites.some(

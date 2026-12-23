@@ -2,7 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readCatalog, readStore, saveRating, setStoreDir, setStorePath } from "./store";
+import { addReport, addUserSite, findSite, forecastReportsForFlow, forecastReportsForFlows, listMergedSites, mutateStore, readCatalog, readStore, reportPlaceOf, saveRating, setStoreDir, setStorePath } from "./store";
+import { diverStats, reportAwards } from "./points";
 import { UNSEEDED_ATOLL_ID, type Report, type Site } from "./types";
 
 // The store under test lives in a fresh temp dir per test, never in data/ (CLAUDE.md § Tests layout).
@@ -78,6 +79,28 @@ describe("forecastReportsForFlow", () => {
     const list = [thila, inGap("furana-north"), inGap("furana-south"), findSite("app-pin")!];
     const taught = forecastReportsForFlows(list, catalog.sites).map((own) => own.map((report) => report.id).sort());
     expect(taught).toEqual([["a", "b", "d"], ["a", "b", "d"], ["c"], ["a", "b", "d"]]);
+  });
+});
+
+describe("reportPlaceOf", () => {
+  it("counts the dive sites in one reef opening as one place, so a dive at two of them earns once", () => {
+    const placeOf = reportPlaceOf();
+    expect(placeOf("lankan-caves")).toBe(placeOf("furana-north"));
+    expect(placeOf("lankan-caves")).not.toBe(placeOf("furana-south"));
+    expect(placeOf("gone")).toBe("gone");
+    const report = (id: string, siteId: string, time: string, userId = "a"): Report => ({ id, siteId, time, direction: "incoming", strength: "mild", userId });
+    const reports = [
+      report("1", "lankan-caves", "2026-12-01T09:00"),
+      report("2", "furana-north", "2026-12-01T10:00"),
+      report("3", "furana-north", "2026-12-02T10:00", "b"),
+    ];
+    const awards = reportAwards(reports, placeOf);
+    expect(awards.get("2")).toMatchObject({ points: 0, uncounted: "same-dive" });
+    expect(awards.get("3")?.reasons).toEqual(["report"]);
+    // The atoll still counts: a place is a reef opening's id, which no site has.
+    const user = { id: "a", email: "a@x.co", nickname: "Ann", createdAt: "" };
+    const [ann] = diverStats(reports, [user], readCatalog().sites, Date.parse("2026-12-15T00:00:00Z"), [], [], placeOf);
+    expect(ann).toMatchObject({ reports: 1, sites: 1, atolls: 1 });
   });
 });
 

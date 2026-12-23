@@ -17,7 +17,8 @@ import type { Site } from "../lib/types";
  *   npm run channels -- [grid.nc]        prints the table
  *   npm run channels -- --write [grid.nc]
  *
- * Width: the gap as traced, reef edge to reef edge. An Atlas width checked by eye at a pin in it is taken instead where
+ * Width: a published width that comes with a published mean or typical depth, the two being one section; else the gap
+ * as traced, reef edge to reef edge. An Atlas width checked by eye at a pin in it is taken instead where
  * the two are more than WIDTH_MISMATCH apart, unless the gap was traced by hand.
  *
  * Depth, the first there is:
@@ -115,7 +116,19 @@ function apart(a: number, b: number): boolean {
   return Math.abs(a - b) / b > WIDTH_MISMATCH;
 }
 
+/** The deepest section published at a site in the channel with a mean or typical depth, width and depth together. */
+function publishedSection(sites: readonly Site[]): { widthM?: number; depthM: number } | null {
+  const found = sites.flatMap((site) =>
+    site.channelDepthM && site.channelDepthKind && HYDRAULIC_DEPTH_KINDS.includes(site.channelDepthKind)
+      ? [{ widthM: site.channelWidthM, depthM: site.channelDepthM }]
+      : [],
+  );
+  return found.length > 0 ? found.reduce((a, b) => (b.depthM > a.depthM ? b : a)) : null;
+}
+
 function widthOf(channel: Channel, sites: readonly Site[], handTraced: boolean): Pick<Channel, "widthM" | "widthFrom"> {
+  const published = publishedSection(sites);
+  if (published?.widthM) return { widthM: published.widthM, widthFrom: "published" };
   const gap = Math.round(channel.gapWidthM);
   const checked = sites.flatMap((site) => (site.atlasWidthConfidence === "checked" && site.atlasWidthM ? [site.atlasWidthM] : []));
   const atlas = checked.length > 0 ? Math.min(...checked) : null;
@@ -123,10 +136,8 @@ function widthOf(channel: Channel, sites: readonly Site[], handTraced: boolean):
 }
 
 function depthOf(widthM: number, sites: readonly Site[], section: Section | undefined): Pick<Channel, "depthM" | "depthFrom"> {
-  const published = sites.flatMap((site) =>
-    site.channelDepthM && site.channelDepthKind && HYDRAULIC_DEPTH_KINDS.includes(site.channelDepthKind) ? [site.channelDepthM] : [],
-  );
-  if (published.length > 0) return { depthM: Math.max(...published), depthFrom: "published" };
+  const published = publishedSection(sites);
+  if (published) return { depthM: published.depthM, depthFrom: "published" };
   const dives = sites.flatMap((site) => (site.diveMaxM ? [site.diveMaxM] : []));
   const dived = dives.length > 0 ? Math.max(...dives) : 0;
   const { widthM: gridWidth, meanM, maxM } = section ?? {};
