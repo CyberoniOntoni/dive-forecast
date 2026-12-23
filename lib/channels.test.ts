@@ -153,6 +153,19 @@ describe("the forecast of a channel", () => {
     expect(await fallback(north)).toEqual(await fallback(south));
   });
 
+  it("is pushed on the outline's normal at a traced axis on the fallback ocean point too (Fiyoaree)", async () => {
+    // A steady current toward 100°: across the 5° axis it would push out, on the 35° normal it pushes in.
+    const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.4, currentDirectionDeg: 100 }));
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours, fetchedAt: Date.now(), stale: false, fromFallback: true });
+    const atoll = atolls.find((item) => item.id === "gaafu-dhaalu")!;
+    const channel = readChannels().find((item) => item.lat === 0.2155 && item.inwardDeg === 5)!;
+    const shown = await loadSite(channelSite(channel, atoll.id), sites, atoll, []);
+    expect(shown.hours!.length).toBeGreaterThan(0);
+    expect(shown.hours!.every((hour) => hour.direction === "incoming")).toBe(true);
+    const opening = (await lagoonSources(atoll, sites, {})).find((source) => source.siteId === channel.id)!;
+    expect([...opening.flow.values()].every((flow) => flow > 0)).toBe(true);
+  });
+
   it("keeps a curved channel's outgoing heading, told at its pin (HP Reef)", async () => {
     const hp = site("hp-reef");
     expect(hp.outgoingBearingDeg).toBeDefined();
