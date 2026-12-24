@@ -55,7 +55,6 @@ import {
   countedReports,
   visibleReportsForSite,
   forecastReportsForFlow,
-  forecastReportsForSite,
   saveRating,
   saveReviewText,
   reportPlaceOf,
@@ -83,6 +82,8 @@ export type ReportActionState = {
   error: string | null;
   /** What the saved report earned (lib/points.ts). */
   award?: ReportAward | null;
+  /** The same report was saved before: a retry of one whose answer was lost on the way back. */
+  already?: boolean;
 };
 
 export async function listSites(): Promise<Site[]> {
@@ -422,7 +423,7 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  requireNotDuplicate(site.id, session.userId, time, body.direction as Direction, body.strength as Strength);
+  requireNotDuplicate(readStore(), site.id, session.userId, time, body.direction as Direction, body.strength as Strength);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -450,6 +451,8 @@ export async function addReport(input: unknown): Promise<Report> {
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
+    // Again: a retry can come in while the first send is still reading the tide above.
+    requireNotDuplicate(store, site.id, session.userId, time, report.direction, report.strength);
     requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
     store.reports.push(report);
     return report;
@@ -471,6 +474,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
     return { success: true, error: null, award: reportAwards(countedReports(readStore()), reportPlaceOf()).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
+    if (error === ALREADY_SAVED) return { success: true, error: null, already: true };
     return { success: false, error };
   }
 }
@@ -759,17 +763,31 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
   }
 }
 
+const ALREADY_SAVED = "This report is already saved.";
+
 /**
  * The same diver sending the same report again: a double tap, or a retry, hours later in port, of one whose answer was
  * lost on the way back. Another diver's identical report is a second diver on the same dive, which is what the forecast
  * most wants to hear.
  */
-function requireNotDuplicate(siteId: string, userId: string, time: string, direction: Direction, strength: Strength): void {
+function requireNotDuplicate(
+  store: Parameters<typeof countedReports>[0],
+  siteId: string,
+  userId: string,
+  time: string,
+  direction: Direction,
+  strength: Strength,
+): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
-  const repeat = forecastReportsForSite(siteId).some(
-    (report) => report.userId === userId && report.time === time && report.direction === direction && report.strength === strength,
+  const repeat = countedReports(store).some(
+    (report) =>
+      report.siteId === siteId &&
+      report.userId === userId &&
+      report.time === time &&
+      report.direction === direction &&
+      report.strength === strength,
   );
-  if (repeat) throw new Error("This report is already saved.");
+  if (repeat) throw new Error(ALREADY_SAVED);
 }
 
 /**

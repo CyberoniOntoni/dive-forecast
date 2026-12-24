@@ -706,6 +706,20 @@ describe("addReport guards", () => {
     await expect(addReport({ ...report, strength: "strong" })).resolves.toBeTruthy();
   });
 
+  it("saves a report once when its retry comes in while the first send is still being worked out", async () => {
+    const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
+    const sends = await Promise.allSettled([addReport(report), addReport(report)]);
+    expect(sends.map((send) => send.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(readStore().reports.filter((item) => item.siteId === "banana-reef")).toHaveLength(1);
+  });
+
+  it("tells the form a retried report is saved, not failed", async () => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" })) form.append(name, value);
+    expect((await addReportAction("banana-reef", form)).success).toBe(true);
+    expect(await addReportAction("banana-reef", form)).toEqual({ success: true, error: null, already: true });
+  });
+
   it("takes another diver's identical report of the same dive", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
     await addReport(report);

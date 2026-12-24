@@ -88,8 +88,10 @@ export function ReportForm({
   const time = other ? otherTime : (settled ?? hourNow);
   // An hour settled on moves down the quick choices as the clock goes, then on to the date and time field.
   const choice: TimeChoice = other ? "other" : (QUICK_HOURS.find((hours) => wallHoursBefore(hourNow, hours) === time.slice(0, 16)) ?? "other");
-  // After a save the button stays off until something changes, so one dive is not filed twice.
-  const [saved, setSaved] = useState(false);
+  // The hour it was at the last save, until something changes. The buttons stay off for that hour, so one dive is not
+  // filed twice; the next hour, on a page left open, is another dive's.
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const justSaved = savedAt === hourNow;
   const viewer = useSyncExternalStore(noSubscription, viewerOffset, noViewerOnServer);
   const theirs = viewer == null || !time ? null : viewerClock(time, zone, viewer);
   // The forecast for the chosen hour, for the one-tap "as forecast" report. Only whole hours match.
@@ -119,7 +121,7 @@ export function ReportForm({
         return { success: false, error: callError(caught, "Could not send that report. Your answers are still here: try again once you have a connection.") };
       }
       if (next.success) {
-        setSaved(true);
+        setSavedAt(hourNow);
         formRef.current?.reset();
         setOther(false);
         setSettled(null);
@@ -190,7 +192,7 @@ export function ReportForm({
           startTransition(() => formAction(answers));
         }}
         onChange={() => {
-          setSaved(false);
+          setSavedAt(null);
           setSettled((hour) => hour ?? hourNow);
         }}
         className="flex min-w-0 flex-col gap-4"
@@ -261,7 +263,7 @@ export function ReportForm({
           <button
             type="button"
             onClick={reportAsForecast}
-            disabled={pending || saved}
+            disabled={pending || justSaved}
             className="min-h-11 w-full rounded-xl border border-incoming/60 bg-incoming/10 px-4 text-center text-sm font-semibold text-foam hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming disabled:opacity-50"
           >
             As forecast: {directionWord(shown.direction)}, {strengthLabel(shown.strength)}
@@ -313,9 +315,9 @@ export function ReportForm({
             {state.error}
           </p>
         ) : null}
-        {state.success && saved ? (
+        {state.success && savedAt != null ? (
           <p role="status" className="text-sm text-foam">
-            Report added. {state.award ? awardLine(state.award) : null}{" "}
+            {state.already ? "That report was already saved." : "Report added."} {state.award ? awardLine(state.award) : null}{" "}
             <Link href="/account" className="inline-link">
               Your points
             </Link>
@@ -323,7 +325,7 @@ export function ReportForm({
         ) : null}
         <button
           type="submit"
-          disabled={pending || saved}
+          disabled={pending || justSaved}
           className="button-primary w-full sm:w-auto"
         >
           {pending ? "Adding…" : "Add report"}
