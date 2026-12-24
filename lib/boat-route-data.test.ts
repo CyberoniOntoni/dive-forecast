@@ -107,4 +107,19 @@ describe("boat route on the real reefs", () => {
     expect(joined).toBeGreaterThan(0);
     expect(lhaviyani.points[joined - 1][1]).toBeGreaterThan(73.6597);
   });
+
+  it("goes straight at an end in or beside a traced cut where that is clear", () => {
+    const sites = readCatalog().sites;
+    // Across the Goidhoo cut, right beside it, and in from the sea to a boat just inside the Hulhumeedhoo cut.
+    for (const [from, to] of [
+      [[4.87974, 72.99417], [4.87947, 72.99576]],
+      [[4.87953, 72.99399], [4.87915, 72.99416]],
+      [[-0.5752, 73.21185], [-0.57915, 73.22091]],
+    ]) {
+      for (const [a, b] of [[from, to], [to, from]]) {
+        const { lengthKm, directKm } = planLeg({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, sites);
+        expect(lengthKm).toBeLessThan(directKm * 1.35);
+      }
+    }
+  });
 });

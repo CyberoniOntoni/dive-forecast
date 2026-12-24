@@ -134,6 +134,10 @@ const CUT_WAY = 8;
 const CUT_RUN_CELLS = 3;
 /** How far, in cells, an end shut off from a cut's line by land looks for water of its own. */
 const BERTH_CELLS = 3;
+/** The stretch at an end of a route by a cut that may be drawn straight: its longest, the least it saves, the step it is checked at. */
+const STRAIGHT_REACH_KM = 1;
+const STRAIGHT_SAVES_M = 30;
+const STRAIGHT_STEP_M = 5;
 
 /**
  * False for a step off an end's opened way, or a traced cut, out of a cell that holds land: with a narrow island or a harbour wall wholly
@@ -212,12 +216,13 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   const points = routePoints(grid, cells, start, goal, shapes.gaps, islands);
   if (start !== from) points.unshift([from.lat, from.lon]);
   if (goal !== to) points.push([to.lat, to.lon]);
+  const straight = cells.some((cell) => grid.cutOf.has(cell)) ? straightEnds(grid, points, shapes) : points;
   return {
-    points,
+    points: straight,
     gaps: gapsOnPath(grid, cells, shapes.gaps),
     costKm: cost * grid.cellKm,
     reefM: sum(onReef),
-    crossesReef: left >= 0 && sum(onReef.slice(left, back)) >= REEF_CROSSED_M,
+    crossesReef: (straight === points || straight.length > 2) && left >= 0 && sum(onReef.slice(left, back)) >= REEF_CROSSED_M,
   };
 }
 
@@ -967,6 +972,46 @@ const samePoint = (a: readonly [number, number], b: readonly [number, number]) =
 type LineFoot = { along: number; point: [number, number] };
 
 /** The stretch of a line from one point on it to another, in that direction. */
+/**
+ * A route by a cut, with the stretch at either end drawn straight where that is clear and saves at least STRAIGHT_SAVES_M.
+ * The grid knows the reef and land beside a cut by the cell only, and goes round what the straight leg does not touch.
+ */
+function straightEnds(grid: Grid, points: [number, number][], shapes: RouteShapes): [number, number][] {
+  const lines = shapes.gaps.filter((gap) => gap.line);
+  const clear = (a: [number, number], b: [number, number]) => {
+    const middle = { lat: (a[0] + b[0]) / 2, lon: (a[1] + b[1]) / 2 };
+    const km = distanceKm({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] });
+    const near = (rings: readonly RimRing[]) => ringsWithin(grid, middle, km / 2, rings).length > 0;
+    if (landShare({ lat: a[0], lon: a[1] }, b, ringsWithin(grid, middle, km / 2, shapes.islands ?? []), SHORE_STEP_M) > 0) return false;
+    const reefs = [...shapes.blockers.map(({ rings }) => rings), ...(shapes.reefs ?? [])].filter((rings) => near(rings.slice(0, 1)));
+    const steps = Math.ceil((km * 1000) / STRAIGHT_STEP_M);
+    for (let step = 0; step <= steps; step += 1) {
+      const at: [number, number] = [a[0] + ((b[0] - a[0]) * step) / steps, a[1] + ((b[1] - a[1]) * step) / steps];
+      const onRim = (grid.flags[cellAt(grid, { lat: at[0], lon: at[1] })] & RIM) !== 0;
+      const onReef = reefs.some(([ring, ...pools]) => pointInRing(at[0], at[1], ring) && !pools.some((pool) => pointInRing(at[0], at[1], pool)));
+      if (!onRim && !onReef) continue;
+      const inCut = lines.some(({ line, widthM }) => {
+        const [lat, lon] = footOnLine(line!, at).point;
+        return distanceKm({ lat: at[0], lon: at[1] }, { lat, lon }) * 1000 <= widthM / 2;
+      });
+      if (!inCut) return false;
+    }
+    return true;
+  };
+  const fromStart = (way: [number, number][]) => {
+    for (let index = way.length - 1; index > 1; index -= 1) {
+      const directKm = polylineKm([way[0], way[index]]);
+      if (directKm > STRAIGHT_REACH_KM || (polylineKm(way.slice(0, index + 1)) - directKm) * 1000 < STRAIGHT_SAVES_M) continue;
+      if (clear(way[0], way[index])) return [way[0], ...way.slice(index)];
+    }
+    return way;
+  };
+  const first = fromStart(points);
+  const back = [...first].reverse();
+  const second = fromStart(back);
+  return second === back ? first : [...second].reverse();
+}
+
 function lineBetween(line: NonNullable<RouteGap["line"]>, a: LineFoot, b: LineFoot): [number, number][] {
   const forward = a.along <= b.along;
   const [low, high] = forward ? [a, b] : [b, a];
