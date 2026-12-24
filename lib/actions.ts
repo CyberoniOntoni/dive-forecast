@@ -177,7 +177,7 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     try {
       saved = await addSitePhotoRecord(siteId, photo, MAX_PHOTOS_PER_SITE);
     } finally {
-      if (!saved) await deletePhotoBytes(siteId, photo.id);
+      if (!saved) await dropUnlessKept(siteId, photo.id, () => readStore().sites.find((item) => item.id === siteId)?.photos);
     }
     if (!saved) {
       // Refused either because the site filled up meanwhile or because it is no longer this diver's (account deleted).
@@ -190,6 +190,24 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     rethrowIfNextError(error);
     return { ok: false, error: error instanceof Error && error.message ? error.message : "Could not save the photo." };
   }
+}
+
+function sentReviewPhotos(siteId: string, userId: string): SitePhoto[] | undefined {
+  return ratingsForSite(siteId, userId).find((rating) => rating.userId === userId)?.photos;
+}
+
+/**
+ * Deletes a photo whose record was not saved, unless another send of the same photo saved it meanwhile (a retry while the
+ * first was still under way). When that cannot be read the bytes stay: nothing links to them.
+ */
+async function dropUnlessKept(siteId: string, photoId: string, recorded: () => readonly SitePhoto[] | undefined): Promise<void> {
+  try {
+    await ready();
+    if (recorded()?.some((photo) => photo.id === photoId)) return;
+  } catch {
+    return;
+  }
+  await deletePhotoBytes(siteId, photoId);
 }
 
 /** The nickname of the diver who added a site, or null. */
@@ -331,9 +349,7 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     requireSiteId(siteId);
     if (!findSite(siteId)) return { ok: false, error: "Unknown site." };
     const id = await newPhotoId(siteId, session.userId, formData.get("key"));
-    const sent = ratingsForSite(siteId, session.userId)
-      .find((rating) => rating.userId === session.userId)
-      ?.photos?.find((photo) => photo.id === id);
+    const sent = sentReviewPhotos(siteId, session.userId)?.find((photo) => photo.id === id);
     if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     const file = formData.get("photo");
     if (!(file instanceof Blob) || file.size === 0) return { ok: false, error: "Pick a photo." };
@@ -347,7 +363,7 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     try {
       problem = await addReviewPhotoRecord(siteId, session.userId, photo, MAX_PHOTOS_PER_SITE, REVIEW_PHOTOS_PER_DAY);
     } finally {
-      if (problem) await deletePhotoBytes(siteId, photo.id);
+      if (problem) await dropUnlessKept(siteId, photo.id, () => sentReviewPhotos(siteId, session.userId));
     }
     if (problem === "not-rated") return { ok: false, error: "Rate the site first, then add your photos." };
     if (problem === "full") return { ok: false, error: `A review can have at most ${MAX_PHOTOS_PER_SITE} photos.` };
@@ -406,7 +422,7 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  requireNotDuplicate(site.id, session.userId, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
+  requireNotDuplicate(site.id, session.userId, time, body.direction as Direction, body.strength as Strength);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -713,7 +729,6 @@ function requireLongitude(lon: unknown): number {
 /** A dive more than an hour ahead of the site's clock is almost always a time entered in the diver's own zone. */
 const AHEAD_LIMIT_MS = 60 * 60 * 1000;
 /** An identical report filed again within this window is a double submission, not a second diver. */
-const DUPLICATE_WINDOW_MS = 30 * 60 * 1000;
 
 /** How long after a dive it can still be reported. Older ones would only train the forecast on a memory. */
 const REPORT_MAX_AGE_DAYS = 14;
@@ -745,17 +760,15 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
 }
 
 /**
- * The same diver sending the same report again within DUPLICATE_WINDOW_MS (a double tap). Another diver's identical
- * report is a second diver on the same dive, which is what the forecast most wants to hear.
+ * The same diver sending the same report again: a double tap, or a retry, hours later in port, of one whose answer was
+ * lost on the way back. Another diver's identical report is a second diver on the same dive, which is what the forecast
+ * most wants to hear.
  */
-function requireNotDuplicate(siteId: string, userId: string, time: string, direction: Direction, strength: Strength, nowMs: number): void {
+function requireNotDuplicate(siteId: string, userId: string, time: string, direction: Direction, strength: Strength): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
-  const repeat = forecastReportsForSite(siteId).some((report) => {
-    if (report.userId !== userId) return false;
-    if (report.time !== time || report.direction !== direction || report.strength !== strength) return false;
-    const filed = report.filedAt ? Date.parse(report.filedAt) : Number.NaN;
-    return Number.isFinite(filed) && nowMs - filed < DUPLICATE_WINDOW_MS;
-  });
+  const repeat = forecastReportsForSite(siteId).some(
+    (report) => report.userId === userId && report.time === time && report.direction === direction && report.strength === strength,
+  );
   if (repeat) throw new Error("This report is already saved.");
 }
 

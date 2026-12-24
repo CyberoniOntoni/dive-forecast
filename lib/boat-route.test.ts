@@ -90,6 +90,19 @@ describe("planRoute", () => {
     expect(route.routed).toBe(true);
   });
 
+  it("joins two ends in one small closed lagoon inside it", () => {
+    // An island with a ring of reef closing a pool 1.1 km across on its west side; the pin is against the island's shore.
+    const island = box(4.005, 73.421, 4.025, 73.424);
+    const reef: RimRing = [
+      [4.008, 73.4209], [4.008, 73.409], [4.022, 73.409], [4.022, 73.4209], [4.02, 73.4209], [4.02, 73.411], [4.01, 73.411],
+      [4.01, 73.4209], [4.008, 73.4209],
+    ];
+    const route = planRoute({ lat: 4.015, lon: 73.4165 }, { lat: 4.015, lon: 73.4209 }, { ...NONE, islands: [island], blockers: [reef] });
+    expect(route.routed).toBe(true);
+    expect(crosses(route.points, island)).toBe(false);
+    expect(route.lengthKm).toBeLessThan(0.8);
+  });
+
   it("gives no route to a spot far inland", () => {
     const island = box(4.01, 73.41, 4.03, 73.43);
     const route = planRoute({ lat: 4.02, lon: 73.40 }, { lat: 4.02, lon: 73.42 }, { ...NONE, islands: [island] });

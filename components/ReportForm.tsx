@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { compassWord, onCompass, routeDirectionLegend, strengthLabel } from "@/lib/nowcast-glance";
 import { addReportAction, type ReportActionState } from "@/lib/actions";
+import { callError } from "@/lib/action-call";
 import { awardLine } from "@/lib/points-rules";
 import { signInHref } from "@/lib/sign-in";
 import { MALDIVES_TIME, viewerClock, wallHoursBefore, zoneLabel, type SiteTimeZone } from "@/lib/site-time";
@@ -51,6 +52,7 @@ export function ReportForm({
   alongHeadingDeg = null,
   zone = MALDIVES_TIME,
   defaultTime,
+  renderedWall,
   diveTime,
   nickname,
   forecast = [],
@@ -63,6 +65,8 @@ export function ReportForm({
   zone?: SiteTimeZone;
   /** The site's current hour when the page was made, "YYYY-MM-DDTHH:00"; the phone's clock takes over from there. */
   defaultTime?: string;
+  /** The Maldives time when the page was made, to the minute: tells a phone set to the wrong time (useWallHour). */
+  renderedWall?: string;
   /** A dive time to start on instead, "YYYY-MM-DDTHH:MM": a dive plan's "Report it" hands its dive over. */
   diveTime?: string;
   /**
@@ -76,7 +80,7 @@ export function ReportForm({
     : null;
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
-  const hourNow = useWallHour(zone, defaultTime ?? "");
+  const hourNow = useWallHour(zone, defaultTime ?? "", renderedWall);
   /** The hour the diver settled on: set when a quick choice or anything else in the form is touched, so the clock passing an hour never moves it. */
   const [settled, setSettled] = useState<string | null>(null);
   const [other, setOther] = useState(diveTime != null);
@@ -110,10 +114,9 @@ export function ReportForm({
       let next: ReportActionState;
       try {
         next = await addReportAction(siteId, formData);
-      } catch {
+      } catch (caught) {
         // No signal is common on a boat. The form stays filled in, on the hour it was sent for, however late the retry.
-        if (!other) setSettled(String(formData.get("time") ?? "") || null);
-        return { success: false, error: "Could not send that report. Your answers are still here: try again once you have a connection." };
+        return { success: false, error: callError(caught, "Could not send that report. Your answers are still here: try again once you have a connection.") };
       }
       if (next.success) {
         setSaved(true);
@@ -180,6 +183,8 @@ export function ReportForm({
         // React empties a form after its action, a failed one too. Sent by hand, it keeps the answers for another try.
         onSubmit={(event) => {
           event.preventDefault();
+          // "As forecast" on an untouched form settles the hour too, or a refused report would move on with the clock.
+          setSettled((hour) => hour ?? time);
           const answers = new FormData(event.currentTarget);
           startTransition(() => formAction(answers));
         }}

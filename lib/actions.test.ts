@@ -735,15 +735,15 @@ describe("addReport guards", () => {
     await expect(addReport({ ...dive, siteId: "kondey-kandu" })).rejects.toThrow("You already reported this dive at Coral Garden.");
   });
 
-  it("accepts the same report again once the double-submission window has passed", async () => {
+  it("takes the same report sent again hours later as a retry of one already saved", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T09:00", direction: "outgoing", strength: "mild" };
     await addReport(report);
-    // Age the saved report past the 30-minute window.
     const file = path.join(DATA_DIR, testFile);
     const stored = JSON.parse(fs.readFileSync(file, "utf8")) as { reports: { filedAt?: string }[] };
     for (const item of stored.reports) item.filedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     fs.writeFileSync(file, JSON.stringify(stored));
-    await expect(addReport(report)).resolves.toBeTruthy();
+    await expect(addReport(report)).rejects.toThrow("already saved");
+    await expect(addReport({ ...report, strength: "strong" })).resolves.toBeTruthy();
   });
 
   it("refuses a dive older than the reporting window, and a time not written the normal way", async () => {

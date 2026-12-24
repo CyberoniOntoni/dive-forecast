@@ -24,11 +24,33 @@ function onClock(check: () => void): () => void {
   };
 }
 
-/** The site's current hour, "YYYY-MM-DDTHH:00", kept current while the page stays open. `rendered` is the server's, used until the page is live. */
-export function useWallHour(zone: SiteTimeZone, rendered: string): string {
+/**
+ * How far the server's clock is ahead of this device's, for a phone set to the wrong time. A page kept in the browser and
+ * shown again carries an old server time, which can only make the server look behind, so the highest reading counts.
+ */
+let clockOffsetMs: number | null = null;
+/** Less than this is the page's time on the way, not a wrong clock. */
+const CLOCK_SLACK_MS = 5 * 60_000;
+
+function noteServerTime(renderedWall: string) {
+  const serverMs = Date.parse(`${renderedWall.slice(0, 16)}Z`) - MALDIVES_TIME.offsetMinutes * 60_000;
+  if (Number.isFinite(serverMs)) clockOffsetMs = Math.max(clockOffsetMs ?? -Infinity, serverMs - Date.now());
+}
+
+function nowMs(): number {
+  return Date.now() + (clockOffsetMs != null && Math.abs(clockOffsetMs) > CLOCK_SLACK_MS ? clockOffsetMs : 0);
+}
+
+/** The site's current hour, "YYYY-MM-DDTHH:00", kept current while the page stays open. `rendered` is the server's, used until the
+ * page is live; `renderedWall`, the server's Maldives time to the minute, shows whether this device's clock is right.
+ */
+export function useWallHour(zone: SiteTimeZone, rendered: string, renderedWall?: string): string {
+  useEffect(() => {
+    if (renderedWall) noteServerTime(renderedWall);
+  }, [renderedWall]);
   return useSyncExternalStore(
     onClock,
-    () => currentWallHour(zone),
+    () => currentWallHour(zone, nowMs()),
     () => rendered,
   );
 }
@@ -37,36 +59,47 @@ export function useWallHour(zone: SiteTimeZone, rendered: string): string {
  * Loads the page's data again when the hour it shows as now has passed, so a page left open does not call an old hour
  * "now". Asks for a small file first: with no signal, router.refresh falls back to a full page load, which would swap
  * the open page for the browser's offline screen. It also does a full load when a new version is out, which nothing here
- * can see coming, so once anything on the page was typed, ticked or picked the page is left as it is, and while `paused`
+ * can see coming, so while anything typed, ticked or picked is on it the page is left as it is, and while `paused`
  * (a boat trip under way).
  */
 export function useHourRefresh(renderedWall: string, paused = false) {
   const router = useRouter();
   const asked = useRef({ hour: "", times: 0, atMs: 0 });
-  const edited = useRef(false);
+  const edited = useRef(new Set<Element>());
   useEffect(() => {
     const onEdit = (event: Event) => {
       const field = event.target;
-      // The hour slider and the map's search hold nothing worth keeping.
+      if (!(field instanceof Element)) return;
+      // The hour slider, the map's search and its layer menu hold nothing worth keeping.
       if (field instanceof HTMLInputElement && (field.type === "range" || field.type === "search")) return;
-      edited.current = true;
+      if (field.closest(".leaflet-control")) return;
+      edited.current.add(field);
+    };
+    // A form emptied after its save holds nothing any more.
+    const onReset = (event: Event) => {
+      for (const field of edited.current) if (event.target instanceof Element && event.target.contains(field)) edited.current.delete(field);
     };
     document.addEventListener("input", onEdit);
     document.addEventListener("change", onEdit);
+    document.addEventListener("reset", onReset);
     return () => {
       document.removeEventListener("input", onEdit);
       document.removeEventListener("change", onEdit);
+      document.removeEventListener("reset", onReset);
     };
   }, []);
   useEffect(() => {
     if (paused) return;
+    noteServerTime(renderedWall);
     const shown = nearestHour(renderedWall);
+    /** Something typed, ticked or picked that a full page load would lose. A field no longer on the page was sent or dropped. */
+    const unsaved = () => [...edited.current].some((field) => field.isConnected);
     let live = true;
     let asking = false;
     const check = async () => {
-      if (asking || edited.current || document.visibilityState !== "visible") return;
+      if (asking || unsaved() || document.visibilityState !== "visible") return;
       if (document.activeElement?.closest("form, textarea")) return;
-      const now = nearestHour(new Date(Date.now() + MALDIVES_TIME.offsetMinutes * 60_000).toISOString());
+      const now = nearestHour(new Date(nowMs() + MALDIVES_TIME.offsetMinutes * 60_000).toISOString());
       if (now <= shown) return;
       const last = asked.current;
       const times = last.hour === now ? last.times : 0;
@@ -74,7 +107,7 @@ export function useHourRefresh(renderedWall: string, paused = false) {
       asking = true;
       try {
         await fetch("/icon.svg", { method: "HEAD", cache: "no-store" });
-        if (!live || edited.current) return;
+        if (!live || unsaved()) return;
         asked.current = { hour: now, times: times + 1, atMs: Date.now() };
         router.refresh();
       } catch {
