@@ -193,11 +193,13 @@ describe("API v1 plans", () => {
   });
 
   it("words each leg from the dive times it carries, not from a recount of the stops", () => {
-    const leg = { from: 1, fromTime: "09:00", toTime: "11:30", points: [[4.3, 73.5], [4.31, 73.51]] as [number, number][], lengthKm: 3.704, routed: true, minutes: 15 };
+    const leg = { from: 1, fromTime: "09:00", toTime: "11:30", points: [[4.3, 73.5], [4.31, 73.51]] as [number, number][], lengthKm: 3.704, routed: true, crossesReef: false, minutes: 15 };
     const body = apiPlanLegs("Kq7vHtmWpdNrcXfa", 0, [leg], 8);
     const words = legWords(leg, 8, "09:00", "11:30");
     expect(words.leaveBy).toMatch(/^Leave by \d\d:\d\d$/);
     expect(body.legs[0]).toMatchObject({ from: 1, ...words });
+    expect(words.note).toBeNull();
+    expect(legWords({ ...leg, crossesReef: true }, 8, "09:00", "11:30").note).toMatch(/^Crosses mapped reef/);
     expect(body.legs[0]).not.toHaveProperty("fromTime");
     // The plan page's day line: 3.704 km is 2.0 nm; 15 min shown as 15.
     expect(body.total).toBe("2.0 nm by boat · about 15 min at 8 kn");

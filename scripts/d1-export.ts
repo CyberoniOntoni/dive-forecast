@@ -11,10 +11,11 @@ import path from "path";
 import { STORE_TABLES, storeFromRows } from "../lib/store-d1";
 
 const out = path.resolve(process.argv[2] ?? path.join("data", "store.json"));
-const sql = STORE_TABLES.map((table) => `SELECT '${table}' AS list, rowid AS n, data FROM ${table}`).join(" UNION ALL ");
+// One statement per table: D1 refuses a UNION ALL over this many. Sent together, so they read one moment of the store.
+const sql = STORE_TABLES.map((table) => `SELECT '${table}' AS list, data FROM ${table} ORDER BY rowid`).join("; ");
 const raw = execFileSync(
   "npx",
-  ["wrangler", "d1", "execute", "dive-forecast", "--remote", "--json", "--command", `${sql} ORDER BY list, n`],
+  ["wrangler", "d1", "execute", "dive-forecast", "--remote", "--json", "--command", sql],
   { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 },
 );
 const rows = (JSON.parse(raw) as { results: { list: string; data: string }[] }[]).flatMap((part) => part.results);

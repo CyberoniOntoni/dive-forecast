@@ -101,6 +101,17 @@ describe("recent activity for moderators", () => {
     expect(down).toMatchObject({ summary: "Edit to About the site (approved, site taken down)", removable: null });
   });
 
+  it("tells a diver moving their own pin from a moderator's own move", () => {
+    const data = store();
+    const moved = (id: string, siteId: string, userId: string) => ({
+      id, siteId, userId, createdAt: "2026-11-22T00:00:00Z", status: "approved" as const, from: { lat: 4, lon: 73 }, to: { lat: 4.001, lon: 73 }, reviewerId: userId, reviewedAt: "2026-11-22T00:00:00Z",
+    });
+    data.pinMoves.push(moved("own", "pin", "bad"), moved("mod", "cat", "ann"));
+    const byKey = new Map(recentActivity(data, lookup, NOW, { kinds: ["edit"] }).map((item) => [item.key, item.summary]));
+    expect(byKey.get("pin:own")).toContain("(their own pin, moved at once)");
+    expect(byKey.get("pin:mod")).toContain("(approved (a moderator's own))");
+  });
+
   it("lists every kind from the last 30 days, newest first, and never an email", () => {
     const items = recentActivity(store(), lookup, NOW);
     expect(items.map((item) => item.key)).toEqual([

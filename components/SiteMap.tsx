@@ -18,6 +18,7 @@ import { getFlowField, getFlowShapes, getShelter, getShelterPoint, getShelterSha
 import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
+import { useHourRefresh } from "./useWallHour";
 import { addMapLayers } from "@/lib/map-layers";
 import type { ScreenBox } from "@/lib/place-names";
 import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
@@ -254,7 +255,7 @@ function frameOn(
  * the site's label as a permanent tooltip, so it reads at once even while the pin is still inside a cluster. A map
  * click clears it (through mountDiveMap's click handler). Returns the cleanup, which removes the ring.
  */
-function attachSpotlight(L: LeafletLib, map: LeafletMapType, item: SiteGlance): () => void {
+function attachSpotlight(L: LeafletLib, map: LeafletMapType, item: SiteGlance): Marker {
   const point = L.latLng(item.site.lat, item.site.lon);
   const ring = L.marker(point, {
     icon: L.divIcon({ className: "dive-spotlight", html: "<span></span>", iconSize: [52, 52], iconAnchor: [26, 26] }),
@@ -265,9 +266,7 @@ function attachSpotlight(L: LeafletLib, map: LeafletMapType, item: SiteGlance): 
     .bindTooltip(escapeHtml(withAge(item.glance.spoken, item.age)), { permanent: true, direction: "top", offset: [0, -26] })
     .addTo(map);
   frameOn(map, L.latLngBounds(point, point), spotlightZoom(map.getZoom()), true);
-  return () => {
-    ring.remove();
-  };
+  return ring;
 }
 
 /** The whole archipelago, for a first visit when no sites are loaded (else the map opens on FIRST_VIEW). */
@@ -427,8 +426,8 @@ const LeafletMap = dynamic(
       onNavPoint,
     }: MapProps) {
       const onSpotlightClearRef = useRef(onSpotlightClear);
-      // Set while the spotlight ring is on the map, so a map click knows to clear it.
-      const spotlightUpRef = useRef(false);
+      // The spotlight ring while it is on the map: a map click clears it, a new forecast rewrites its label.
+      const spotlightRef = useRef<Marker | null>(null);
       const containerRef = useRef<HTMLDivElement>(null);
       const mapRef = useRef<LeafletMapType | null>(null);
       const pinsRef = useRef<MarkerClusterGroup | null>(null);
@@ -436,6 +435,7 @@ const LeafletMap = dynamic(
       const redrawNamesRef = useRef<(() => void) | null>(null);
       const onViewRef = useRef(onView);
       const markersRef = useRef<Marker[]>([]);
+      const placedRef = useRef("");
       const draftMarkerRef = useRef<CircleMarker | null>(null);
       const onPickRef = useRef(onPick);
       const onOpenRef = useRef(onOpen);
@@ -471,7 +471,7 @@ const LeafletMap = dynamic(
             return true;
           },
           clearSpotlight: () => {
-            if (!spotlightUpRef.current) return false;
+            if (!spotlightRef.current) return false;
             onSpotlightClearRef.current();
             return true;
           },
@@ -490,8 +490,9 @@ const LeafletMap = dynamic(
       useEffect(() => {
         const pins = pinsRef.current;
         if (!pins || mapEpoch === 0) return;
-        // W11: same-length list setIcon in place; rebuild only when the count changes.
-        if (markersRef.current.length === siteGlances.length) {
+        // W11: the same pins in the same places get their icons in place; anything else rebuilds them.
+        const placed = siteGlances.map(({ site }) => `${site.id} ${site.lat} ${site.lon}`).join("\n");
+        if (markersRef.current.length > 0 && placedRef.current === placed) {
           for (let index = 0; index < siteGlances.length; index++) {
             const marker = markersRef.current[index];
             const item = siteGlances[index];
@@ -501,6 +502,7 @@ const LeafletMap = dynamic(
           }
         } else {
           pins.clearLayers();
+          placedRef.current = placed;
           markersRef.current = placeSiteMarkers(L, pins, siteGlances, showStrength, (id) => {
             onOpenRef.current(id);
           });
@@ -547,15 +549,21 @@ const LeafletMap = dynamic(
         if (!map || mapEpoch === 0 || !spotlight) return;
         const item = siteGlances.find(({ site }) => site.id === spotlight.siteId);
         if (!item) return;
-        const detach = attachSpotlight(L, map, item);
-        spotlightUpRef.current = true;
+        const ring = attachSpotlight(L, map, item);
+        spotlightRef.current = ring;
         return () => {
-          spotlightUpRef.current = false;
-          detach();
+          spotlightRef.current = null;
+          ring.remove();
         };
         // Fly only when a site is picked, not when the forecast refreshes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [spotlight, mapEpoch]);
+
+      // The ring's label follows the forecast in place, as the pins do, when the page moves on to the next hour.
+      useEffect(() => {
+        const item = siteGlances.find(({ site }) => site.id === spotlight?.siteId);
+        if (item) spotlightRef.current?.setTooltipContent(escapeHtml(withAge(item.glance.spoken, item.age)));
+      }, [siteGlances, spotlight]);
 
       // Boat navigation: drawn afresh on each fix, above the pins.
       const navLayerRef = useRef<LayerGroup | null>(null);
@@ -604,6 +612,7 @@ export function SiteMap({
   const { navigating, site: navSite, trip, pick: pickNavSite, change: changeNavSite } = useNavigateTab(sites);
   const [draft, setDraft] = useState<Point | null>(null);
   const [adding, setAdding] = useState(false);
+  useHourRefresh(maldivesWall, navigating || trip != null || adding);
   // Add-site mode belongs to the Map tab: opening Navigate ends it, so it is not waiting there on the way back.
   const [wasNavigating, setWasNavigating] = useState(navigating);
   if (navigating !== wasNavigating) {

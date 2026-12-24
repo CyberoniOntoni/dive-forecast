@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { callError } from "@/lib/action-call";
 import { POINTS } from "@/lib/points-rules";
 import { ContentActions } from "./ContentActions";
 import { signInHref } from "@/lib/sign-in";
@@ -65,8 +66,8 @@ export function SiteWiki({ initial, siteName }: { initial: Wiki; siteName: strin
         setWiki(result.wiki);
         setEditing(false);
         setDone(after(result));
-      } catch {
-        setError("Could not save that. Check your connection and try again.");
+      } catch (caught) {
+        setError(callError(caught));
       }
     });
   }

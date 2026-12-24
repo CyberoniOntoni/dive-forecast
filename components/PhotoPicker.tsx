@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { callError } from "@/lib/action-call";
 import { addSitePhoto, type PhotoActionResult } from "@/lib/actions";
 import { shrinkPhoto } from "@/lib/photo-shrink";
 
@@ -118,28 +119,43 @@ export function PhotoPicker({
 
 /**
  * Sends picked photos one at a time (each is its own request, under the server action body limit), by default to the
- * site's own photos (addSitePhoto), or with `send` to a diver's review. Returns how many were saved and the first
- * reason one was not.
+ * site's own photos (addSitePhoto), or with `send` to a diver's review. Returns how many were saved, the ones that were
+ * not (to keep in the picker for another try) and the first reason why.
  */
 export async function uploadPhotos(
   siteId: string,
   photos: readonly PickedPhoto[],
   onProgress?: (done: number) => void,
   send: (siteId: string, form: FormData) => Promise<PhotoActionResult> = addSitePhoto,
-): Promise<{ saved: number; error: string | null }> {
+): Promise<{ saved: number; unsent: PickedPhoto[]; error: string | null }> {
   let saved = 0;
+  const unsent: PickedPhoto[] = [];
   let error: string | null = null;
   for (const [index, photo] of photos.entries()) {
     onProgress?.(index);
     const form = new FormData();
     form.append("photo", photo.blob, "photo.jpg");
+    // The same on a retry, so a photo whose answer was lost on the way back is not added twice.
+    form.append("key", photo.key);
     try {
       const result = await send(siteId, form);
-      if (result.ok) saved += 1;
-      else error ??= result.error;
-    } catch {
-      error ??= "Could not send a photo.";
+      if (result.ok) {
+        saved += 1;
+        continue;
+      }
+      error ??= result.error;
+    } catch (caught) {
+      error ??= callError(caught, "Check your connection and try again.");
     }
+    unsent.push(photo);
   }
-  return { saved, error };
+  return { saved, unsent, error };
+}
+
+/** After uploadPhotos: lets go of the sent photos' previews and says what did not go, null when everything did. */
+export function settleUpload(photos: readonly PickedPhoto[], sent: { unsent: PickedPhoto[]; error: string | null }): string | null {
+  for (const photo of photos) if (!sent.unsent.includes(photo)) URL.revokeObjectURL(photo.preview);
+  if (sent.unsent.length === 0) return null;
+  const which = sent.unsent.length === 1 ? "One photo was" : `${sent.unsent.length} photos were`;
+  return `${which} not saved. ${sent.error ?? ""}`.trim();
 }

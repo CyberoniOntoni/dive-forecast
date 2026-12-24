@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { answered } from "@/lib/action-call";
 
 type Result = { ok: boolean; error: string | null };
 
@@ -22,7 +23,7 @@ export function useModerationAction<A extends string>() {
     }
     setError(null);
     startTransition(async () => {
-      const result = await call();
+      const result = await answered(call());
       setConfirm(null);
       if (!result.ok) setError(result.error);
       else router.refresh();

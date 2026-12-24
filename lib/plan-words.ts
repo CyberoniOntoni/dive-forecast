@@ -72,12 +72,12 @@ export type LegWords = {
   tight: boolean;
   /** " · tight: the 09:00 dive needs about 60 min", or null. */
   tightNote: string | null;
-  /** "Straight line: no way round the reef found", or null. */
+  /** "Straight line: no way round the reef found", or that the line crosses mapped reef; null for a clear way. */
   note: string | null;
 };
 
 export function legWords(
-  leg: { lengthKm: number; minutes: number; routed: boolean },
+  leg: { lengthKm: number; minutes: number; routed: boolean; crossesReef: boolean },
   speedKn: number,
   fromTime: string,
   toTime: string,
@@ -90,7 +90,11 @@ export function legWords(
     leaveBy: departure ? `Leave by ${departure.leaveBy}` : null,
     tight: departure?.tight ?? false,
     tightNote: departure?.tight ? `tight: the ${fromTime} dive needs about ${DIVE_TURNAROUND_MIN} min` : null,
-    note: leg.routed ? null : "Straight line: no way round the reef found",
+    note: !leg.routed
+      ? "Straight line: no way round the reef found"
+      : leg.crossesReef
+        ? "Crosses mapped reef or shallows: no clear way on the map"
+        : null,
   };
 }
 

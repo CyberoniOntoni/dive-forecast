@@ -143,6 +143,8 @@ class RouteCurrentTest {
     assertEquals("No route yet; the line is straight to the destination. Trying again shortly.", failed.trouble)
     val straight = NavReadouts.of(target, stopped, route(null, routed = false), routeFailed = false, nowMs = t0)!!
     assertEquals("No way round the mapped reef found; the line is straight to the destination.", straight.trouble)
+    val overReef = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true), routeFailed = false, nowMs = t0)!!
+    assertEquals("The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel.", overReef.trouble)
     assertNull(NavReadouts.of(target, emptyList(), null, routeFailed = false, nowMs = t0))
   }
 

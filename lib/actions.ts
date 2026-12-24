@@ -34,6 +34,8 @@ import {
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_SITE,
   photoUrl,
+  isRetryKey,
+  newPhotoId,
   savePhotoBytes,
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
@@ -54,7 +56,6 @@ import {
   countedReports,
   visibleReportsForSite,
   forecastReportsForFlow,
-  forecastReportsForSite,
   saveRating,
   saveReviewText,
   reportPlaceOf,
@@ -82,6 +83,8 @@ export type ReportActionState = {
   error: string | null;
   /** What the saved report earned (lib/points.ts). */
   award?: ReportAward | null;
+  /** The same report was saved before: a retry of one whose answer was lost on the way back. */
+  already?: boolean;
 };
 
 export async function listSites(): Promise<Site[]> {
@@ -158,6 +161,9 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     const site = readStore().sites.find((item) => item.id === siteId && !item.hidden);
     if (!site) return { ok: false, error: "Photos can only be added to sites added in the app." };
     if (site.addedBy !== session.userId) return { ok: false, error: "Only the diver who added this site can add photos." };
+    const id = await newPhotoId(siteId, session.userId, formData.get("key"));
+    const sent = site.photos?.find((photo) => photo.id === id);
+    if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     if ((site.photos?.length ?? 0) >= MAX_PHOTOS_PER_SITE) {
       return { ok: false, error: `A site can have at most ${MAX_PHOTOS_PER_SITE} photos.` };
     }
@@ -167,13 +173,15 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     const clean = cleanJpeg(new Uint8Array(await file.arrayBuffer()));
     if (!clean) return { ok: false, error: "That photo is not a JPEG." };
 
-    const photo: SitePhoto = { id: crypto.randomUUID(), addedBy: session.userId, addedAt: new Date().toISOString() };
+    const photo: SitePhoto = { id, addedBy: session.userId, addedAt: new Date().toISOString() };
     await savePhotoBytes(siteId, photo.id, clean);
-    let saved = false;
+    let saved: boolean | "failed" = "failed";
     try {
       saved = await addSitePhotoRecord(siteId, photo, MAX_PHOTOS_PER_SITE);
     } finally {
-      if (!saved) await deletePhotoBytes(siteId, photo.id);
+      if (saved === false || (saved === "failed" && !isRetryKey(formData.get("key")))) {
+        await dropUnlessKept(siteId, photo.id, () => readStore().sites.find((item) => item.id === siteId)?.photos);
+      }
     }
     if (!saved) {
       // Refused either because the site filled up meanwhile or because it is no longer this diver's (account deleted).
@@ -186,6 +194,25 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     rethrowIfNextError(error);
     return { ok: false, error: error instanceof Error && error.message ? error.message : "Could not save the photo." };
   }
+}
+
+function sentReviewPhotos(siteId: string, userId: string): SitePhoto[] | undefined {
+  return ratingsForSite(siteId, userId).find((rating) => rating.userId === userId)?.photos;
+}
+
+/**
+ * Deletes a photo whose record was not saved, unless another send of the same photo saved it meanwhile (a retry while the
+ * first was still under way). When that cannot be read the bytes stay: nothing links to them. Not called when saving a
+ * photo sent with a retry key failed: a retry may have written the same file and be about to save its record.
+ */
+async function dropUnlessKept(siteId: string, photoId: string, recorded: () => readonly SitePhoto[] | undefined): Promise<void> {
+  try {
+    await ready();
+    if (recorded()?.some((photo) => photo.id === photoId)) return;
+  } catch {
+    return;
+  }
+  await deletePhotoBytes(siteId, photoId);
 }
 
 /** The nickname of the diver who added a site, or null. */
@@ -309,19 +336,24 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     requireTermsAccepted(readStore(), session.userId);
     requireSiteId(siteId);
     if (!findSite(siteId)) return { ok: false, error: "Unknown site." };
+    const id = await newPhotoId(siteId, session.userId, formData.get("key"));
+    const sent = sentReviewPhotos(siteId, session.userId)?.find((photo) => photo.id === id);
+    if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     const file = formData.get("photo");
     if (!(file instanceof Blob) || file.size === 0) return { ok: false, error: "Pick a photo." };
     if (file.size > MAX_PHOTO_BYTES) return { ok: false, error: "That photo is too large." };
     const clean = cleanJpeg(new Uint8Array(await file.arrayBuffer()));
     if (!clean) return { ok: false, error: "That photo is not a JPEG." };
 
-    const photo: SitePhoto = { id: crypto.randomUUID(), addedBy: session.userId, addedAt: new Date().toISOString() };
+    const photo: SitePhoto = { id, addedBy: session.userId, addedAt: new Date().toISOString() };
     await savePhotoBytes(siteId, photo.id, clean);
     let problem: Awaited<ReturnType<typeof addReviewPhotoRecord>> | "failed" = "failed";
     try {
       problem = await addReviewPhotoRecord(siteId, session.userId, photo, MAX_PHOTOS_PER_SITE, REVIEW_PHOTOS_PER_DAY);
     } finally {
-      if (problem) await deletePhotoBytes(siteId, photo.id);
+      if (problem && !(problem === "failed" && isRetryKey(formData.get("key")))) {
+        await dropUnlessKept(siteId, photo.id, () => sentReviewPhotos(siteId, session.userId));
+      }
     }
     if (problem === "not-rated") return { ok: false, error: "Rate the site first, then add your photos." };
     if (problem === "full") return { ok: false, error: `A review can have at most ${MAX_PHOTOS_PER_SITE} photos.` };
@@ -380,7 +412,7 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  requireNotDuplicate(site.id, session.userId, time, body.direction as Direction, body.strength as Strength, filedAt.getTime());
+  requireNotDuplicate(readStore(), site.id, session.userId, time, body.direction as Direction, body.strength as Strength);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -408,6 +440,8 @@ export async function addReport(input: unknown): Promise<Report> {
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
+    // Again: a retry can come in while the first send is still reading the tide above.
+    requireNotDuplicate(store, site.id, session.userId, time, report.direction, report.strength);
     requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
     store.reports.push(report);
     return report;
@@ -429,6 +463,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
     return { success: true, error: null, award: reportAwards(countedReports(readStore()), reportPlaceOf()).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
+    if (error === ALREADY_SAVED) return { success: true, error: null, already: true };
     return { success: false, error };
   }
 }
@@ -687,7 +722,6 @@ function requireLongitude(lon: unknown): number {
 /** A dive more than an hour ahead of the site's clock is almost always a time entered in the diver's own zone. */
 const AHEAD_LIMIT_MS = 60 * 60 * 1000;
 /** An identical report filed again within this window is a double submission, not a second diver. */
-const DUPLICATE_WINDOW_MS = 30 * 60 * 1000;
 
 /** How long after a dive it can still be reported. Older ones would only train the forecast on a memory. */
 const REPORT_MAX_AGE_DAYS = 14;
@@ -718,19 +752,31 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
   }
 }
 
+const ALREADY_SAVED = "This report is already saved.";
+
 /**
- * The same diver sending the same report again within DUPLICATE_WINDOW_MS (a double tap). Another diver's identical
- * report is a second diver on the same dive, which is what the forecast most wants to hear.
+ * The same diver sending the same report again: a double tap, or a retry, hours later in port, of one whose answer was
+ * lost on the way back. Another diver's identical report is a second diver on the same dive, which is what the forecast
+ * most wants to hear.
  */
-function requireNotDuplicate(siteId: string, userId: string, time: string, direction: Direction, strength: Strength, nowMs: number): void {
+function requireNotDuplicate(
+  store: Parameters<typeof countedReports>[0],
+  siteId: string,
+  userId: string,
+  time: string,
+  direction: Direction,
+  strength: Strength,
+): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
-  const repeat = forecastReportsForSite(siteId).some((report) => {
-    if (report.userId !== userId) return false;
-    if (report.time !== time || report.direction !== direction || report.strength !== strength) return false;
-    const filed = report.filedAt ? Date.parse(report.filedAt) : Number.NaN;
-    return Number.isFinite(filed) && nowMs - filed < DUPLICATE_WINDOW_MS;
-  });
-  if (repeat) throw new Error("This report is already saved.");
+  const repeat = countedReports(store).some(
+    (report) =>
+      report.siteId === siteId &&
+      report.userId === userId &&
+      report.time === time &&
+      report.direction === direction &&
+      report.strength === strength,
+  );
+  if (repeat) throw new Error(ALREADY_SAVED);
 }
 
 /**

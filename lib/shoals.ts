@@ -8,7 +8,8 @@ import { readDataFileIfPresent } from "./data-files";
  * them; the wind blows on over them.
  */
 export type ShoalKind = "reef" | "shallow";
-export type Shoal = { kind: ShoalKind; ring: RimRing };
+/** `pools` are the holes in the shoal of a grid cell or more, for the boat route; the sea state takes it as solid. */
+export type Shoal = { kind: ShoalKind; ring: RimRing; pools?: RimRing[] };
 
 /**
  * Share of the swell height left after crossing a shoal. A reef top breaks swell as the atoll's rim does. Sand a few
@@ -40,10 +41,14 @@ export function parseShoals(text: string): Shoal[] {
     throw new Error("shoals.json: shoals is not a list");
   }
   return (parsed as { shoals: unknown[] }).shoals.map((item, index) => {
-    const { kind, ring } = (typeof item === "object" && item !== null ? item : {}) as { kind?: unknown; ring?: unknown };
+    const { kind, ring, pools } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
     if (kind !== "reef" && kind !== "shallow") throw new Error(`shoals.json: shoal ${index} has no valid kind`);
     const problem = ringProblem(ring);
     if (problem) throw new Error(`shoals.json: shoal ${index} ring ${problem}`);
-    return { kind, ring: ring as RimRing };
+    if (pools === undefined) return { kind, ring: ring as RimRing };
+    if (!Array.isArray(pools)) throw new Error(`shoals.json: shoal ${index} pools is not a list`);
+    const poolProblem = pools.map(ringProblem).find(Boolean);
+    if (poolProblem) throw new Error(`shoals.json: shoal ${index} pool ${poolProblem}`);
+    return { kind, ring: ring as RimRing, pools: pools as RimRing[] };
   });
 }

@@ -171,10 +171,12 @@ function atlasLayer(L: LeafletLib, map: LeafletMap, overlay: AtlasOverlay): Laye
   const legend = atlasLegend(L, map, overlay);
 
   const tileIndex = () => {
-    index ??= fetch(`${overlay.path}/index.json`)
-      .then((response) => (response.ok ? response.json() : { tiles: [] }))
-      .then((body: { tiles?: AtlasTileEntry[] }) => body.tiles ?? [])
-      .catch(() => []);
+    index ??= readJson<{ tiles?: AtlasTileEntry[] }>(`${overlay.path}/index.json`)
+      .then((body) => body.tiles ?? [])
+      .catch(() => {
+        index = null; // try again on the next move
+        return [];
+      });
     return index;
   };
 
@@ -206,9 +208,8 @@ function atlasLayer(L: LeafletLib, map: LeafletMap, overlay: AtlasOverlay): Laye
     for (const file of wanted) {
       if (requested.has(file)) continue;
       requested.add(file);
-      fetch(`${overlay.path}/${file}`)
-        .then((response) => (response.ok ? response.json() : []))
-        .then((shapes: AtlasTile) => {
+      readJson<AtlasTile>(`${overlay.path}/${file}`)
+        .then((shapes) => {
           built.set(file, buildTile(shapes));
           if (map.hasLayer(group)) void refresh();
         })
@@ -227,6 +228,12 @@ function atlasLayer(L: LeafletLib, map: LeafletMap, overlay: AtlasOverlay): Laye
     group.clearLayers();
   });
   return group;
+}
+
+async function readJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return (await response.json()) as T;
 }
 
 /** A small key to an overlay's colours, with a hint to zoom in below its drawing zoom. */

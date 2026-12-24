@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { changeNickname, signOut, signOutEverywhere } from "@/lib/account-actions";
+import { answered } from "@/lib/action-call";
 import { NICKNAME_MAX } from "@/lib/accounts";
+
+const OFFLINE = "Could not sign out. Check your connection and try again.";
 
 /** Change the nickname, or sign out here or on every device. */
 export function AccountControls({ nickname }: { nickname: string }) {
@@ -18,7 +21,7 @@ export function AccountControls({ nickname }: { nickname: string }) {
     event.preventDefault();
     setMessage(null);
     startTransition(async () => {
-      const result = await changeNickname(name);
+      const result = await answered(changeNickname(name));
       if (!result.ok) {
         setMessage({ text: result.error ?? "Could not change the nickname.", error: true });
         return;
@@ -64,7 +67,11 @@ export function AccountControls({ nickname }: { nickname: string }) {
           disabled={pending}
           onClick={() =>
             startTransition(async () => {
-              await signOut();
+              const failed = await answered(signOut(), OFFLINE);
+              if (failed) {
+                setMessage({ text: failed.error, error: true });
+                return;
+              }
               router.replace("/");
               router.refresh();
             })
@@ -82,7 +89,7 @@ export function AccountControls({ nickname }: { nickname: string }) {
               return;
             }
             startTransition(async () => {
-              const result = await signOutEverywhere();
+              const result = await answered(signOutEverywhere(), OFFLINE);
               if (!result.ok) {
                 setMessage({ text: result.error ?? "Could not sign out everywhere.", error: true });
                 return;

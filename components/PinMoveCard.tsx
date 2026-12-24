@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PinPickerMap } from "./PinPickerMap";
+import { callError } from "@/lib/action-call";
 import { signInHref } from "@/lib/sign-in";
 import { moveDistanceRefusal, moveSummary, PIN_NOTE_MAX, spotLabel } from "@/lib/pin-move-limits";
 import { askPinMove, withdrawPinMove, type PinMoveResult, type PinMoveView } from "@/lib/pin-move-actions";
@@ -30,6 +31,8 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
   const [done, setDone] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const here = `/sites/${view.siteId}#pin`;
+  const changed =
+    picked?.lat !== pendingMove?.to.lat || picked?.lon !== pendingMove?.to.lon || note !== (pendingMove?.note ?? "");
   const tooFar = picked ? moveDistanceRefusal(view.pin, picked) : null;
 
   function start() {
@@ -55,8 +58,8 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
         setDone(after(result));
         // The pin moved (the adder's own pin, or a moderator's move of a pin added in the app): the forecast and map read the new spot.
         if (result.moved) router.refresh();
-      } catch {
-        setError("Could not send that. Check your connection and try again.");
+      } catch (caught) {
+        setError(callError(caught, "Could not send that. Check your connection and try again."));
       }
     });
   }
@@ -89,6 +92,7 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
 
       {open ? (
         <form
+          data-unsaved={changed}
           className="flex min-w-0 flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();

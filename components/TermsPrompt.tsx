@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { answered } from "@/lib/action-call";
 import { acceptTerms } from "@/lib/moderation-actions";
 
 /** For divers who signed up before the content rules: agree once before posting reviews, photos, sites or About me. */
@@ -27,7 +28,7 @@ export function TermsPrompt() {
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
-            const result = await acceptTerms();
+            const result = await answered(acceptTerms());
             if (!result.ok) setError(result.error);
             else router.refresh();
           })

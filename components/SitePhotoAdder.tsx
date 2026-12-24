@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { PhotoPicker, uploadPhotos, type PickedPhoto } from "./PhotoPicker";
+import { PhotoPicker, settleUpload, uploadPhotos, type PickedPhoto } from "./PhotoPicker";
 
 /** On the site page, for the diver who added the site: more photos, up to the site's limit. */
 export function SitePhotoAdder({ siteId, room }: { siteId: string; room: number }) {
@@ -17,15 +17,14 @@ export function SitePhotoAdder({ siteId, room }: { siteId: string; room: number 
     startTransition(async () => {
       const sent = await uploadPhotos(siteId, photos, (done) => setProgress(`Sending photo ${done + 1} of ${photos.length}…`));
       setProgress(null);
-      photos.forEach((photo) => URL.revokeObjectURL(photo.preview));
-      setPhotos([]);
-      if (sent.error) setError(sent.error);
-      router.refresh();
+      setError(settleUpload(photos, sent));
+      setPhotos(sent.unsent);
+      if (sent.saved > 0) router.refresh();
     });
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-unsaved={photos.length > 0} className="flex flex-col gap-2">
       <PhotoPicker photos={photos} onChange={setPhotos} max={room} disabled={pending} label="Add your photos" />
       {photos.length > 0 ? (
         <button

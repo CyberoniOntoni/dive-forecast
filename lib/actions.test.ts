@@ -26,7 +26,7 @@ import { clearRingMemo, ringSamples } from "./atoll-ring";
 import { flowSite } from "./load-site";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
-import { readPhotoBytes } from "./site-photos";
+import { newPhotoId, readPhotoBytes } from "./site-photos";
 import { UNSEEDED_ATOLL_ID } from "./types";
 import { withdrawSiteEdit } from "./wiki-actions";
 import { EDIT_ALREADY_LOOKED_AT } from "./site-wiki-limits";
@@ -194,6 +194,35 @@ describe("addSitePhoto", () => {
     expect(findSite(site.id)?.photos).toEqual([result.photo]);
     const saved = await readPhotoBytes(site.id, result.photo.id);
     expect(saved?.length).toBe(tinyJpeg().length - 8);
+  });
+
+  it("takes a photo sent again after its answer was lost as the one already saved, on a full site too", async () => {
+    const keyed = (key: string) => {
+      const form = photoForm();
+      form.append("key", key);
+      return form;
+    };
+    const site = await addSite({ name: "Retry Reef", lat: 4.2342, lon: 73.534 });
+    const keys = Array.from({ length: 6 }, () => crypto.randomUUID());
+    const first = await addSitePhoto(site.id, keyed(keys[0]));
+    for (const key of keys.slice(1)) await addSitePhoto(site.id, keyed(key));
+    expect(await addSitePhoto(site.id, keyed(keys[0]))).toEqual(first);
+    expect(findSite(site.id)?.photos).toHaveLength(6);
+    if (!first.ok) throw new Error(first.error);
+    expect(await readPhotoBytes(site.id, first.photo.id)).not.toBeNull();
+  });
+
+  it("keeps a photo's file when saving its record fails, since a retry may be about to use it", async () => {
+    const site = await addSite({ name: "Shaky Reef", lat: 4.2342, lon: 73.534 });
+    const key = crypto.randomUUID();
+    const form = photoForm();
+    form.append("key", key);
+    const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    expect((await addSitePhoto(site.id, form)).ok).toBe(false);
+    rename.mockRestore();
+    expect(await readPhotoBytes(site.id, await newPhotoId(site.id, "diver-1", key))).not.toBeNull();
   });
 
   it("refuses another diver, a catalog site, a non-JPEG and a seventh photo", async () => {
@@ -543,6 +572,14 @@ describe("reviews on any site", () => {
     const photo = await addReviewPhoto(siteId, photoForm());
     if (!photo.ok) throw new Error(photo.error);
     expect(await readPhotoBytes(siteId, photo.photo.id)).not.toBeNull();
+    // Named by a key, a second send is the same photo; the key is not the photo's id, so it cannot reach another's.
+    const keyed = photoForm();
+    keyed.append("key", photo.photo.id);
+    const again = [await addReviewPhoto(siteId, keyed), await addReviewPhoto(siteId, keyed)];
+    if (!again[0].ok) throw new Error(again[0].error);
+    expect(again[1]).toEqual(again[0]);
+    expect(again[0].photo.id).not.toBe(photo.photo.id);
+    await removeReviewPhoto(siteId, again[0].photo.id);
 
     // A new score keeps the text and photos.
     const changed = await submitRating(siteId, 5);
@@ -670,6 +707,20 @@ describe("addReport guards", () => {
     await expect(addReport({ ...report, strength: "strong" })).resolves.toBeTruthy();
   });
 
+  it("saves a report once when its retry comes in while the first send is still being worked out", async () => {
+    const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
+    const sends = await Promise.allSettled([addReport(report), addReport(report)]);
+    expect(sends.map((send) => send.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(readStore().reports.filter((item) => item.siteId === "banana-reef")).toHaveLength(1);
+  });
+
+  it("tells the form a retried report is saved, not failed", async () => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" })) form.append(name, value);
+    expect((await addReportAction("banana-reef", form)).success).toBe(true);
+    expect(await addReportAction("banana-reef", form)).toEqual({ success: true, error: null, already: true });
+  });
+
   it("takes another diver's identical report of the same dive", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
     await addReport(report);
@@ -699,15 +750,15 @@ describe("addReport guards", () => {
     await expect(addReport({ ...dive, siteId: "kondey-kandu" })).rejects.toThrow("You already reported this dive at Coral Garden.");
   });
 
-  it("accepts the same report again once the double-submission window has passed", async () => {
+  it("takes the same report sent again hours later as a retry of one already saved", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T09:00", direction: "outgoing", strength: "mild" };
     await addReport(report);
-    // Age the saved report past the 30-minute window.
     const file = path.join(DATA_DIR, testFile);
     const stored = JSON.parse(fs.readFileSync(file, "utf8")) as { reports: { filedAt?: string }[] };
     for (const item of stored.reports) item.filedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     fs.writeFileSync(file, JSON.stringify(stored));
-    await expect(addReport(report)).resolves.toBeTruthy();
+    await expect(addReport(report)).rejects.toThrow("already saved");
+    await expect(addReport({ ...report, strength: "strong" })).resolves.toBeTruthy();
   });
 
   it("refuses a dive older than the reporting window, and a time not written the normal way", async () => {

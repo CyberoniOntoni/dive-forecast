@@ -10,7 +10,7 @@ import { PUT as putAbout } from "@/app/api/v1/me/about/route";
 import { PUT as putNickname } from "@/app/api/v1/me/nickname/route";
 import { GET as getScoreboard } from "@/app/api/v1/scoreboard/route";
 import { GET as getDiver } from "@/app/api/v1/divers/[nickname]/route";
-import { readStore, setStorePath } from "@/lib/store";
+import { setStorePath } from "@/lib/store";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 
