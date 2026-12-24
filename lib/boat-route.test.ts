@@ -78,6 +78,18 @@ describe("planRoute", () => {
     expect(crosses(route.points, box(4.01, 73.4132, 4.02, 73.42))).toBe(false);
   });
 
+  it("gets out of a pool closed by an island and a shoal the shortest way over land", () => {
+    // The boat is afloat between a thin island to its east and a ring of reef over 300 m off on every other side.
+    const island = box(4.0, 73.4205, 4.03, 73.421);
+    const reef: RimRing = [
+      [4.0, 73.4204], [4.0, 73.41], [4.03, 73.41], [4.03, 73.4204], [4.028, 73.4204], [4.028, 73.412], [4.002, 73.412],
+      [4.002, 73.4204], [4.0, 73.4204],
+    ];
+    const boat = { lat: 4.015, lon: 73.4195 };
+    const route = planRoute(boat, { lat: 4.015, lon: 73.44 }, { ...NONE, islands: [island], blockers: [reef] });
+    expect(route.routed).toBe(true);
+  });
+
   it("gives no route to a spot far inland", () => {
     const island = box(4.01, 73.41, 4.03, 73.43);
     const route = planRoute({ lat: 4.02, lon: 73.40 }, { lat: 4.02, lon: 73.42 }, { ...NONE, islands: [island] });

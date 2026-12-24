@@ -198,6 +198,22 @@ describe("addSitePhoto", () => {
     expect(saved?.length).toBe(tinyJpeg().length - 8);
   });
 
+  it("takes a photo sent again after its answer was lost as the one already saved, on a full site too", async () => {
+    const keyed = (key: string) => {
+      const form = photoForm();
+      form.append("key", key);
+      return form;
+    };
+    const site = await addSite({ name: "Retry Reef", lat: 4.2342, lon: 73.534 });
+    const keys = Array.from({ length: 6 }, () => crypto.randomUUID());
+    const first = await addSitePhoto(site.id, keyed(keys[0]));
+    for (const key of keys.slice(1)) await addSitePhoto(site.id, keyed(key));
+    expect(await addSitePhoto(site.id, keyed(keys[0]))).toEqual(first);
+    expect(findSite(site.id)?.photos).toHaveLength(6);
+    if (!first.ok) throw new Error(first.error);
+    expect(await readPhotoBytes(site.id, first.photo.id)).not.toBeNull();
+  });
+
   it("refuses another diver, a catalog site, a non-JPEG and a seventh photo", async () => {
     const site = await addSite({ name: "Busy Reef", lat: 4.2342, lon: 73.534 });
     expect(await addSitePhoto(site.id, photoForm(new Uint8Array([0x89, 0x50, 0x4e, 0x47])))).toEqual({
@@ -555,6 +571,14 @@ describe("reviews on any site", () => {
     const photo = await addReviewPhoto(siteId, photoForm());
     if (!photo.ok) throw new Error(photo.error);
     expect(await readPhotoBytes(siteId, photo.photo.id)).not.toBeNull();
+    // Named by a key, a second send is the same photo; the key is not the photo's id, so it cannot reach another's.
+    const keyed = photoForm();
+    keyed.append("key", photo.photo.id);
+    const again = [await addReviewPhoto(siteId, keyed), await addReviewPhoto(siteId, keyed)];
+    if (!again[0].ok) throw new Error(again[0].error);
+    expect(again[1]).toEqual(again[0]);
+    expect(again[0].photo.id).not.toBe(photo.photo.id);
+    await removeReviewPhoto(siteId, again[0].photo.id);
 
     // A new score keeps the text and photos.
     const changed = await submitRating(siteId, 5);

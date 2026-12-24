@@ -437,6 +437,7 @@ const LeafletMap = dynamic(
       const redrawNamesRef = useRef<(() => void) | null>(null);
       const onViewRef = useRef(onView);
       const markersRef = useRef<Marker[]>([]);
+      const placedRef = useRef("");
       const draftMarkerRef = useRef<CircleMarker | null>(null);
       const onPickRef = useRef(onPick);
       const onOpenRef = useRef(onOpen);
@@ -491,8 +492,9 @@ const LeafletMap = dynamic(
       useEffect(() => {
         const pins = pinsRef.current;
         if (!pins || mapEpoch === 0) return;
-        // W11: same-length list setIcon in place; rebuild only when the count changes.
-        if (markersRef.current.length === siteGlances.length) {
+        // W11: the same pins in the same places get their icons in place; anything else rebuilds them.
+        const placed = siteGlances.map(({ site }) => `${site.id} ${site.lat} ${site.lon}`).join("\n");
+        if (markersRef.current.length > 0 && placedRef.current === placed) {
           for (let index = 0; index < siteGlances.length; index++) {
             const marker = markersRef.current[index];
             const item = siteGlances[index];
@@ -502,6 +504,7 @@ const LeafletMap = dynamic(
           }
         } else {
           pins.clearLayers();
+          placedRef.current = placed;
           markersRef.current = placeSiteMarkers(L, pins, siteGlances, showStrength, (id) => {
             onOpenRef.current(id);
           });

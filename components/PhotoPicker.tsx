@@ -134,6 +134,8 @@ export async function uploadPhotos(
     onProgress?.(index);
     const form = new FormData();
     form.append("photo", photo.blob, "photo.jpg");
+    // The same on a retry, so a photo whose answer was lost on the way back is not added twice.
+    form.append("key", photo.key);
     try {
       const result = await send(siteId, form);
       if (result.ok) {

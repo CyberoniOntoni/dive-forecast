@@ -77,9 +77,13 @@ export function ReportForm({
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
   const hourNow = useWallHour(zone, defaultTime ?? "");
-  const [choice, setChoice] = useState<TimeChoice>(diveTime ? "other" : 0);
+  /** The hour the diver settled on: set when a quick choice or anything else in the form is touched, so the clock passing an hour never moves it. */
+  const [settled, setSettled] = useState<string | null>(null);
+  const [other, setOther] = useState(diveTime != null);
   const [otherTime, setOtherTime] = useState(diveTime ?? defaultTime ?? "");
-  const time = choice === "other" ? otherTime : (wallHoursBefore(hourNow, choice) ?? "");
+  const time = other ? otherTime : (settled ?? hourNow);
+  // An hour settled on moves down the quick choices as the clock goes, then on to the date and time field.
+  const choice: TimeChoice = other ? "other" : (QUICK_HOURS.find((hours) => wallHoursBefore(hourNow, hours) === time.slice(0, 16)) ?? "other");
   // After a save the button stays off until something changes, so one dive is not filed twice.
   const [saved, setSaved] = useState(false);
   const viewer = useSyncExternalStore(noSubscription, viewerOffset, noViewerOnServer);
@@ -108,15 +112,14 @@ export function ReportForm({
         next = await addReportAction(siteId, formData);
       } catch {
         // No signal is common on a boat. The form stays filled in, on the hour it was sent for, however late the retry.
-        setChoice("other");
-        setOtherTime(String(formData.get("time") ?? ""));
+        if (!other) setSettled(String(formData.get("time") ?? "") || null);
         return { success: false, error: "Could not send that report. Your answers are still here: try again once you have a connection." };
       }
       if (next.success) {
         setSaved(true);
         formRef.current?.reset();
-        setChoice(0);
-        setOtherTime(hourNow);
+        setOther(false);
+        setSettled(null);
         // The new report joins the list on the page, and the hours above take its pull.
         router.refresh();
       }
@@ -180,7 +183,10 @@ export function ReportForm({
           const answers = new FormData(event.currentTarget);
           startTransition(() => formAction(answers));
         }}
-        onChange={() => setSaved(false)}
+        onChange={() => {
+          setSaved(false);
+          setSettled((hour) => hour ?? hourNow);
+        }}
         className="flex min-w-0 flex-col gap-4"
       >
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
@@ -194,7 +200,10 @@ export function ReportForm({
                   name="when"
                   value={hours}
                   checked={choice === hours}
-                  onChange={() => setChoice(hours)}
+                  onChange={() => {
+                    setOther(false);
+                    setSettled(wallHoursBefore(hourNow, hours));
+                  }}
                   className="sr-only"
                 />
                 <span className="flex flex-col items-center py-1 leading-tight">
@@ -209,7 +218,10 @@ export function ReportForm({
                 name="when"
                 value="other"
                 checked={choice === "other"}
-                onChange={() => setChoice("other")}
+                onChange={() => {
+                  setOther(true);
+                  setOtherTime(time);
+                }}
                 className="sr-only"
               />
               Other
@@ -222,8 +234,11 @@ export function ReportForm({
                 id="report-time"
                 type="datetime-local"
                 required
-                value={otherTime}
-                onChange={(event) => setOtherTime(event.currentTarget.value)}
+                value={time}
+                onChange={(event) => {
+                  setOther(true);
+                  setOtherTime(event.currentTarget.value);
+                }}
                 className="field w-full min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
               />
             </label>

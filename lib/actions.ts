@@ -34,6 +34,7 @@ import {
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_SITE,
   photoUrl,
+  newPhotoId,
   savePhotoBytes,
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
@@ -158,6 +159,9 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     const site = readStore().sites.find((item) => item.id === siteId && !item.hidden);
     if (!site) return { ok: false, error: "Photos can only be added to sites added in the app." };
     if (site.addedBy !== session.userId) return { ok: false, error: "Only the diver who added this site can add photos." };
+    const id = await newPhotoId(siteId, session.userId, formData.get("key"));
+    const sent = site.photos?.find((photo) => photo.id === id);
+    if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     if ((site.photos?.length ?? 0) >= MAX_PHOTOS_PER_SITE) {
       return { ok: false, error: `A site can have at most ${MAX_PHOTOS_PER_SITE} photos.` };
     }
@@ -167,7 +171,7 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
     const clean = cleanJpeg(new Uint8Array(await file.arrayBuffer()));
     if (!clean) return { ok: false, error: "That photo is not a JPEG." };
 
-    const photo: SitePhoto = { id: crypto.randomUUID(), addedBy: session.userId, addedAt: new Date().toISOString() };
+    const photo: SitePhoto = { id, addedBy: session.userId, addedAt: new Date().toISOString() };
     await savePhotoBytes(siteId, photo.id, clean);
     let saved = false;
     try {
@@ -326,13 +330,18 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     requireTermsAccepted(readStore(), session.userId);
     requireSiteId(siteId);
     if (!findSite(siteId)) return { ok: false, error: "Unknown site." };
+    const id = await newPhotoId(siteId, session.userId, formData.get("key"));
+    const sent = ratingsForSite(siteId, session.userId)
+      .find((rating) => rating.userId === session.userId)
+      ?.photos?.find((photo) => photo.id === id);
+    if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     const file = formData.get("photo");
     if (!(file instanceof Blob) || file.size === 0) return { ok: false, error: "Pick a photo." };
     if (file.size > MAX_PHOTO_BYTES) return { ok: false, error: "That photo is too large." };
     const clean = cleanJpeg(new Uint8Array(await file.arrayBuffer()));
     if (!clean) return { ok: false, error: "That photo is not a JPEG." };
 
-    const photo: SitePhoto = { id: crypto.randomUUID(), addedBy: session.userId, addedAt: new Date().toISOString() };
+    const photo: SitePhoto = { id, addedBy: session.userId, addedAt: new Date().toISOString() };
     await savePhotoBytes(siteId, photo.id, clean);
     let problem: Awaited<ReturnType<typeof addReviewPhotoRecord>> | "failed" = "failed";
     try {

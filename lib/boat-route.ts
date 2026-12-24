@@ -207,7 +207,8 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     if (gap.rim) openGap(grid, gap.rim, gap.widthM, index);
   });
   addMargins(grid);
-  for (const end of [from, to]) freeEnd(grid, end, islands);
+  for (const end of [from, to]) forCellsWithin(grid, end, endReach(grid), (cell) => openCell(grid, cell, BLOCK | RIM));
+  for (const end of [from, to]) openWayOut(grid, end, islands);
   return grid;
 }
 
@@ -402,18 +403,20 @@ function addMargins(grid: Grid) {
   }
 }
 
+const endReach = (grid: Grid) => Math.max(ENDPOINT_FREE_M / 1000 / grid.cellKm, 1);
+
+function openCell(grid: Grid, cell: number, flags: number) {
+  if (!(grid.flags[cell] & flags)) return;
+  grid.flags[cell] &= ~flags;
+  if (!grid.flags[cell]) grid.extra[cell] = Math.max(grid.extra[cell], ENDPOINT_COST);
+}
+
 /**
- * Opens the reef and outlines round an end. An end in an island's cell, or in a harbour whose mouth is too narrow for the
- * grid, also gets the way out over the least land.
+ * The way out over the least land for an end in an island's cell, or in water closed off by islands (a harbour whose
+ * mouth is too narrow for the grid, a pool between a beach and a shoal).
  */
-function freeEnd(grid: Grid, end: LatLon, islands: readonly RimRing[]) {
-  const reach = Math.max(ENDPOINT_FREE_M / 1000 / grid.cellKm, 1);
-  const open = (cell: number, flags: number) => {
-    if (!(grid.flags[cell] & flags)) return;
-    grid.flags[cell] &= ~flags;
-    if (!grid.flags[cell]) grid.extra[cell] = Math.max(grid.extra[cell], ENDPOINT_COST);
-  };
-  forCellsWithin(grid, end, reach, (cell) => open(cell, BLOCK | RIM));
+function openWayOut(grid: Grid, end: LatLon, islands: readonly RimRing[]) {
+  const reach = endReach(grid);
   if (isOpenWater(grid, cellAt(grid, end), end)) return;
   const close = ringsWithin(grid, end, WATER_REACH_M / 1000, islands);
   const afloat = !close.some((ring) => pointInRing(end.lat, end.lon, ring));
@@ -421,16 +424,16 @@ function freeEnd(grid: Grid, end: LatLon, islands: readonly RimRing[]) {
     nearestWater(grid, end, reach, close) ?? (afloat ? nearestWater(grid, end, WATER_REACH_M / 1000 / grid.cellKm, close) : null);
   if (water == null) return;
   forCellsOnLine(grid, toCellXY(grid, end.lat, end.lon), [(water % grid.width) + 0.5, Math.floor(water / grid.width) + 0.5], (cell) =>
-    open(cell, LAND),
+    openCell(grid, cell, LAND),
   );
 }
 
 /**
- * True when a boat on the cell can get OPEN_WATER_M away from the end without crossing an island. `known`, when given,
+ * True when a boat on the cell can get OPEN_WATER_M away from the end without crossing anything that blocks. `known`, when given,
  * keeps the answer for every cell of the water walked, so a harbour is walked once.
  */
 function isOpenWater(grid: Grid, cell: number, end: LatLon, known?: Map<number, boolean>): boolean {
-  if (grid.flags[cell] & LAND) return false;
+  if (grid.flags[cell]) return false;
   const [cx, cy] = toCellXY(grid, end.lat, end.lon);
   const far = OPEN_WATER_M / 1000 / grid.cellKm;
   const seen = new Set([cell]);
@@ -446,7 +449,7 @@ function isOpenWater(grid: Grid, cell: number, end: LatLon, known?: Map<number, 
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) continue;
       const next = ny * grid.width + nx;
-      if (!(grid.flags[next] & LAND)) seen.add(next);
+      if (!grid.flags[next]) seen.add(next);
     }
   }
   if (known) for (const at of seen) known.set(at, open);

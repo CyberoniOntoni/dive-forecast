@@ -189,11 +189,11 @@ export function SiteReviews({
                   </ul>
                 </div>
               ) : null}
-              {room > 0 ? (
+              {room > 0 || photos.length > 0 ? (
                 <PhotoPicker
                   photos={photos}
                   onChange={setPhotos}
-                  max={room}
+                  max={Math.max(room, photos.length)}
                   disabled={pending}
                   label={mine.photos.length ? "Add more photos" : "Add your photos"}
                 />
