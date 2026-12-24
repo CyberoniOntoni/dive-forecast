@@ -110,16 +110,19 @@ describe("boat route on the real reefs", () => {
 
   it("goes straight at an end in or beside a traced cut where that is clear", () => {
     const sites = readCatalog().sites;
-    // Across the Goidhoo cut, right beside it, and in from the sea to a boat just inside the Hulhumeedhoo cut.
+    // Right beside the Goidhoo cut, and across the one in Laamu.
     for (const [from, to] of [
-      [[4.87974, 72.99417], [4.87947, 72.99576]],
+      [[2.10796, 73.53842], [2.10667, 73.53864]],
       [[4.87953, 72.99399], [4.87915, 72.99416]],
-      [[-0.5752, 73.21185], [-0.57915, 73.22091]],
     ]) {
       for (const [a, b] of [[from, to], [to, from]]) {
         const { lengthKm, directKm } = planLeg({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, sites);
         expect(lengthKm).toBeLessThan(directKm * 1.35);
       }
     }
+    // Not across the outline beside the cut, over 100 m from it, nor along a reef's edge to save a few metres.
+    const crossed = planLeg({ lat: 4.88135056, lon: 72.98792714 }, { lat: 4.88328167, lon: 72.9988648 }, sites).points;
+    expect(crossed.some(([lat]) => lat > 4.8833)).toBe(true);
+    expect(planLeg({ lat: 5.348599, lon: 73.647221 }, { lat: 5.367206, lon: 73.656603 }, sites).lengthKm).toBeGreaterThan(4.5);
   });
 });
