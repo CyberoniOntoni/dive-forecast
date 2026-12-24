@@ -17,7 +17,7 @@ Marine-life forecasts, visibility as its own product, and 3D seafloor maps are n
 - Published dive depths where a source printed them. Channel width and depth only for named channels with a printed measurement. Those numbers are shown. They do not invent a speed.
 - Each site uses its own sea-level series, about 3 km seaward of the pin.
 - Satellite map. The site page scrolls. The phone list starts as a drawer.
-- A replay of past reports. A high-confidence hour with the wrong direction fails it, and `confidenceFor` will not return high while `data/replay.json` says the replay failed.
+- A replay of past reports. A high-confidence hour with the wrong direction fails it, as does the benchmark outside its limits (FORECAST_MODEL.md § Scoring), and `confidenceFor` will not return high while `data/replay.json` says the replay failed.
 - Kuda Haa stays on North Malé. The Purely Maldives fact sheet names that coordinate. It is not the Baa manta site.
 - The residual tide is drawn under the slider, with a marker on the selected hour.
 - Very strong (stored as `too_strong`) uses a stop color on the pin, in the now list, and on the slider. The list sorts very strong, then strong, then mild, then slack. Very strong is rare: it takes the monsoon push, the head across the atoll or a narrow channel on top of a spring tide.

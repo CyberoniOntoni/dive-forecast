@@ -23,14 +23,24 @@ export const BENCHMARK_DATASET_PATH = path.join(process.cwd(), "data", "benchmar
  * What the whole benchmark must score. The confidence check alone cannot fail while no benchmark report comes out at
  * high confidence, so a forecast that ran backwards would pass. The floor sits just under the lowest a model scored on
  * these 40 reports (82.5, model 39; data/benchmark-reports.json, modelNotes): the fixtures are scenarios, so an
- * ordinary model change may move a few of them. A slack forecast has no direction to get wrong, so the share of
- * reports of moving water that it may call slack is capped too: 3 of 35 at model 55, and 8 with a model that is always
- * slack, since the reports before a dive still pull its hour.
- * Slack counts as a right direction, whichever side reports it: at model 55, 8 of the 36 matches.
+ * ordinary model change may move a few of them. Slack counts as a right direction there, whichever side reports it.
+ *
+ * The reports before a dive pull its hour, so that figure hides a model that runs backwards at one site, or calls
+ * everything slack. Two limits read the model alone instead: at each site it must run the reported way for at least
+ * half the reports of moving water (at model 55 the lowest is 6 of 8, and turned round it is 2 of 9 at most), and it
+ * may call only a few of them slack (1 of 35).
+ *
  * Every report scored today must still be scored, so a site that loses its fixture or its route cannot take its misses
  * with it. Change any of these only on purpose, with the reason there.
  */
-export const BENCHMARK_MIN_SCORED_REPORTS = 40;
+export const BENCHMARK_SCORED_REPORTS: Readonly<Record<string, number>> = {
+  "rasdhoo-madivaru": 10,
+  "miyaru-kandu": 9,
+  "kandooma-thila": 10,
+  "fotteyo-kandu": 9,
+  "kuredu-express": 2,
+};
+export const BENCHMARK_MIN_SITE_MODEL_PCT = 50;
 export const BENCHMARK_MIN_ACCURACY_PCT = 80;
 export const BENCHMARK_MAX_MISSED_FLOW_PCT = 15;
 
@@ -42,6 +52,7 @@ export type SiteBenchmarkResult = {
   slackReports: number;
   slackDeviationSumMins: number;
   flowReports: number;
+  modelDirectionReports: number;
   missedFlowReports: number;
   failures: number;
   strengthMismatches: number;
@@ -92,8 +103,8 @@ export async function main(args: string[] = process.argv.slice(2), resultsPath?:
 
 /**
  * Writes data/replay.json, which lib/load-site.ts reads, and the full results where asked; returns the files written.
- * Only the whole benchmark writes the first: one site, divers' own reports or another dataset are not held to its
- * limits, so their pass must not overwrite its failure.
+ * Only the whole benchmark can pass the first: one site, divers' own reports or another dataset are not held to its
+ * limits, so their pass must not overwrite its failure. Divers' own reports can fail it, by a wrong high-confidence hour.
  */
 export function writeResults(options: ReplayCliOptions, result: BenchmarkRunResult, resultsPath?: string): string[] {
   const files: string[] = [];
@@ -101,7 +112,8 @@ export function writeResults(options: ReplayCliOptions, result: BenchmarkRunResu
     writeAtomicJson(file, data);
     files.push(file);
   };
-  if (options.mode === "benchmark" && !options.siteId) {
+  const wholeBenchmark = options.mode === "benchmark" && !options.siteId;
+  if (wholeBenchmark || (options.mode === "store" && result.failures > 0)) {
     const { ok, failures, strengthMismatches, metrics, evaluatedAt } = result;
     write(REPLAY_OUT_PATH, { ok, failures, strengthMismatches, metrics, evaluatedAt });
   }
@@ -135,6 +147,8 @@ export function parseCliArgs(args: string[]): ReplayCliOptions {
       options.quiet = true;
     } else if (arg === "--json") {
       options.json = true;
+    } else {
+      throw new Error(`Unknown option ${arg}.`);
     }
   }
   return options;
@@ -165,6 +179,7 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
         slackReports: 0,
         falseHighConfidenceRatePct: 0,
         flowReports: 0,
+        modelDirectionReports: 0,
         missedFlowReports: 0,
         confidenceBreakdown: {
           high: { count: 0, accuracyPct: 0 },
@@ -233,6 +248,7 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       slackReports: m.slackReports,
       slackDeviationSumMins: m.slackTimingDeviationMins * m.slackReports,
       flowReports: m.flowReports,
+      modelDirectionReports: m.modelDirectionReports,
       missedFlowReports: m.missedFlowReports,
       failures: res.failures,
       strengthMismatches: res.strengthMismatches,
@@ -245,7 +261,11 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
   }
 
   const combined = combineReplayResults(replays);
-  const problems = runProblems(combined.failures, combined.metrics, benchmark && !options.siteId);
+  const problems = [
+    ...(combined.metrics.totalReports === 0 ? ["no report could be scored"] : []),
+    ...(combined.failures > 0 ? ["false-high-confidence failure detected"] : []),
+    ...(benchmark && !options.siteId && combined.metrics.totalReports > 0 ? benchmarkProblems(combined.metrics, siteResults) : []),
+  ];
   return {
     ok: problems.length === 0,
     failures: combined.failures,
@@ -258,16 +278,23 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
   };
 }
 
-/** `held`: to the benchmark's limits. One site's few reports, or divers' own, say too little to hold to a percentage. */
-function runProblems(failures: number, metrics: BenchmarkMetrics, held: boolean): string[] {
-  if (metrics.totalReports === 0) return ["no report could be scored"];
-  const missedFlowPct = metrics.flowReports > 0 ? (metrics.missedFlowReports / metrics.flowReports) * 100 : 0;
-  return [
-    held && metrics.totalReports < BENCHMARK_MIN_SCORED_REPORTS ? `only ${metrics.totalReports} of ${BENCHMARK_MIN_SCORED_REPORTS} reports scored` : null,
-    failures > 0 ? "false-high-confidence failure detected" : null,
-    held && metrics.directionalAccuracyPct < BENCHMARK_MIN_ACCURACY_PCT ? `direction accuracy under ${BENCHMARK_MIN_ACCURACY_PCT}%` : null,
-    held && missedFlowPct > BENCHMARK_MAX_MISSED_FLOW_PCT ? `over ${BENCHMARK_MAX_MISSED_FLOW_PCT}% of moving water called slack` : null,
-  ].filter((problem) => problem != null);
+/** What the whole benchmark falls short of. One site's few reports, or divers' own, are not held to these. */
+function benchmarkProblems(metrics: BenchmarkMetrics, sites: readonly SiteBenchmarkResult[]): string[] {
+  const problems: string[] = [];
+  for (const [siteId, expected] of Object.entries(BENCHMARK_SCORED_REPORTS)) {
+    const scored = sites.find((site) => site.siteId === siteId)?.evaluatedReports ?? 0;
+    if (scored < expected) problems.push(`${siteId}: only ${scored} of ${expected} reports scored`);
+  }
+  for (const site of sites) {
+    if (site.modelDirectionReports * 100 < site.flowReports * BENCHMARK_MIN_SITE_MODEL_PCT) {
+      problems.push(`${site.siteId}: the model alone runs the reported way for ${site.modelDirectionReports} of ${site.flowReports} reports`);
+    }
+  }
+  if (metrics.directionalAccuracyPct < BENCHMARK_MIN_ACCURACY_PCT) problems.push(`direction accuracy under ${BENCHMARK_MIN_ACCURACY_PCT}%`);
+  if (metrics.missedFlowReports * 100 > metrics.flowReports * BENCHMARK_MAX_MISSED_FLOW_PCT) {
+    problems.push(`over ${BENCHMARK_MAX_MISSED_FLOW_PCT}% of moving water called slack by the model alone`);
+  }
+  return problems;
 }
 
 /** Reports a percentage of a count stands for: the per-site results carry percentages, not tallies. */
@@ -285,6 +312,7 @@ export function combineReplayResults(
   let totalStrengthMismatches = 0;
   let totalSlackCount = 0;
   let flowReports = 0;
+  let modelDirectionReports = 0;
   let missedFlowReports = 0;
   let totalSlackDeviationSumMins = 0;
 
@@ -299,6 +327,7 @@ export function combineReplayResults(
     totalStrengthMismatches += res.strengthMismatches;
     totalSlackCount += m.slackReports;
     flowReports += m.flowReports;
+    modelDirectionReports += m.modelDirectionReports;
     missedFlowReports += m.missedFlowReports;
     totalSlackDeviationSumMins += m.slackTimingDeviationMins * m.slackReports;
 
@@ -323,6 +352,7 @@ export function combineReplayResults(
     slackReports: totalSlackCount,
     falseHighConfidenceRatePct: overallFalseHigh,
     flowReports,
+    modelDirectionReports,
     missedFlowReports,
     confidenceBreakdown: {
       high: {
@@ -404,7 +434,7 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
     "Site / Pass".padEnd(32) +
       "Reports".padStart(8) +
       "Accuracy".padStart(11) +
-      "Flow missed".padStart(13) +
+      "Model alone".padStart(13) +
       "Slack MAE".padStart(11) +
       "False-High".padStart(12),
   );
@@ -418,7 +448,7 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
       const acc = `${s.directionalAccuracyPct.toFixed(1)}%`;
       const slack = `${s.slackTimingDeviationMins.toFixed(1)}m`;
       const falseHigh = `${s.falseHighConfidenceRatePct.toFixed(1)}%`;
-      const missed = `${s.missedFlowReports} of ${s.flowReports}`;
+      const own = `${s.modelDirectionReports} of ${s.flowReports}`;
       if (s.evaluatedReports === 0) {
         console.log(label.padEnd(32) + "0".padStart(8) + "  not scored");
         continue;
@@ -428,7 +458,7 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
         label.padEnd(32) +
           String(s.evaluatedReports).padStart(8) +
           acc.padStart(11) +
-          missed.padStart(13) +
+          own.padStart(13) +
           slack.padStart(11) +
           falseHigh.padStart(12),
       );
@@ -440,7 +470,8 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
   console.log(subline);
   console.log(`Total Evaluated Reports:        ${run.metrics.totalReports}`);
   console.log(`Directional Accuracy:           ${run.metrics.directionalAccuracyPct.toFixed(1)}%`);
-  console.log(`Moving Water Called Slack:      ${run.metrics.missedFlowReports} of ${run.metrics.flowReports} reports`);
+  console.log(`Model Alone, Right Way:         ${run.metrics.modelDirectionReports} of ${run.metrics.flowReports} reports of moving water`);
+  console.log(`Model Alone, Called Slack:      ${run.metrics.missedFlowReports} of ${run.metrics.flowReports}`);
   console.log(`Slack Timing Deviation (MAE):   ${run.metrics.slackTimingDeviationMins.toFixed(1)} mins`);
   console.log(`False-High-Confidence Rate:     ${run.metrics.falseHighConfidenceRatePct.toFixed(1)}%`);
   console.log(`Total Failures (High Conf):     ${run.failures}`);

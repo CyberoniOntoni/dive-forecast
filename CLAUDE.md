@@ -17,7 +17,7 @@ npx vitest run lib/forecast.test.ts          # one file
 npx vitest run lib/forecast.test.ts -t "name" # one test
 npm run lint
 npm run build
-npm run replay               # benchmark replay of past reports; writes data/replay.json, fails under 80 % direction accuracy or when it calls moving water slack too often
+npm run replay               # benchmark replay of past reports; writes data/replay.json, fails under its limits (FORECAST_MODEL.md § Scoring)
 npm run cf:build             # Cloudflare Workers build (OpenNext); cf:preview builds and runs it locally on :8787
 ```
 

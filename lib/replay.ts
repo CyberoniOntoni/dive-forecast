@@ -12,8 +12,12 @@ export type BenchmarkMetrics = {
   /** Slack reports behind slackTimingDeviationMins. One with no predicted slack or turn in the series is left out. */
   slackReports: number;
   falseHighConfidenceRatePct: number;
-  /** Scored reports of moving water, and how many of them the forecast called slack (no direction error, but a miss). */
+  /**
+   * Scored reports of moving water, against the model's own hour, before any report pulls it: how many it runs the
+   * reported way (a slack hour by the way it leans), and how many it calls slack.
+   */
   flowReports: number;
+  modelDirectionReports: number;
   missedFlowReports: number;
   confidenceBreakdown: {
     high: { count: number; accuracyPct: number };
@@ -52,6 +56,7 @@ export function replayReports(input: ReplayInput): ReplayResult {
   let totalReports = 0;
   let directionalMatches = 0;
   let flowReports = 0;
+  let modelDirectionReports = 0;
   let missedFlowReports = 0;
   const slackDeviationsMins: number[] = [];
 
@@ -61,6 +66,15 @@ export function replayReports(input: ReplayInput): ReplayResult {
   const along = input.alongHeadingDeg;
   // The along-reef stream before reports; earlier reports pull it as on the site page (lib/axis-reports.ts).
   const alongStream = along == null ? null : { along, model: alongReefHours({ hours: [...input.hours], alongHeadingDeg: along }) };
+
+  const channel = {
+    hours: [...input.hours],
+    inwardBearingDeg: input.inwardBearingDeg,
+    channelWidthM: input.channelWidthM,
+    channelDepthM: input.channelDepthM,
+    allowHighConfidence: input.allowHighConfidence,
+  };
+  const model = alongStream != null ? alongStream.model : forecastHours({ ...channel, reports: [] });
 
   for (const original of reports) {
     if (!inSeries(input.hours, original.time)) continue;
@@ -80,14 +94,7 @@ export function replayReports(input: ReplayInput): ReplayResult {
     const forecast =
       alongStream != null
         ? applyAxisReports(alongStream.model, earlier, (item) => alongReportReading(item, alongStream.along))
-        : forecastHours({
-            hours: [...input.hours],
-            inwardBearingDeg: input.inwardBearingDeg,
-            reports: axisReportsOnBearing(earlier, input.inwardBearingDeg),
-            channelWidthM: input.channelWidthM,
-            channelDepthM: input.channelDepthM,
-            allowHighConfidence: input.allowHighConfidence,
-          });
+        : forecastHours({ ...channel, reports: axisReportsOnBearing(earlier, input.inwardBearingDeg) });
     const hour = nearestForecast(forecast, report.time);
     if (!hour) continue;
 
@@ -103,8 +110,10 @@ export function replayReports(input: ReplayInput): ReplayResult {
     }
 
     if (report.strength !== "slack") {
+      const own = nearestForecast(model, report.time);
       flowReports += 1;
-      if (hour.strength === "slack") missedFlowReports += 1;
+      if (own?.direction === report.direction) modelDirectionReports += 1;
+      if (own == null || own.strength === "slack") missedFlowReports += 1;
     }
 
     // High confidence failure check
@@ -150,6 +159,7 @@ export function replayReports(input: ReplayInput): ReplayResult {
     slackReports: slackDeviationsMins.length,
     falseHighConfidenceRatePct,
     flowReports,
+    modelDirectionReports,
     missedFlowReports,
     confidenceBreakdown: {
       high: {
