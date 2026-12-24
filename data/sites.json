@@ -1068,7 +1068,7 @@
       "gridDepthMeanM": 29,
       "gridDepthMaxM": 39,
       "gridDepthConfidence": "ok",
-      "gapWidthM": 920
+      "gapWidthM": 630
     },
     {
       "id": "prisca-corner",
@@ -1107,8 +1107,7 @@
       "gridWidthM": 600,
       "gridDepthMeanM": 17,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low",
-      "gapWidthM": 1232
+      "gridDepthConfidence": "low"
     },
     {
       "id": "asdhoo-rock",
@@ -1177,14 +1176,14 @@
       "diveMaxM": 30,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
       "atlasWidthM": 1030,
-      "atlasWidthConfidence": "checked",
+      "atlasWidthConfidence": "low",
       "siteType": "corner",
       "siteTypeSource": "manual",
       "gridWidthM": 140,
       "gridDepthMeanM": 6,
       "gridDepthMaxM": 6,
       "gridDepthConfidence": "low",
-      "gapWidthM": 920
+      "gapWidthM": 630
     },
     {
       "id": "colosseum",

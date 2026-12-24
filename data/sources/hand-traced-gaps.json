@@ -1,5 +1,5 @@
 {
-  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 or 16) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal.",
+  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 to 17) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open, and wider openings it loses beside a reef or an island just inside the outline. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal.",
   "gaps": [
     {
       "name": "Vaavu north rim: cut 1.5 km west of Fotteyo Kandu",
@@ -768,6 +768,300 @@
       "lon": 73.2893,
       "widthM": 1250,
       "note": "Deep water between Vaadhoo's reef and the submerged ridge off the reef to its north-east, running on either side of the narrow reef behind; neither walk listed it. Water also crosses the ridge (the Rasheed grid runs 2.2 km across, mean 28 m). Esri World Imagery, zoom 15."
+    },
+    {
+      "name": "Addu north rim: dredged cut at Hulhumeedhoo",
+      "traced": "2026-12-24",
+      "wayId": "671807083",
+      "lat": -0.5802,
+      "lon": 73.2203,
+      "widthM": 40,
+      "inwardDeg": 205,
+      "note": "Straight dredged channel through the reef flat west of the island, open to the lagoon past the harbour basin. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+    },
+    {
+      "name": "Addu north-east rim of Hithadhoo: dredged cut",
+      "traced": "2026-12-24",
+      "wayId": "671807083",
+      "lat": -0.6017,
+      "lon": 73.1006,
+      "widthM": 40,
+      "inwardDeg": 240,
+      "note": "Straight dredged channel through the reef flat, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
+      "gridWidthM": 30,
+      "gridDepthMeanM": 10,
+      "gridDepthMaxM": 11
+    },
+    {
+      "name": "Laamu north-east rim: cut north of Maandhoo",
+      "traced": "2026-12-24",
+      "wayId": "671807128",
+      "lat": 2.10636,
+      "lon": 73.5392,
+      "widthM": 35,
+      "note": "Narrow channel through the reef flat between islands, into the arm of the lagoon behind them. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+    },
+    {
+      "name": "Gaafaru south rim: cut beside the small island",
+      "traced": "2026-12-24",
+      "wayId": "671807125",
+      "lat": 4.7304,
+      "lon": 73.48763,
+      "widthM": 55,
+      "note": "Narrow blue channel beside the island, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+    },
+    {
+      "name": "Lhaviyani east rim: resort cut",
+      "traced": "2026-12-24",
+      "wayId": "671807029",
+      "lat": 5.3451,
+      "lon": 73.6583,
+      "widthM": 40,
+      "note": "Shallow sand channel between two islands, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
+      "gridWidthM": 50,
+      "gridDepthMeanM": 7,
+      "gridDepthMaxM": 8
+    },
+    {
+      "name": "Vaavu north-west rim: north arm",
+      "traced": "2026-12-24",
+      "wayId": "671807115",
+      "lat": 3.6666,
+      "lon": 73.3816,
+      "widthM": 90,
+      "note": "A second narrow channel 0.6 km north of the 120 m one, with reef between them. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
+      "gridWidthM": 70,
+      "gridDepthMeanM": 9,
+      "gridDepthMaxM": 10
+    },
+    {
+      "name": "Makunudhoo east rim: cut at 6.339 N",
+      "traced": "2026-12-24",
+      "wayId": "671807032",
+      "lat": 6.3385,
+      "lon": 72.6499,
+      "widthM": 80,
+      "note": "Dark cut through the reef flat, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+    },
+    {
+      "name": "Shaviyani east side: channel at 6.051 N, 73.049 E",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 6.05063,
+      "lon": 73.04908,
+      "widthM": 410,
+      "note": "Deep channel between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
+    },
+    {
+      "name": "Shaviyani: channel at 6.058 N, 73.042 E",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 6.05903,
+      "lon": 73.04273,
+      "widthM": 205,
+      "note": "Deep channel between two reefs; the crest walk read it as a reef-flat sill. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
+    },
+    {
+      "name": "Haa Alifu east rim: channel at 6.849 N",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 6.8489,
+      "lon": 73.04875,
+      "widthM": 110,
+      "note": "Narrow channel through the reef, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+    },
+    {
+      "name": "Noonu east rim: opening at 5.914 N",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 5.91427,
+      "lon": 73.44614,
+      "widthM": 1870,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 1880,
+      "gridDepthMeanM": 22,
+      "gridDepthMaxM": 40
+    },
+    {
+      "name": "Noonu east rim: opening at 5.872 N",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 5.872,
+      "lon": 73.47236,
+      "widthM": 1542,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 1540,
+      "gridDepthMeanM": 27,
+      "gridDepthMaxM": 39
+    },
+    {
+      "name": "Shaviyani south-east rim: opening at 6.051 N",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 6.05094,
+      "lon": 73.28474,
+      "widthM": 2510,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 2500,
+      "gridDepthMeanM": 69,
+      "gridDepthMaxM": 97
+    },
+    {
+      "name": "Shaviyani south-east rim: opening at 6.026 N",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 6.02554,
+      "lon": 73.29019,
+      "widthM": 2095,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 2080,
+      "gridDepthMeanM": 59,
+      "gridDepthMaxM": 89
+    },
+    {
+      "name": "North Malé north-east rim: channel at 4.655 N",
+      "traced": "2026-12-24",
+      "wayId": "671807044",
+      "lat": 4.65476,
+      "lon": 73.55431,
+      "widthM": 372,
+      "note": "Deep channel between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16.",
+      "gridWidthM": 320,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 15
+    },
+    {
+      "name": "North Malé east rim: opening at Prisca Head and Meeru Corner",
+      "traced": "2026-12-24",
+      "wayId": "671807044",
+      "lat": 4.47925,
+      "lon": 73.69647,
+      "widthM": 630,
+      "note": "One opening between the ring reef to the north-west and Meeru's reef to the south-east; the crest walk listed it twice, 0.6 km apart (920 m here and 1232 m behind it, across the lagoon side of Meeru's reef). Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16.",
+      "replacesMouth": true,
+      "gridWidthM": 750,
+      "gridDepthMeanM": 26,
+      "gridDepthMaxM": 41
+    },
+    {
+      "name": "Gaafu Alifu north rim: channel at 0.912 N",
+      "traced": "2026-12-24",
+      "wayId": "671807065",
+      "lat": 0.91216,
+      "lon": 73.28752,
+      "widthM": 520,
+      "note": "Deep channel at the west end of what the crest walk read as a 2.5 km reef-flat sill. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16.",
+      "gridWidthM": 490,
+      "gridDepthMeanM": 17,
+      "gridDepthMaxM": 19
+    },
+    {
+      "name": "Meemu west rim: channel at 3.106 N",
+      "traced": "2026-12-24",
+      "wayId": "671807090",
+      "lat": 3.10604,
+      "lon": 73.37464,
+      "widthM": 335,
+      "note": "Deep channel between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
+    },
+    {
+      "name": "Meemu east rim: channel north of Muli",
+      "traced": "2026-12-24",
+      "wayId": "671807090",
+      "lat": 2.94577,
+      "lon": 73.59218,
+      "widthM": 470,
+      "note": "Deep channel between Muli's reef and the reef to its north; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
+    },
+    {
+      "name": "Vaavu west rim: channel at 3.433 N",
+      "traced": "2026-12-24",
+      "wayId": "671807115",
+      "lat": 3.43334,
+      "lon": 73.3663,
+      "widthM": 625,
+      "note": "Deep channel between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
+    },
+    {
+      "name": "Vaavu west rim: channel at 3.449 N",
+      "traced": "2026-12-24",
+      "wayId": "671807115",
+      "lat": 3.44932,
+      "lon": 73.34791,
+      "widthM": 368,
+      "note": "Deep channel between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16.",
+      "gridWidthM": 270,
+      "gridDepthMeanM": 9,
+      "gridDepthMaxM": 10
+    },
+    {
+      "name": "Raa east rim: opening at 5.500 N",
+      "traced": "2026-12-24",
+      "wayId": "671807031",
+      "lat": 5.49962,
+      "lon": 73.04074,
+      "widthM": 1318,
+      "note": "Open water on the north side of the reef at 5.49 N; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 1350,
+      "gridDepthMeanM": 29,
+      "gridDepthMaxM": 43
+    },
+    {
+      "name": "Raa east rim: opening at 5.485 N",
+      "traced": "2026-12-24",
+      "wayId": "671807031",
+      "lat": 5.48509,
+      "lon": 73.03997,
+      "widthM": 1390,
+      "note": "Open water on the south side of the reef at 5.49 N; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 1380,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 23
+    },
+    {
+      "name": "Ari east rim: opening at 3.657 N",
+      "traced": "2026-12-24",
+      "wayId": "671807122",
+      "lat": 3.65669,
+      "lon": 72.96997,
+      "widthM": 1105,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 1100,
+      "gridDepthMeanM": 24,
+      "gridDepthMaxM": 34
+    },
+    {
+      "name": "Ari east rim: opening at 4.008 N",
+      "traced": "2026-12-24",
+      "wayId": "671807122",
+      "lat": 4.00805,
+      "lon": 72.95706,
+      "widthM": 1745,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 1700,
+      "gridDepthMeanM": 24,
+      "gridDepthMaxM": 28
+    },
+    {
+      "name": "Baa west rim: opening at 5.290 N",
+      "traced": "2026-12-24",
+      "wayId": "671807030",
+      "lat": 5.29027,
+      "lon": 72.88422,
+      "widthM": 2575,
+      "note": "Open water between two rim reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 15.",
+      "gridWidthM": 2520,
+      "gridDepthMeanM": 30,
+      "gridDepthMaxM": 41
+    },
+    {
+      "name": "Ihavandhippolhu: channel between two islands at 7.044 N",
+      "traced": "2026-12-24",
+      "wayId": "671807036",
+      "lat": 7.0444,
+      "lon": 72.97533,
+      "widthM": 365,
+      "note": "Deep channel between two island reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
     }
   ]
 }

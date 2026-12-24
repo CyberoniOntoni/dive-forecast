@@ -12,7 +12,7 @@ instead. Two steps, each safe to run again (finished parts are skipped):
               of those not one under 1% covered (a sliver of an atoll's edge; the server answers 204 there).
 
   pip install rasterio pillow numpy
-  python3 scripts/imagery/sentinel2.py composite <work dir>
+  python3 scripts/imagery/sentinel2.py composite <work dir> [way id ...]
   python3 scripts/imagery/sentinel2.py tiles <work dir> <out dir>
   npm run imagery:upload -- <out dir>        # to R2 (scripts/imagery-upload.ts)
 
@@ -42,9 +42,11 @@ TILE = 256
 WEBP_QUALITY = 78
 
 
-def atoll_boxes():
-    rims = json.load(open(os.path.join(ROOT, "data", "rims.json")))["rims"]
-    for way, ring in sorted(rims.items()):
+def atoll_boxes(ways=()):
+    """Every outline with catalog sites; or just the way ids given, of any outline (find-cuts.py reads all of them)."""
+    data = json.load(open(os.path.join(ROOT, "data", "rims.json")))
+    rims = {**data["rims"], **data.get("flowRims", {})} if ways else data["rims"]
+    for way, ring in sorted((way, rims[way]) for way in (ways or rims)):
         lats = [p[0] for p in ring]
         lons = [p[1] for p in ring]
         yield way, (min(lats) - PAD_DEG, min(lons) - PAD_DEG, max(lats) + PAD_DEG, max(lons) + PAD_DEG)
@@ -80,10 +82,10 @@ def scenes(box):
             for tile, features in by_tile.items()}
 
 
-def composite(work):
+def composite(work, ways=()):
     os.makedirs(work, exist_ok=True)
     years = set()
-    for way, box in atoll_boxes():
+    for way, box in atoll_boxes(ways):
         done = os.path.join(work, f"{way}.done")
         if os.path.exists(done):
             continue
@@ -194,7 +196,7 @@ def tiles(work, out):
 
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "composite":
-        composite(sys.argv[2])
+        composite(sys.argv[2], sys.argv[3:])
     elif len(sys.argv) >= 4 and sys.argv[1] == "tiles":
         tiles(sys.argv[2], sys.argv[3])
     else:
