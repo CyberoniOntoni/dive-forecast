@@ -1,43 +1,47 @@
 {
   "ok": true,
   "failures": 0,
-  "strengthMismatches": 17,
+  "strengthMismatches": 20,
   "metrics": {
-    "totalReports": 30,
-    "directionalAccuracyPct": 86.67,
-    "slackTimingDeviationMins": 135,
-    "slackReports": 4,
+    "totalReports": 40,
+    "directionalAccuracyPct": 90,
+    "slackTimingDeviationMins": 72,
+    "slackReports": 5,
     "falseHighConfidenceRatePct": 0,
+    "flowReports": 35,
+    "missedFlowReports": 3,
     "confidenceBreakdown": {
       "high": {
         "count": 0,
         "accuracyPct": 0
       },
       "medium": {
-        "count": 15,
-        "accuracyPct": 80
+        "count": 20,
+        "accuracyPct": 85
       },
       "low": {
-        "count": 15,
-        "accuracyPct": 93.33
+        "count": 20,
+        "accuracyPct": 95
       }
     }
   },
   "datasetName": "data/benchmark-reports.json",
-  "evaluatedAt": "2026-11-20T05:01:46.147Z",
+  "evaluatedAt": "2026-12-24T09:51:19.922Z",
   "siteResults": [
     {
       "siteId": "rasdhoo-madivaru",
       "siteName": "Rasdhoo Madivaru",
       "atollName": "Rasdhoo Atoll",
-      "evaluatedReports": 0,
-      "slackReports": 0,
-      "slackDeviationSumMins": 0,
+      "evaluatedReports": 10,
+      "slackReports": 1,
+      "slackDeviationSumMins": 60,
+      "flowReports": 9,
+      "missedFlowReports": 1,
       "failures": 0,
-      "strengthMismatches": 0,
-      "directionalMatches": 0,
-      "directionalAccuracyPct": 0,
-      "slackTimingDeviationMins": 0,
+      "strengthMismatches": 6,
+      "directionalMatches": 9,
+      "directionalAccuracyPct": 90,
+      "slackTimingDeviationMins": 60,
       "falseHighConfidenceRatePct": 0,
       "ok": true
     },
@@ -47,12 +51,14 @@
       "atollName": "Vaavu Atoll",
       "evaluatedReports": 9,
       "slackReports": 1,
-      "slackDeviationSumMins": 210,
+      "slackDeviationSumMins": 150,
+      "flowReports": 8,
+      "missedFlowReports": 0,
       "failures": 0,
-      "strengthMismatches": 6,
-      "directionalMatches": 6,
-      "directionalAccuracyPct": 66.67,
-      "slackTimingDeviationMins": 210,
+      "strengthMismatches": 5,
+      "directionalMatches": 7,
+      "directionalAccuracyPct": 77.78,
+      "slackTimingDeviationMins": 150,
       "falseHighConfidenceRatePct": 0,
       "ok": true
     },
@@ -62,12 +68,14 @@
       "atollName": "South Male Atoll",
       "evaluatedReports": 10,
       "slackReports": 1,
-      "slackDeviationSumMins": 150,
+      "slackDeviationSumMins": 90,
+      "flowReports": 9,
+      "missedFlowReports": 1,
       "failures": 0,
       "strengthMismatches": 5,
       "directionalMatches": 9,
       "directionalAccuracyPct": 90,
-      "slackTimingDeviationMins": 150,
+      "slackTimingDeviationMins": 90,
       "falseHighConfidenceRatePct": 0,
       "ok": true
     },
@@ -77,12 +85,14 @@
       "atollName": "Vaavu Atoll",
       "evaluatedReports": 9,
       "slackReports": 2,
-      "slackDeviationSumMins": 180,
+      "slackDeviationSumMins": 60,
+      "flowReports": 7,
+      "missedFlowReports": 1,
       "failures": 0,
-      "strengthMismatches": 5,
+      "strengthMismatches": 3,
       "directionalMatches": 9,
       "directionalAccuracyPct": 100,
-      "slackTimingDeviationMins": 90,
+      "slackTimingDeviationMins": 30,
       "falseHighConfidenceRatePct": 0,
       "ok": true
     },
@@ -93,6 +103,8 @@
       "evaluatedReports": 2,
       "slackReports": 0,
       "slackDeviationSumMins": 0,
+      "flowReports": 2,
+      "missedFlowReports": 0,
       "failures": 0,
       "strengthMismatches": 1,
       "directionalMatches": 2,
@@ -108,6 +120,8 @@
       "evaluatedReports": 0,
       "slackReports": 0,
       "slackDeviationSumMins": 0,
+      "flowReports": 0,
+      "missedFlowReports": 0,
       "failures": 0,
       "strengthMismatches": 0,
       "directionalMatches": 0,
@@ -116,5 +130,6 @@
       "falseHighConfidenceRatePct": 0,
       "ok": true
     }
-  ]
+  ],
+  "problems": []
 }

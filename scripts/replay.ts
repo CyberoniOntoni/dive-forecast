@@ -26,8 +26,11 @@ export const BENCHMARK_DATASET_PATH = path.join(process.cwd(), "data", "benchmar
  * ordinary model change may move a few of them. A slack forecast has no direction to get wrong, so the share of
  * reports of moving water that it may call slack is capped too: 3 of 35 at model 55, and 8 with a model that is always
  * slack, since the reports before a dive still pull its hour.
- * Loosen either only on purpose, with the reason there.
+ * Slack counts as a right direction, whichever side reports it: at model 55, 8 of the 36 matches.
+ * Every report scored today must still be scored, so a site that loses its fixture or its route cannot take its misses
+ * with it. Change any of these only on purpose, with the reason there.
  */
+export const BENCHMARK_MIN_SCORED_REPORTS = 40;
 export const BENCHMARK_MIN_ACCURACY_PCT = 80;
 export const BENCHMARK_MAX_MISSED_FLOW_PCT = 15;
 
@@ -38,6 +41,8 @@ export type SiteBenchmarkResult = {
   evaluatedReports: number;
   slackReports: number;
   slackDeviationSumMins: number;
+  flowReports: number;
+  missedFlowReports: number;
   failures: number;
   strengthMismatches: number;
   directionalMatches: number;
@@ -105,6 +110,12 @@ export function writeResults(options: ReplayCliOptions, result: BenchmarkRunResu
   return files;
 }
 
+/** The value after an option. Another option in its place means it was forgotten. */
+function valueOf(option: string, value: string | undefined): string {
+  if (value == null || value.startsWith("-")) throw new Error(`${option} needs a value.`);
+  return value;
+}
+
 export function parseCliArgs(args: string[]): ReplayCliOptions {
   const options: ReplayCliOptions = { mode: "benchmark" };
   for (let i = 0; i < args.length; i++) {
@@ -113,13 +124,13 @@ export function parseCliArgs(args: string[]): ReplayCliOptions {
       options.mode = "benchmark";
     } else if (arg === "--store" || arg === "-s") {
       options.mode = "store";
-    } else if (arg === "--dataset" && i + 1 < args.length) {
+    } else if (arg === "--dataset") {
       options.mode = "custom";
-      options.datasetPath = args[++i];
-    } else if (arg === "--out" && i + 1 < args.length) {
-      options.outPath = args[++i];
-    } else if (arg === "--site" && i + 1 < args.length) {
-      options.siteId = args[++i];
+      options.datasetPath = valueOf(arg, args[++i]);
+    } else if (arg === "--out") {
+      options.outPath = valueOf(arg, args[++i]);
+    } else if (arg === "--site") {
+      options.siteId = valueOf(arg, args[++i]);
     } else if (arg === "--quiet" || arg === "-q") {
       options.quiet = true;
     } else if (arg === "--json") {
@@ -196,10 +207,9 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
     if (route === "lagoon" || route === "strait") continue;
     const seaward = seawardPoint(site.lat, site.lon, bearing, seawardKmFor(site.id));
     const alongHeadingDeg = route === "along-reef" ? (axisDeg ?? undefined) : undefined;
-    const benchmarkOnly = options.mode === "benchmark";
     const feed =
-      cachedHoursAt(seaward.lat, seaward.lon, benchmarkOnly) ??
-      cachedHoursAt(atoll.oceanLat, atoll.oceanLon, benchmarkOnly);
+      cachedHoursAt(seaward.lat, seaward.lon, benchmark) ??
+      cachedHoursAt(atoll.oceanLat, atoll.oceanLon, benchmark);
     if (!feed) continue;
     // The harmonic tide at the site's own seaward point, whichever point's series was read, as siteMarineHours does.
     const hours = withHarmonicTide(seaward.lat, seaward.lon, feed);
@@ -222,6 +232,8 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       evaluatedReports: m.totalReports,
       slackReports: m.slackReports,
       slackDeviationSumMins: m.slackTimingDeviationMins * m.slackReports,
+      flowReports: m.flowReports,
+      missedFlowReports: m.missedFlowReports,
       failures: res.failures,
       strengthMismatches: res.strengthMismatches,
       directionalMatches: matchesOf(m.directionalAccuracyPct, m.totalReports),
@@ -251,6 +263,7 @@ function runProblems(failures: number, metrics: BenchmarkMetrics, held: boolean)
   if (metrics.totalReports === 0) return ["no report could be scored"];
   const missedFlowPct = metrics.flowReports > 0 ? (metrics.missedFlowReports / metrics.flowReports) * 100 : 0;
   return [
+    held && metrics.totalReports < BENCHMARK_MIN_SCORED_REPORTS ? `only ${metrics.totalReports} of ${BENCHMARK_MIN_SCORED_REPORTS} reports scored` : null,
     failures > 0 ? "false-high-confidence failure detected" : null,
     held && metrics.directionalAccuracyPct < BENCHMARK_MIN_ACCURACY_PCT ? `direction accuracy under ${BENCHMARK_MIN_ACCURACY_PCT}%` : null,
     held && missedFlowPct > BENCHMARK_MAX_MISSED_FLOW_PCT ? `over ${BENCHMARK_MAX_MISSED_FLOW_PCT}% of moving water called slack` : null,
@@ -391,9 +404,9 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
     "Site / Pass".padEnd(32) +
       "Reports".padStart(8) +
       "Accuracy".padStart(11) +
-      "Slack MAE".padStart(12) +
-      "False-High".padStart(12) +
-      "Status".padStart(9),
+      "Flow missed".padStart(13) +
+      "Slack MAE".padStart(11) +
+      "False-High".padStart(12),
   );
   console.log(subline);
 
@@ -405,15 +418,19 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
       const acc = `${s.directionalAccuracyPct.toFixed(1)}%`;
       const slack = `${s.slackTimingDeviationMins.toFixed(1)}m`;
       const falseHigh = `${s.falseHighConfidenceRatePct.toFixed(1)}%`;
-      const status = s.ok ? "PASS" : "FAIL";
+      const missed = `${s.missedFlowReports} of ${s.flowReports}`;
+      if (s.evaluatedReports === 0) {
+        console.log(label.padEnd(32) + "0".padStart(8) + "  not scored");
+        continue;
+      }
 
       console.log(
         label.padEnd(32) +
           String(s.evaluatedReports).padStart(8) +
           acc.padStart(11) +
-          slack.padStart(12) +
-          falseHigh.padStart(12) +
-          status.padStart(9),
+          missed.padStart(13) +
+          slack.padStart(11) +
+          falseHigh.padStart(12),
       );
     }
   }

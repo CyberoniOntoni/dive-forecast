@@ -1,8 +1,10 @@
 import fs from "fs";
+import path from "path";
 import { describe, expect, it, vi } from "vitest";
 import type { ReplayResult } from "../lib/replay";
 import { RANGE_BANDS_M } from "../lib/forecast";
 import {
+  BENCHMARK_CACHE_DIR,
   BENCHMARK_DATASET_PATH,
   BENCHMARK_MIN_ACCURACY_PCT,
   combineReplayResults,
@@ -54,6 +56,28 @@ describe("benchmark replay runner", () => {
     expect(backwards.ok).toBe(false);
 
     expect(benchmarkWith([])).toMatchObject({ ok: false, failures: 0, problems: ["no report could be scored"] });
+  });
+
+  it("fails when some of its reports can no longer be scored, however well the rest do", () => {
+    const readFile = fs.readFileSync;
+    const lost = path.join(BENCHMARK_CACHE_DIR, "3.8966_73.5015.json");
+    const spy = vi.spyOn(fs, "readFileSync").mockImplementation(((file: fs.PathOrFileDescriptor, options?: never) => {
+      if (file === lost) throw new Error("ENOENT");
+      return readFile(file, options);
+    }) as typeof fs.readFileSync);
+    try {
+      const partial = runBenchmarkSuite(parseCliArgs(["--benchmark"]));
+      expect(partial.metrics.directionalAccuracyPct).toBeGreaterThanOrEqual(BENCHMARK_MIN_ACCURACY_PCT);
+      expect(partial).toMatchObject({ ok: false, problems: ["only 30 of 40 reports scored"] });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("refuses an option whose value was forgotten", () => {
+    expect(() => parseCliArgs(["--out", "--benchmark"])).toThrow("--out needs a value.");
+    expect(() => parseCliArgs(["--site"])).toThrow("--site needs a value.");
+    expect(parseCliArgs(["--site", "miyaru-kandu", "--out", "x.json"])).toEqual({ mode: "benchmark", siteId: "miyaru-kandu", outPath: "x.json" });
   });
 
   it("fails when the forecast calls everything slack, which has no direction to get wrong", () => {
