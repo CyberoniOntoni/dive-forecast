@@ -28,6 +28,10 @@ services:
       MAILGUN_FROM: ${MAILGUN_FROM:-}
       MAILGUN_REGION: ${MAILGUN_REGION:-}
       APP_URL: ${APP_URL:-}
+      # Who sees /moderation, comma-separated, and the store-review sign-in (lib/review-account.ts). Both optional.
+      MODERATOR_EMAILS: ${MODERATOR_EMAILS:-}
+      REVIEW_EMAIL: ${REVIEW_EMAIL:-}
+      REVIEW_CODE: ${REVIEW_CODE:-}
     volumes:
       # Persist reports, ratings, user pins, marine cache, replay.json
       - ./data:/app/data

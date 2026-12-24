@@ -80,7 +80,7 @@ export function AddSiteForm({
         ? await uploadPhotos(result.site.id, photos, (done) =>
             setProgress(`Sending photo ${done + 1} of ${photos.length}…`),
           )
-        : { saved: 0, error: null };
+        : { saved: 0, unsent: [], error: null };
       setProgress(null);
       if (sent.saved < photos.length) {
         const missing = photos.length - sent.saved;

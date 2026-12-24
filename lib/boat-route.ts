@@ -1,5 +1,5 @@
 import { distanceKm, polylineKm, type LatLon } from "./geometry";
-import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, ringBox, type RimRing, type RingBox } from "./rim";
+import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, ringBox, type RimRing, type RingBox } from "./rim";
 
 /**
  * Plans a boat route that keeps off the shapes it is given (lib/boat-route-data.ts loads them from data/): islands and
@@ -20,7 +20,9 @@ export type RouteGap = LatLon & {
 };
 
 export type RouteShapes = {
-  /** Islands and reef: the route never enters them (except near either end). */
+  /** Islands: never crossed, near an end too. An end on land or against it reaches the water the shortest way. */
+  islands?: readonly RimRing[];
+  /** Lagoon reef and shallows: the route never enters them (except near either end). */
   blockers: readonly RimRing[];
   /** Atoll outlines: their line is crossed only at a gap. */
   rims: readonly RimRing[];
@@ -47,7 +49,7 @@ const CELL_M = 50;
 const MAX_CELLS = 2_000_000;
 /** The searches tried in turn until one finds a path that crosses no reef: the water round the two ends it may use, km. */
 const ATTEMPTS = [{ padKm: 3 }, { padKm: 12 }] as const;
-/** Within this of either end the route may cross shapes: a thila pin sits on its reef, a boat may lie alongside an island. */
+/** Within this of either end the route may cross reef and outlines (a thila pin sits on its reef), but not islands. */
 const ENDPOINT_FREE_M = 300;
 /** Cells this close (in cells) to a shape cost more, up to 1 + MARGIN_CELLS × MARGIN_COST next to it. */
 const MARGIN_CELLS = 4;
@@ -68,6 +70,17 @@ const PULL_LOOKAHEAD = 80;
 
 const BLOCK = 1;
 const RIM = 2;
+const LAND = 4;
+
+/** Metres of water worth going to save one metre of land, picking the way out for an end that lies against an island. */
+const LAND_EXIT_COST = 20;
+/** Step at which that way out is checked for land, metres. */
+const LAND_STEP_M = 10;
+/** How far that way out is looked for when the end is afloat in a closed harbour, metres. */
+const WATER_REACH_M = 1000;
+/** Water that leads this far from an end is open, not a harbour the grid closes, metres. Under the smallest padKm. */
+const OPEN_WATER_M = 2000;
+const SIDEWAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 type Grid = {
   south: number;
@@ -173,8 +186,13 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
   const box: RingBox = { south, north, west, east };
   for (const ring of shapes.blockers) {
     if (!boxesOverlap(boxOf(ring), box)) continue;
-    fillRing(grid, ring);
+    fillRing(grid, ring, BLOCK);
     traceRing(grid, ring, BLOCK);
+  }
+  const islands = (shapes.islands ?? []).filter((ring) => boxesOverlap(boxOf(ring), box));
+  for (const ring of islands) {
+    fillRing(grid, ring, LAND);
+    traceRing(grid, ring, LAND);
   }
   for (const ring of shapes.rims) {
     if (boxesOverlap(boxOf(ring), box)) traceRing(grid, ring, RIM);
@@ -189,7 +207,7 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     if (gap.rim) openGap(grid, gap.rim, gap.widthM, index);
   });
   addMargins(grid);
-  for (const end of [from, to]) freeEnd(grid, end);
+  for (const end of [from, to]) freeEnd(grid, end, islands);
   return grid;
 }
 
@@ -204,7 +222,7 @@ function cellLatLon(grid: Grid, cell: number): [number, number] {
 }
 
 /** Every cell whose centre lies inside the ring (even-odd scanlines). */
-function fillRing(grid: Grid, ring: RimRing) {
+function fillRing(grid: Grid, ring: RimRing, flag: number) {
   const points = ring.map(([lat, lon]) => toCellXY(grid, lat, lon));
   let minY = Infinity;
   let maxY = -Infinity;
@@ -227,7 +245,7 @@ function fillRing(grid: Grid, ring: RimRing) {
     for (let pair = 0; pair + 1 < crossings.length; pair += 2) {
       const start = Math.max(0, Math.ceil(crossings[pair] - 0.5));
       const end = Math.min(grid.width - 1, Math.floor(crossings[pair + 1] - 0.5));
-      for (let x = start; x <= end; x += 1) grid.flags[row * grid.width + x] |= BLOCK;
+      for (let x = start; x <= end; x += 1) grid.flags[row * grid.width + x] |= flag;
     }
   }
 }
@@ -384,12 +402,96 @@ function addMargins(grid: Grid) {
   }
 }
 
-function freeEnd(grid: Grid, end: LatLon) {
-  forCellsWithin(grid, end, Math.max(ENDPOINT_FREE_M / 1000 / grid.cellKm, 1), (cell) => {
-    if (!grid.flags[cell]) return;
-    grid.flags[cell] = 0;
-    grid.extra[cell] = Math.max(grid.extra[cell], ENDPOINT_COST);
+/**
+ * Opens the reef and outlines round an end. An end in an island's cell, or in a harbour whose mouth is too narrow for the
+ * grid, also gets the way out over the least land.
+ */
+function freeEnd(grid: Grid, end: LatLon, islands: readonly RimRing[]) {
+  const reach = Math.max(ENDPOINT_FREE_M / 1000 / grid.cellKm, 1);
+  const open = (cell: number, flags: number) => {
+    if (!(grid.flags[cell] & flags)) return;
+    grid.flags[cell] &= ~flags;
+    if (!grid.flags[cell]) grid.extra[cell] = Math.max(grid.extra[cell], ENDPOINT_COST);
+  };
+  forCellsWithin(grid, end, reach, (cell) => open(cell, BLOCK | RIM));
+  if (isOpenWater(grid, cellAt(grid, end), end)) return;
+  const close = ringsWithin(grid, end, WATER_REACH_M / 1000, islands);
+  const afloat = !close.some((ring) => pointInRing(end.lat, end.lon, ring));
+  const water =
+    nearestWater(grid, end, reach, close) ?? (afloat ? nearestWater(grid, end, WATER_REACH_M / 1000 / grid.cellKm, close) : null);
+  if (water == null) return;
+  forCellsOnLine(grid, toCellXY(grid, end.lat, end.lon), [(water % grid.width) + 0.5, Math.floor(water / grid.width) + 0.5], (cell) =>
+    open(cell, LAND),
+  );
+}
+
+/**
+ * True when a boat on the cell can get OPEN_WATER_M away from the end without crossing an island. `known`, when given,
+ * keeps the answer for every cell of the water walked, so a harbour is walked once.
+ */
+function isOpenWater(grid: Grid, cell: number, end: LatLon, known?: Map<number, boolean>): boolean {
+  if (grid.flags[cell] & LAND) return false;
+  const [cx, cy] = toCellXY(grid, end.lat, end.lon);
+  const far = OPEN_WATER_M / 1000 / grid.cellKm;
+  const seen = new Set([cell]);
+  let open = false;
+  // A set is walked in the order it grows. Sideways steps only: findPath takes no diagonal past a blocked corner.
+  for (const at of seen) {
+    const x = at % grid.width;
+    const y = Math.floor(at / grid.width);
+    open = known?.get(at) ?? Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > far;
+    if (open) break;
+    for (const [dx, dy] of SIDEWAYS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) continue;
+      const next = ny * grid.width + nx;
+      if (!(grid.flags[next] & LAND)) seen.add(next);
+    }
+  }
+  if (known) for (const at of seen) known.set(at, open);
+  return open;
+}
+
+function ringsWithin(grid: Grid, point: LatLon, reachKm: number, rings: readonly RimRing[]): RimRing[] {
+  const box: RingBox = {
+    south: point.lat - reachKm / KM_PER_DEG_LAT,
+    north: point.lat + reachKm / KM_PER_DEG_LAT,
+    west: point.lon - reachKm / grid.kmPerDegLon,
+    east: point.lon + reachKm / grid.kmPerDegLon,
+  };
+  return rings.filter((ring) => boxesOverlap(boxOf(ring), box));
+}
+
+/** The open-water cell that a straight line from the end reaches over the least land, then the nearest; null when none is in reach. */
+function nearestWater(grid: Grid, end: LatLon, reach: number, islands: readonly RimRing[]): number | null {
+  const known = new Map<number, boolean>();
+  const candidates: { cell: number; lat: number; lon: number; lengthM: number }[] = [];
+  forCellsWithin(grid, end, reach, (cell) => {
+    if (!isOpenWater(grid, cell, end, known)) return;
+    const [lat, lon] = cellLatLon(grid, cell);
+    candidates.push({ cell, lat, lon, lengthM: distanceKm(end, { lat, lon }) * 1000 });
   });
+  candidates.sort((a, b) => a.lengthM - b.lengthM);
+  let best: number | null = null;
+  let bestM = Infinity;
+  for (const { cell, lat, lon, lengthM } of candidates) {
+    // Land only adds to the length, so nothing farther can win.
+    if (lengthM >= bestM) break;
+    const steps = Math.max(1, Math.ceil(lengthM / LAND_STEP_M));
+    let onLand = 0;
+    for (let step = 0; step < steps; step += 1) {
+      const share = (step + 0.5) / steps;
+      const stepLat = end.lat + (lat - end.lat) * share;
+      const stepLon = end.lon + (lon - end.lon) * share;
+      if (islands.some((ring) => pointInRing(stepLat, stepLon, ring))) onLand += 1;
+    }
+    const costM = lengthM * (1 + (LAND_EXIT_COST * onLand) / steps);
+    if (costM >= bestM) continue;
+    bestM = costM;
+    best = cell;
+  }
+  return best;
 }
 
 function cellAt(grid: Grid, point: LatLon): number {

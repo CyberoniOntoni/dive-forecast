@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { answered } from "@/lib/action-call";
 import { FLAG_REASON_LABELS, FLAG_NOTE_MAX } from "@/lib/moderation";
 import { blockDiver, reportContent } from "@/lib/moderation-actions";
 import { signInHref } from "@/lib/sign-in";
@@ -58,7 +59,7 @@ export function ContentActions({
     event.preventDefault();
     if (!reason) return;
     startTransition(async () => {
-      const result = await reportContent({ kind, siteId, userId, field, reason, note });
+      const result = await answered(reportContent({ kind, siteId, userId, field, reason, note }));
       if (!result.ok) {
         setMessage({ text: result.error ?? "Could not send the report.", error: true });
         return;
@@ -75,7 +76,7 @@ export function ContentActions({
       return;
     }
     startTransition(async () => {
-      const result = await blockDiver(userId, true);
+      const result = await answered(blockDiver(userId, true));
       if (!result.ok) {
         setMessage({ text: result.error ?? "Could not block.", error: true });
         return;

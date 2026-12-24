@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseShoals } from "./shoals";
+import { allRims, pointInRing, rimEdgeKm } from "./rim";
+import { parseShoals, readShoals } from "./shoals";
 
 const RING = [
   [4, 73.5],
@@ -19,5 +20,17 @@ describe("parseShoals", () => {
     expect(() => parseShoals(JSON.stringify({ shoals: [{ kind: "shallow", ring: [...RING.slice(0, 3), [4, 73.6]] }] }))).toThrow(
       /not closed/,
     );
+  });
+});
+
+describe("data/shoals.json", () => {
+  it("was built from today's outlines: every shoal inside one, clear of its reef", () => {
+    // `npm run shoals` leaves out what lies within 0.1 km of an outline. After an outline is redrawn, run it again.
+    const rims = [...allRims().values()];
+    const stale = readShoals().filter(({ ring: [[lat, lon]] }) => {
+      const rim = rims.find((outline) => pointInRing(lat, lon, outline));
+      return !rim || rimEdgeKm({ lat, lon }, rim) < 0.098;
+    });
+    expect(stale.map(({ ring }) => ring[0])).toEqual([]);
   });
 });

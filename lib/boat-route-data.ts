@@ -15,14 +15,14 @@ import type { Site } from "./types";
 
 /**
  * The shapes the boat route keeps to, from data/: OSM islands and Allen Coral Atlas lagoon reef tops and sand shallows
- * (blocked), every other mapped reef top (data/rim-reefs.json, crossed only as a last resort; on a worker the action
+ * (blocked; near an end only the islands are), every other mapped reef top (data/rim-reefs.json, crossed only as a last resort; on a worker the action
  * loads that file with readyWith), the atoll outlines, and their ways through: reef-crest gaps (data/openings.json) and pass dive sites.
  */
 
 /** How far either side of the outline point nearest a pass site its crossing counts as open, metres. */
 const PASS_OPEN_M = 150;
 
-let shapeCache: { blockers: RimRing[]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
+let shapeCache: { islands: RimRing[]; blockers: RimRing[]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
 
 /** A planned route with the forecast current along it (null when that could not be read). */
 export type BoatTrip = BoatRoute & { current: RouteCurrent | null };
@@ -55,7 +55,8 @@ export function planLeg(from: LatLon, to: LatLon, sites: readonly Site[]): BoatR
 function routeShapes(sites: readonly Site[]): RouteShapes {
   if (!shapeCache) {
     shapeCache = {
-      blockers: [...readIslands().map((island) => island.ring), ...readShoals().map((shoal) => shoal.ring)],
+      islands: readIslands().map((island) => island.ring),
+      blockers: readShoals().map((shoal) => shoal.ring),
       rims: [...allRims().values()],
       reefs: readRouteReefs().map((rings) => rings.map(decodeRing)),
       // Only the gaps of the outlines the route reads: a flow-only outline's gaps open nothing here.
@@ -68,7 +69,7 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
       })),
     };
   }
-  const { blockers, rims, reefs, gaps } = shapeCache;
+  const { islands, blockers, rims, reefs, gaps } = shapeCache;
   // A pass dive site is a way through its outline even where the crest map shows no gap. The reach is the one the
   // forecast uses to tie a pass to its outline, so a pass the coarse outline puts inside the lagoon still opens it.
   // Only catalog passes: a diver's pick on an app-added pin never opens the reef to the route. A pin that shows another
@@ -79,5 +80,5 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
       const foot = nearestRimWithin(site, rims, CHANNEL_RIM_REACH_KM);
       return foot ? [{ lat: foot.lat, lon: foot.lon, widthM: PASS_OPEN_M * 2, shallow: false }] : [];
     });
-  return { blockers, rims, reefs, gaps: [...gaps, ...passes] };
+  return { islands, blockers, rims, reefs, gaps: [...gaps, ...passes] };
 }

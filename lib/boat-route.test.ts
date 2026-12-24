@@ -41,11 +41,47 @@ describe("planRoute", () => {
 
   it("goes round an island in the way and keeps off it", () => {
     const island = box(4.01, 73.41, 4.02, 73.42);
-    const route = planRoute({ lat: 4.015, lon: 73.40 }, { lat: 4.015, lon: 73.43 }, { ...NONE, blockers: [island] });
+    const route = planRoute({ lat: 4.015, lon: 73.40 }, { lat: 4.015, lon: 73.43 }, { ...NONE, islands: [island] });
     expect(route.routed).toBe(true);
     expect(crosses(route.points, island)).toBe(false);
     expect(route.lengthKm).toBeGreaterThan(route.directKm);
     expect(route.lengthKm).toBeLessThan(route.directKm * 1.5);
+  });
+
+  it("goes round an island to a site right against its far shore", () => {
+    // 220 m wide and 2.2 km long: from the east, the short way to a pin 20 m off the west shore is over the beach.
+    const island = box(4.01, 73.418, 4.03, 73.42);
+    const site = { lat: 4.02, lon: 73.4178 };
+    for (const [from, to] of [[{ lat: 4.02, lon: 73.43 }, site], [site, { lat: 4.02, lon: 73.43 }]]) {
+      const route = planRoute(from, to, { ...NONE, islands: [island] });
+      expect(route.routed).toBe(true);
+      expect(crosses(route.points, island)).toBe(false);
+    }
+  });
+
+  it("leaves a harbour through its mouth when the mouth is narrower than the grid", () => {
+    // A 330 m basin open to the west by 15 m; the boat lies nearer the east quay.
+    const island: RimRing = [
+      [4.01, 73.41], [4.02, 73.41], [4.02, 73.42], [4.01, 73.42], [4.01, 73.41],
+    ];
+    const basin: RimRing = [
+      [4.01, 73.41], [4.01493, 73.41], [4.01493, 73.4102], [4.0135, 73.4102], [4.0135, 73.4132], [4.0165, 73.4132],
+      [4.0165, 73.4102], [4.01507, 73.4102], [4.01507, 73.41], [4.02, 73.41], [4.02, 73.42], [4.01, 73.42], [4.01, 73.41],
+    ];
+    const boat = { lat: 4.015, lon: 73.4125 };
+    expect(pointInRing(boat.lat, boat.lon, island)).toBe(true);
+    expect(pointInRing(boat.lat, boat.lon, basin)).toBe(false);
+    const route = planRoute(boat, { lat: 4.015, lon: 73.43 }, { ...NONE, islands: [basin] });
+    expect(route.routed).toBe(true);
+    // Out west by the mouth, not over the 750 m of land to the east; a grid leg may clip the quay beside the mouth.
+    expect(route.points.some(([, lon]) => lon < 73.41)).toBe(true);
+    expect(crosses(route.points, box(4.01, 73.4132, 4.02, 73.42))).toBe(false);
+  });
+
+  it("gives no route to a spot far inland", () => {
+    const island = box(4.01, 73.41, 4.03, 73.43);
+    const route = planRoute({ lat: 4.02, lon: 73.40 }, { lat: 4.02, lon: 73.42 }, { ...NONE, islands: [island] });
+    expect(route.routed).toBe(false);
   });
 
   it("enters an atoll only through a gap in its outline", () => {

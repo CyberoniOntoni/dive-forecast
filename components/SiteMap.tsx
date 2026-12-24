@@ -18,6 +18,7 @@ import { getFlowField, getFlowShapes, getShelter, getShelterPoint, getShelterSha
 import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
+import { useHourRefresh } from "./useWallHour";
 import { addMapLayers } from "@/lib/map-layers";
 import type { ScreenBox } from "@/lib/place-names";
 import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
@@ -604,6 +605,7 @@ export function SiteMap({
   const { navigating, site: navSite, trip, pick: pickNavSite, change: changeNavSite } = useNavigateTab(sites);
   const [draft, setDraft] = useState<Point | null>(null);
   const [adding, setAdding] = useState(false);
+  useHourRefresh(maldivesWall, navigating || trip != null || adding);
   // Add-site mode belongs to the Map tab: opening Navigate ends it, so it is not waiting there on the way back.
   const [wasNavigating, setWasNavigating] = useState(navigating);
   if (navigating !== wasNavigating) {

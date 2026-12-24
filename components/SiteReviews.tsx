@@ -19,7 +19,7 @@ import { REVIEW_MAX } from "@/lib/site-details";
 import { MAX_PHOTOS_PER_SITE } from "@/lib/site-photos-limits";
 import { reviewDate, reviewSummaryLine } from "@/lib/review-words";
 import { signInHref } from "@/lib/sign-in";
-import { PhotoPicker, uploadPhotos, type PickedPhoto } from "./PhotoPicker";
+import { PhotoPicker, settleUpload, uploadPhotos, type PickedPhoto } from "./PhotoPicker";
 import { ScoreButtons } from "./ScoreButtons";
 
 const textareaClass =
@@ -97,9 +97,9 @@ export function SiteReviews({
         addReviewPhoto,
       );
       setProgress(null);
-      photos.forEach((photo) => URL.revokeObjectURL(photo.preview));
-      setPhotos([]);
-      if (sent.error) setError(sent.error);
+      const problem = settleUpload(photos, sent);
+      setPhotos(sent.unsent);
+      if (problem) setError(problem);
       else setNote(sent.saved === 1 ? "Photo added." : `${sent.saved} photos added.`);
       try {
         setShown(await getSiteReviews(siteId));

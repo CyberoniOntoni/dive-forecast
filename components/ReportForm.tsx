@@ -1,7 +1,7 @@
 "use client";
 
 import { TideLine } from "./TideLine";
-import { useActionState, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { compassWord, onCompass, routeDirectionLegend, strengthLabel } from "@/lib/nowcast-glance";
@@ -10,6 +10,7 @@ import { awardLine } from "@/lib/points-rules";
 import { signInHref } from "@/lib/sign-in";
 import { MALDIVES_TIME, viewerClock, wallHoursBefore, zoneLabel, type SiteTimeZone } from "@/lib/site-time";
 import type { Direction, ForecastRoute, Strength } from "@/lib/types";
+import { useWallHour } from "./useWallHour";
 
 const CHOICE =
   "flex min-h-11 items-center gap-2 rounded-xl border border-foam/20 px-3 text-sm font-medium text-foam has-[:checked]:bg-foam/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-incoming";
@@ -42,7 +43,7 @@ function quickLabel(hours: number): string {
  * "incoming" toward the heading, "outgoing" the opposite way.
  *
  * The time is always the dive site's own country's time (`zone`), never the diver's: it starts on the site's current
- * hour, and a diver on another clock sees what that time is for them.
+ * hour, which moves on while the page stays open, and a diver on another clock sees what that time is for them.
  */
 export function ReportForm({
   siteId,
@@ -60,7 +61,7 @@ export function ReportForm({
   forecastRoute: ForecastRoute;
   alongHeadingDeg?: number | null;
   zone?: SiteTimeZone;
-  /** The site's current hour, "YYYY-MM-DDTHH:00", so most reports need no typing. */
+  /** The site's current hour when the page was made, "YYYY-MM-DDTHH:00"; the phone's clock takes over from there. */
   defaultTime?: string;
   /** A dive time to start on instead, "YYYY-MM-DDTHH:MM": a dive plan's "Report it" hands its dive over. */
   diveTime?: string;
@@ -75,9 +76,10 @@ export function ReportForm({
     : null;
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
+  const hourNow = useWallHour(zone, defaultTime ?? "");
   const [choice, setChoice] = useState<TimeChoice>(diveTime ? "other" : 0);
   const [otherTime, setOtherTime] = useState(diveTime ?? defaultTime ?? "");
-  const time = choice === "other" ? otherTime : defaultTime ? (wallHoursBefore(defaultTime, choice) ?? "") : "";
+  const time = choice === "other" ? otherTime : (wallHoursBefore(hourNow, choice) ?? "");
   // After a save the button stays off until something changes, so one dive is not filed twice.
   const [saved, setSaved] = useState(false);
   const viewer = useSyncExternalStore(noSubscription, viewerOffset, noViewerOnServer);
@@ -101,12 +103,20 @@ export function ReportForm({
   };
   const [state, formAction, pending] = useActionState(
     async (_prev: ReportActionState, formData: FormData) => {
-      const next = await addReportAction(siteId, formData);
+      let next: ReportActionState;
+      try {
+        next = await addReportAction(siteId, formData);
+      } catch {
+        // No signal is common on a boat. The form stays filled in, on the hour it was sent for, however late the retry.
+        setChoice("other");
+        setOtherTime(String(formData.get("time") ?? ""));
+        return { success: false, error: "Could not send that report. Your answers are still here: try again once you have a connection." };
+      }
       if (next.success) {
         setSaved(true);
         formRef.current?.reset();
         setChoice(0);
-        setOtherTime(defaultTime ?? "");
+        setOtherTime(hourNow);
         // The new report joins the list on the page, and the hours above take its pull.
         router.refresh();
       }
@@ -164,6 +174,12 @@ export function ReportForm({
       <form
         ref={formRef}
         action={formAction}
+        // React empties a form after its action, a failed one too. Sent by hand, it keeps the answers for another try.
+        onSubmit={(event) => {
+          event.preventDefault();
+          const answers = new FormData(event.currentTarget);
+          startTransition(() => formAction(answers));
+        }}
         onChange={() => setSaved(false)}
         className="flex min-w-0 flex-col gap-4"
       >
@@ -181,7 +197,10 @@ export function ReportForm({
                   onChange={() => setChoice(hours)}
                   className="sr-only"
                 />
-                {quickLabel(hours)}
+                <span className="flex flex-col items-center py-1 leading-tight">
+                  {quickLabel(hours)}
+                  <span className="text-xs font-normal tabular-nums text-foam/70">{wallHoursBefore(hourNow, hours)?.slice(11, 16)}</span>
+                </span>
               </label>
             ))}
             <label className={`${CHOICE} justify-center has-[:checked]:border-foam`}>
