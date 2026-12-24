@@ -1,7 +1,16 @@
 import fs from "fs";
 import { describe, expect, it, vi } from "vitest";
 import type { ReplayResult } from "../lib/replay";
-import { BENCHMARK_DATASET_PATH, BENCHMARK_MIN_ACCURACY_PCT, combineReplayResults, parseCliArgs, runBenchmarkSuite } from "../scripts/replay";
+import { RANGE_BANDS_M } from "../lib/forecast";
+import {
+  BENCHMARK_DATASET_PATH,
+  BENCHMARK_MIN_ACCURACY_PCT,
+  combineReplayResults,
+  parseCliArgs,
+  REPLAY_OUT_PATH,
+  runBenchmarkSuite,
+  writeResults,
+} from "../scripts/replay";
 
 // The benchmark runner behind `npm run replay`, run in process: these never write data/replay.json or
 // data/benchmark-results.json (only main() does), so `npm test` leaves the tree clean.
@@ -11,14 +20,14 @@ describe("benchmark replay runner", () => {
     expect(all.ok).toBe(true);
     expect(all.failures).toBe(0);
     expect(all.metrics.totalReports).toBe(40);
-    expect(all.minAccuracyPct).toBe(BENCHMARK_MIN_ACCURACY_PCT);
-    expect(all.metrics.directionalAccuracyPct).toBeGreaterThanOrEqual(80);
+    expect(all.problems).toEqual([]);
+    // Moving water the forecast calls slack stays rare.
+    expect(all.metrics.flowReports).toBe(35);
+    expect(all.metrics.missedFlowReports).toBeLessThan(6);
 
     const one = runBenchmarkSuite(parseCliArgs(["--benchmark", "--site", "miyaru-kandu"]));
     expect(one.siteResults.map((site) => site.siteId)).toEqual(["miyaru-kandu"]);
     expect(one.metrics.totalReports).toBe(9);
-    // One site's few reports are not held to a percentage.
-    expect(one.minAccuracyPct).toBeNull();
   });
 
   it("fails when the reports ran the other way from the forecast, or there is nothing to score", () => {
@@ -41,9 +50,41 @@ describe("benchmark replay runner", () => {
     // No report comes out at high confidence, so only the accuracy floor can catch it.
     expect(backwards.failures).toBe(0);
     expect(backwards.metrics.directionalAccuracyPct).toBeLessThan(BENCHMARK_MIN_ACCURACY_PCT);
+    expect(backwards.problems).toEqual(["direction accuracy under 80%"]);
     expect(backwards.ok).toBe(false);
 
-    expect(benchmarkWith([])).toMatchObject({ ok: false, failures: 0 });
+    expect(benchmarkWith([])).toMatchObject({ ok: false, failures: 0, problems: ["no report could be scored"] });
+  });
+
+  it("fails when the forecast calls everything slack, which has no direction to get wrong", () => {
+    const { slack } = RANGE_BANDS_M;
+    RANGE_BANDS_M.slack = 99;
+    try {
+      const flat = runBenchmarkSuite(parseCliArgs(["--benchmark"]));
+      expect(flat.metrics.directionalAccuracyPct).toBeGreaterThanOrEqual(BENCHMARK_MIN_ACCURACY_PCT);
+      expect(flat).toMatchObject({ ok: false, failures: 0, problems: ["over 15% of moving water called slack"] });
+    } finally {
+      RANGE_BANDS_M.slack = slack;
+    }
+  });
+
+  it("replays the benchmark unless told otherwise, and only the whole of it writes what the live app reads", () => {
+    expect(parseCliArgs([]).mode).toBe("benchmark");
+    const written: string[] = [];
+    const write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
+    const rename = vi.spyOn(fs, "renameSync").mockImplementation((_from, to) => void written.push(String(to)));
+    try {
+      const result = runBenchmarkSuite(parseCliArgs(["--site", "miyaru-kandu"]));
+      for (const args of [["--site", "miyaru-kandu"], ["--store"], ["--dataset", "other.json"]]) {
+        expect(writeResults(parseCliArgs(args), result), args[0]).toEqual([]);
+      }
+      expect(written).toEqual([]);
+      expect(writeResults(parseCliArgs([]), result)).toEqual([REPLAY_OUT_PATH]);
+      expect(written).toEqual([REPLAY_OUT_PATH]);
+    } finally {
+      write.mockRestore();
+      rename.mockRestore();
+    }
   });
 
   it("fails on a site that does not exist, so CI cannot pass on a typo", () => {
@@ -65,6 +106,8 @@ describe("benchmark replay runner", () => {
         slackTimingDeviationMins: 0,
         slackReports: 0,
         falseHighConfidenceRatePct: 0,
+        flowReports: totalReports,
+        missedFlowReports: 0,
         confidenceBreakdown: {
           high: { count: 0, accuracyPct: 0 },
           medium: { count: 0, accuracyPct: 0 },

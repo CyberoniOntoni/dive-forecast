@@ -277,9 +277,9 @@ At channels, reports teach the forecast (`lib/forecast.ts`):
 
 High is also blocked:
 - inside the lagoon, at walls and at strait walls;
-- while the benchmark replay fails (`data/replay.json` `ok: false`): a high-confidence hour with the wrong direction, or under 80 % direction accuracy over the whole benchmark (`BENCHMARK_MIN_ACCURACY_PCT` in `scripts/replay.ts`).
+- while the benchmark replay fails (`data/replay.json` `ok: false`): a high-confidence hour with the wrong direction, under 80 % direction accuracy over the whole benchmark, or over 15 % of its reports of moving water forecast slack (`BENCHMARK_MIN_ACCURACY_PCT` and `BENCHMARK_MAX_MISSED_FLOW_PCT` in `scripts/replay.ts`).
 
-**Scoring.** `npm run verify` scores saved predictions against reports, grouped by model version. Past predictions are never recomputed. `npm run replay` replays the curated fixtures in `data/benchmark-reports.json` as a regression check: currently 40 reports at 90.0 % direction (model 55; the lowest so far is 82.5 % on model 39, see `metadata.modelNotes` in the fixtures). Under 80 % it exits 1, which fails CI and the Cloudflare build. It is not an accuracy measure, because the fixtures are scenarios, not dives. Walls are replayed with the along-reef model. Lagoon sites and pre-axis reports are left out.
+**Scoring.** `npm run verify` scores saved predictions against reports, grouped by model version. Past predictions are never recomputed. `npm run replay` replays the curated fixtures in `data/benchmark-reports.json` as a regression check: currently 40 reports at 90.0 % direction (model 55; the lowest on these 40 is 82.5 % on model 39, see `metadata.modelNotes` in the fixtures). Under 80 %, or with over 15 % of the reports of moving water forecast slack, it exits 1, which fails CI and the Cloudflare build. It is not an accuracy measure, because the fixtures are scenarios, not dives. Walls are replayed with the along-reef model. Lagoon sites and pre-axis reports are left out.
 
 Bump `FORECAST_MODEL_VERSION` whenever a change alters what the forecast says for the same inputs.
 

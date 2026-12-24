@@ -336,11 +336,11 @@ A full review of the model after through-flow and along-reef flow, checked again
 
 - **Gaps in the current.** An hour with too few current samples used to fall back to the seasonal curve (0.35–0.43 m/s), about 2.4 times the measured 25-hour drift (median 0.16 m/s). That made the through-flow jump at any API gap. It now takes the nearest measured drift. Only a series with no current at all uses the curve, scaled by `SEASONAL_DRIFT_SCALE` = 0.4.
 - **Forecast horizon.** It was `forecast_days=3`, and the 25-hour mean drops the last 12 hours, so the forecast reached about two days ahead. It is now 7, about six and a half days. The current runs to the end of an 8-day request.
-- **Wall reports keep their meaning.** A report at an along-reef site now saves `alongHeadingDeg`, the compass heading "incoming" meant. `alongReportDirection` reads a report against today's heading:
+- **Wall reports keep their meaning.** A report at an along-reef site now saves `alongHeadingDeg`, the compass heading "incoming" meant. `alongReportReading` reads a report against today's heading:
   - It flips the report if the bearing has since turned round.
   - Without a saved heading it uses the bearing in the report's saved prediction from /8 on.
   - It gives no reading for reports from before /8, when "incoming" meant into the atoll.
-- **Replay at walls.** Replay routes along-reef sites through `alongReefHours` and reads their reports with `alongReportDirection`. The fixtures hold no wall reports, so the benchmark does not change.
+- **Replay at walls.** Replay routes along-reef sites through `alongReefHours` and reads their reports with `alongReportReading`. The fixtures hold no wall reports, so the benchmark does not change.
 
 `verify` needs no change: each report is scored against the prediction saved with it, under the model it was filed under.
 

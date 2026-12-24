@@ -20,12 +20,16 @@ export const BENCHMARK_OUT_PATH = path.join(process.cwd(), "data", "benchmark-re
 export const BENCHMARK_DATASET_PATH = path.join(process.cwd(), "data", "benchmark-reports.json");
 
 /**
- * The least direction accuracy the whole benchmark may score, in percent of its reports. The confidence check alone
- * cannot fail while no benchmark report comes out at high confidence, so a forecast that ran backwards would pass.
- * Just under the lowest a released model scored (82.5, model 39; data/benchmark-reports.json, modelNotes): the fixtures
- * are scenarios, so an ordinary model change may move a few of them. Lower it only on purpose, with the reason there.
+ * What the whole benchmark must score. The confidence check alone cannot fail while no benchmark report comes out at
+ * high confidence, so a forecast that ran backwards would pass. The floor sits just under the lowest a model scored on
+ * these 40 reports (82.5, model 39; data/benchmark-reports.json, modelNotes): the fixtures are scenarios, so an
+ * ordinary model change may move a few of them. A slack forecast has no direction to get wrong, so the share of
+ * reports of moving water that it may call slack is capped too: 3 of 35 at model 55, and 8 with a model that is always
+ * slack, since the reports before a dive still pull its hour.
+ * Loosen either only on purpose, with the reason there.
  */
 export const BENCHMARK_MIN_ACCURACY_PCT = 80;
+export const BENCHMARK_MAX_MISSED_FLOW_PCT = 15;
 
 export type SiteBenchmarkResult = {
   siteId: string;
@@ -51,8 +55,8 @@ export type BenchmarkRunResult = {
   datasetName: string;
   evaluatedAt: string;
   siteResults: SiteBenchmarkResult[];
-  /** The least direction accuracy this run may score (BENCHMARK_MIN_ACCURACY_PCT), or null when it has none. */
-  minAccuracyPct: number | null;
+  /** Why the run fails, in words; empty when it passes. */
+  problems: string[];
   siteNotFound?: boolean;
   error?: string;
 };
@@ -66,44 +70,43 @@ export type ReplayCliOptions = {
   json?: boolean;
 };
 
-/** CLI entrypoint */
-export async function main(): Promise<void> {
-  const options = parseCliArgs(process.argv.slice(2));
+/** CLI entrypoint. `resultsPath`: where the full results go when no --out names a file. */
+export async function main(args: string[] = process.argv.slice(2), resultsPath?: string): Promise<void> {
+  const options = parseCliArgs(args);
   const result = runBenchmarkSuite(options);
 
-  if (result.siteNotFound || (options.siteId && result.siteResults.length === 0)) {
-    if (options.json) {
-      console.log(JSON.stringify(result, null, 2));
-    }
-    process.exit(1);
+  if (options.json) console.log(JSON.stringify(result, null, 2));
+  if (result.siteNotFound) process.exit(1);
+  if (!options.quiet && !options.json) printFormattedReport(result);
+
+  for (const file of writeResults(options, result, resultsPath)) {
+    if (!options.quiet && !options.json) console.log(`Written: ${path.relative(process.cwd(), file)}`);
   }
-
-  if (!options.quiet && !options.json) {
-    printFormattedReport(result);
-  } else if (options.json) {
-    console.log(JSON.stringify(result, null, 2));
-  }
-
-  // Atomically write data/replay.json for load-site.ts integration
-  writeAtomicJson(REPLAY_OUT_PATH, {
-    ok: result.ok,
-    failures: result.failures,
-    strengthMismatches: result.strengthMismatches,
-    metrics: result.metrics,
-    evaluatedAt: result.evaluatedAt,
-  });
-
-  // If running in benchmark mode or outPath specified, also write benchmark-results.json
-  if (options.mode === "benchmark" || options.outPath) {
-    const targetOut = options.outPath ? path.resolve(options.outPath) : BENCHMARK_OUT_PATH;
-    writeAtomicJson(targetOut, result);
-  }
-
   process.exit(result.ok ? 0 : 1);
 }
 
+/**
+ * Writes data/replay.json, which lib/load-site.ts reads, and the full results where asked; returns the files written.
+ * Only the whole benchmark writes the first: one site, divers' own reports or another dataset are not held to its
+ * limits, so their pass must not overwrite its failure.
+ */
+export function writeResults(options: ReplayCliOptions, result: BenchmarkRunResult, resultsPath?: string): string[] {
+  const files: string[] = [];
+  const write = (file: string, data: unknown) => {
+    writeAtomicJson(file, data);
+    files.push(file);
+  };
+  if (options.mode === "benchmark" && !options.siteId) {
+    const { ok, failures, strengthMismatches, metrics, evaluatedAt } = result;
+    write(REPLAY_OUT_PATH, { ok, failures, strengthMismatches, metrics, evaluatedAt });
+  }
+  const full = options.outPath ? path.resolve(options.outPath) : options.siteId ? undefined : resultsPath;
+  if (full) write(full, result);
+  return files;
+}
+
 export function parseCliArgs(args: string[]): ReplayCliOptions {
-  const options: ReplayCliOptions = { mode: "store" };
+  const options: ReplayCliOptions = { mode: "benchmark" };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--benchmark" || arg === "-b") {
@@ -150,6 +153,8 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
         slackTimingDeviationMins: 0,
         slackReports: 0,
         falseHighConfidenceRatePct: 0,
+        flowReports: 0,
+        missedFlowReports: 0,
         confidenceBreakdown: {
           high: { count: 0, accuracyPct: 0 },
           medium: { count: 0, accuracyPct: 0 },
@@ -159,7 +164,7 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       datasetName,
       evaluatedAt: new Date().toISOString(),
       siteResults: [],
-      minAccuracyPct: null,
+      problems: [errorMsg],
       siteNotFound: true,
       error: errorMsg,
     };
@@ -228,22 +233,28 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
   }
 
   const combined = combineReplayResults(replays);
-  // Only for the whole benchmark: one site's few reports, or divers' own, say too little to hold to a percentage.
-  const minAccuracyPct = benchmark && !options.siteId ? BENCHMARK_MIN_ACCURACY_PCT : null;
+  const problems = runProblems(combined.failures, combined.metrics, benchmark && !options.siteId);
   return {
-    ok: combined.failures === 0 && !belowFloor(combined.metrics, minAccuracyPct),
+    ok: problems.length === 0,
     failures: combined.failures,
     strengthMismatches: combined.strengthMismatches,
     metrics: combined.metrics,
     datasetName,
     evaluatedAt: new Date().toISOString(),
     siteResults,
-    minAccuracyPct,
+    problems,
   };
 }
 
-function belowFloor(metrics: BenchmarkMetrics, minAccuracyPct: number | null): boolean {
-  return minAccuracyPct != null && metrics.directionalAccuracyPct < minAccuracyPct;
+/** `held`: to the benchmark's limits. One site's few reports, or divers' own, say too little to hold to a percentage. */
+function runProblems(failures: number, metrics: BenchmarkMetrics, held: boolean): string[] {
+  if (metrics.totalReports === 0) return ["no report could be scored"];
+  const missedFlowPct = metrics.flowReports > 0 ? (metrics.missedFlowReports / metrics.flowReports) * 100 : 0;
+  return [
+    failures > 0 ? "false-high-confidence failure detected" : null,
+    held && metrics.directionalAccuracyPct < BENCHMARK_MIN_ACCURACY_PCT ? `direction accuracy under ${BENCHMARK_MIN_ACCURACY_PCT}%` : null,
+    held && missedFlowPct > BENCHMARK_MAX_MISSED_FLOW_PCT ? `over ${BENCHMARK_MAX_MISSED_FLOW_PCT}% of moving water called slack` : null,
+  ].filter((problem) => problem != null);
 }
 
 /** Reports a percentage of a count stands for: the per-site results carry percentages, not tallies. */
@@ -260,6 +271,8 @@ export function combineReplayResults(
   let totalFailures = 0;
   let totalStrengthMismatches = 0;
   let totalSlackCount = 0;
+  let flowReports = 0;
+  let missedFlowReports = 0;
   let totalSlackDeviationSumMins = 0;
 
   const tierCounts = { high: 0, medium: 0, low: 0 };
@@ -272,6 +285,8 @@ export function combineReplayResults(
     totalFailures += res.failures;
     totalStrengthMismatches += res.strengthMismatches;
     totalSlackCount += m.slackReports;
+    flowReports += m.flowReports;
+    missedFlowReports += m.missedFlowReports;
     totalSlackDeviationSumMins += m.slackTimingDeviationMins * m.slackReports;
 
     for (const tier of ["high", "medium", "low"] as const) {
@@ -294,6 +309,8 @@ export function combineReplayResults(
     slackTimingDeviationMins: overallSlackMae,
     slackReports: totalSlackCount,
     falseHighConfidenceRatePct: overallFalseHigh,
+    flowReports,
+    missedFlowReports,
     confidenceBreakdown: {
       high: {
         count: tierCounts.high,
@@ -313,7 +330,7 @@ export function combineReplayResults(
   return { failures: totalFailures, strengthMismatches: totalStrengthMismatches, metrics };
 }
 
-/** The reports to replay. `benchmark`: they are the curated fixtures (or should be, and nothing was found to replay). */
+/** The reports to replay. `benchmark`: they are the curated fixtures. */
 function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; datasetName: string; benchmark: boolean } {
   if (options.mode === "custom" && options.datasetPath) {
     return {
@@ -323,15 +340,9 @@ function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; dat
     };
   }
 
+  // A missing or unreadable file reads as no reports, which fails the run.
   if (options.mode === "benchmark") {
-    if (fs.existsSync(BENCHMARK_DATASET_PATH)) {
-      return {
-        reports: readReportsFromFile(BENCHMARK_DATASET_PATH),
-        datasetName: "data/benchmark-reports.json",
-        benchmark: true,
-      };
-    }
-    console.warn("Benchmark dataset not found at", BENCHMARK_DATASET_PATH, "- falling back to store");
+    return { reports: readReportsFromFile(BENCHMARK_DATASET_PATH), datasetName: "data/benchmark-reports.json", benchmark: true };
   }
 
   // The reports that teach the forecast: not the store-review account's, not those a moderator hid.
@@ -411,8 +422,8 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
   console.log("OVERALL BENCHMARK SUMMARY");
   console.log(subline);
   console.log(`Total Evaluated Reports:        ${run.metrics.totalReports}`);
-  const floor = run.minAccuracyPct == null ? "" : ` (at least ${run.minAccuracyPct}% to pass)`;
-  console.log(`Directional Accuracy:           ${run.metrics.directionalAccuracyPct.toFixed(1)}%${floor}`);
+  console.log(`Directional Accuracy:           ${run.metrics.directionalAccuracyPct.toFixed(1)}%`);
+  console.log(`Moving Water Called Slack:      ${run.metrics.missedFlowReports} of ${run.metrics.flowReports} reports`);
   console.log(`Slack Timing Deviation (MAE):   ${run.metrics.slackTimingDeviationMins.toFixed(1)} mins`);
   console.log(`False-High-Confidence Rate:     ${run.metrics.falseHighConfidenceRatePct.toFixed(1)}%`);
   console.log(`Total Failures (High Conf):     ${run.failures}`);
@@ -433,15 +444,7 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
     `  Low Confidence:     ${String(l.count).padStart(3)} reports (${((l.count / tot) * 100).toFixed(1)}%) | Accuracy: ${l.accuracyPct.toFixed(1)}%`,
   );
   console.log("");
-  console.log("OUTPUT ARTIFACTS:");
-  console.log(`  Replay Status:      data/replay.json (written)`);
-  console.log(`  Detailed Results:   data/benchmark-results.json (written)`);
-  console.log("");
-  const reasons = [
-    run.failures > 0 ? "false-high-confidence failure detected" : null,
-    belowFloor(run.metrics, run.minAccuracyPct) ? `direction accuracy under ${run.minAccuracyPct}%` : null,
-  ].filter((reason) => reason != null);
-  console.log(`RESULT: ${run.ok ? "PASS (ok: true)" : `FAIL (ok: false - ${reasons.join("; ")})`}`);
+  console.log(`RESULT: ${run.ok ? "PASS (ok: true)" : `FAIL (ok: false - ${run.problems.join("; ")})`}`);
   console.log(line);
 }
 

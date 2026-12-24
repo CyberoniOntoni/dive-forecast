@@ -12,6 +12,9 @@ export type BenchmarkMetrics = {
   /** Slack reports behind slackTimingDeviationMins. One with no predicted slack or turn in the series is left out. */
   slackReports: number;
   falseHighConfidenceRatePct: number;
+  /** Scored reports of moving water, and how many of them the forecast called slack (no direction error, but a miss). */
+  flowReports: number;
+  missedFlowReports: number;
   confidenceBreakdown: {
     high: { count: number; accuracyPct: number };
     medium: { count: number; accuracyPct: number };
@@ -48,6 +51,8 @@ export function replayReports(input: ReplayInput): ReplayResult {
 
   let totalReports = 0;
   let directionalMatches = 0;
+  let flowReports = 0;
+  let missedFlowReports = 0;
   const slackDeviationsMins: number[] = [];
 
   const tierCounts = { high: 0, medium: 0, low: 0 };
@@ -97,6 +102,11 @@ export function replayReports(input: ReplayInput): ReplayResult {
       directionalMatches += 1;
     }
 
+    if (report.strength !== "slack") {
+      flowReports += 1;
+      if (hour.strength === "slack") missedFlowReports += 1;
+    }
+
     // High confidence failure check
     if (hour.confidence === "high" && !directionAgreed) {
       failures += 1;
@@ -139,6 +149,8 @@ export function replayReports(input: ReplayInput): ReplayResult {
     slackTimingDeviationMins,
     slackReports: slackDeviationsMins.length,
     falseHighConfidenceRatePct,
+    flowReports,
+    missedFlowReports,
     confidenceBreakdown: {
       high: {
         count: tierCounts.high,

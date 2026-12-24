@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authSecret, SESSION_COOKIE } from "./auth";
@@ -6,14 +7,13 @@ import { askPinMove, getPinMove, listMovesToApply, listPendingMoves, reviewPinMo
 import { MOVE_CHANGED } from "./pin-moves";
 import { signSession } from "./session-token";
 import { EDIT_CHANGED } from "./site-wiki";
-import { catalogSite, findSite, mutateStore, readStore, setStorePath } from "./store";
+import { catalogSite, findSite, mutateStore, readStore, setStoreDir } from "./store";
 import { diffWords } from "./text-diff";
 import type { User } from "./types";
 import { getSiteWiki, listPendingEdits, proposeSiteEdit, reviewSiteEdit, revertSiteEdit } from "./wiki-actions";
 
 // What a moderator does at /moderation with divers' text edits and pin moves, through the server actions the page calls.
 
-const DATA_DIR = path.join(process.cwd(), "data");
 const SITE = "banana-reef";
 const ONLY_MODERATORS = { ok: false, error: "Only moderators can do that." };
 
@@ -27,7 +27,7 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-let testFile = "";
+let storeDir = "";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T04:00:00Z") });
@@ -36,8 +36,8 @@ beforeEach(async () => {
   vi.stubEnv("MAILGUN_API_KEY", "key-test");
   vi.stubEnv("MAILGUN_DOMAIN", "mg.example.com");
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
-  testFile = `.store-test-${crypto.randomUUID()}.json`;
-  setStorePath(testFile);
+  storeDir = fs.mkdtempSync(path.join(os.tmpdir(), "moderator-actions-"));
+  setStoreDir(storeDir);
   jar.clear();
   const user = (id: string, extra: Partial<User> = {}): User => ({
     id,
@@ -56,13 +56,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  for (const name of fs.readdirSync(DATA_DIR)) {
-    // Only this process's temp files: another test file's worker may be mid-write to its own.
-    if (name === testFile || (name.startsWith(`.store.${process.pid}.`) && name.endsWith(".tmp"))) {
-      fs.rmSync(path.join(DATA_DIR, name), { force: true });
-    }
-  }
-  setStorePath("store.json");
+  setStoreDir(null);
+  fs.rmSync(storeDir, { recursive: true, force: true });
 });
 
 async function as(userId: string | null) {
