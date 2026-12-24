@@ -30,6 +30,8 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
   const [done, setDone] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const here = `/sites/${view.siteId}#pin`;
+  const changed =
+    picked?.lat !== pendingMove?.to.lat || picked?.lon !== pendingMove?.to.lon || note !== (pendingMove?.note ?? "");
   const tooFar = picked ? moveDistanceRefusal(view.pin, picked) : null;
 
   function start() {
@@ -89,6 +91,7 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
 
       {open ? (
         <form
+          data-unsaved={changed}
           className="flex min-w-0 flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();

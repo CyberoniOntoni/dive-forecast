@@ -98,7 +98,11 @@ export function ContentActions({
         ) : null}
       </div>
       {open ? (
-        <form onSubmit={send} className="flex min-w-0 flex-col gap-2 rounded-xl border border-foam/15 p-3">
+        <form
+          data-unsaved={reason !== "" || note !== ""}
+          onSubmit={send}
+          className="flex min-w-0 flex-col gap-2 rounded-xl border border-foam/15 p-3"
+        >
           <label className="flex min-w-0 flex-col gap-1 text-sm text-foam">
             What is wrong with this {what}?
             <select

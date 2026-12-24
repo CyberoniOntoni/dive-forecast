@@ -43,9 +43,13 @@ function nowMs(): number {
   return Date.now() + (clockIsWrong() ? (clockOffsetMs ?? 0) : 0);
 }
 
-/** Asks the server for a small file: throws with no signal, and its answer's date sets this device's clock offset afresh. */
+/**
+ * Asks the server for a small file: throws with no signal or while the server is failing. Its answer's date sets this
+ * device's clock offset afresh.
+ */
 async function askServer(): Promise<void> {
   const response = await fetch("/icon.svg", { method: "HEAD", cache: "no-store" });
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
   const dateMs = Date.parse(response.headers.get("date") ?? "");
   if (Number.isFinite(dateMs)) clockOffsetMs = dateMs - Date.now();
 }
@@ -77,10 +81,10 @@ export function useWallHour(zone: SiteTimeZone, rendered: string, renderedWall?:
 
 /**
  * Loads the page's data again when the hour it shows as now has passed, so a page left open does not call an old hour
- * "now". Asks for a small file first: with no signal, router.refresh falls back to a full page load, which would swap
- * the open page for the browser's offline screen. It also does a full load when a new version is out, which nothing here
- * can see coming, so while anything typed, ticked or picked is on it the page is left as it is, and while `paused`
- * (a boat trip under way).
+ * "now". Asks for a small file first: with no signal or a failing server, router.refresh falls back to a full page
+ * load, which would swap the open page for an error screen. It also does a full load when a new version is out, which
+ * nothing here can see coming, so while anything typed, ticked or picked is on it the page is left as it is, and while
+ * `paused` (a boat trip under way).
  */
 export function useHourRefresh(renderedWall: string, paused = false) {
   const router = useRouter();
@@ -90,9 +94,9 @@ export function useHourRefresh(renderedWall: string, paused = false) {
     const onEdit = (event: Event) => {
       const field = event.target;
       if (!(field instanceof Element)) return;
-      // The hour slider, the map's search and its layer menu hold nothing worth keeping.
+      // The hour slider, the map's search with its atoll filter and its layer menu hold nothing worth keeping.
       if (field instanceof HTMLInputElement && (field.type === "range" || field.type === "search")) return;
-      if (field.closest(".leaflet-control")) return;
+      if (field.closest('.leaflet-control, [role="search"]')) return;
       edited.current.add(field);
     };
     // A form emptied after its save holds nothing any more.
@@ -136,12 +140,15 @@ export function useHourRefresh(renderedWall: string, paused = false) {
         asked.current = { hour: now, times: times + 1, atMs: Date.now() };
         router.refresh();
       } catch {
-        // No signal: the next tick tries again.
+        // No signal, or the server is failing: the next tick tries again.
       } finally {
         asking = false;
       }
     };
-    const stop = onClock(() => void check());
+    const stop = onClock(() => {
+      recheckWrongClock();
+      void check();
+    });
     void check();
     return () => {
       live = false;
