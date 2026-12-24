@@ -1,5 +1,5 @@
 {
-  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 to 17) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open, and wider openings it loses beside a reef or an island just inside the outline. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal.",
+  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 to 17) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open, and wider openings it loses beside a reef or an island just inside the outline. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal. line is the middle of a cut the Atlas draws reef over, [lat, lon] from the open sea to the lagoon, which the boat route follows.",
   "gaps": [
     {
       "name": "Vaavu north rim: cut 1.5 km west of Fotteyo Kandu",
@@ -777,7 +777,17 @@
       "lon": 73.2203,
       "widthM": 40,
       "inwardDeg": 205,
-      "note": "Straight dredged channel through the reef flat west of the island, open to the lagoon past the harbour basin. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+      "note": "Straight dredged channel through the reef flat west of the island, open to the lagoon past the harbour basin. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
+      "line": [
+        [-0.57816, 73.22138],
+        [-0.57865, 73.22108],
+        [-0.58019, 73.22029],
+        [-0.58202, 73.21956],
+        [-0.58352, 73.21855],
+        [-0.58538, 73.21769],
+        [-0.58587, 73.21737],
+        [-0.5862, 73.21651]
+      ]
     },
     {
       "name": "Addu north-east rim of Hithadhoo: dredged cut",
@@ -790,7 +800,18 @@
       "note": "Straight dredged channel through the reef flat, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
       "gridWidthM": 30,
       "gridDepthMeanM": 10,
-      "gridDepthMaxM": 11
+      "gridDepthMaxM": 11,
+      "line": [
+        [-0.59994, 73.10384],
+        [-0.60037, 73.10298],
+        [-0.6008, 73.10202],
+        [-0.60129, 73.10126],
+        [-0.6017, 73.1006],
+        [-0.60211, 73.09955],
+        [-0.60251, 73.09859],
+        [-0.60305, 73.09816],
+        [-0.60369, 73.09805]
+      ]
     },
     {
       "name": "Laamu north-east rim: cut north of Maandhoo",
@@ -799,7 +820,15 @@
       "lat": 2.10636,
       "lon": 73.5392,
       "widthM": 35,
-      "note": "Narrow channel through the reef flat between islands, into the arm of the lagoon behind them. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+      "note": "Narrow channel through the reef flat between islands, into the arm of the lagoon behind them. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
+      "line": [
+        [2.10688, 73.5368],
+        [2.10664, 73.53755],
+        [2.10639, 73.53918],
+        [2.10613, 73.54098],
+        [2.10591, 73.54194],
+        [2.10613, 73.54248]
+      ]
     },
     {
       "name": "Gaafaru south rim: cut beside the small island",
@@ -808,7 +837,15 @@
       "lat": 4.7304,
       "lon": 73.48763,
       "widthM": 55,
-      "note": "Narrow blue channel beside the island, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17."
+      "note": "Narrow blue channel beside the island, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
+      "line": [
+        [4.72863, 73.48794],
+        [4.72938, 73.48783],
+        [4.73045, 73.48755],
+        [4.73141, 73.48723],
+        [4.73249, 73.48686],
+        [4.73302, 73.48676]
+      ]
     },
     {
       "name": "Lhaviyani east rim: resort cut",
@@ -820,7 +857,16 @@
       "note": "Shallow sand channel between two islands, open to the lagoon. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
       "gridWidthM": 50,
       "gridDepthMeanM": 7,
-      "gridDepthMaxM": 8
+      "gridDepthMaxM": 8,
+      "line": [
+        [5.34487, 73.66007],
+        [5.34511, 73.65817],
+        [5.34527, 73.65637],
+        [5.34553, 73.65458],
+        [5.34584, 73.65247],
+        [5.34637, 73.65099],
+        [5.34679, 73.64972]
+      ]
     },
     {
       "name": "Vaavu north-west rim: north arm",
@@ -1073,7 +1119,17 @@
       "note": "Straight dredged channel through the reef flat to the harbour, open to the lagoon round the island's west end. The one like it 2.2 km west, at Fehendhoo, ends in its harbour with reef flat behind, and is left out. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16.",
       "gridWidthM": 40,
       "gridDepthMeanM": 7,
-      "gridDepthMaxM": 8
+      "gridDepthMaxM": 8,
+      "line": [
+        [4.88342, 72.99626],
+        [4.88217, 72.99615],
+        [4.88138, 72.99604],
+        [4.87966, 72.99602],
+        [4.87951, 72.99566],
+        [4.87939, 72.99469],
+        [4.87913, 72.99394],
+        [4.8787, 72.99255]
+      ]
     },
     {
       "name": "Haa Dhaalu east rim: opening at 6.539 N",

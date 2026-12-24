@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeRing } from "./atlas-overlays";
 import { planLeg } from "./boat-route-data";
+import { readOpenings } from "./openings";
 import { pointInRing, ringBox } from "./rim";
 import { readRouteReefs } from "./rim-reefs";
 import { readCatalog } from "./store";
@@ -36,6 +37,20 @@ describe("boat route on the real reefs", () => {
       }
       // About 20 m a step: a clipped corner of a 50 m cell, not a crossing.
       expect(reefSteps).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("goes through every cut with a traced line, both ways", () => {
+    const sites = readCatalog().sites;
+    const cuts = readOpenings().filter((opening) => opening.line);
+    expect(cuts.length).toBeGreaterThanOrEqual(6);
+    for (const { lat, lon, line } of cuts) {
+      const [sea, lagoon] = [line![0], line!.at(-1)!].map(([endLat, endLon]) => ({ lat: endLat, lon: endLon }));
+      for (const [from, to] of [[sea, lagoon], [lagoon, sea]]) {
+        const route = planLeg(from, to, sites);
+        expect({ lat, lon, routed: route.routed, reef: route.crossesReef, points: route.points.length }).toMatchObject({ routed: true, reef: false });
+        expect(route.lengthKm).toBeLessThan(route.directKm * 1.4);
+      }
     }
   });
 });

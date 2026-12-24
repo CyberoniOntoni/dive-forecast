@@ -2,7 +2,7 @@
   "source": "Allen Coral Atlas reef crest, walked around each atoll by bearing from the rim centre",
   "minM": 100,
   "maxM": 3000,
-  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped, as is a crest-walk mouth holding a handTraced cut marked replacesMouth (the rest of that mouth is reef). trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), or with no way through the reef tops and islands from the sea to the lagoon (a break in the mapped crest over unbroken reef flat), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas, or an open channel the crest walk read as a reef-flat sill (that sill then goes under sillsReplaced, marked cutThrough, and the sea state still reads it); rimLat and rimLon are where it meets the outline.",
+  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped, as is a crest-walk mouth holding a handTraced cut marked replacesMouth (the rest of that mouth is reef). trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), or with no way through the reef tops and islands from the sea to the lagoon (a break in the mapped crest over unbroken reef flat), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas, or an open channel the crest walk read as a reef-flat sill (that sill then goes under sillsReplaced, marked cutThrough, and the sea state still reads it); rimLat and rimLon are where it meets the outline; line is the middle of a cut the Atlas draws reef over, from the sea to the lagoon, for the boat route.",
   "openings": [
     {
       "atollIds": [
@@ -8734,7 +8734,41 @@
       "handTraced": true,
       "rimLat": -0.57754,
       "rimLon": 73.22153,
-      "inwardDeg": 205
+      "inwardDeg": 205,
+      "line": [
+        [
+          -0.57816,
+          73.22138
+        ],
+        [
+          -0.57865,
+          73.22108
+        ],
+        [
+          -0.58019,
+          73.22029
+        ],
+        [
+          -0.58202,
+          73.21956
+        ],
+        [
+          -0.58352,
+          73.21855
+        ],
+        [
+          -0.58538,
+          73.21769
+        ],
+        [
+          -0.58587,
+          73.21737
+        ],
+        [
+          -0.5862,
+          73.21651
+        ]
+      ]
     },
     {
       "atollIds": [
@@ -8749,7 +8783,45 @@
       "handTraced": true,
       "rimLat": -0.60006,
       "rimLon": 73.10341,
-      "inwardDeg": 240
+      "inwardDeg": 240,
+      "line": [
+        [
+          -0.59994,
+          73.10384
+        ],
+        [
+          -0.60037,
+          73.10298
+        ],
+        [
+          -0.6008,
+          73.10202
+        ],
+        [
+          -0.60129,
+          73.10126
+        ],
+        [
+          -0.6017,
+          73.1006
+        ],
+        [
+          -0.60211,
+          73.09955
+        ],
+        [
+          -0.60251,
+          73.09859
+        ],
+        [
+          -0.60305,
+          73.09816
+        ],
+        [
+          -0.60369,
+          73.09805
+        ]
+      ]
     },
     {
       "atollIds": [
@@ -8763,7 +8835,33 @@
       "sites": [],
       "handTraced": true,
       "rimLat": 2.10717,
-      "rimLon": 73.53771
+      "rimLon": 73.53771,
+      "line": [
+        [
+          2.10688,
+          73.5368
+        ],
+        [
+          2.10664,
+          73.53755
+        ],
+        [
+          2.10639,
+          73.53918
+        ],
+        [
+          2.10613,
+          73.54098
+        ],
+        [
+          2.10591,
+          73.54194
+        ],
+        [
+          2.10613,
+          73.54248
+        ]
+      ]
     },
     {
       "atollIds": [
@@ -8777,7 +8875,33 @@
       "sites": [],
       "handTraced": true,
       "rimLat": 4.72895,
-      "rimLon": 73.48798
+      "rimLon": 73.48798,
+      "line": [
+        [
+          4.72863,
+          73.48794
+        ],
+        [
+          4.72938,
+          73.48783
+        ],
+        [
+          4.73045,
+          73.48755
+        ],
+        [
+          4.73141,
+          73.48723
+        ],
+        [
+          4.73249,
+          73.48686
+        ],
+        [
+          4.73302,
+          73.48676
+        ]
+      ]
     },
     {
       "atollIds": [
@@ -8791,7 +8915,37 @@
       "sites": [],
       "handTraced": true,
       "rimLat": 5.34538,
-      "rimLon": 73.66159
+      "rimLon": 73.66159,
+      "line": [
+        [
+          5.34487,
+          73.66007
+        ],
+        [
+          5.34511,
+          73.65817
+        ],
+        [
+          5.34527,
+          73.65637
+        ],
+        [
+          5.34553,
+          73.65458
+        ],
+        [
+          5.34584,
+          73.65247
+        ],
+        [
+          5.34637,
+          73.65099
+        ],
+        [
+          5.34679,
+          73.64972
+        ]
+      ]
     },
     {
       "atollIds": [
@@ -9119,7 +9273,41 @@
       "sites": [],
       "handTraced": true,
       "rimLat": 4.88269,
-      "rimLon": 72.99632
+      "rimLon": 72.99632,
+      "line": [
+        [
+          4.88342,
+          72.99626
+        ],
+        [
+          4.88217,
+          72.99615
+        ],
+        [
+          4.88138,
+          72.99604
+        ],
+        [
+          4.87966,
+          72.99602
+        ],
+        [
+          4.87951,
+          72.99566
+        ],
+        [
+          4.87939,
+          72.99469
+        ],
+        [
+          4.87913,
+          72.99394
+        ],
+        [
+          4.8787,
+          72.99255
+        ]
+      ]
     },
     {
       "atollIds": [
