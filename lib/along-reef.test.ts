@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ALONG_REEF_TIDE_GAIN,
-  ALONG_REEF_TIDE_SPREAD_MS,
   alongReefHours,
   alongReefStrength,
-  alongReportDirection,
   alongReportReading,
   axisReportsOnBearing,
   alongTideGain,
@@ -75,9 +73,9 @@ describe("alongReefHours", () => {
   });
 
   it("keeps the full gain for a smoothed tide and cuts it where the cell already carries a strong stream", () => {
-    expect(alongTideGain([0.1, -0.1, 0.1, -0.1])).toBe(ALONG_REEF_TIDE_GAIN);
-    // A spread of 0.5 m/s is held to ALONG_REEF_TIDE_SPREAD_MS once gained.
-    expect(alongTideGain([0.5, -0.5, 0.5, -0.5])).toBeCloseTo(ALONG_REEF_TIDE_SPREAD_MS / 0.5);
+    expect(alongTideGain([0.1, -0.1, 0.1, -0.1])).toBe(3);
+    // Once gained, the spread is held to 0.75 m/s: a spread of 0.5 is gained 1.5 times.
+    expect(alongTideGain([0.5, -0.5, 0.5, -0.5])).toBeCloseTo(1.5, 9);
     // The spread is a standard deviation: a constant offset in the tidal part does not cut the gain.
     // (Root-mean-square about zero would read 0.51 here and cut it to about 1.5.)
     expect(alongTideGain([0.6, 0.4, 0.6, 0.4])).toBe(ALONG_REEF_TIDE_GAIN);
@@ -207,7 +205,7 @@ describe("along-reef glance", () => {
   });
 });
 
-describe("alongReportDirection", () => {
+describe("alongReportReading", () => {
   const base: Report = {
     id: "r",
     siteId: "wall",
@@ -227,26 +225,25 @@ describe("alongReportDirection", () => {
   });
 
   it("keeps the direction while the saved heading still matches", () => {
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 10 }, 350)).toBe("incoming");
+    expect(alongReportReading({ ...base, alongHeadingDeg: 10 }, 350)).toEqual({ direction: "incoming", directionless: false });
   });
 
   it("flips it when the reef heading has turned round since the report", () => {
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 180)).toBe("outgoing");
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 135)).toBe("outgoing");
+    expect(alongReportReading({ ...base, alongHeadingDeg: 0 }, 180)).toEqual({ direction: "outgoing", directionless: false });
+    expect(alongReportReading({ ...base, alongHeadingDeg: 0 }, 135)).toEqual({ direction: "outgoing", directionless: false });
   });
 
   it("gives no direction for a heading square across today's axis, only strength", () => {
     // A wall report (heading = bearing + 90) read against the channel's inward bearing: 89°, 90° and 91° apart used to
     // read incoming, incoming and outgoing.
     for (const axis of [29, 30, 31]) {
-      expect(alongReportDirection({ ...base, alongHeadingDeg: 120 }, axis, "lagoon")).toBeNull();
       expect(alongReportReading({ ...base, alongHeadingDeg: 120 }, axis, "lagoon")).toEqual({ direction: "incoming", directionless: true });
     }
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 61)).toBeNull();
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 119)).toBeNull();
+    expect(alongReportReading({ ...base, alongHeadingDeg: 0 }, 61)).toEqual({ direction: "incoming", directionless: true });
+    expect(alongReportReading({ ...base, alongHeadingDeg: 0 }, 119)).toEqual({ direction: "incoming", directionless: true });
     // Up to 60° either side of the axis or its opposite still reads.
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 60)).toBe("incoming");
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 0 }, 120)).toBe("outgoing");
+    expect(alongReportReading({ ...base, alongHeadingDeg: 0 }, 60)).toEqual({ direction: "incoming", directionless: false });
+    expect(alongReportReading({ ...base, alongHeadingDeg: 0 }, 120)).toEqual({ direction: "outgoing", directionless: false });
     // No saved heading at all is no reading, not a directionless one.
     expect(alongReportReading(base, 0, "lagoon")).toBeNull();
   });
@@ -262,20 +259,20 @@ describe("alongReportDirection", () => {
 
   it("falls back to the bearing in an along-reef prediction", () => {
     // Bearing 270 means the reef heading was 0.
-    expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow+alongreef/8", 270) }, 0)).toBe("incoming");
-    expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow+alongreef/9", 270) }, 180)).toBe("outgoing");
+    expect(alongReportReading({ ...base, predicted: predicted("tide+throughflow+alongreef/8", 270) }, 0)).toEqual({ direction: "incoming", directionless: false });
+    expect(alongReportReading({ ...base, predicted: predicted("tide+throughflow+alongreef/9", 270) }, 180)).toEqual({ direction: "outgoing", directionless: false });
   });
 
   it("has no reading for a report filed when walls were forecast into and out of the atoll", () => {
-    expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow/7", 270) }, 0)).toBeNull();
-    expect(alongReportDirection(base, 0)).toBeNull();
+    expect(alongReportReading({ ...base, predicted: predicted("tide+throughflow/7", 270) }, 0)).toBeNull();
+    expect(alongReportReading(base, 0)).toBeNull();
   });
 
   it("has no reading for an in/out report filed from model 21 on, when the site was still a channel", () => {
     // From 21 a wall report saves its heading, so a later one without was filed into or out of the atoll.
-    expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow+alongreef/20", 270) }, 0)).toBe("incoming");
-    expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow+head+alongreef+lagoon+strait/21", 270) }, 0)).toBeNull();
-    expect(alongReportDirection({ ...base, predicted: predicted("tide+throughflow+head+alongreef+lagoon+strait/28", 270) }, 0)).toBeNull();
+    expect(alongReportReading({ ...base, predicted: predicted("tide+throughflow+alongreef/20", 270) }, 0)).toEqual({ direction: "incoming", directionless: false });
+    expect(alongReportReading({ ...base, predicted: predicted("tide+throughflow+head+alongreef+lagoon+strait/21", 270) }, 0)).toBeNull();
+    expect(alongReportReading({ ...base, predicted: predicted("tide+throughflow+head+alongreef+lagoon+strait/28", 270) }, 0)).toBeNull();
   });
 });
 
@@ -290,5 +287,7 @@ describe("replay at a wall", () => {
     const result = replayReports({ hours, inwardBearingDeg: 270, reports: [right, turned, old], alongHeadingDeg: 0 });
     expect(result.metrics.totalReports).toBe(2);
     expect(result.metrics.directionalAccuracyPct).toBe(100);
+    // Before any report pulls it, too: the wall's own model, not the channel's, which turns with the tide.
+    expect(result.metrics).toMatchObject({ flowReports: 2, modelDirectionReports: 2, missedFlowReports: 0 });
   });
 });

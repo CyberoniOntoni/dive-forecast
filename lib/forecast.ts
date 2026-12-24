@@ -564,16 +564,6 @@ export function alongReportReading(
   return { direction: apart > 90 ? opposite(report.direction) : report.direction, directionless: false };
 }
 
-/** A wall report's direction against today's reef heading (alongReportReading), or null when it has none there. */
-export function alongReportDirection(
-  report: Report,
-  alongHeadingDeg: number,
-  kind: "wall" | "strait" | "lagoon" = "wall",
-): Direction | null {
-  const reading = alongReportReading(report, alongHeadingDeg, kind);
-  return reading && !reading.directionless ? reading.direction : null;
-}
-
 /**
  * Degrees either side of square across today's axis inside which (strictly) a saved heading gives no direction
  * (alongReportReading): there cos(apart) is under 0.5, too little of the report along today's axis to say which way.

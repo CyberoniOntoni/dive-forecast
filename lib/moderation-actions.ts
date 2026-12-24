@@ -119,11 +119,6 @@ export async function getBlockedDivers(): Promise<{ userId: string; nickname: st
 }
 
 
-export async function isModerator(): Promise<boolean> {
-  await ready();
-  return (await moderatorId()) != null;
-}
-
 export type FlagView = {
   id: string;
   kind: FlagKind;

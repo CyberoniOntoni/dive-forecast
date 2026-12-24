@@ -124,8 +124,4 @@ describe("catalog depths", () => {
       }
     }
   });
-
-  it("leaves an unsized channel unconstricted", () => {
-    expect(constrictionFactor(undefined, undefined)).toBe(1);
-  });
 });

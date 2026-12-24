@@ -226,23 +226,6 @@ export async function siteAdderNickname(siteId: string): Promise<string | null> 
 /** A site's ratings: the mean of every diver's, how many there are, and the signed-in diver's own. */
 export type RatingSummary = { average: number | null; count: number; mine: number | null };
 
-export async function rateSite(siteId: string, score: number): Promise<RatingSummary> {
-  await ready();
-  const session = await requireSession();
-  requireSiteId(siteId);
-  if (!findSite(siteId)) throw new Error("Unknown site");
-  requireRatingScore(score);
-  await saveRating({ siteId, score, updatedAt: new Date().toISOString(), userId: session.userId });
-  return ratingSummary(ratingsForSite(siteId, session.userId), session.userId);
-}
-
-/** The site's ratings, and the signed-in diver's own (never another diver's: the id comes from the session). */
-export async function getRating(siteId: string): Promise<RatingSummary> {
-  await ready();
-  const session = await currentSession();
-  return ratingSummary(ratingsForSite(siteId, session?.userId ?? null), session?.userId ?? null);
-}
-
 /** One diver's review of a site: their score, what they wrote and their photos. */
 export type SiteReview = {
   userId: string;
@@ -323,7 +306,7 @@ async function reviewAction(
   }
 }
 
-/** rateSite for the reviews card: the whole card comes back, and the reason as a value. */
+/** Saves the signed-in diver's score for the reviews card: the whole card comes back, or the reason as a value. */
 export async function submitRating(siteId: string, score: number): Promise<ReviewActionResult> {
   return reviewAction(siteId, async (userId) => {
     if (!Number.isInteger(score) || score < 1 || score > 5) return "Pick a rating from 1 to 5.";

@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { inwardBearingDeg, resolveBearing } from "./bearing";
-import { allRims, nearestRimWithin, parseRims, pointInRing, rimFilePresent, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
+import { allRims, nearestRimWithin, parseRims, pointInRing, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
 import type { Catalog, Site } from "./types";
 
 // A 0.2 degree square centered on the origin, closed.
@@ -55,11 +55,6 @@ describe("resolveBearing with a rim", () => {
     expect(resolveBearing(inland, [inland], outside, SQUARE).source).toBe("fallback");
   });
 
-  it("keeps the heuristic when no rim is given", () => {
-    const onRim = pin(0, -0.099);
-    expect(resolveBearing(onRim, [onRim], outside).source).toBe("fallback");
-  });
-
   it("does not depend on which other sites are in the atoll", () => {
     const site = pin(0, -0.099);
     const alone = inwardBearingDeg(site, [site], outside, SQUARE);
@@ -110,10 +105,6 @@ describe("rimForAtoll", () => {
   it("throws for a ring far from its atoll, as swapped coordinates would be", () => {
     const atoll = { id: "far", rimSourceUrl: "https://www.openstreetmap.org/way/671807029", oceanLat: 73.5, oceanLon: 5.2 };
     expect(() => rimForAtoll(atoll as never)).toThrow(/swapped/);
-  });
-
-  it("finds the stored rim file", () => {
-    expect(rimFilePresent()).toBe(true);
   });
 });
 

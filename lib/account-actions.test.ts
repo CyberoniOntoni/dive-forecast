@@ -14,7 +14,7 @@ import {
   signOutEverywhere,
   whoAmI,
 } from "./account-actions";
-import { addReport, addSite, getRating, getRecentReports, rateSite } from "./actions";
+import { addReport, addSite, getRecentReports, getSiteReviews, submitRating } from "./actions";
 import { SESSION_COOKIE } from "./auth";
 import { forecastReportsForSite, mutateStore, readStore, setStorePath } from "./store";
 import { TERMS_FIRST } from "./moderation";
@@ -91,7 +91,7 @@ describe("sign in by email code", () => {
     const board = await getLeaderboard("all");
     expect(board).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Manta", points: 20, reports: 1, ratings: 0, sites: 1, edits: 0, badges: 2, isMe: true }]);
     expect(JSON.stringify(board)).not.toContain("example.com");
-    await rateSite("banana-reef", 5);
+    expect(await submitRating("banana-reef", 5)).toMatchObject({ ok: true });
     expect((await getLeaderboard("all"))[0]).toMatchObject({ points: 23, ratings: 1 });
     expect(await getAccount()).toMatchObject({ nickname: "Manta", email: "diver@example.com", allRank: 1 });
   });
@@ -120,8 +120,8 @@ describe("sign in by email code", () => {
     });
     expect(forecastReportsForSite("banana-reef").some((item) => item.userId === reviewer)).toBe(false);
     expect((await getAccount())?.stats.points).toBe(0);
-    await rateSite("banana-reef", 1);
-    expect(await getRating("banana-reef")).toMatchObject({ count: 1, mine: 1 });
+    expect(await submitRating("banana-reef", 1)).toMatchObject({ ok: true });
+    expect((await getSiteReviews("banana-reef")).summary).toMatchObject({ count: 1, mine: 1 });
     expect((await getAccount())?.stats.points).toBe(0);
     expect((await getRecentReports("banana-reef", "channel")).map((row) => row.by)).toEqual(["Play Review"]);
     expect(await getLeaderboard("all")).toEqual([]);
@@ -142,7 +142,7 @@ describe("sign in by email code", () => {
     expect(await getLeaderboard("all")).toMatchObject([{ nickname: "Bob", points: 20, reports: 1 }]);
     // Divers never see the reviewer's made-up report or rating; the reviewer sees its own.
     expect((await getRecentReports("banana-reef", "channel")).map((row) => row.by)).toEqual(["Bob"]);
-    expect(await getRating("banana-reef")).toMatchObject({ count: 0 });
+    expect((await getSiteReviews("banana-reef")).summary).toMatchObject({ count: 0 });
     expect(await getDiverProfile(reviewer)).toBeNull();
 
     // A reviewer trying "Delete account" takes its test reports with it, rather than leaving them anonymised.
@@ -238,6 +238,26 @@ describe("sign in by email code", () => {
   });
 });
 
+describe("the scoreboard", () => {
+  it("counts this month's points on the month board and every point on the all-time one", async () => {
+    const dive = (id: string, userId: string, time: string) => ({ id, siteId: "banana-reef", userId, time, filedAt: `${time}:00.000Z`, direction: "outgoing" as const, strength: "mild" as const });
+    await mutateStore((store) => {
+      for (const id of ["ann", "bob"]) store.users.push({ id, email: `${id}@example.com`, nickname: id, createdAt: "2026-06-01T00:00:00Z" });
+      store.reports.push(
+        dive("a1", "ann", "2026-06-10T08:00"),
+        dive("a2", "ann", "2026-06-20T08:00"),
+        dive("a3", "ann", "2026-07-10T08:00"),
+        dive("b1", "bob", "2026-09-20T08:00"),
+      );
+    });
+    // Ann has more points, all from past months. Bob alone reported this month.
+    expect((await getLeaderboard("month")).map((row) => row.nickname)).toEqual(["bob"]);
+    expect((await getLeaderboard("all")).map((row) => row.nickname)).toEqual(["ann", "bob"]);
+    // Anything else asked for is the month.
+    expect(await getLeaderboard("week")).toEqual(await getLeaderboard("month"));
+  });
+});
+
 describe("deleting an account", () => {
   it("removes the diver, keeps their reports without a name, and ends every session", async () => {
     await requestSignIn("a@example.com");
@@ -245,7 +265,7 @@ describe("deleting an account", () => {
     const otherDevice = jar.get(SESSION_COOKIE)!;
     const userId = (await getAccount())!.userId;
     await addReport({ siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" });
-    await rateSite("banana-reef", 5);
+    expect(await submitRating("banana-reef", 5)).toMatchObject({ ok: true });
 
     expect(await deleteAccount()).toEqual({ ok: true, error: null });
     expect(jar.has(SESSION_COOKIE)).toBe(false);
@@ -262,7 +282,7 @@ describe("deleting an account", () => {
     jar.set(SESSION_COOKIE, otherDevice);
     expect(await getAccount()).toBeNull();
     expect(await deleteAccount()).toMatchObject({ ok: false });
-    await expect(rateSite("banana-reef", 4)).rejects.toThrow("Sign in first.");
+    expect(await submitRating("banana-reef", 4)).toEqual({ ok: false, error: "Sign in first." });
 
     // The address can sign up again, as a new diver.
     jar.clear();
@@ -293,7 +313,7 @@ describe("sign-in limits and sessions", () => {
 
     jar.set(SESSION_COOKIE, otherDevice);
     expect(await getAccount()).toBeNull();
-    await expect(rateSite("banana-reef", 4)).rejects.toThrow("Sign in first.");
+    expect(await submitRating("banana-reef", 4)).toEqual({ ok: false, error: "Sign in first." });
 
     vi.setSystemTime(new Date("2026-09-28T00:00:02Z"));
     jar.clear();

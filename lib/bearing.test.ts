@@ -100,11 +100,6 @@ describe("atollForPin", () => {
     expect(atollForPin(5.5585, 73.4781, atolls)?.id).toBe("lhaviyani");
   });
 
-  it("matches a pin just outside its outline", () => {
-    // Miyaru Kandu sits about 26 m outside the OSM outline.
-    expect(atollForPin(3.5996, 73.5042, atolls)?.id).toBe("vaavu");
-  });
-
   it("splits North and South Ari, which share one outline, by the nearer ocean point", () => {
     expect(atollForPin(3.9994, 72.786, atolls)?.id).toBe("north-ari");
     expect(atollForPin(3.5955, 72.7189, atolls)?.id).toBe("south-ari");

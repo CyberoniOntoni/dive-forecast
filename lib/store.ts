@@ -222,10 +222,6 @@ export function findSite(id: string): Site | null {
   return listMergedSites().find((site) => site.id === id) ?? null;
 }
 
-export function reportsForSite(siteId: string): Report[] {
-  return readStore().reports.filter((report) => report.siteId === siteId);
-}
-
 /**
  * The site's reports that teach the forecast (countedReports): all of them but the store-review account's
  * (lib/review-account.ts), whose reports are app reviewers trying the form, not dives, and those a moderator hid

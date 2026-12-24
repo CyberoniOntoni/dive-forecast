@@ -18,8 +18,7 @@
     },
     {
       // The Open-Meteo series (marine-cache/...) and map nowcasts (nowcast/...), created with the Asia-Pacific location
-      // hint so reads from the Maldives stay close (lib/cache-bucket.ts). Only regenerable caches: until 12 Nov 2026 a key
-      // it lacks is also looked up in DATA, where they lived before.
+      // hint so reads from the Maldives stay close (lib/cache-bucket.ts). Only regenerable caches.
       "binding": "CACHE",
       "bucket_name": "dive-current-cache"
     }
