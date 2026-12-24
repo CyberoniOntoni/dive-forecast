@@ -72,6 +72,10 @@ what it took from each one.
 * Tide: the app's own gauge-fitted harmonic tide (`data/tide-constants.json`), ported line for line from
   `lib/tide.ts`. On top of it, the slow sea level and the ocean current along all four edges from Open-Meteo's marine
   API (Meteo-France SMOC, the feed the app uses). Wind from Open-Meteo's forecast API when reachable.
+  That current is the feed's surface drift, applied to the whole water column, so it may push harder than the real
+  depth-mean flow. `--current-scale 0.5` halves it and `--current-scale 0` leaves the tide (and wind) alone; the
+  results file name then ends in `_current0.5` or `_current0`. Rerunning the same days with these shows how much of
+  each channel's flow is the push and how much the tide.
 
 `run.bat inventory` lists which atolls still rest on defaults. Add a depth to `channel_depths.json` and the next
 run uses it: a run rebuilds the ready model when the depth tables or the build code have changed since it was made

@@ -64,7 +64,7 @@ def principal_axis(u, v):
     return math.degrees(math.atan2(major[0], major[1])) % 180, float(w[1] / max(w.sum(), 1e-12))
 
 
-def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=None):
+def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=None, current_scale=1.0):
     key, r = data.find_run(name)
     t_start = dt.date.fromisoformat(start)
     spin_from = t_start - dt.timedelta(hours=SPINUP_H)
@@ -85,6 +85,12 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
             models.save(key, g, arr, rec)
     h = arr["h"]
     F = forcing.build(g.domain, spin_from.isoformat(), end.isoformat(), cache, wind=wind)
+    if current_scale != 1.0:
+        # The feed's drift is a surface current; spread over the whole water column it may push too hard. Scaling it
+        # tests how much of each channel's flow is the push and how much the tide.
+        for e in F["edges"].values():
+            e["u"] = e["u"] * current_scale; e["v"] = e["v"] * current_scale
+        F["summary"] = {**F["summary"], "oceanCurrentScale": current_scale}
     hours = (end - spin_from).days * 24  # forcing has 24 more hours (the last fetched day); we stop at its 00:00
     if max_hours:
         hours = min(hours, max_hours)
@@ -258,7 +264,7 @@ def run(name, start, days, dx, out_dir, cache, wind=True, log=print, max_hours=N
         "lagoon": {"netInflowM3s": [round(float(x)) for x in dv]},
     }
     os.makedirs(out_dir, exist_ok=True)
-    stem = f"{key}_{start}_{days}d_{int(dx)}m"
+    stem = f"{key}_{start}_{days}d_{int(dx)}m" + (f"_current{current_scale:g}" if current_scale != 1.0 else "")
     path = os.path.join(out_dir, stem + ".json")  # plain JSON so it can be sent from the phone app as is
     with open(path, "w", encoding="utf-8") as f:
         json.dump(res, f, separators=(",", ":"))

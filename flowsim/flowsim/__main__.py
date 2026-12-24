@@ -33,6 +33,8 @@ def main(argv=None):
             q.add_argument("atoll")
         q.add_argument("--start", default=(dt.date.today() + dt.timedelta(days=1)).isoformat(), help="first day kept (two days of spin-up run before it)")
         q.add_argument("--days", type=int, default=2)
+        q.add_argument("--current-scale", type=float, default=1.0,
+                       help="multiply the ocean drift at the edges (1 = as the feed gives it; 0.5 = half; 0 = tide only)")
         q.add_argument("--dx", type=float, default=100.0, help="cell size in metres (100 is the default; 50 for detail, 200 for a quick look)")
         q.add_argument("--no-wind", action="store_true")
         q.add_argument("--hours", type=int, help=argparse.SUPPRESS)
@@ -58,7 +60,8 @@ def main(argv=None):
         from .run import run
         names = [a.atoll] if a.cmd == "run" else list(data.runs())
         for n in names:
-            run(n, a.start, a.days, a.dx, a.out, cache, wind=not a.no_wind, log=lambda s: print(s, flush=True), max_hours=a.hours)
+            run(n, a.start, a.days, a.dx, a.out, cache, wind=not a.no_wind, log=lambda s: print(s, flush=True), max_hours=a.hours,
+                current_scale=a.current_scale)
 
 
 if __name__ == "__main__":
