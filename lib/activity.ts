@@ -272,7 +272,9 @@ export function recentActivity(
           : move.status === "rejected"
             ? `rejected${reviewer ? ` by ${reviewer}` : ""}${move.rejectReason ? `: ${move.rejectReason}` : ""}`
             : move.reviewerId === move.userId
-              ? "approved (a moderator's own)"
+              ? store.sites.some((added) => added.id === move.siteId && added.addedBy === move.userId)
+                ? "their own pin, moved at once"
+                : "approved (a moderator's own)"
               : `approved${reviewer ? ` by ${reviewer}` : ""}`;
       push({
         key: `pin:${move.id}`,

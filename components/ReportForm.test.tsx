@@ -16,6 +16,14 @@ describe("report form", () => {
     expect(html).toContain("As forecast: incoming, very strong");
   });
 
+  it("shows the clock time each quick choice files", () => {
+    const html = renderToStaticMarkup(
+      <ReportForm siteId="s" forecastRoute="channel" nickname="Diver" defaultTime="2026-11-04T01:00" forecast={[]} />,
+    );
+    expect([...html.matchAll(/tabular-nums[^>]*>(\d\d:\d\d)</g)].map((match) => match[1])).toEqual(["01:00", "00:00", "23:00", "22:00"]);
+    expect(html).toContain('name="time" value="2026-11-04T01:00"');
+  });
+
   it("names the compass way on a wall", () => {
     const html = renderToStaticMarkup(
       <ReportForm

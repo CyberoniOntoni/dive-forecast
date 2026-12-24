@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseShoals } from "./shoals";
+import { allRims, pointInRing, rimEdgeKm } from "./rim";
+import { parseShoals, readShoals } from "./shoals";
 
 const RING = [
   [4, 73.5],
@@ -11,6 +12,9 @@ const RING = [
 describe("parseShoals", () => {
   it("reads shoals with their kind and ring", () => {
     expect(parseShoals(JSON.stringify({ shoals: [{ kind: "reef", ring: RING }] }))).toEqual([{ kind: "reef", ring: RING }]);
+    const withPool = { kind: "reef", ring: RING, pools: [RING] };
+    expect(parseShoals(JSON.stringify({ shoals: [withPool] }))).toEqual([withPool]);
+    expect(() => parseShoals(JSON.stringify({ shoals: [{ ...withPool, pools: [[1]] }] }))).toThrow(/shoal 0 pool/);
   });
 
   it("throws on a file of the wrong shape", () => {
@@ -19,5 +23,17 @@ describe("parseShoals", () => {
     expect(() => parseShoals(JSON.stringify({ shoals: [{ kind: "shallow", ring: [...RING.slice(0, 3), [4, 73.6]] }] }))).toThrow(
       /not closed/,
     );
+  });
+});
+
+describe("data/shoals.json", () => {
+  it("was built from today's outlines: every shoal inside one, clear of its reef", () => {
+    // `npm run shoals` leaves out what lies within 0.1 km of an outline. After an outline is redrawn, run it again.
+    const rims = [...allRims().values()];
+    const stale = readShoals().filter(({ ring: [[lat, lon]] }) => {
+      const rim = rims.find((outline) => pointInRing(lat, lon, outline));
+      return !rim || rimEdgeKm({ lat, lon }, rim) < 0.098;
+    });
+    expect(stale.map(({ ring }) => ring[0])).toEqual([]);
   });
 });

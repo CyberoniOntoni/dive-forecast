@@ -1,6 +1,7 @@
 "use client";
 
 import { TideLine } from "./TideLine";
+import { useHourRefresh } from "./useWallHour";
 import { useId, useMemo, useState, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
@@ -65,7 +66,12 @@ export function HourSlider({
   /** True when the sea state comes from an old cached wave series. */
   seaStale?: boolean;
 }) {
-  const [index, setIndex] = useState(initialIndex);
+  useHourRefresh(maldivesWall);
+  // The picked hour by its time, not its place: the list moves on when the page loads the next hours. Null follows now.
+  const [picked, setPicked] = useState<string | null>(null);
+  const found = picked == null ? -1 : hours.findIndex((hour) => hour.time === picked);
+  const index = found < 0 ? initialIndex : found;
+  const setIndex = (next: number) => setPicked(next === initialIndex ? null : (hours[next]?.time ?? null));
   // Built once per series, not on every slider move.
   const seaByTime = useMemo(() => new Map((seaState ?? []).map((sea) => [sea.time, sea])), [seaState]);
   const levels = useMemo(() => hours.map((hour) => hour.levelM), [hours]);

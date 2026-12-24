@@ -1,15 +1,17 @@
 "use client";
 
 import { TideLine } from "./TideLine";
-import { useActionState, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { compassWord, onCompass, routeDirectionLegend, strengthLabel } from "@/lib/nowcast-glance";
 import { addReportAction, type ReportActionState } from "@/lib/actions";
+import { callError } from "@/lib/action-call";
 import { awardLine } from "@/lib/points-rules";
 import { signInHref } from "@/lib/sign-in";
 import { MALDIVES_TIME, viewerClock, wallHoursBefore, zoneLabel, type SiteTimeZone } from "@/lib/site-time";
 import type { Direction, ForecastRoute, Strength } from "@/lib/types";
+import { useWallHour } from "./useWallHour";
 
 const CHOICE =
   "flex min-h-11 items-center gap-2 rounded-xl border border-foam/20 px-3 text-sm font-medium text-foam has-[:checked]:bg-foam/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-incoming";
@@ -42,7 +44,7 @@ function quickLabel(hours: number): string {
  * "incoming" toward the heading, "outgoing" the opposite way.
  *
  * The time is always the dive site's own country's time (`zone`), never the diver's: it starts on the site's current
- * hour, and a diver on another clock sees what that time is for them.
+ * hour, which moves on while the page stays open, and a diver on another clock sees what that time is for them.
  */
 export function ReportForm({
   siteId,
@@ -50,6 +52,7 @@ export function ReportForm({
   alongHeadingDeg = null,
   zone = MALDIVES_TIME,
   defaultTime,
+  renderedWall,
   diveTime,
   nickname,
   forecast = [],
@@ -60,8 +63,10 @@ export function ReportForm({
   forecastRoute: ForecastRoute;
   alongHeadingDeg?: number | null;
   zone?: SiteTimeZone;
-  /** The site's current hour, "YYYY-MM-DDTHH:00", so most reports need no typing. */
+  /** The site's current hour when the page was made, "YYYY-MM-DDTHH:00"; the phone's clock takes over from there. */
   defaultTime?: string;
+  /** The Maldives time when the page was made, to the minute: tells a phone set to the wrong time (useWallHour). */
+  renderedWall?: string;
   /** A dive time to start on instead, "YYYY-MM-DDTHH:MM": a dive plan's "Report it" hands its dive over. */
   diveTime?: string;
   /**
@@ -75,11 +80,18 @@ export function ReportForm({
     : null;
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
-  const [choice, setChoice] = useState<TimeChoice>(diveTime ? "other" : 0);
+  const hourNow = useWallHour(zone, defaultTime ?? "", renderedWall);
+  /** The hour the diver settled on: set when a quick choice or anything else in the form is touched, so the clock passing an hour never moves it. */
+  const [settled, setSettled] = useState<string | null>(null);
+  const [other, setOther] = useState(diveTime != null);
   const [otherTime, setOtherTime] = useState(diveTime ?? defaultTime ?? "");
-  const time = choice === "other" ? otherTime : defaultTime ? (wallHoursBefore(defaultTime, choice) ?? "") : "";
-  // After a save the button stays off until something changes, so one dive is not filed twice.
-  const [saved, setSaved] = useState(false);
+  const time = other ? otherTime : (settled ?? hourNow);
+  // An hour settled on moves down the quick choices as the clock goes, then on to the date and time field.
+  const choice: TimeChoice = other ? "other" : (QUICK_HOURS.find((hours) => wallHoursBefore(hourNow, hours) === time.slice(0, 16)) ?? "other");
+  // The hour it was at the last save, until something changes. The buttons stay off for that hour, so one dive is not
+  // filed twice; the next hour, on a page left open, is another dive's.
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const justSaved = savedAt === hourNow;
   const viewer = useSyncExternalStore(noSubscription, viewerOffset, noViewerOnServer);
   const theirs = viewer == null || !time ? null : viewerClock(time, zone, viewer);
   // The forecast for the chosen hour, for the one-tap "as forecast" report. Only whole hours match.
@@ -101,12 +113,18 @@ export function ReportForm({
   };
   const [state, formAction, pending] = useActionState(
     async (_prev: ReportActionState, formData: FormData) => {
-      const next = await addReportAction(siteId, formData);
+      let next: ReportActionState;
+      try {
+        next = await addReportAction(siteId, formData);
+      } catch (caught) {
+        // No signal is common on a boat. The form stays filled in, on the hour it was sent for, however late the retry.
+        return { success: false, error: callError(caught, "Could not send that report. Your answers are still here: try again once you have a connection.") };
+      }
       if (next.success) {
-        setSaved(true);
+        setSavedAt(hourNow);
         formRef.current?.reset();
-        setChoice(0);
-        setOtherTime(defaultTime ?? "");
+        setOther(false);
+        setSettled(null);
         // The new report joins the list on the page, and the hours above take its pull.
         router.refresh();
       }
@@ -163,8 +181,20 @@ export function ReportForm({
       </p>
       <form
         ref={formRef}
+        data-unsaved={settled != null}
         action={formAction}
-        onChange={() => setSaved(false)}
+        // React empties a form after its action, a failed one too. Sent by hand, it keeps the answers for another try.
+        onSubmit={(event) => {
+          event.preventDefault();
+          // "As forecast" on an untouched form settles the hour too, or a refused report would move on with the clock.
+          setSettled((hour) => hour ?? time);
+          const answers = new FormData(event.currentTarget);
+          startTransition(() => formAction(answers));
+        }}
+        onChange={() => {
+          setSavedAt(null);
+          setSettled((hour) => hour ?? hourNow);
+        }}
         className="flex min-w-0 flex-col gap-4"
       >
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
@@ -178,10 +208,16 @@ export function ReportForm({
                   name="when"
                   value={hours}
                   checked={choice === hours}
-                  onChange={() => setChoice(hours)}
+                  onChange={() => {
+                    setOther(false);
+                    setSettled(wallHoursBefore(hourNow, hours));
+                  }}
                   className="sr-only"
                 />
-                {quickLabel(hours)}
+                <span className="flex flex-col items-center py-1 leading-tight">
+                  {quickLabel(hours)}
+                  <span className="text-xs font-normal tabular-nums text-foam/70">{wallHoursBefore(hourNow, hours)?.slice(11, 16)}</span>
+                </span>
               </label>
             ))}
             <label className={`${CHOICE} justify-center has-[:checked]:border-foam`}>
@@ -190,7 +226,10 @@ export function ReportForm({
                 name="when"
                 value="other"
                 checked={choice === "other"}
-                onChange={() => setChoice("other")}
+                onChange={() => {
+                  setOther(true);
+                  setOtherTime(time);
+                }}
                 className="sr-only"
               />
               Other
@@ -203,8 +242,11 @@ export function ReportForm({
                 id="report-time"
                 type="datetime-local"
                 required
-                value={otherTime}
-                onChange={(event) => setOtherTime(event.currentTarget.value)}
+                value={time}
+                onChange={(event) => {
+                  setOther(true);
+                  setOtherTime(event.currentTarget.value);
+                }}
                 className="field w-full min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming"
               />
             </label>
@@ -221,7 +263,7 @@ export function ReportForm({
           <button
             type="button"
             onClick={reportAsForecast}
-            disabled={pending || saved}
+            disabled={pending || justSaved}
             className="min-h-11 w-full rounded-xl border border-incoming/60 bg-incoming/10 px-4 text-center text-sm font-semibold text-foam hover:bg-foam/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming disabled:opacity-50"
           >
             As forecast: {directionWord(shown.direction)}, {strengthLabel(shown.strength)}
@@ -273,9 +315,9 @@ export function ReportForm({
             {state.error}
           </p>
         ) : null}
-        {state.success && saved ? (
+        {state.success && savedAt != null ? (
           <p role="status" className="text-sm text-foam">
-            Report added. {state.award ? awardLine(state.award) : null}{" "}
+            {state.already ? "That report was already saved." : "Report added."} {state.award ? awardLine(state.award) : null}{" "}
             <Link href="/account" className="inline-link">
               Your points
             </Link>
@@ -283,7 +325,7 @@ export function ReportForm({
         ) : null}
         <button
           type="submit"
-          disabled={pending || saved}
+          disabled={pending || justSaved}
           className="button-primary w-full sm:w-auto"
         >
           {pending ? "Adding…" : "Add report"}

@@ -3,6 +3,7 @@ import {
   MALDIVES_TIME,
   currentWallHour,
   currentWallTime,
+  nearestHour,
   timeZoneForSite,
   utcOffsetLabel,
   viewerClock,
@@ -20,6 +21,12 @@ describe("site time zone", () => {
     expect(utcOffsetLabel(330)).toBe("UTC+5:30");
     expect(utcOffsetLabel(-180)).toBe("UTC-3");
     expect(utcOffsetLabel(0)).toBe("UTC");
+  });
+
+  it("rounds a wall time to its nearest hour, half past down, over midnight too", () => {
+    expect(nearestHour("2026-10-01T09:30")).toBe("2026-10-01T09:00");
+    expect(nearestHour("2026-10-01T09:31")).toBe("2026-10-01T10:00");
+    expect(nearestHour("2026-12-31T23:45")).toBe("2027-01-01T00:00");
   });
 
   it("starts the form on the site's current hour, whatever the server's clock", () => {

@@ -125,6 +125,8 @@ export type PlanLeg = {
   lengthKm: number;
   /** False when no way round the known reef was found; the points are then the straight line. */
   routed: boolean;
+  /** The map shows no clear way, so the route crosses lagoon reef or shallows. */
+  crossesReef: boolean;
   /** At the plan's boat speed, with no current. */
   minutes: number;
 };
@@ -157,6 +159,7 @@ export async function getPlanDayLegs(id: string, dayIndex: number): Promise<Plan
       points: route.points,
       lengthKm: route.lengthKm,
       routed: route.routed,
+      crossesReef: route.crossesReef,
       minutes: legMinutes(route.lengthKm, plan.boatSpeedKn),
     });
   }

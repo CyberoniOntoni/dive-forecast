@@ -138,6 +138,7 @@ export default async function SitePage({
               alongHeadingDeg={forecast.alongHeadingDeg}
               zone={zone}
               defaultTime={currentWallHour(zone)}
+              renderedWall={maldivesWall}
               diveTime={diveAt}
               nickname={session?.nickname ?? null}
               // Forecast hours are Maldives wall time; offer the one-tap report only where the site's clock is the same, and

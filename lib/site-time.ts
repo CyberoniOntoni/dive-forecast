@@ -43,6 +43,11 @@ export function currentWallHour(zone: SiteTimeZone, nowMs: number = Date.now()):
   return `${currentWallTime(zone, nowMs).slice(0, 13)}:00`;
 }
 
+/** The hour a wall time is nearest to, "YYYY-MM-DDTHH:00"; half past keeps the earlier one, as the forecast's "now" does. */
+export function nearestHour(wall: string): string {
+  return currentWallHour({ id: "", place: "", offsetMinutes: 29 }, Date.parse(`${wall.slice(0, 16)}Z`));
+}
+
 /**
  * What a wall time in the site's zone reads on a viewer's clock, as "HH:MM" plus their offset label, or null when
  * the viewer is on the site's time or the input is not a wall time.

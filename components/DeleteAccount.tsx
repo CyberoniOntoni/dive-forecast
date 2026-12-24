@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deleteAccount } from "@/lib/account-actions";
+import { answered } from "@/lib/action-call";
 
 /** Deletes the account and its data once the diver types their nickname back. What goes and what stays is on /privacy. */
 export function DeleteAccount({ nickname }: { nickname: string }) {
@@ -18,7 +19,7 @@ export function DeleteAccount({ nickname }: { nickname: string }) {
     if (!confirmed) return;
     setError(null);
     startTransition(async () => {
-      const result = await deleteAccount();
+      const result = await answered(deleteAccount(), "Could not delete the account. Check your connection and try again.");
       if (!result.ok) {
         setError(result.error ?? "Could not delete the account.");
         return;

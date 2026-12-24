@@ -14,12 +14,13 @@ import {
   type SiteReview,
   type SiteReviews as Reviews,
 } from "@/lib/actions";
+import { callError } from "@/lib/action-call";
 import { POINTS } from "@/lib/points-rules";
 import { REVIEW_MAX } from "@/lib/site-details";
 import { MAX_PHOTOS_PER_SITE } from "@/lib/site-photos-limits";
 import { reviewDate, reviewSummaryLine } from "@/lib/review-words";
 import { signInHref } from "@/lib/sign-in";
-import { PhotoPicker, uploadPhotos, type PickedPhoto } from "./PhotoPicker";
+import { PhotoPicker, settleUpload, uploadPhotos, type PickedPhoto } from "./PhotoPicker";
 import { ScoreButtons } from "./ScoreButtons";
 
 const textareaClass =
@@ -70,8 +71,8 @@ export function SiteReviews({
         setShown(result.reviews);
         after?.(result.reviews);
         if (done) setNote(done);
-      } catch {
-        setError("Could not save that. Check your connection and try again.");
+      } catch (caught) {
+        setError(callError(caught));
       }
     });
   }
@@ -97,9 +98,9 @@ export function SiteReviews({
         addReviewPhoto,
       );
       setProgress(null);
-      photos.forEach((photo) => URL.revokeObjectURL(photo.preview));
-      setPhotos([]);
-      if (sent.error) setError(sent.error);
+      const problem = settleUpload(photos, sent);
+      setPhotos(sent.unsent);
+      if (problem) setError(problem);
       else setNote(sent.saved === 1 ? "Photo added." : `${sent.saved} photos added.`);
       try {
         setShown(await getSiteReviews(siteId));
@@ -123,7 +124,11 @@ export function SiteReviews({
   }
 
   return (
-    <section className="flex min-w-0 flex-col gap-4 surface p-5 sm:p-6" aria-labelledby="reviews-heading">
+    <section
+      data-unsaved={textChanged || photos.length > 0}
+      className="flex min-w-0 flex-col gap-4 surface p-5 sm:p-6"
+      aria-labelledby="reviews-heading"
+    >
       <div className="flex flex-col gap-3">
         <h2 id="reviews-heading" className="card-title">
           Ratings and reviews
@@ -189,11 +194,11 @@ export function SiteReviews({
                   </ul>
                 </div>
               ) : null}
-              {room > 0 ? (
+              {room > 0 || photos.length > 0 ? (
                 <PhotoPicker
                   photos={photos}
                   onChange={setPhotos}
-                  max={room}
+                  max={Math.max(room, photos.length)}
                   disabled={pending}
                   label={mine.photos.length ? "Add more photos" : "Add your photos"}
                 />
