@@ -300,6 +300,51 @@ describe("planRoute", () => {
     expect(inNotch).toBe(true);
   });
 
+  it("follows a traced cut through reef, shoal and land the map draws over it, and does not leave it over the land", () => {
+    // A slanting 40 m cut through 1.1 km of reef, with a strip of land along its south side for the grid to clip.
+    const line: [number, number][] = [[4.052, 73.503], [4.05, 73.4975], [4.0485, 73.488]];
+    const reef = box(4.0, 73.49, 4.1, 73.5);
+    const bank = box(4.03, 73.489, 4.0485, 73.495);
+    const dike: RimRing = [[4.0498, 73.4985], [4.0499, 73.4985], [4.0486, 73.4905], [4.0485, 73.4905], [4.0498, 73.4985]];
+    const cut = { ...EAST_GAP, widthM: 40, line };
+    const shapes: RouteShapes = { islands: [dike], blockers: [{ rings: [bank] }], rims: [ATOLL], reefs: [[reef]], gaps: [cut] };
+    const offLineM = (lat: number, lon: number) =>
+      Math.min(...line.slice(1).map(([lat2, lon2], index) => {
+        const [lat1, lon1] = line[index];
+        const share = Math.min(1, Math.max(0, ((lat - lat1) * (lat2 - lat1) + (lon - lon1) * (lon2 - lon1)) / ((lat2 - lat1) ** 2 + (lon2 - lon1) ** 2)));
+        return Math.hypot(lat - lat1 - (lat2 - lat1) * share, lon - lon1 - (lon2 - lon1) * share) * 111_000;
+      }));
+    const sea = { lat: 4.053, lon: 73.52 };
+    // The second lagoon end is south of the dike, right across it from the cut.
+    for (const lagoon of [{ lat: 4.047, lon: 73.47 }, { lat: 4.02, lon: 73.485 }]) {
+      for (const [from, to] of [[sea, lagoon], [lagoon, sea]]) {
+        const route = planRoute(from, to, shapes);
+        expect(route).toMatchObject({ routed: true, crossesReef: false, gaps: [cut] });
+        expect(route.points[0]).toEqual([from.lat, from.lon]);
+        expect(route.points.at(-1)).toEqual([to.lat, to.lon]);
+        for (let index = 0; index + 1 < route.points.length; index += 1) {
+          const [[lat1, lon1], [lat2, lon2]] = [route.points[index], route.points[index + 1]];
+          for (let step = 0; step <= 200; step += 1) {
+            const [lat, lon] = [lat1 + ((lat2 - lat1) * step) / 200, lon1 + ((lon2 - lon1) * step) / 200];
+            if (lon > 73.491 && lon < 73.4995) expect(offLineM(lat, lon)).toBeLessThan(10);
+          }
+        }
+      }
+    }
+  });
+
+  it("goes out by a traced cut when a strip of land lies between and the boat's own water leads nowhere else", () => {
+    // Moored 20 m south of the cut behind a 5 m strip, in a lagoon with no other opening.
+    const cut = { lat: 4.05, lon: 73.5, widthM: 40, shallow: false, line: [[4.05, 73.503], [4.05, 73.488]] as [number, number][] };
+    const strip = box(4.04985, 73.4805, 4.0499, 73.5005);
+    const [boat, sea] = [{ lat: 4.04982, lon: 73.4949 }, { lat: 4.05, lon: 73.52 }];
+    for (const [from, to] of [[boat, sea], [sea, boat]]) {
+      const route = planRoute(from, to, { ...NONE, islands: [strip], rims: [ATOLL], gaps: [cut] });
+      expect(route).toMatchObject({ routed: true, gaps: [cut] });
+      expect(route.lengthKm).toBeLessThan(5);
+    }
+  });
+
   it("goes to a clear gap past the near water rather than over the reef in a near one", () => {
     // Outline 44 km tall; the near gap is closed by 550 m of reef, the clear one is 9 km north, past the first search.
     const tall = box(3.9, 73.4, 4.3, 73.5);

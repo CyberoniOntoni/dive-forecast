@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { decodeRing } from "./atlas-overlays";
 import { planLeg } from "./boat-route-data";
+import { distanceKm } from "./geometry";
+import { readIslands } from "./islands";
+import { readOpenings } from "./openings";
 import { pointInRing, ringBox } from "./rim";
 import { readRouteReefs } from "./rim-reefs";
 import { readCatalog } from "./store";
@@ -37,5 +40,91 @@ describe("boat route on the real reefs", () => {
       // About 20 m a step: a clipped corner of a 50 m cell, not a crossing.
       expect(reefSteps).toBeLessThanOrEqual(3);
     }
+  });
+
+  it("goes through every cut with a traced line, both ways", () => {
+    const sites = readCatalog().sites;
+    const cuts = readOpenings().filter((opening) => opening.line);
+    expect(cuts.length).toBeGreaterThanOrEqual(6);
+    for (const { lat, lon, line } of cuts) {
+      const [sea, lagoon] = [line![0], line!.at(-1)!].map(([endLat, endLon]) => ({ lat: endLat, lon: endLon }));
+      for (const [from, to] of [[sea, lagoon], [lagoon, sea]]) {
+        const route = planLeg(from, to, sites);
+        expect({ lat, lon, routed: route.routed, reef: route.crossesReef, points: route.points.length }).toMatchObject({ routed: true, reef: false });
+        expect(route.lengthKm).toBeLessThan(route.directKm * 1.4);
+      }
+    }
+  });
+
+  it("joins and leaves a traced cut without turning back, crossing land or cutting its corners", () => {
+    const sites = readCatalog().sites;
+    const at = (lat: number, lon: number) => ({ lat, lon });
+    const islands = readIslands().filter(({ ring: [[lat, lon]] }) => (Math.abs(lat + 0.6) < 0.1 && Math.abs(lon - 73.15) < 0.15) || (Math.abs(lat - 4.88) < 0.1 && Math.abs(lon - 73) < 0.1));
+    const onLand = (lat: number, lon: number) => islands.some(({ ring }) => pointInRing(lat, lon, ring));
+
+    // Afloat in the Hulhumeedhoo cut, 32 m past the middle of the line's nearest cell.
+    const inside = planLeg(at(-0.58575, 73.21745), at(-0.5862, 73.21651), sites);
+    expect(inside.lengthKm).toBeLessThan(inside.directKm + 0.02);
+
+    // Beside the same cut, a strip of land between.
+    const beside = planLeg(at(-0.5817, 73.22008), at(-0.5862, 73.21651), sites);
+    const [first, second] = beside.points;
+    for (let step = 0; step <= 40; step += 1) {
+      expect(onLand(first[0] + ((second[0] - first[0]) * step) / 40, first[1] + ((second[1] - first[1]) * step) / 40)).toBe(false);
+    }
+
+    // Moored where that strip shuts the boat off from the line inside one cell: still through the cut, not round the atoll.
+    for (const [lat, lon] of [[-0.58041, 73.21977], [-0.60229, 73.10059]]) {
+      const end = lon > 73.15 ? at(-0.5862, 73.21651) : at(-0.59994, 73.10384);
+      const moored = planLeg(at(lat, lon), end, sites);
+      expect(moored.lengthKm).toBeLessThan(moored.directKm + 1);
+    }
+
+    // Goidhoo's harbour cut: the grid's way leaves the line and comes back, the boat's must not.
+    const goidhoo = planLeg(at(4.87881, 72.99468), at(4.88342, 72.99626), sites);
+    const middle = goidhoo.points.filter(([lat]) => lat > 4.8797 && lat < 4.8833);
+    expect(middle.length).toBeGreaterThan(0);
+    for (const [, lon] of middle) expect(Math.abs(lon - 72.9961)).toBeLessThan(0.0001);
+
+    // Trips there and by the Hithadhoo cut that join or leave the line past a corner of an island: over no land.
+    for (const [from, to] of [
+      [at(4.8791, 72.99474), at(4.87903, 72.99385)],
+      [at(4.87913, 72.99414), at(4.87896, 72.99473)],
+      [at(-0.59992, 73.10298), at(-0.60288, 73.09928)],
+      [at(4.87872, 72.99697), at(4.88133, 72.9958)],
+    ]) {
+      const { points } = planLeg(from, to, sites);
+      for (let leg = 1; leg < points.length; leg += 1) {
+        const [a, b] = [points[leg - 1], points[leg]];
+        for (let step = 0; step <= 40; step += 1) {
+          expect(onLand(a[0] + ((b[0] - a[0]) * step) / 40, a[1] + ((b[1] - a[1]) * step) / 40)).toBe(false);
+        }
+      }
+    }
+
+    // Lhaviyani: from the north, the line is met at its sea end, not over the reef beside it.
+    const lhaviyani = planLeg(at(5.40337, 73.66532), at(5.35262, 73.65249), sites);
+    const line = readOpenings().find(({ line: points }) => points && points[0][0] > 5.3 && points[0][0] < 5.4)!.line!;
+    const joined = lhaviyani.points.findIndex(([lat, lon]) => distanceKm(at(lat, lon), at(line[1][0], line[1][1])) < 0.005);
+    expect(joined).toBeGreaterThan(0);
+    expect(lhaviyani.points[joined - 1][1]).toBeGreaterThan(73.6597);
+  });
+
+  it("goes straight at an end in or beside a traced cut where that is clear", () => {
+    const sites = readCatalog().sites;
+    // Right beside the Goidhoo cut, and across the one in Laamu.
+    for (const [from, to] of [
+      [[2.10796, 73.53842], [2.10667, 73.53864]],
+      [[4.87953, 72.99399], [4.87915, 72.99416]],
+    ]) {
+      for (const [a, b] of [[from, to], [to, from]]) {
+        const { lengthKm, directKm } = planLeg({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, sites);
+        expect(lengthKm).toBeLessThan(directKm * 1.35);
+      }
+    }
+    // Not across the outline beside the cut, over 100 m from it, nor along a reef's edge to save a few metres.
+    const crossed = planLeg({ lat: 4.88135056, lon: 72.98792714 }, { lat: 4.88328167, lon: 72.9988648 }, sites).points;
+    expect(crossed.some(([lat]) => lat > 4.8833)).toBe(true);
+    expect(planLeg({ lat: 5.348599, lon: 73.647221 }, { lat: 5.367206, lon: 73.656603 }, sites).lengthKm).toBeGreaterThan(4.5);
   });
 });

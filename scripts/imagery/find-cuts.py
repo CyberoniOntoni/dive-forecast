@@ -1,84 +1,187 @@
 """
-Finds narrow cuts through each atoll's rim on the project's own Sentinel-2 tiles (scripts/imagery/sentinel2.py, zoom
-14, about 9.5 m a pixel), for the hand-traced list in data/sources/hand-traced-gaps.json. A cut is deep (dark in the
-green band) water under 510 m wide that joins the ocean to the lagoon; its width is read at the narrowest point of the
-widest way through. Prints candidates only and changes nothing: each must be checked by eye on imagery before it goes in
-the list (dead ends, shallow shelves and the inside of a gap already listed also come up).
+Finds the ways through each atoll's rim that data/openings.json does not list, on the project's own Sentinel-2 composites
+at their native 10 m (scripts/imagery/sentinel2.py composite), for the hand-traced list in
+data/sources/hand-traced-gaps.json. Every pixel gets a shoalness: how much redder it is than the open sea, plus how much
+greener than blue. Flooding that surface from the sea and from the lagoon at once (a watershed) meets on the crest of the
+rim, and each dip in that crest clear of every listed gap is a candidate, down to cuts of about 30 m.
 
-  pip install numpy scipy pillow
-  python3 scripts/imagery/find-cuts.py <tiles dir> <way id> [threshold]
+Prints candidates only and changes nothing: each must be checked by eye on imagery before it goes in the list (dark
+seagrass, wet land, breaking waves and lagoons shut inside the reef also come up; so do coasts open for over 5 km).
 
-<tiles dir> holds 14/{x}/{y}.webp. The threshold is how much brighter than the open sea still counts as deep: 45 is
-strict, 65 finds shallower cuts, 85 finds cuts of about 80 m. Below about 70 m it finds nothing. The four
-outlines without catalog sites (flowRims) have no tiles. Needs about 4 GB for the largest atolls, so run few at once.
+  pip install numpy scipy pillow rasterio scikit-image
+  python3 scripts/imagery/sentinel2.py composite <work dir> <way id>
+  python3 scripts/imagery/find-cuts.py <work dir> <way id> [threshold]
+
+The threshold is the shoalness still taken as a way through: 60 finds deep water and most cuts, 110 the narrowest dredged
+ones, whose pixels are half reef. Two dips are two candidates when the crest between them rises DIP_RISE above the
+shallower one, however low it all is. One line of JSON a candidate: its shoalness, its middle, how far the dip runs before
+it joins a deeper one, how far it lies from the nearest listed gap's edge and inside the outline, all in metres, and `around`, the upper quartile of
+the shoalness within 250 m (a narrow cut stands far below it). Needs about 5 GB for the largest atolls: run one at a time.
 """
-import json,math,os,sys
+import glob
+import json
+import math
+import os
+import sys
+
 import numpy as np
-from PIL import Image,ImageDraw
+import rasterio
+from PIL import Image, ImageDraw
+from rasterio.transform import from_origin
+from rasterio.warp import Resampling, reproject
 from scipy import ndimage as nd
-R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','data','');T=os.path.join(sys.argv[1],'14','')
-Z=2**14*256
-def px(lat,lon):
-    la=math.radians(lat);return (lon+180)/360*Z,(1-math.asinh(math.tan(la))/math.pi)/2*Z
-def ll(x,y): return math.degrees(math.atan(math.sinh(math.pi*(1-2*y/Z)))),x/Z*360-180
-way=sys.argv[2]
-ring=json.load(open(R+'rims.json'))['rims'][way]
-P=[px(*p) for p in ring];pad=250
-x0=int(min(p[0] for p in P))-pad;x1=int(max(p[0] for p in P))+pad;y0=int(min(p[1] for p in P))-pad;y1=int(max(p[1] for p in P))+pad
-W,H=x1-x0,y1-y0
-im=Image.new('RGBA',(W,H))
-for tx in range(x0//256,x1//256+1):
-    for ty in range(y0//256,y1//256+1):
-        f=f'{T}{tx}/{ty}.webp'
-        if os.path.exists(f): im.paste(Image.open(f).convert('RGBA'),(tx*256-x0,ty*256-y0))
-a=np.asarray(im).astype(np.float32);valid=a[...,3]>200
-mpp=156543.034*math.cos(math.radians(ring[0][0]))/2**14
-m=Image.new('L',(W,H));ImageDraw.Draw(m).polygon([(p[0]-x0,p[1]-y0) for p in P],fill=1);inside=np.asarray(m)>0
-sd=np.where(inside,nd.distance_transform_edt(inside),-nd.distance_transform_edt(~inside))*mpp  # + inside
-Tg=float(sys.argv[3]) if len(sys.argv)>3 else 45
-g=nd.gaussian_filter(a[...,1],.7 if Tg<80 else .35)
-sea=valid&(sd<-600);dg=np.median(g[sea])
-deep=((g-dg)<Tg)&valid; deep|=~valid&(sd<-300)
-if Tg<80: deep=nd.binary_opening(deep,iterations=1)
-d=nd.distance_transform_edt(deep)*mpp
-Rr=255.
-core=d>Rr; wide=deep&(nd.distance_transform_edt(~core)*mpp<=Rr)
-band=(np.abs(sd)<1800)
-ocean=wide&(sd<400)&(sd>-3000); lag=wide&(sd>150)
-# ocean water proper: wide water connected outside without going far inside
-ol,n=nd.label(wide&(sd<350));big=set(np.unique(ol[sd<-800]))-{0};ocean=np.isin(ol,list(big))
-lagw=wide&(sd>350)&~ocean
-neck=deep&~wide
-nl,n=nd.label(neck,np.ones((3,3)))
-do=nd.binary_dilation(ocean,iterations=2)&neck; dl=nd.binary_dilation(lagw,iterations=2)&neck
-both=(set(np.unique(nl[do]))&set(np.unique(nl[dl])))-{0}
-out=[]
-for k in both:
-    sl=nd.find_objects(nl)[k-1];sl=tuple(slice(max(0,s.start-3),s.stop+3) for s in sl)
-    N=nl[sl]==k;D=np.where(N,d[sl],0);O=do[sl]&N;L=dl[sl]&N
-    oc,c=nd.label(nd.binary_dilation(O,iterations=3)&N,np.ones((3,3)))
-    for i in range(1,c+1):
-        piece=oc==i
-        best=None
-        for t in np.arange(12,260,4.):
-            lab,_=nd.label((D>=t),np.ones((3,3)))
-            # allow the piece / lagoon contact at any width: use dilated contacts
-            A=set(np.unique(lab[nd.binary_dilation(piece,iterations=int(t/mpp)+3)]))-{0}
-            B=set(np.unique(lab[nd.binary_dilation(L,iterations=int(t/mpp)+3)]))-{0}
-            if A&B: best=(t,list(A&B)[0],lab)
-            else: break
-        if not best: continue
-        t,_,lab=best
-        # throat: the pixel whose removal cuts: narrowest ridge pixels at this level
-        cand=np.isin(lab,list(A&B) if A&B else [best[1]])&(D<t+6)&(D==nd.maximum_filter(D,5))
-        ys,xs=np.nonzero(cand)
-        if len(ys)==0: continue
-        s=sd[sl][ys,xs];j=np.argmin(np.abs(s)+3*(D[ys,xs]-t))
-        la,lo=ll(xs[j]+sl[1].start+x0,ys[j]+sl[0].start+y0)
-        out.append((round(2*t),round(la,5),round(lo,5),round(float(s[j]))))
-op=[o for o in json.load(open(R+'openings.json'))['openings'] if o['wayId']==way]
-res=[]
-for w,la,lo,s in sorted(out):
-    near=min(((math.hypot((o['lat']-la)*111.2,(o['lon']-lo)*111.2*math.cos(math.radians(la)))-o['widthM']/2000,o['widthM'],o['reefFlatBridges'],bool(o.get('handTraced'))) for o in op),default=(99,0,0,0))
-    res.append(dict(way=way,w=w,lat=la,lon=lo,inside=s,edge=round(near[0],2),nw=near[1],sill=near[2],hand=near[3]))
-for r in res: print(json.dumps(r))
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+from skimage.segmentation import watershed
+
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data")
+PAD_DEG = 0.025
+STEP_DEG = 0.00009  # 10 m
+M_PER_DEG = 111_320
+# A candidate this near a listed gap's edge is that gap, m.
+GAP_CLEAR_M = 60
+# How far the crest rises between two dips for both to be listed, and the steps it is climbed in.
+DIP_RISE = 20
+DIP_STEP = 5
+
+
+def composite_of(work, way, transform, shape):
+    """The outline's composites on one grid, and which MGRS tile each pixel came from (their sea brightness differs)."""
+    rgb = np.zeros((3, *shape), np.uint8)
+    source = np.zeros(shape, np.uint8)
+    files = sorted(glob.glob(os.path.join(work, f"{way}-*.tif")))
+    # The marker is written once every tile is done: a missing tile would read as reef, hiding its cuts.
+    if not files or not os.path.exists(os.path.join(work, f"{way}.done")):
+        sys.exit(f"no finished composite of {way} in {work}: run sentinel2.py composite {work} {way}")
+    for index, file in enumerate(files, 1):
+        with rasterio.open(file) as src:
+            part = np.zeros_like(rgb)
+            reproject(rasterio.band(src, [1, 2, 3]), part, dst_transform=transform, dst_crs="EPSG:4326",
+                      resampling=Resampling.nearest, src_nodata=0, dst_nodata=0)
+        fresh = (rgb.sum(0) == 0) & (part.sum(0) > 0)
+        rgb[:, fresh] = part[:, fresh]
+        source[fresh] = index
+    return rgb, source, len(files)
+
+
+def dips(crest, threshold):
+    """
+    The pixels of each dip in the crest, climbing it step by step: dips that meet become the deepest one, and the others
+    are listed as they were just before, when they lay DIP_RISE below the meeting.
+    """
+    ys, xs = np.nonzero(crest < threshold)
+    if not len(ys):
+        return []
+    height = crest[ys, xs]
+    # Crest pixels up to three apart still touch: it steps from one side of the flood line to the other.
+    pairs = cKDTree(np.column_stack([ys, xs])).query_pairs(3, p=np.inf, output_type="ndarray")
+    meets = np.maximum(height[pairs[:, 0]], height[pairs[:, 1]])
+    listed, live = [], []
+    for top in [*np.arange(DIP_STEP, threshold, DIP_STEP), threshold]:
+        low = np.flatnonzero(height < top)
+        near = pairs[meets < top]
+        links = coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), shape=(len(ys), len(ys)))
+        labels = connected_components(links, directed=False)[1]
+        met = {}
+        for floor, dip in live:
+            met.setdefault(labels[dip[0]], []).append((floor, dip))
+        live = []
+        order = low[np.argsort(labels[low], kind="stable")]
+        for dip in np.split(order, np.flatnonzero(np.diff(labels[order])) + 1) if len(order) else []:
+            joined = sorted(met.get(labels[dip[0]], []), key=lambda item: item[0])
+            listed += [other for floor, other in joined[1:] if top - floor >= DIP_RISE]
+            live.append((joined[0][0] if joined else height[dip].min(), dip))
+    return [(ys[dip], xs[dip]) for dip in listed + [dip for _, dip in live]]
+
+
+def main():
+    work, way = sys.argv[1], sys.argv[2]
+    threshold = float(sys.argv[3]) if len(sys.argv) > 3 else 60
+    rims = json.load(open(os.path.join(DATA, "rims.json")))
+    ring = {**rims["rims"], **rims.get("flowRims", {})}[way]
+    lats, lons = [p[0] for p in ring], [p[1] for p in ring]
+    north, west = max(lats) + PAD_DEG, min(lons) - PAD_DEG
+    shape = (int((north - min(lats) + PAD_DEG) / STEP_DEG), int((max(lons) + PAD_DEG - west) / STEP_DEG))
+    rgb, source, tiles = composite_of(work, way, from_origin(west, north, STEP_DEG, STEP_DEG), shape)
+    red, green, blue = rgb.astype(np.float32)
+    seen = rgb.sum(0) > 0
+
+    mask = Image.new("L", shape[::-1])
+    ImageDraw.Draw(mask).polygon([((lon - west) / STEP_DEG, (north - lat) / STEP_DEG) for lat, lon in ring], fill=1)
+    within = np.asarray(mask) > 0
+    # Metres inside the outline, negative outside.
+    inside = np.where(within, nd.distance_transform_edt(within), -nd.distance_transform_edt(~within)) * 10
+
+    sea = seen & (inside < -400) & (inside > -2500)
+    base = np.full(shape, np.median(red[sea]), np.float32)
+    for index in range(1, tiles + 1):
+        own = sea & (source == index)
+        if own.sum() > 5000:
+            base[source == index] = np.median(red[own])
+    unseen = 100 * np.mean(~seen[np.abs(inside) < 500])
+    if unseen >= 0.05:
+        print(f"{way}: no imagery on {unseen:.1f} % of the rim, not searched", file=sys.stderr)
+    shoal = np.clip(red - base, 0, None) + 1.5 * np.clip(green - 1.1 * blue, 0, None)
+    shoal[~seen] = 255
+    shoal[~seen & (inside < -300)] = 0
+
+    # The lagoon to flood from: large deep water well inside the outline.
+    pools, count = nd.label((shoal < 35) & (inside > 500))
+    sizes = nd.sum_labels(np.ones(shape), pools, range(1, count + 1))
+    depths = nd.maximum(inside, pools, range(1, count + 1))
+    widest = inside.max()
+    lagoon = [i + 1 for i in range(count) if sizes[i] > 4000 and depths[i] > min(1500, 0.6 * widest)]
+    marks = np.zeros(shape, np.int32)
+    marks[inside < -500] = 1
+    marks[np.isin(pools, lagoon) & (inside > (900 if widest > 1800 else 500))] = 2
+    if not lagoon:
+        sys.exit(f"{way}: no lagoon found to flood from")
+    side = watershed(np.clip(shoal, 0, 255).astype(np.uint8), marks, connectivity=2, mask=inside > -900)
+
+    # The crest: where the two floods touch, at the higher of the two pixels, the lowest such touch of each pixel.
+    rows, cols = shape
+    crest = np.full(shape, 999, np.float32)
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        here = (slice(0, rows - dy), slice(max(0, -dx), cols - max(0, dx)))
+        there = (slice(dy, rows), slice(max(0, dx), cols + min(0, dx)))
+        meet = (side[here] > 0) & (side[there] > 0) & (side[here] != side[there])
+        crest[here] = np.minimum(crest[here], np.where(meet, np.maximum(shoal[here], shoal[there]), 999))
+
+    openings = json.load(open(os.path.join(DATA, "openings.json")))["openings"]
+    ys, xs = np.nonzero(crest < threshold)
+    lat, lon = north - (ys + 0.5) * STEP_DEG, west + (xs + 0.5) * STEP_DEG
+    clear = np.full(len(ys), np.inf)
+    for gap in openings:
+        if gap["wayId"] == way and not gap.get("reefFlatBridges"):
+            metres = np.hypot((lat - gap["lat"]) * M_PER_DEG,
+                              (lon - gap["lon"]) * M_PER_DEG * math.cos(math.radians(gap["lat"])))
+            clear = np.minimum(clear, metres - gap["widthM"] / 2)
+    free = np.zeros(shape, bool)
+    away = np.zeros(shape, np.float32)
+    keep = clear > GAP_CLEAR_M
+    free[ys[keep], xs[keep]] = True
+    away[ys, xs] = clear
+    found = []
+    for yy, xx in dips(np.where(free, crest, np.inf), threshold):
+        level = crest[yy, xx]
+        # The middle of its lowest part.
+        low = level <= level.min() + 8
+        middle = np.where(low, np.hypot(yy - yy[low].mean(), xx - xx[low].mean()), np.inf).argmin()
+        y, x = yy[middle], xx[middle]
+        near = shoal[max(0, y - 25): y + 26, max(0, x - 25): x + 26]
+        found.append({
+            "shoal": round(float(level.min())),
+            "lat": round(north - (y + 0.5) * STEP_DEG, 5),
+            "lon": round(west + (x + 0.5) * STEP_DEG, 5),
+            "runsM": int(max(np.ptp(yy), np.ptp(xx)) * 10 + 10),
+            "gapM": round(float(away[y, x])) if np.isfinite(away[y, x]) else None,
+            "insideM": round(float(inside[y, x])),
+            "around": round(float(np.percentile(near, 75))),
+        })
+    for row in sorted(found, key=lambda row: row["shoal"]):
+        print(json.dumps(row))
+
+
+if __name__ == "__main__":
+    main()
