@@ -287,7 +287,7 @@ describe("replay at a wall", () => {
     const result = replayReports({ hours, inwardBearingDeg: 270, reports: [right, turned, old], alongHeadingDeg: 0 });
     expect(result.metrics.totalReports).toBe(2);
     expect(result.metrics.directionalAccuracyPct).toBe(100);
-    // Before any report pulls it, too: the wall's own model, not the channel's, which has no tide here to run on.
+    // Before any report pulls it, too: the wall's own model, not the channel's, which turns with the tide.
     expect(result.metrics).toMatchObject({ flowReports: 2, modelDirectionReports: 2, missedFlowReports: 0 });
   });
 });
