@@ -136,6 +136,17 @@ describe("planRoute", () => {
     }
   });
 
+  it("never takes a boat afloat behind a shoal out across the island beside it", () => {
+    // The pool of the test above against an island 330 m wide: the only way out of the water is over it.
+    const island = box(4.0, 73.4205, 4.03, 73.4235);
+    const reef: RimRing = [
+      [4.0, 73.4204], [4.0, 73.41], [4.03, 73.41], [4.03, 73.4204], [4.028, 73.4204], [4.028, 73.412], [4.002, 73.412],
+      [4.002, 73.4204], [4.0, 73.4204],
+    ];
+    const route = planRoute({ lat: 4.015, lon: 73.4195 }, { lat: 4.015, lon: 73.44 }, { ...NONE, islands: [island], blockers: [reef] });
+    expect(route.routed).toBe(false);
+  });
+
   it("gives no route to a spot far inland", () => {
     const island = box(4.01, 73.41, 4.03, 73.43);
     const route = planRoute({ lat: 4.02, lon: 73.40 }, { lat: 4.02, lon: 73.42 }, { ...NONE, islands: [island] });

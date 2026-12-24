@@ -82,6 +82,8 @@ const SHORE_STEP_M = 2;
 const WATER_REACH_M = 1000;
 /** An end ashore with no water this near is inland and gets no way out: the free reach, and the shore cells at its edge. */
 const ASHORE_REACH_M = 375;
+/** The most land on a way out for a boat afloat, metres. */
+const HARBOUR_WALL_M = 100;
 /** Water that leads this far from an end is open, not a harbour the grid closes, metres. Under the smallest padKm. */
 const OPEN_WATER_M = 2000;
 const SIDEWAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -456,8 +458,8 @@ function openWayOut(
 ) {
   if (!beside || isOpenWater(grid, cellAt(grid, end), end, meet)) return;
   const known = new Map<number, boolean>();
-  const way = wayToWater(grid, end, islands, (cell) => isOpenWater(grid, cell, end, meet, known)) ?? beside;
-  openWay(grid, way, end, side, islands);
+  const out = wayToWater(grid, end, islands, (cell) => isOpenWater(grid, cell, end, meet, known));
+  openWay(grid, out && fewLand(grid, out, end, islands) ? out : beside, end, side, islands);
 }
 
 /**
@@ -470,10 +472,26 @@ function openWayAcross(grid: Grid, end: LatLon, side: number, other: LatLon, isl
   if (grid.flags[cellAt(grid, end)] || grid.flags[goal]) return;
   const joined = waterJoinedTo(grid, goal);
   if (joined[cellAt(grid, end)]) return;
-  const way = wayToWater(grid, end, islands, (cell) => joined[cell] === 1) ?? [];
-  const landCells = way.filter((cell) => grid.flags[cell] & LAND).length;
-  if (landCells * grid.cellKm * 1000 > ASHORE_REACH_M) return;
-  openWay(grid, way, end, side, islands);
+  const way = wayToWater(grid, end, islands, (cell) => joined[cell] === 1);
+  if (way && fewLand(grid, way, end, islands)) openWay(grid, way, end, side, islands);
+}
+
+/**
+ * True when a way holds no more land than its end excuses: for a boat afloat, the harbour wall the grid clips beside a
+ * narrow mouth; for an end ashore, the walk to its water. More is a route across an island, worse than none.
+ */
+function fewLand(grid: Grid, way: readonly number[], end: LatLon, islands: readonly RimRing[]): boolean {
+  const close = ringsWithin(grid, end, WATER_REACH_M / 1000, islands);
+  const ashore = close.some((ring) => pointInRing(end.lat, end.lon, ring));
+  let landM = 0;
+  let at = end;
+  for (const cell of way.slice(1)) {
+    const next = cellLatLon(grid, cell);
+    const to = { lat: next[0], lon: next[1] };
+    landM += landShare(at, next, close, LAND_STEP_M) * distanceKm(at, to) * 1000;
+    at = to;
+  }
+  return landM <= (ashore ? ASHORE_REACH_M : HARBOUR_WALL_M);
 }
 
 /** Opens the land cells of a way from an end, to be entered and left along it only (canStep). */
