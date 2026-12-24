@@ -198,7 +198,7 @@ export function glanceRank(glance: NowcastGlance): number {
 /** What a glance's colour means: very strong is the stop colour; along a reef there is no in/out colour. */
 export type GlanceTone = "incoming" | "outgoing" | "along" | "stop";
 
-/** The tone behind glanceColor and alongColor. */
+/** The tone a pin is drawn in: very strong is stop on every route, a compass route is along, else the direction. */
 export function glanceTone(
   route: ForecastRoute,
   alongHeadingDeg: number | null,
@@ -217,17 +217,6 @@ const TONE_COLOR: Record<GlanceTone, string> = {
   outgoing: "var(--outgoing)",
   along: "var(--foam)",
 };
-
-/** Very strong is the stop token. Every other band keeps incoming or outgoing. Not a second hex. */
-export function glanceColor(direction: Direction, strength: Strength): string {
-  return TONE_COLOR[glanceTone("channel", null, direction, strength)];
-}
-
-/** Along a reef the way is a compass heading, not in or out, so it takes no in/out colour. Very strong is still the stop token. */
-export function alongColor(strength: Strength): string {
-  // Any compass route with a heading reads along; the heading itself does not change the tone.
-  return TONE_COLOR[glanceTone("along-reef", 0, "incoming", strength)];
-}
 
 const COMPASS_WORDS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
 

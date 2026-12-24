@@ -76,17 +76,6 @@ describe("loadSite", () => {
     expect(result.fetchedAt).toBeNull();
   });
 
-  it("returns unavailable when marine fetch fails (not ok)", async () => {
-    vi.mocked(Marine.siteMarineHours).mockResolvedValueOnce({
-      ok: false,
-      unavailable: true,
-    });
-
-    const result = await loadSite(openSite, [openSite], atoll, []);
-    expect(result.unavailable).toBe(true);
-    expect(result.hours).toEqual([]);
-  });
-
   it("keeps a strait wall's and a lagoon site's route when the marine fetch fails", async () => {
     for (const [siteType, route] of [
       ["strait-wall", "strait"],
@@ -96,6 +85,7 @@ describe("loadSite", () => {
       vi.mocked(Marine.siteMarineHours).mockResolvedValueOnce({ ok: false, unavailable: true });
       const result = await loadSite({ ...openSite, siteType }, [openSite], atoll, []);
       expect(result.unavailable).toBe(true);
+      expect(result.hours).toEqual([]);
       expect(result.forecastRoute, siteType).toBe(route);
     }
   });
@@ -207,42 +197,7 @@ describe("loadSite", () => {
     expect(failed.alongHeadingDeg).toBe(alongHeadingFor(strait, [strait], atoll));
   });
 
-  it("loads unconstricted site with baseline forecast when channel dimensions are missing", async () => {
-    vi.mocked(Marine.siteMarineHours).mockResolvedValueOnce({
-      ok: true,
-      hours: syntheticHours,
-      fetchedAt: 1234567890,
-      stale: false,
-    });
-
-    const result = await loadSite(openSite, [openSite], atoll, []);
-    expect(result.unavailable).toBe(false);
-    expect(result.hours.length).toBeGreaterThan(0);
-    expect(result.fetchedAt).toBe(1234567890);
-
-    // Peak rising hour at 03:00 has strength 'mild' for unconstricted site
-    const peakHour = result.hours.find((h) => h.time.startsWith("2026-09-24T03:00"));
-    expect(peakHour?.strength).toBe("mild");
-  });
-
-  it("forwards channelWidthM and channelDepthM to forecastHours producing amplified current rating", async () => {
-    vi.mocked(Marine.siteMarineHours).mockResolvedValueOnce({
-      ok: true,
-      hours: syntheticHours,
-      fetchedAt: 1234567890,
-      stale: false,
-    });
-
-    const result = await loadSite(constrictedSite, [constrictedSite], atoll, []);
-    expect(result.unavailable).toBe(false);
-    expect(result.hours.length).toBeGreaterThan(0);
-
-    // The steepest rising hour of the sine tide (it crosses zero at 00:00) is amplified to 'strong' or 'too_strong'
-    const peakHour = result.hours.find((h) => h.time.startsWith("2026-09-24T00:00"));
-    expect(["strong", "too_strong"]).toContain(peakHour?.strength);
-  });
-
-  it("does not size the channel from a stated maximum depth", async () => {
+  it("sizes the channel from its width and typical depth, never from a stated maximum depth", async () => {
     const fetched = { ok: true as const, hours: syntheticHours, fetchedAt: 1234567890, stale: false };
     vi.mocked(Marine.siteMarineHours).mockResolvedValue(fetched);
     const typical = await loadSite(constrictedSite, [constrictedSite], atoll, []);
@@ -250,6 +205,11 @@ describe("loadSite", () => {
     const unsized = await loadSite({ ...constrictedSite, channelWidthM: undefined, channelDepthM: undefined }, [constrictedSite], atoll, []);
     vi.mocked(Marine.siteMarineHours).mockReset();
 
+    expect(unsized).toMatchObject({ unavailable: false, fetchedAt: 1234567890 });
+    // The steepest rising hour of the sine tide: mild in open water, stronger through the narrow channel.
+    const peak = (load: typeof typical) => load.hours.find((hour) => hour.time === "2026-09-24T00:00")?.strength;
+    expect(peak(unsized)).toBe("mild");
+    expect(peak(typical)).toBe("strong");
     expect(maximum.hours.map((hour) => hour.strength)).toEqual(unsized.hours.map((hour) => hour.strength));
     expect(maximum.hours.map((hour) => hour.strength)).not.toEqual(typical.hours.map((hour) => hour.strength));
   });

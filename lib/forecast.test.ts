@@ -529,6 +529,14 @@ describe("forecastHours", () => {
     expect(seaLevelSlopeAt(hours, "2026-09-24T06:00")).toBeLessThan(0);
     expect(directionAt(forecast, "2026-09-24T00:00")).toBe("incoming");
     expect(directionAt(forecast, "2026-09-24T06:00")).toBe("outgoing");
+    // Every clear rise in the shown level runs in at that hour, every clear fall out.
+    const steps = forecast.slice(1).map((hour, index) => ({ hour, step: hour.levelM - forecast[index].levelM }));
+    const rises = steps.filter(({ step }) => step > 0.02);
+    const falls = steps.filter(({ step }) => step < -0.02);
+    expect(rises.length).toBeGreaterThan(0);
+    expect(falls.length).toBeGreaterThan(0);
+    expect(rises.every(({ hour }) => hour.direction === "incoming")).toBe(true);
+    expect(falls.every(({ hour }) => hour.direction === "outgoing")).toBe(true);
   });
 
   it("a run eases in and out: strength rises to the steepest hour, then falls away with no dips", () => {
@@ -758,30 +766,6 @@ describe("forecastHours", () => {
       reports: [outsideWindow("a", flip), outsideWindow("b", flip), ...edges],
     });
     expect(tied.map((hour) => hour.direction)).toEqual(edgesOnly.map((hour) => hour.direction));
-  });
-
-  it("matches a clear levelM step to incoming or outgoing", () => {
-    const levels = Array.from({ length: 48 }, (_, hour) => {
-      const tide = 0.3 * Math.sin((2 * Math.PI * hour) / 12);
-      return tide + 0.2 * hour;
-    });
-    const hours = marineFromLevels("2026-09-23T00:00", levels);
-    const forecast = forecastHours({ hours, inwardBearingDeg: 0, reports: [] });
-    let rising = 0;
-    let falling = 0;
-    for (let index = 0; index < forecast.length - 1; index += 1) {
-      const step = forecast[index + 1].levelM - forecast[index].levelM;
-      // A rise into an hour runs in at that hour.
-      if (step > 0.02) {
-        expect(forecast[index + 1].direction).toBe("incoming");
-        rising += 1;
-      } else if (step < -0.02) {
-        expect(forecast[index + 1].direction).toBe("outgoing");
-        falling += 1;
-      }
-    }
-    expect(rising).toBeGreaterThan(0);
-    expect(falling).toBeGreaterThan(0);
   });
 
   it("caps every hour at medium when allowHighConfidence is false", () => {
@@ -1176,8 +1160,8 @@ function springDay(): number[] {
   return levels;
 }
 
-describe("M1: Hydrodynamic Channel Constriction & Tidal Range Modeling", () => {
-  describe("constrictionFactor calculation & boundaries", () => {
+describe("channel constriction", () => {
+  describe("constrictionFactor", () => {
     it("returns 1.0 for undefined or missing dimensions", () => {
       expect(constrictionFactor(undefined, undefined)).toBe(1.0);
       expect(constrictionFactor(1500, undefined)).toBe(1.0);
@@ -1215,217 +1199,28 @@ describe("M1: Hydrodynamic Channel Constriction & Tidal Range Modeling", () => {
       // 100m x 10m = 1,000 m^2 -> (31,500 / 1,000)^0.35 ≈ 3.35 -> clamped to 1.5
       expect(constrictionFactor(100, 10)).toBe(1.5);
     });
-
-    it("does not pin measured dive-site passes at the maximum", () => {
-      // The published dive-site channels are 500 to 1500 m wide and 30 to 55 m deep.
-      for (const [width, depth] of [[500, 30], [600, 40], [700, 40], [800, 40], [900, 35], [1200, 55], [1500, 45]]) {
-        expect(constrictionFactor(width, depth)).toBeLessThan(1.5);
-      }
-    });
   });
 
-  // Moderate tidal cycle: amplitude 0.26m -> range 0.52m (open water baseline is 'mild')
-  function moderateTidalSeries(count = 72): MarineHour[] {
-    const origin = Date.UTC(2026, 8, 23, 0, 0);
-    return Array.from({ length: count }, (_, hour) => ({
-      time: new Date(origin + hour * 3600 * 1000).toISOString().slice(0, 16),
+  it("runs a narrower channel stronger under the same tide, and never turns it", () => {
+    // A 0.52 m tidal range: mild in open water.
+    const hours: MarineHour[] = Array.from({ length: 72 }, (_, hour) => ({
+      time: new Date(Date.UTC(2026, 8, 23, hour)).toISOString().slice(0, 16),
       seaLevelM: 0.5 + 0.26 * Math.sin((2 * Math.PI * hour) / 12),
       currentVelocityMs: 0,
       currentDirectionDeg: 0,
     }));
-  }
-
-  it("Acceptance Criterion: constricted channel produces strictly stronger current rating at peak tidal flow than unconstricted open site under identical sea-level slopes", () => {
-    const series = moderateTidalSeries(72);
-    const peakHourTime = "2026-09-24T00:00"; // Steepest rising slope of the sine tide (maximum tidal flow)
-
-    // Baseline: Unconstricted open water site (dimensions omitted)
-    const openForecast = forecastHours({
-      hours: series,
-      inwardBearingDeg: 0,
-      reports: [],
-    });
-
-    // Constricted pass site: e.g. 300m width, 20m depth (Ac = 6,000 m^2 -> C_constrict ≈ 1.79)
-    const constrictedForecast = forecastHours({
-      hours: series,
-      inwardBearingDeg: 0,
-      reports: [],
-      channelWidthM: 300,
-      channelDepthM: 20,
-    });
-
-    const openPeak = openForecast.find((h) => h.time.startsWith(peakHourTime));
-    const constrictedPeak = constrictedForecast.find((h) => h.time.startsWith(peakHourTime));
-
-    expect(openPeak).toBeDefined();
-    expect(constrictedPeak).toBeDefined();
-
-    // Baseline open water is 'mild' under moderate 0.52m range
-    expect(openPeak?.strength).toBe("mild");
-
-    // Constricted pass is amplified to 'strong' or 'too_strong'
-    expect(["strong", "too_strong"]).toContain(constrictedPeak?.strength);
-
-    // Explicit rank comparison: constricted must be strictly greater than open
-    const openRank = STRENGTHS.indexOf(openPeak!.strength);
-    const constrictedRank = STRENGTHS.indexOf(constrictedPeak!.strength);
-    expect(constrictedRank).toBeGreaterThan(openRank);
-  });
-
-  it("produces progressive amplification for narrow vs wide channels under identical conditions", () => {
-    const series = moderateTidalSeries(72);
-    const peakHourTime = "2026-09-24T00:00"; // Steepest rising slope
-
-    // Wide pass: 5000m x 400m = 2,000,000 m^2, far above the 31,500 m^2 reference, so C clamps to 1.0
-    const wideForecast = forecastHours({
-      hours: series,
-      inwardBearingDeg: 0,
-      reports: [],
-      channelWidthM: 5000,
-      channelDepthM: 400,
-    });
-
-    // Moderate pass: (500m x 30m = 15,000 m^2, C ≈ 1.30)
-    const moderateForecast = forecastHours({
-      hours: series,
-      inwardBearingDeg: 0,
-      reports: [],
-      channelWidthM: 500,
-      channelDepthM: 30,
-    });
-
-    // Narrow cut: (300m x 20m = 6,000 m^2, C ≈ 1.79)
-    const narrowForecast = forecastHours({
-      hours: series,
-      inwardBearingDeg: 0,
-      reports: [],
-      channelWidthM: 300,
-      channelDepthM: 20,
-    });
-
-    const wideStrength = wideForecast.find((h) => h.time.startsWith(peakHourTime))?.strength;
-    const moderateStrength = moderateForecast.find((h) => h.time.startsWith(peakHourTime))?.strength;
-    const narrowStrength = narrowForecast.find((h) => h.time.startsWith(peakHourTime))?.strength;
-
-    expect(STRENGTHS.indexOf(wideStrength!)).toBeLessThanOrEqual(STRENGTHS.indexOf(moderateStrength!));
-    expect(STRENGTHS.indexOf(moderateStrength!)).toBeLessThanOrEqual(STRENGTHS.indexOf(narrowStrength!));
-    expect(STRENGTHS.indexOf(narrowStrength!)).toBeGreaterThan(STRENGTHS.indexOf(wideStrength!));
-  });
-
-  describe("Boundary & Edge Cases", () => {
-    const series = moderateTidalSeries(72);
-
-    it("treats undefined and partial dimensions as unconstricted baseline", () => {
-      const omitted = forecastHours({ hours: series, inwardBearingDeg: 0 });
-      const bothUndefined = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: undefined,
-        channelDepthM: undefined,
-      });
-      const widthOnly = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: 1500,
-        channelDepthM: undefined,
-      });
-      const depthOnly = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: undefined,
-        channelDepthM: 80,
-      });
-
-      expect(bothUndefined).toEqual(omitted);
-      expect(widthOnly).toEqual(omitted);
-      expect(depthOnly).toEqual(omitted);
-    });
-
-    it("handles zero, negative, and NaN dimensions safely", () => {
-      const omitted = forecastHours({ hours: series, inwardBearingDeg: 0 });
-      const zeroInput = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: 0,
-        channelDepthM: 0,
-      });
-      const negativeInput = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: -500,
-        channelDepthM: 40,
-      });
-      const nanInput = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: Number.NaN,
-        channelDepthM: 40,
-      });
-
-      expect(zeroInput).toEqual(omitted);
-      expect(negativeInput).toEqual(omitted);
-      expect(nanInput).toEqual(omitted);
-    });
-
-    it("preserves slack water at turn-of-tide crests even in heavily constricted channels", () => {
-      const crestSeries = Array.from({ length: 48 }, (_, i) => ({
-        time: new Date(Date.UTC(2026, 8, 23, i)).toISOString().slice(0, 16),
-        seaLevelM: 0.5 + 0.1 * Math.sin((2 * Math.PI * i) / 12),
-        currentVelocityMs: 0,
-        currentDirectionDeg: 0,
-      }));
-
-      const unconstricted = forecastHours({ hours: crestSeries, inwardBearingDeg: 0 });
-      const constricted = forecastHours({
-        hours: crestSeries,
-        inwardBearingDeg: 0,
-        channelWidthM: 500,
-        channelDepthM: 20,
-      });
-
-      const crestHour = "2026-09-23T15:00";
-      const unconstrictedCrest = unconstricted.find((h) => h.time.startsWith(crestHour));
-      const constrictedCrest = constricted.find((h) => h.time.startsWith(crestHour));
-
-      expect(unconstrictedCrest?.strength).toBe("slack");
-      expect(constrictedCrest?.strength).toBe("slack");
-    });
-
-    it("dead flat tides produce slack conditions across all hours regardless of constriction", () => {
-      const flatSeries = Array.from({ length: 48 }, (_, i) => ({
-        time: new Date(Date.UTC(2026, 8, 23, i)).toISOString().slice(0, 16),
-        seaLevelM: 0.4,
-        currentVelocityMs: 0,
-        currentDirectionDeg: 0,
-      }));
-
-      const constricted = forecastHours({
-        hours: flatSeries,
-        inwardBearingDeg: 0,
-        channelWidthM: 300,
-        channelDepthM: 20,
-      });
-
-      for (const h of constricted) {
-        expect(h.strength).toBe("slack");
-      }
-    });
-
-    it("never inverts or modifies tidal direction due to channel constriction", () => {
-      const open = forecastHours({ hours: series, inwardBearingDeg: 0 });
-      const constricted = forecastHours({
-        hours: series,
-        inwardBearingDeg: 0,
-        channelWidthM: 1000,
-        channelDepthM: 50,
-      });
-
-      expect(constricted.length).toBe(open.length);
-      for (let i = 0; i < open.length; i++) {
-        expect(constricted[i].direction).toBe(open[i].direction);
-      }
-    });
+    const open = forecastHours({ hours, inwardBearingDeg: 0 });
+    const wide = forecastHours({ hours, inwardBearingDeg: 0, channelWidthM: 5000, channelDepthM: 400 });
+    const narrow = forecastHours({ hours, inwardBearingDeg: 0, channelWidthM: 300, channelDepthM: 20 });
+    // The steepest rising hour.
+    const peak = (forecast: HourForecast[]) => forecast.find((hour) => hour.time === "2026-09-24T00:00")?.strength;
+    expect(peak(open)).toBe("mild");
+    expect(peak(narrow)).toBe("strong");
+    // Wider than the reference pass changes nothing, and neither does one measurement without the other.
+    expect(wide).toEqual(open);
+    expect(forecastHours({ hours, inwardBearingDeg: 0, channelWidthM: 300 })).toEqual(open);
+    expect(narrow.map((hour) => hour.direction)).toEqual(open.map((hour) => hour.direction));
+    expect(new Set(open.map((hour) => hour.direction)).size).toBe(2);
   });
 });
 

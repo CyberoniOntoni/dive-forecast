@@ -19,6 +19,14 @@ export const REPLAY_OUT_PATH = path.join(process.cwd(), "data", "replay.json");
 export const BENCHMARK_OUT_PATH = path.join(process.cwd(), "data", "benchmark-results.json");
 export const BENCHMARK_DATASET_PATH = path.join(process.cwd(), "data", "benchmark-reports.json");
 
+/**
+ * The least direction accuracy the whole benchmark may score, in percent of its reports. The confidence check alone
+ * cannot fail while no benchmark report comes out at high confidence, so a forecast that ran backwards would pass.
+ * Just under the lowest a released model scored (82.5, model 39; data/benchmark-reports.json, modelNotes): the fixtures
+ * are scenarios, so an ordinary model change may move a few of them. Lower it only on purpose, with the reason there.
+ */
+export const BENCHMARK_MIN_ACCURACY_PCT = 80;
+
 export type SiteBenchmarkResult = {
   siteId: string;
   siteName: string;
@@ -43,6 +51,8 @@ export type BenchmarkRunResult = {
   datasetName: string;
   evaluatedAt: string;
   siteResults: SiteBenchmarkResult[];
+  /** The least direction accuracy this run may score (BENCHMARK_MIN_ACCURACY_PCT), or null when it has none. */
+  minAccuracyPct: number | null;
   siteNotFound?: boolean;
   error?: string;
 };
@@ -118,7 +128,7 @@ export function parseCliArgs(args: string[]): ReplayCliOptions {
 
 /** Execute benchmark evaluation across sites */
 export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult {
-  const { reports, datasetName } = loadReportsForMode(options);
+  const { reports, datasetName, benchmark } = loadReportsForMode(options);
 
   const catalog = readCatalog();
   const sites = listMergedSites();
@@ -149,6 +159,7 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
       datasetName,
       evaluatedAt: new Date().toISOString(),
       siteResults: [],
+      minAccuracyPct: null,
       siteNotFound: true,
       error: errorMsg,
     };
@@ -217,15 +228,22 @@ export function runBenchmarkSuite(options: ReplayCliOptions): BenchmarkRunResult
   }
 
   const combined = combineReplayResults(replays);
+  // Only for the whole benchmark: one site's few reports, or divers' own, say too little to hold to a percentage.
+  const minAccuracyPct = benchmark && !options.siteId ? BENCHMARK_MIN_ACCURACY_PCT : null;
   return {
-    ok: combined.failures === 0,
+    ok: combined.failures === 0 && !belowFloor(combined.metrics, minAccuracyPct),
     failures: combined.failures,
     strengthMismatches: combined.strengthMismatches,
     metrics: combined.metrics,
     datasetName,
     evaluatedAt: new Date().toISOString(),
     siteResults,
+    minAccuracyPct,
   };
+}
+
+function belowFloor(metrics: BenchmarkMetrics, minAccuracyPct: number | null): boolean {
+  return minAccuracyPct != null && metrics.directionalAccuracyPct < minAccuracyPct;
 }
 
 /** Reports a percentage of a count stands for: the per-site results carry percentages, not tallies. */
@@ -295,11 +313,13 @@ export function combineReplayResults(
   return { failures: totalFailures, strengthMismatches: totalStrengthMismatches, metrics };
 }
 
-function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; datasetName: string } {
+/** The reports to replay. `benchmark`: they are the curated fixtures (or should be, and nothing was found to replay). */
+function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; datasetName: string; benchmark: boolean } {
   if (options.mode === "custom" && options.datasetPath) {
     return {
       reports: readReportsFromFile(options.datasetPath),
       datasetName: path.basename(options.datasetPath),
+      benchmark: false,
     };
   }
 
@@ -308,6 +328,7 @@ function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; dat
       return {
         reports: readReportsFromFile(BENCHMARK_DATASET_PATH),
         datasetName: "data/benchmark-reports.json",
+        benchmark: true,
       };
     }
     console.warn("Benchmark dataset not found at", BENCHMARK_DATASET_PATH, "- falling back to store");
@@ -316,7 +337,7 @@ function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; dat
   // The reports that teach the forecast: not the store-review account's, not those a moderator hid.
   const storeReports = countedReports(readStore());
   if (storeReports.length > 0) {
-    return { reports: storeReports, datasetName: "data/store.json" };
+    return { reports: storeReports, datasetName: "data/store.json", benchmark: false };
   }
 
   // Fallback to benchmark reports if store is empty
@@ -324,10 +345,11 @@ function loadReportsForMode(options: ReplayCliOptions): { reports: Report[]; dat
     return {
       reports: readReportsFromFile(BENCHMARK_DATASET_PATH),
       datasetName: "data/benchmark-reports.json (store empty fallback)",
+      benchmark: true,
     };
   }
 
-  return { reports: [], datasetName: "empty" };
+  return { reports: [], datasetName: "empty", benchmark: true };
 }
 
 function readReportsFromFile(filePath: string): Report[] {
@@ -389,7 +411,8 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
   console.log("OVERALL BENCHMARK SUMMARY");
   console.log(subline);
   console.log(`Total Evaluated Reports:        ${run.metrics.totalReports}`);
-  console.log(`Directional Accuracy:           ${run.metrics.directionalAccuracyPct.toFixed(1)}%`);
+  const floor = run.minAccuracyPct == null ? "" : ` (at least ${run.minAccuracyPct}% to pass)`;
+  console.log(`Directional Accuracy:           ${run.metrics.directionalAccuracyPct.toFixed(1)}%${floor}`);
   console.log(`Slack Timing Deviation (MAE):   ${run.metrics.slackTimingDeviationMins.toFixed(1)} mins`);
   console.log(`False-High-Confidence Rate:     ${run.metrics.falseHighConfidenceRatePct.toFixed(1)}%`);
   console.log(`Total Failures (High Conf):     ${run.failures}`);
@@ -414,7 +437,11 @@ export function printFormattedReport(run: BenchmarkRunResult): void {
   console.log(`  Replay Status:      data/replay.json (written)`);
   console.log(`  Detailed Results:   data/benchmark-results.json (written)`);
   console.log("");
-  console.log(`RESULT: ${run.ok ? "PASS (ok: true)" : "FAIL (ok: false - false-high-confidence failure detected)"}`);
+  const reasons = [
+    run.failures > 0 ? "false-high-confidence failure detected" : null,
+    belowFloor(run.metrics, run.minAccuracyPct) ? `direction accuracy under ${run.minAccuracyPct}%` : null,
+  ].filter((reason) => reason != null);
+  console.log(`RESULT: ${run.ok ? "PASS (ok: true)" : `FAIL (ok: false - ${reasons.join("; ")})`}`);
   console.log(line);
 }
 

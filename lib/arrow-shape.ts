@@ -6,9 +6,6 @@ export const ARROW_WIDTH = 16;
 /** Arrow length on the pin by strength: a short stub at slack, longest when very strong. */
 export const ARROW_LENGTH: Record<Strength, number> = { slack: 14, mild: 20, strong: 26, too_strong: 32 };
 
-/** The longest arrow, for boxes that must hold any strength. */
-export const ARROW_MAX_LENGTH = ARROW_LENGTH.too_strong;
-
 const HEAD_LENGTH = 10;
 const HEAD_HALF = ARROW_WIDTH / 2 - 0.5;
 /** Half the shaft's width where it leaves the head, and at the tail. */

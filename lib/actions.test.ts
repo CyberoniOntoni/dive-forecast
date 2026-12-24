@@ -9,9 +9,7 @@ import {
   addSite,
   addSitePhoto,
   getBoatRoute,
-  getRating,
   getSiteReviews,
-  rateSite,
   removeMyRating,
   removeReviewPhoto,
   saveReview,
@@ -171,7 +169,7 @@ describe("addSite details", () => {
     expect(site).toMatchObject({ diverSiteType: "lagoon", diveTopM: 8, diveMaxM: 24, howToDive: "Drop on the north side." });
     expect(site.siteType).toBeUndefined();
     expect(findSite(site.id)?.howToDive).toBe("Drop on the north side.");
-    expect(await getRating(site.id)).toEqual({ average: 4, count: 1, mine: 4 });
+    expect((await getSiteReviews(site.id)).summary).toEqual({ average: 4, count: 1, mine: 4 });
   });
 
   it("saves nothing when a detail or the rating is bad, and submitSite says why", async () => {
@@ -212,15 +210,6 @@ describe("addSitePhoto", () => {
     await signInAs("diver-2");
     const other = await addSitePhoto(site.id, photoForm());
     expect(other).toEqual({ ok: false, error: "Only the diver who added this site can add photos." });
-  });
-});
-
-describe("rateSite", () => {
-  it("rejects 3.5, 6, and 0 for banana-reef", async () => {
-    // C4
-    await expect(rateSite("banana-reef", 3.5)).rejects.toThrow();
-    await expect(rateSite("banana-reef", 6)).rejects.toThrow();
-    await expect(rateSite("banana-reef", 0)).rejects.toThrow();
   });
 });
 
@@ -496,7 +485,7 @@ describe("signing in gates writes", () => {
     jar.clear();
     const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
     await expect(addReport(report)).rejects.toThrow("Sign in first.");
-    await expect(rateSite("banana-reef", 4)).rejects.toThrow("Sign in first.");
+    expect(await submitRating("banana-reef", 4)).toEqual({ ok: false, error: "Sign in first." });
     await expect(addSite({ name: "Test Reef", lat: 4.2342, lon: 73.534 })).rejects.toThrow("Sign in first.");
     const state = await addReportAction("banana-reef", new FormData());
     expect(state.error).toBe("Sign in first.");
@@ -504,7 +493,7 @@ describe("signing in gates writes", () => {
 
   it("refuses a cookie signed with another secret", async () => {
     jar.set(SESSION_COOKIE, await signSession({ userId: "x", nickname: "x", issuedAt: Date.now() }, "other-secret"));
-    await expect(rateSite("banana-reef", 4)).rejects.toThrow("Sign in first.");
+    expect(await submitRating("banana-reef", 4)).toEqual({ ok: false, error: "Sign in first." });
   });
 
   it("stamps reports and added sites with the diver", async () => {
@@ -515,15 +504,14 @@ describe("signing in gates writes", () => {
   });
 
   it("keeps one rating per diver and averages them", async () => {
-    await rateSite("banana-reef", 4);
-    await rateSite("banana-reef", 2);
+    expect(await submitRating("banana-reef", 4)).toMatchObject({ ok: true });
+    expect(await submitRating("banana-reef", 2)).toMatchObject({ ok: true });
     await signInAs("diver-2");
-    const summary = await rateSite("banana-reef", 5);
-    expect(summary).toEqual({ average: 3.5, count: 2, mine: 5 });
+    expect(await submitRating("banana-reef", 5)).toMatchObject({ ok: true, reviews: { summary: { average: 3.5, count: 2, mine: 5 } } });
     await signInAs("diver-1");
-    expect(await getRating("banana-reef")).toEqual({ average: 3.5, count: 2, mine: 2 });
+    expect((await getSiteReviews("banana-reef")).summary).toEqual({ average: 3.5, count: 2, mine: 2 });
     jar.clear();
-    expect(await getRating("banana-reef")).toEqual({ average: 3.5, count: 2, mine: null });
+    expect((await getSiteReviews("banana-reef")).summary).toEqual({ average: 3.5, count: 2, mine: null });
   });
 });
 
@@ -579,7 +567,7 @@ describe("reviews on any site", () => {
     expect(removed.reviews.summary).toEqual({ average: null, count: 0, mine: null });
     expect(await readPhotoBytes(siteId, photo.photo.id)).toBeNull();
     expect(await removeMyRating(siteId)).toEqual({ ok: false, error: "You have not rated this site." });
-    expect(await getRating(siteId)).toEqual({ average: null, count: 0, mine: null });
+    expect((await getSiteReviews(siteId)).summary).toEqual({ average: null, count: 0, mine: null });
   });
 
   it("keeps the first rating's day through remove and re-rate, with no review carried back", async () => {
@@ -646,7 +634,7 @@ describe("reviews on any site", () => {
 
   it("refuses a signed-out visitor, a bad score, an unknown site and an overlong review", async () => {
     await withDivers();
-    expect(await submitRating(siteId, 6)).toEqual({ ok: false, error: "Pick a rating from 1 to 5." });
+    for (const score of [0, 3.5, 6]) expect(await submitRating(siteId, score)).toEqual({ ok: false, error: "Pick a rating from 1 to 5." });
     expect(await submitRating("no-such-site", 4)).toEqual({ ok: false, error: "Unknown site." });
     await submitRating(siteId, 4);
     expect(await saveReview(siteId, "x".repeat(1501))).toEqual({ ok: false, error: "A review must be at most 1500 characters." });

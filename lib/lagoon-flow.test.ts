@@ -1,7 +1,7 @@
 import { reefFlows } from "./flow-gaps";
 import { describe, expect, it } from "vitest";
 import { ringSamples, type AtollRing } from "./atoll-ring";
-import { alongReportDirection } from "./forecast";
+import { alongReportReading } from "./forecast";
 import { nowcastGlance } from "./nowcast-glance";
 import {
   rimLessGaps,
@@ -169,6 +169,37 @@ describe("lagoonHours", () => {
   });
 });
 
+describe("lagoon direction on a site's axis", () => {
+  // Water running in at the middle of one side of the atoll spreads straight across it, past the site near that side.
+  const inFrom = (lat: number, lon: number, site: { lat: number; lon: number }, axisDeg: number) =>
+    lagoonHours(site, [source(lat, lon, 0.2, 7)], [{ time: TIME, levelM: 0 }], undefined, axisDeg).hours.map((hour) => hour.direction);
+
+  it("is incoming when the water runs toward the axis heading, on the compass", () => {
+    const north = { lat: 4.08, lon: 73.5 };
+    const south = { lat: 3.92, lon: 73.5 };
+    const east = { lat: 4.0, lon: 73.58 };
+    // From the south side the flow runs north, and so on round the compass.
+    expect(inFrom(3.9, 73.5, south, 0)).toEqual(["incoming"]);
+    expect(inFrom(4.1, 73.5, north, 0)).toEqual(["outgoing"]);
+    expect(inFrom(4.0, 73.4, nearWest, 90)).toEqual(["incoming"]);
+    expect(inFrom(4.0, 73.6, east, 90)).toEqual(["outgoing"]);
+    // On an axis pointing north-east, north and east are both toward it.
+    expect(inFrom(3.9, 73.5, south, 45)).toEqual(["incoming"]);
+    expect(inFrom(4.0, 73.4, nearWest, 45)).toEqual(["incoming"]);
+    expect(inFrom(4.1, 73.5, north, 45)).toEqual(["outgoing"]);
+    // On one pointing south-east, a northward flow runs the other way.
+    expect(inFrom(3.9, 73.5, south, 135)).toEqual(["outgoing"]);
+    expect(inFrom(4.0, 73.4, nearWest, 135)).toEqual(["incoming"]);
+  });
+
+  it("counts only the part of the flow along the axis: a northward flow is very strong due north and slack nearly across", () => {
+    const flow = [source(3.9, 73.5, 0.6, 7)];
+    const strength = (axisDeg: number) => lagoonHours({ lat: 3.92, lon: 73.5 }, flow, [{ time: TIME, levelM: 0 }], undefined, axisDeg).hours[0].strength;
+    expect(strength(0)).toBe("too_strong");
+    expect(strength(89)).toBe("slack");
+  });
+});
+
 describe("lagoon floor depth", () => {
   it("slows a deep floor, never below half, and keeps 1 with no reading", () => {
     expect(lagoonDepthFactor(undefined)).toBe(1);
@@ -222,8 +253,8 @@ describe("lagoon reports", () => {
   const base: Report = { id: "r", siteId: "thila", time: "2026-09-02T10:00", direction: "incoming", strength: "mild" };
 
   it("reads a report by its saved heading", () => {
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 10 }, 10, "lagoon")).toBe("incoming");
-    expect(alongReportDirection({ ...base, alongHeadingDeg: 10 }, 170, "lagoon")).toBe("outgoing");
+    expect(alongReportReading({ ...base, alongHeadingDeg: 10 }, 10, "lagoon")).toEqual({ direction: "incoming", directionless: false });
+    expect(alongReportReading({ ...base, alongHeadingDeg: 10 }, 170, "lagoon")).toEqual({ direction: "outgoing", directionless: false });
   });
 
   it("has no reading without one, even from an along-reef model's prediction", () => {
@@ -237,8 +268,8 @@ describe("lagoon reports", () => {
       shown: { direction: "incoming", strength: "mild", confidence: "low" },
       modelOnly: null,
     };
-    expect(alongReportDirection({ ...base, predicted }, 0, "lagoon")).toBeNull();
-    expect(alongReportDirection({ ...base, predicted }, 0, "wall")).toBe("incoming");
+    expect(alongReportReading({ ...base, predicted }, 0, "lagoon")).toBeNull();
+    expect(alongReportReading({ ...base, predicted }, 0, "wall")).toEqual({ direction: "incoming", directionless: false });
   });
 });
 

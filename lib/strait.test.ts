@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STRAIT_BANDS_MS, straitFlow, straitHours, straitStrength } from "./forecast";
+import { straitFlow, straitHours, straitStrength } from "./forecast";
 import { crossesRim, straitHeading } from "./site-type";
 import { readCatalog } from "./store";
 import type { MarineHour } from "./types";
@@ -48,11 +48,16 @@ describe("strait flow", () => {
     expect(spring.some((hour) => hour.strength === "too_strong")).toBe(true);
   });
 
-  it("bands real speeds in m/s", () => {
-    expect(straitStrength(0.1)).toBe("slack");
-    expect(straitStrength(0.5)).toBe("mild");
-    expect(straitStrength(1.0)).toBe("strong");
-    expect(straitStrength(STRAIT_BANDS_MS.strong)).toBe("too_strong");
+  it("adds 2.5 m/s per metre an hour of tide slope, by its eastward share, to 3.5 times the drift along the strait", () => {
+    const along = straitFlow({ hours: series(0.5, 0.2), axisDeg: 90 });
+    expect(along.length).toBeGreaterThan(24);
+    for (const hour of along) expect(hour.speedMs).toBeCloseTo(2.5 * hour.slope + 0.7, 9);
+    // An axis turned 60° from east takes half of each.
+    for (const hour of straitFlow({ hours: series(0.5, 0.2), axisDeg: 30 })) expect(hour.speedMs).toBeCloseTo(1.25 * hour.slope + 0.35, 9);
+  });
+
+  it("bands real speeds in m/s: mild from 0.2, strong from 0.6, very strong from 1.3", () => {
+    expect([0.19, 0.2, 0.59, 0.6, 1.29, 1.3].map(straitStrength)).toEqual(["slack", "mild", "mild", "strong", "strong", "too_strong"]);
   });
 
   it("is always low confidence", () => {

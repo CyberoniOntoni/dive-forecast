@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import fs from "fs";
+import { describe, expect, it, vi } from "vitest";
 import type { ReplayResult } from "../lib/replay";
-import { combineReplayResults, parseCliArgs, runBenchmarkSuite } from "../scripts/replay";
+import { BENCHMARK_DATASET_PATH, BENCHMARK_MIN_ACCURACY_PCT, combineReplayResults, parseCliArgs, runBenchmarkSuite } from "../scripts/replay";
 
 // The benchmark runner behind `npm run replay`, run in process: these never write data/replay.json or
 // data/benchmark-results.json (only main() does), so `npm test` leaves the tree clean.
@@ -9,11 +10,40 @@ describe("benchmark replay runner", () => {
     const all = runBenchmarkSuite(parseCliArgs(["--benchmark"]));
     expect(all.ok).toBe(true);
     expect(all.failures).toBe(0);
-    expect(all.metrics.totalReports).toBeGreaterThan(0);
+    expect(all.metrics.totalReports).toBe(40);
+    expect(all.minAccuracyPct).toBe(BENCHMARK_MIN_ACCURACY_PCT);
+    expect(all.metrics.directionalAccuracyPct).toBeGreaterThanOrEqual(80);
 
     const one = runBenchmarkSuite(parseCliArgs(["--benchmark", "--site", "miyaru-kandu"]));
     expect(one.siteResults.map((site) => site.siteId)).toEqual(["miyaru-kandu"]);
     expect(one.metrics.totalReports).toBe(9);
+    // One site's few reports are not held to a percentage.
+    expect(one.minAccuracyPct).toBeNull();
+  });
+
+  it("fails when the reports ran the other way from the forecast, or there is nothing to score", () => {
+    const readFile = fs.readFileSync;
+    const dataset = JSON.parse(readFile(BENCHMARK_DATASET_PATH, "utf8")) as { reports: { direction: string }[] };
+    const benchmarkWith = (reports: unknown[]) => {
+      const spy = vi.spyOn(fs, "readFileSync").mockImplementation(((file: fs.PathOrFileDescriptor, options?: never) =>
+        file === BENCHMARK_DATASET_PATH ? JSON.stringify({ reports }) : readFile(file, options)) as typeof fs.readFileSync);
+      try {
+        return runBenchmarkSuite(parseCliArgs(["--benchmark"]));
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(benchmarkWith(dataset.reports).ok).toBe(true);
+
+    const turned = dataset.reports.map((report) => ({ ...report, direction: report.direction === "incoming" ? "outgoing" : "incoming" }));
+    const backwards = benchmarkWith(turned);
+    expect(backwards.metrics.totalReports).toBe(40);
+    // No report comes out at high confidence, so only the accuracy floor can catch it.
+    expect(backwards.failures).toBe(0);
+    expect(backwards.metrics.directionalAccuracyPct).toBeLessThan(BENCHMARK_MIN_ACCURACY_PCT);
+    expect(backwards.ok).toBe(false);
+
+    expect(benchmarkWith([])).toMatchObject({ ok: false, failures: 0 });
   });
 
   it("fails on a site that does not exist, so CI cannot pass on a typo", () => {

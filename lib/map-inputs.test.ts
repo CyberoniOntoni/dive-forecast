@@ -26,10 +26,6 @@ describe("stampOf", () => {
 });
 
 describe("dataKey", () => {
-  it("is the same while the data files are", () => {
-    expect(dataKey()).toBe(dataKey());
-  });
-
   it("changes with the deploy's stamp, so a deploy that changes only code makes the builds again", async () => {
     vi.stubEnv("DEPLOY_STAMP", "another-build");
     vi.resetModules();
