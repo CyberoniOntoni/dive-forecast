@@ -30,6 +30,9 @@ from .tide import Table
 CELL = 1 / 12
 MARINE = "https://marine-api.open-meteo.com/v1/marine"
 WEATHER = "https://api.open-meteo.com/v1/forecast"
+# The forecast API reaches back only about three months; older days come from its archive of past forecasts.
+WEATHER_PAST = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+WEATHER_BACK_DAYS = 80
 TZ = "Indian/Maldives"
 
 
@@ -81,7 +84,9 @@ def wind_points(domain, start, end, cache, n=3):
                                 "hourly": "wind_speed_10m,wind_direction_10m", "wind_speed_unit": "ms",
                                 "timezone": TZ, "start_date": start, "end_date": end})
     try:
-        body = _get(f"{WEATHER}?{q}", os.path.join(cache, "wind", f"{start}_{end}_{domain['south']:.3f}_{domain['west']:.3f}_{n}.json"))
+        import datetime as _dt
+        old = _dt.date.fromisoformat(start[:10]) < _dt.date.today() - _dt.timedelta(days=WEATHER_BACK_DAYS)
+        body = _get(f"{WEATHER_PAST if old else WEATHER}?{q}", os.path.join(cache, "wind", f"{start}_{end}_{domain['south']:.3f}_{domain['west']:.3f}_{n}.json"))
     except Exception as e:  # blocked network, quota: run without wind
         print(f"  wind not available ({type(e).__name__}); running without wind", file=sys.stderr)
         return None
