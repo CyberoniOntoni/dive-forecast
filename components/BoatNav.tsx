@@ -384,7 +384,9 @@ function RouteNote({
         ? "No route yet; the line is straight to the site. Trying again shortly."
         : route && !route.routed
           ? "No way round the mapped reef found; the line is straight to the site."
-          : null;
+          : route?.crossesReef
+            ? "The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel."
+            : null;
   return (
     <>
       <p className="mt-1.5 text-xs leading-4 text-foam/65">

@@ -15,14 +15,14 @@ import type { Site } from "./types";
 
 /**
  * The shapes the boat route keeps to, from data/: OSM islands and Allen Coral Atlas lagoon reef tops and sand shallows
- * (blocked; near an end only the islands are), every other mapped reef top (data/rim-reefs.json, crossed only as a last resort; on a worker the action
+ * (blocked while there is any other way; near an end only the islands are), every other mapped reef top (data/rim-reefs.json, crossed only as a last resort; on a worker the action
  * loads that file with readyWith), the atoll outlines, and their ways through: reef-crest gaps (data/openings.json) and pass dive sites.
  */
 
 /** How far either side of the outline point nearest a pass site its crossing counts as open, metres. */
 const PASS_OPEN_M = 150;
 
-let shapeCache: { islands: RimRing[]; blockers: RimRing[]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
+let shapeCache: { islands: RimRing[]; blockers: RouteShapes["blockers"]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
 
 /** A planned route with the forecast current along it (null when that could not be read). */
 export type BoatTrip = BoatRoute & { current: RouteCurrent | null };
@@ -56,7 +56,7 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
   if (!shapeCache) {
     shapeCache = {
       islands: readIslands().map((island) => island.ring),
-      blockers: readShoals().map((shoal) => shoal.ring),
+      blockers: readShoals().map(({ kind, ring, pools = [] }) => ({ rings: [ring, ...pools], sand: kind === "shallow" })),
       rims: [...allRims().values()],
       reefs: readRouteReefs().map((rings) => rings.map(decodeRing)),
       // Only the gaps of the outlines the route reads: a flow-only outline's gaps open nothing here.

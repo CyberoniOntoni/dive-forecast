@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { ATLAS_OVERLAYS, decodeRing } from "../lib/atlas-overlays";
+import { ATLAS_OVERLAYS, decodeRing, ringAreaM2 } from "../lib/atlas-overlays";
 import { allRims, pointInRing, rimEdgeKm, type RimRing } from "../lib/rim";
 import type { ShoalKind } from "../lib/shoals";
 
@@ -26,9 +26,11 @@ const KINDS: Record<string, ShoalKind> = {
 const RIM_TOUCH_KM = 0.1;
 /** Two shoals whose outlines come this close are one reef. */
 const JOIN_KM = 0.03;
+/** Pools in a shoal from this size are kept, for the boat route: one cell of its grid. */
+const POOL_MIN_M2 = 2500;
 
 /** partOfRim: the shoal is the rim's own reef (near the outline, or joined to a shoal that is). */
-type Candidate = { kind: ShoalKind; ring: RimRing; wayId: string; partOfRim: boolean };
+type Candidate = { kind: ShoalKind; ring: RimRing; pools: RimRing[]; wayId: string; partOfRim: boolean };
 
 function main(): void {
   const overlay = ATLAS_OVERLAYS.reefZones;
@@ -38,7 +40,7 @@ function main(): void {
   for (const file of fs.readdirSync(dir)) {
     if (file === "index.json") continue;
     const tile = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as [number, ...number[][]][];
-    for (const [classIndex, outer] of tile) {
+    for (const [classIndex, outer, ...holes] of tile) {
       const kind = KINDS[overlay.classes[classIndex].name];
       if (!kind) continue;
       const ring = decodeRing(outer);
@@ -46,7 +48,8 @@ function main(): void {
       const owner = rims.find(([, rim]) => ring.every(([lat, lon]) => pointInRing(lat, lon, rim)));
       if (!owner) continue;
       const partOfRim = ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, owner[1]) <= RIM_TOUCH_KM);
-      candidates.push({ kind, ring, wayId: owner[0], partOfRim });
+      const pools = holes.map(decodeRing).filter((pool) => pool.length >= 4 && ringAreaM2(pool) >= POOL_MIN_M2);
+      candidates.push({ kind, ring, pools, wayId: owner[0], partOfRim });
     }
   }
 
@@ -82,7 +85,12 @@ function main(): void {
   }
 
   const kept = candidates.filter((candidate) => !candidate.partOfRim);
-  const shoals = kept.map(({ kind, ring }) => ({ kind, ring: ring.map(([lat, lon]) => [round(lat), round(lon)]) }));
+  const rounded = (ring: RimRing) => ring.map(([lat, lon]) => [round(lat), round(lon)]);
+  const shoals = kept.map(({ kind, ring, pools }) => ({
+    kind,
+    ring: rounded(ring),
+    ...(pools.length > 0 ? { pools: pools.map(rounded) } : {}),
+  }));
   const out = path.join(process.cwd(), "data", "shoals.json");
   fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones, CC BY 4.0", shoals })}\n`);
   const perAtoll = new Map<string, number>();

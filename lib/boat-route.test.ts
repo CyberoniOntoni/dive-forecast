@@ -90,7 +90,7 @@ describe("planRoute", () => {
       [4.002, 73.4204], [4.0, 73.4204],
     ];
     const boat = { lat: 4.015, lon: 73.4195 };
-    const route = planRoute(boat, { lat: 4.015, lon: 73.44 }, { ...NONE, islands: [island], blockers: [reef] });
+    const route = planRoute(boat, { lat: 4.015, lon: 73.44 }, { ...NONE, islands: [island], blockers: [{ rings: [reef] }] });
     expect(route.routed).toBe(true);
   });
 
@@ -101,7 +101,7 @@ describe("planRoute", () => {
       [4.008, 73.4209], [4.008, 73.409], [4.022, 73.409], [4.022, 73.4209], [4.02, 73.4209], [4.02, 73.411], [4.01, 73.411],
       [4.01, 73.4209], [4.008, 73.4209],
     ];
-    const route = planRoute({ lat: 4.015, lon: 73.4165 }, { lat: 4.015, lon: 73.4209 }, { ...NONE, islands: [island], blockers: [reef] });
+    const route = planRoute({ lat: 4.015, lon: 73.4165 }, { lat: 4.015, lon: 73.4209 }, { ...NONE, islands: [island], blockers: [{ rings: [reef] }] });
     expect(route.routed).toBe(true);
     expect(crosses(route.points, island)).toBe(false);
     expect(route.lengthKm).toBeLessThan(0.8);
@@ -114,7 +114,7 @@ describe("planRoute", () => {
       [3.998, 73.4101], [3.998, 73.402], [4.062, 73.402], [4.062, 73.4101], [4.0595, 73.4101], [4.0595, 73.404], [4.0005, 73.404],
       [4.0005, 73.4101], [3.998, 73.4101],
     ];
-    const route = planRoute({ lat: 4.03, lon: 73.4112 }, { lat: 4.03, lon: 73.43 }, { ...NONE, islands: [island], blockers: [reef] });
+    const route = planRoute({ lat: 4.03, lon: 73.4112 }, { lat: 4.03, lon: 73.43 }, { ...NONE, islands: [island], blockers: [{ rings: [reef] }] });
     expect(route.routed).toBe(true);
     expect(route.points.every(([, lon]) => lon > 73.41)).toBe(true);
   });
@@ -136,15 +136,53 @@ describe("planRoute", () => {
     }
   });
 
-  it("never takes a boat afloat behind a shoal out across the island beside it", () => {
-    // The pool of the test above against an island 330 m wide: the only way out of the water is over it.
+  it("crosses the reef, not the island beside it, where the map closes a pool between them", () => {
+    // The pool of the test above against an island 330 m wide. A real pool has a way out, so the map has drawn it shut.
     const island = box(4.0, 73.4205, 4.03, 73.4235);
     const reef: RimRing = [
       [4.0, 73.4204], [4.0, 73.41], [4.03, 73.41], [4.03, 73.4204], [4.028, 73.4204], [4.028, 73.412], [4.002, 73.412],
       [4.002, 73.4204], [4.0, 73.4204],
     ];
-    const route = planRoute({ lat: 4.015, lon: 73.4195 }, { lat: 4.015, lon: 73.44 }, { ...NONE, islands: [island], blockers: [reef] });
-    expect(route.routed).toBe(false);
+    const route = planRoute({ lat: 4.015, lon: 73.4195 }, { lat: 4.015, lon: 73.44 }, { ...NONE, islands: [island], blockers: [{ rings: [reef] }] });
+    expect(route).toMatchObject({ routed: true, crossesReef: true });
+    expect(crosses(route.points, island)).toBe(false);
+  });
+
+  it("leaves a long harbour by its mouth when the mouth is narrower than the grid and far from the boat", () => {
+    // Land on every side of water 3 km by 330 m, but for a 40 m mouth in the north side, 2.2 km from the boat.
+    const mouth = 73.427;
+    const land: RimRing = [
+      [4.0, 73.4], [4.009, 73.4], [4.009, mouth], [4.006, mouth], [4.006, 73.403], [4.003, 73.403], [4.003, 73.43], [4.006, 73.43],
+      [4.006, mouth + 0.00036], [4.009, mouth + 0.00036], [4.009, 73.433], [4.0, 73.433], [4.0, 73.4],
+    ];
+    const route = planRoute({ lat: 4.0045, lon: 73.407 }, { lat: 4.05, lon: 73.407 }, { ...NONE, islands: [land] });
+    expect(route.routed).toBe(true);
+    expect(route.points.some(([lat, lon]) => lat < 4.01 && Math.abs(lon - mouth) < 0.0012)).toBe(true);
+  });
+
+  it("leaves a ring reef by its mouth when that is narrower than a grid cell", () => {
+    // A closed ring of reef 220 m wide round a pool 2 km across, but for a 40 m mouth in its south side; the site is north.
+    const mouth = 73.42;
+    const reef: RimRing = [
+      [4.0, mouth], [4.0, 73.41], [4.022, 73.41], [4.022, 73.432], [4.0, 73.432], [4.0, mouth + 0.00036], [4.002, mouth + 0.00036],
+      [4.002, 73.43], [4.02, 73.43], [4.02, 73.412], [4.002, 73.412], [4.002, mouth], [4.0, mouth],
+    ];
+    const shapes = { ...NONE, blockers: [{ rings: [reef] }] };
+    const route = planRoute({ lat: 4.011, lon: 73.421 }, { lat: 4.05, lon: 73.421 }, shapes);
+    expect(route.routed).toBe(true);
+    expect(Math.min(...route.points.map(([lat]) => lat))).toBeLessThan(4.0);
+  });
+
+  it("leaves a pool inside a reef top over the thin side of it, and over sand before reef", () => {
+    const outer = box(4.0, 73.41, 4.022, 73.432);
+    const pool = box(4.002, 73.412, 4.02, 73.4315);
+    const boat = { lat: 4.011, lon: 73.418 };
+    const site = { lat: 4.011, lon: 73.39 };
+    const thin = planRoute(boat, site, { ...NONE, blockers: [{ rings: [outer, pool] }] });
+    expect(thin.crossesReef).toBe(true);
+    expect(Math.max(...thin.points.map(([, lon]) => lon))).toBeGreaterThan(73.4315);
+    const sand = planRoute(boat, site, { ...NONE, blockers: [{ rings: [outer, pool], sand: true }] });
+    expect(sand.lengthKm).toBeLessThan(thin.lengthKm);
   });
 
   it("gives no route to a spot far inland", () => {
@@ -184,7 +222,7 @@ describe("planRoute", () => {
 
   it("reaches a site that sits on its own reef", () => {
     const thila = box(4.049, 73.449, 4.051, 73.451);
-    const route = planRoute({ lat: 4.05, lon: 73.43 }, { lat: 4.05, lon: 73.45 }, { ...NONE, blockers: [thila] });
+    const route = planRoute({ lat: 4.05, lon: 73.43 }, { lat: 4.05, lon: 73.45 }, { ...NONE, blockers: [{ rings: [thila] }] });
     expect(route.routed).toBe(true);
     expect(route.points[route.points.length - 1]).toEqual([4.05, 73.45]);
   });
@@ -198,7 +236,7 @@ describe("planRoute", () => {
       [4.0, 73.40003],
       [4.0, 73.4],
     ];
-    const route = planRoute({ lat: 4.02, lon: 73.405 }, { lat: 4.005, lon: 73.425 }, { ...NONE, blockers: [sliver] });
+    const route = planRoute({ lat: 4.02, lon: 73.405 }, { lat: 4.005, lon: 73.425 }, { ...NONE, blockers: [{ rings: [sliver] }] });
     expect(route.routed).toBe(true);
     expect(crosses(route.points, sliver)).toBe(false);
   });

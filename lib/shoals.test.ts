@@ -12,6 +12,9 @@ const RING = [
 describe("parseShoals", () => {
   it("reads shoals with their kind and ring", () => {
     expect(parseShoals(JSON.stringify({ shoals: [{ kind: "reef", ring: RING }] }))).toEqual([{ kind: "reef", ring: RING }]);
+    const withPool = { kind: "reef", ring: RING, pools: [RING] };
+    expect(parseShoals(JSON.stringify({ shoals: [withPool] }))).toEqual([withPool]);
+    expect(() => parseShoals(JSON.stringify({ shoals: [{ ...withPool, pools: [[1]] }] }))).toThrow(/shoal 0 pool/);
   });
 
   it("throws on a file of the wrong shape", () => {

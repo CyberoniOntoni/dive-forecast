@@ -470,6 +470,8 @@ data class ApiBoatRoute(
   val lengthKm: Double = 0.0,
   val directKm: Double = 0.0,
   val routed: Boolean = false,
+  /** The map shows no clear way, so the route crosses lagoon reef or shallows. */
+  val crossesReef: Boolean = false,
   val gaps: List<ApiRouteGap> = emptyList(),
   val current: ApiRouteCurrent? = null,
 )
