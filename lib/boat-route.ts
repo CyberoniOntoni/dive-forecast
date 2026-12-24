@@ -23,8 +23,8 @@ export type RouteShapes = {
   /** Islands: never crossed, near an end too. An end on land or against it reaches the water the shortest way. */
   islands?: readonly RimRing[];
   /**
-   * Lagoon reef and shallows, each its outer ring then its pools: the route never enters them (except near either end)
-   * while there is any other way. `sand` is a few metres down, crossed before reef when there is none.
+   * Lagoon reef and shallows, each its outer ring then its pools: the route never enters them while there is any other
+   * way, except near either end, where they cost what reef does. `sand` is a few metres down, crossed before reef when there is none.
    */
   blockers: readonly { rings: readonly RimRing[]; sand?: boolean }[];
   /** Atoll outlines: their line is crossed only at a gap. */
@@ -45,7 +45,7 @@ export type BoatRoute = {
   gaps: RouteGap[];
   /** The straight-line distance, for comparison. */
   directKm: number;
-  /** True when the map shows no clear way, so the route crosses lagoon reef or shallows where there is least of them. */
+  /** True when the map shows no clear way, so the route crosses mapped reef or shallows; not the reef an end sits on. */
   crossesReef: boolean;
 };
 
@@ -54,7 +54,7 @@ const CELL_M = 50;
 const MAX_CELLS = 2_000_000;
 /** The searches tried in turn until one finds a path that crosses no reef: the water round the two ends it may use, km. */
 const ATTEMPTS = [{ padKm: 3 }, { padKm: 12 }] as const;
-/** Within this of either end the route may cross reef and outlines (a thila pin sits on its reef), but not islands. */
+/** Within this of either end the route may cross reef, at its cost, and outlines (a thila pin sits on its reef), but not islands. */
 const ENDPOINT_FREE_M = 300;
 /** Cells this close (in cells) to a shape cost more, up to 1 + MARGIN_CELLS × MARGIN_COST next to it. */
 const MARGIN_CELLS = 4;
@@ -64,11 +64,13 @@ const ENDPOINT_COST = 4;
 /** Extra cost of a cell wholly on a rim reef top: a way round up to about this many times as long is taken instead. */
 const REEF_COST = 60;
 /** What sand shallows count for against reef tops, when a route has to cross either. */
-const SAND_SHARE = 1 / 3;
+const SAND_SHARE = 1 / 2;
 /** This much reef on a path counts as crossing it; less is a clipped corner. */
 const REEF_CROSSED_M = 25;
 /** A cell with more reef in it than this gets the margin of a shape, so a reef narrower than a cell keeps one too. */
 const REEF_MARGIN_SHARE = 0.1;
+/** An end whose cell holds this much reef sits on it. A cell wholly on sand does too. */
+const ON_REEF_SHARE = SAND_SHARE;
 /** Rows a cell is split into to measure how much of it is reef, so a cut narrower than a cell still shows. */
 const REEF_ROWS = 4;
 
@@ -133,7 +135,7 @@ export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRo
   let best: PathFound | null = null;
   for (const { padKm } of ATTEMPTS) {
     // Only the path is kept, so one search's grid can be freed before the next, wider one is built (a worker has 128 MB).
-    const found = searchWater(from, to, shapes, padKm);
+    const found = searchWater(from, to, shapes, padKm, !best && padKm === ATTEMPTS[ATTEMPTS.length - 1].padKm);
     if (!found) continue;
     if (!best || found.costKm < best.costKm) best = found;
     // A path over reef is not settled for while a way round through wider water could still cost less.
@@ -153,20 +155,20 @@ function shortestOutsideKm(from: LatLon, to: LatLon, padKm: number): number {
 
 type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number; /** Reef crossed. */ reefM: number; crossesReef: boolean };
 
-/** The cheapest path through the water within padKm of the two ends, or null when there is none. */
-function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): PathFound | null {
+/**
+ * The cheapest path through the water within padKm of the two ends, or null when there is none. The `last` search, when
+ * none has found a way, also opens what the map may have closed.
+ */
+function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number, last: boolean): PathFound | null {
   const grid = buildGrid(from, to, shapes, padKm);
   let found = findPath(grid, from, to);
-  let shoalsOpened = false;
-  // Only once the widest search found no way round.
-  if (!found && padKm === ATTEMPTS[ATTEMPTS.length - 1].padKm) {
+  if (!found && last) {
     openWayAcross(grid, from, FROM_WAY, to, shapes.islands ?? []);
     openWayAcross(grid, to, TO_WAY, from, shapes.islands ?? []);
     found = findPath(grid, from, to);
     // Every lagoon has a way out, so the map has closed it: a mouth narrower than a cell, or reef drawn across it.
     if (!found) {
-      shoalsOpened = true;
-      openShoals(grid, shapes.blockers);
+      openShoals(grid, shapes.blockers, () => true);
       openWaysOut(grid, from, to, shapes.islands ?? []);
       found = findPath(grid, from, to);
     }
@@ -179,18 +181,20 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   }
   if (!found) return null;
   const { cells, cost } = found;
-  let reef = 0;
-  for (let index = 1; index < cells.length; index += 1) reef += reefOnStep(grid, cells[index - 1], cells[index]);
+  const onReef = cells.slice(1).map((cell, index) => reefOnStep(grid, cells[index], cell));
+  const sum = (steps: number[]) => steps.reduce((total, step) => total + step, 0) * grid.cellKm * 1000;
+  // The reef an end sits on: from it to the first clear cell.
+  const left = cells.findIndex((cell) => grid.reef[cell] < ON_REEF_SHARE);
+  const back = cells.findLastIndex((cell) => grid.reef[cell] < ON_REEF_SHARE);
   const points: [number, number][] = pullStraight(grid, cells).map((cell) => cellLatLon(grid, cell));
   points[0] = [from.lat, from.lon];
   points[points.length - 1] = [to.lat, to.lon];
-  const reefM = reef * grid.cellKm * 1000;
   return {
     points,
     gaps: gapsOnPath(grid, cells, shapes.gaps),
     costKm: cost * grid.cellKm,
-    reefM,
-    crossesReef: shoalsOpened && reefM >= REEF_CROSSED_M,
+    reefM: sum(onReef),
+    crossesReef: left >= 0 && sum(onReef.slice(left, back)) >= REEF_CROSSED_M,
   };
 }
 
@@ -266,7 +270,10 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     if (gap.rim) openGap(grid, gap.rim, gap.widthM, index);
   });
   addMargins(grid);
-  for (const end of [from, to]) forCellsWithin(grid, end, endReach(grid), (cell) => openCell(grid, cell, BLOCK | RIM));
+  const nearEnd = new Set<number>();
+  for (const end of [from, to]) forCellsWithin(grid, end, endReach(grid), (cell) => nearEnd.add(cell));
+  openShoals(grid, shapes.blockers, (cell) => nearEnd.has(cell));
+  for (const cell of nearEnd) openCell(grid, cell, RIM);
   openWaysOut(grid, from, to, islands);
   return grid;
 }
@@ -278,17 +285,30 @@ function openWaysOut(grid: Grid, from: LatLon, to: LatLon, islands: readonly Rim
   openWayOut(grid, to, TO_WAY, toWater, fromWater?.at(-1) ?? null, islands);
 }
 
-/** Turns the shoals from walls into reef crossed at its cost, by its share of each cell, so a narrow mouth shows. */
-function openShoals(grid: Grid, blockers: RouteShapes["blockers"]) {
-  for (let cell = 0; cell < grid.flags.length; cell += 1) grid.flags[cell] &= ~BLOCK;
-  const box: RingBox = {
-    south: grid.south,
-    north: grid.south + (grid.height * grid.cellKm) / KM_PER_DEG_LAT,
-    west: grid.west,
-    east: grid.west + (grid.width * grid.cellKm) / grid.kmPerDegLon,
-  };
+/**
+ * Turns the shoals on the cells `where` accepts from walls into reef crossed at its cost, by its share of each cell, so
+ * a narrow mouth shows.
+ */
+function openShoals(grid: Grid, blockers: RouteShapes["blockers"], where: (cell: number) => boolean) {
+  const opened = new Uint8Array(grid.flags.length);
+  const box: RingBox = { south: Infinity, north: -Infinity, west: Infinity, east: -Infinity };
+  for (let cell = 0; cell < grid.flags.length; cell += 1) {
+    if (!(grid.flags[cell] & BLOCK) || !where(cell)) continue;
+    openCell(grid, cell, BLOCK);
+    opened[cell] = 1;
+    const [lat, lon] = cellLatLon(grid, cell);
+    box.south = Math.min(box.south, lat);
+    box.north = Math.max(box.north, lat);
+    box.west = Math.min(box.west, lon);
+    box.east = Math.max(box.east, lon);
+  }
+  if (box.south > box.north) return;
+  // From the cells' middles to their edges.
+  const halfLat = grid.cellKm / 2 / KM_PER_DEG_LAT;
+  const halfLon = grid.cellKm / 2 / grid.kmPerDegLon;
+  const reach = { south: box.south - halfLat, north: box.north + halfLat, west: box.west - halfLon, east: box.east + halfLon };
   for (const { rings, sand } of blockers) {
-    if (boxesOverlap(boxOf(rings[0]), box)) addReef(grid, rings, sand ? SAND_SHARE : 1);
+    if (boxesOverlap(boxOf(rings[0]), reach)) addReef(grid, rings, sand ? SAND_SHARE : 1, opened);
   }
 }
 
@@ -331,8 +351,11 @@ function fillRing(grid: Grid, ring: RimRing, flag: number) {
   }
 }
 
-/** Adds the share of each cell the shape covers (even-odd over its rings, so a pool in the reef stays water). */
-function addReef(grid: Grid, shape: readonly RimRing[], weight = 1) {
+/**
+ * Adds the share of each cell the shape covers (even-odd over its rings, so a pool in the reef stays water), on the
+ * cells `only` marks when it is given.
+ */
+function addReef(grid: Grid, shape: readonly RimRing[], weight = 1, only?: Uint8Array) {
   const rings = shape.map((ring) => ring.map(([lat, lon]) => toCellXY(grid, lat, lon)));
   let minY = Infinity;
   let maxY = -Infinity;
@@ -358,6 +381,7 @@ function addReef(grid: Grid, shape: readonly RimRing[], weight = 1) {
       const start = Math.max(0, crossings[pair]);
       const end = Math.min(grid.width, crossings[pair + 1]);
       for (let x = Math.floor(start); x < end; x += 1) {
+        if (only && !only[row + x]) continue;
         const covered = (Math.min(end, x + 1) - Math.max(start, x)) / REEF_ROWS;
         grid.reef[row + x] = Math.min(1, grid.reef[row + x] + covered * weight);
       }

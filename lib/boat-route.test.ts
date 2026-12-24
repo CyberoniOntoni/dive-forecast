@@ -173,6 +173,24 @@ describe("planRoute", () => {
     expect(Math.min(...route.points.map(([lat]) => lat))).toBeLessThan(4.0);
   });
 
+  it("leaves a small pool by its mouth too, and warns when it has none", () => {
+    // The pool is 330 m across, so its reef is all within the free reach of the boat.
+    const [south, west] = [4.0, 73.42];
+    const at = (north: number, east: number) => [south + north / 110_574, west + east / 111_050] as const;
+    const mouth: RimRing = [
+      at(0, 250), at(0, 0), at(530, 0), at(530, 530), at(0, 530), at(0, 290), at(100, 290), at(100, 430), at(430, 430), at(430, 100),
+      at(100, 100), at(100, 250), at(0, 250),
+    ];
+    const [boatLat, boatLon] = at(265, 265);
+    const boat = { lat: boatLat, lon: boatLon };
+    const site = { lat: 4.03, lon: boatLon };
+    const open = planRoute(boat, site, { ...NONE, blockers: [{ rings: [mouth] }] });
+    expect(open.routed).toBe(true);
+    expect(Math.min(...open.points.map(([lat]) => lat))).toBeLessThan(south);
+    const shut = planRoute(boat, site, { ...NONE, blockers: [{ rings: [[at(0, 0), at(530, 0), at(530, 530), at(0, 530), at(0, 0)], [at(100, 100), at(430, 100), at(430, 430), at(100, 430), at(100, 100)]] }] });
+    expect(shut).toMatchObject({ routed: true, crossesReef: true });
+  });
+
   it("leaves a pool inside a reef top over the thin side of it, and over sand before reef", () => {
     const outer = box(4.0, 73.41, 4.022, 73.432);
     const pool = box(4.002, 73.412, 4.02, 73.4315);
@@ -223,7 +241,7 @@ describe("planRoute", () => {
   it("reaches a site that sits on its own reef", () => {
     const thila = box(4.049, 73.449, 4.051, 73.451);
     const route = planRoute({ lat: 4.05, lon: 73.43 }, { lat: 4.05, lon: 73.45 }, { ...NONE, blockers: [{ rings: [thila] }] });
-    expect(route.routed).toBe(true);
+    expect(route).toMatchObject({ routed: true, crossesReef: false });
     expect(route.points[route.points.length - 1]).toEqual([4.05, 73.45]);
   });
 
