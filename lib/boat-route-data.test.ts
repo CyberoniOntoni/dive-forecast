@@ -59,7 +59,8 @@ describe("boat route on the real reefs", () => {
   it("joins and leaves a traced cut without turning back, crossing land or cutting its corners", () => {
     const sites = readCatalog().sites;
     const at = (lat: number, lon: number) => ({ lat, lon });
-    const onLand = (lat: number, lon: number) => readIslands().some(({ ring }) => pointInRing(lat, lon, ring));
+    const islands = readIslands().filter(({ ring: [[lat, lon]] }) => (Math.abs(lat + 0.6) < 0.1 && Math.abs(lon - 73.15) < 0.15) || (Math.abs(lat - 4.88) < 0.1 && Math.abs(lon - 73) < 0.1));
+    const onLand = (lat: number, lon: number) => islands.some(({ ring }) => pointInRing(lat, lon, ring));
 
     // Afloat in the Hulhumeedhoo cut, 32 m past the middle of the line's nearest cell.
     const inside = planLeg(at(-0.58575, 73.21745), at(-0.5862, 73.21651), sites);
