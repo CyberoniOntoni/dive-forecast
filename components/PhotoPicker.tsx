@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { callError } from "@/lib/action-call";
 import { addSitePhoto, type PhotoActionResult } from "@/lib/actions";
 import { shrinkPhoto } from "@/lib/photo-shrink";
 
@@ -143,8 +144,8 @@ export async function uploadPhotos(
         continue;
       }
       error ??= result.error;
-    } catch {
-      error ??= "Check your connection and try again.";
+    } catch (caught) {
+      error ??= callError(caught, "Check your connection and try again.");
     }
     unsent.push(photo);
   }

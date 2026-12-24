@@ -26,10 +26,15 @@ const PHOTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
  * another diver. Random without a key (the Android app).
  */
 export async function newPhotoId(siteId: string, userId: string, key: unknown): Promise<string> {
-  if (typeof key !== "string" || !PHOTO_ID.test(key)) return crypto.randomUUID();
+  if (!isRetryKey(key)) return crypto.randomUUID();
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${siteId}\n${userId}\n${key}`)));
   const hex = [...hash.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** True for the picker's key: another send of the same photo may be under way and share its file. */
+export function isRetryKey(key: unknown): key is string {
+  return typeof key === "string" && PHOTO_ID.test(key);
 }
 
 export function isPhotoKey(siteId: string, photoId: string): boolean {

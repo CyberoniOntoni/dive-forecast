@@ -76,6 +76,10 @@ describe("planRoute", () => {
     // Out west by the mouth, not over the 750 m of land to the east; a grid leg may clip the quay beside the mouth.
     expect(route.points.some(([, lon]) => lon < 73.41)).toBe(true);
     expect(crosses(route.points, box(4.01, 73.4132, 4.02, 73.42))).toBe(false);
+    // The same from the quay itself, or a GPS fix a few metres ashore: the mouth is over 300 m off.
+    const quay = planRoute({ lat: 4.015, lon: 73.4133 }, { lat: 4.015, lon: 73.43 }, { ...NONE, islands: [basin] });
+    expect(quay.routed).toBe(true);
+    expect(quay.points.some(([, lon]) => lon < 73.41)).toBe(true);
   });
 
   it("gets out of a pool closed by an island and a shoal the shortest way over land", () => {
@@ -101,6 +105,18 @@ describe("planRoute", () => {
     expect(route.routed).toBe(true);
     expect(crosses(route.points, island)).toBe(false);
     expect(route.lengthKm).toBeLessThan(0.8);
+  });
+
+  it("leaves a strip of island on the side that leads to the other end", () => {
+    // The end is ashore, nearer the west beach, whose water is a 6 km channel closed by reef; the site lies to the east.
+    const island = box(4.0, 73.41, 4.06, 73.413);
+    const reef: RimRing = [
+      [3.998, 73.4101], [3.998, 73.402], [4.062, 73.402], [4.062, 73.4101], [4.0595, 73.4101], [4.0595, 73.404], [4.0005, 73.404],
+      [4.0005, 73.4101], [3.998, 73.4101],
+    ];
+    const route = planRoute({ lat: 4.03, lon: 73.4112 }, { lat: 4.03, lon: 73.43 }, { ...NONE, islands: [island], blockers: [reef] });
+    expect(route.routed).toBe(true);
+    expect(route.points.every(([, lon]) => lon > 73.41)).toBe(true);
   });
 
   it("gives no route to a spot far inland", () => {

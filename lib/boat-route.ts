@@ -76,8 +76,10 @@ const LAND = 4;
 const LAND_EXIT_COST = 20;
 /** Step at which that way out is checked for land, metres. */
 const LAND_STEP_M = 10;
-/** How far that way out is looked for when the end is afloat in a closed harbour, metres. */
+/** How far that way out is looked for, metres. */
 const WATER_REACH_M = 1000;
+/** An end ashore with no water this near is inland and gets no way out: the free reach, and the shore cells at its edge. */
+const ASHORE_REACH_M = 375;
 /** Water that leads this far from an end is open, not a harbour the grid closes, metres. Under the smallest padKm. */
 const OPEN_WATER_M = 2000;
 const SIDEWAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -125,7 +127,13 @@ type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number;
 /** The cheapest path through the water within padKm of the two ends, or null when there is none. */
 function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): PathFound | null {
   const grid = buildGrid(from, to, shapes, padKm);
-  const found = findPath(grid, from, to);
+  let found = findPath(grid, from, to);
+  // Only once the widest search found no way round.
+  if (!found && padKm === ATTEMPTS[ATTEMPTS.length - 1].padKm) {
+    openWayAcross(grid, from, to, shapes.islands ?? []);
+    openWayAcross(grid, to, from, shapes.islands ?? []);
+    found = findPath(grid, from, to);
+  }
   if (!found) return null;
   const { cells, cost } = found;
   let reef = 0;
@@ -209,9 +217,9 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
   addMargins(grid);
   for (const end of [from, to]) forCellsWithin(grid, end, endReach(grid), (cell) => openCell(grid, cell, BLOCK | RIM));
   // The water at each end, so that two ends in one closed lagoon are joined there and not sent out over land.
-  const [fromWater, toWater] = [from, to].map((end) => wayToWater(grid, end, islands, () => true)?.at(-1) ?? null);
-  openWayOut(grid, from, toWater, islands);
-  openWayOut(grid, to, fromWater, islands);
+  const [fromWater, toWater] = [from, to].map((end) => wayToWater(grid, end, islands, () => true));
+  openWayOut(grid, from, fromWater, toWater?.at(-1) ?? null, islands);
+  openWayOut(grid, to, toWater, fromWater?.at(-1) ?? null, islands);
   return grid;
 }
 
@@ -417,13 +425,51 @@ function openCell(grid: Grid, cell: number, flags: number) {
 /**
  * Opens the way out over the least land for an end in an island's cell, or in water closed off by islands (a harbour
  * whose mouth is too narrow for the grid, a pool between a beach and a shoal): to open water, or to `meet`, the water at
- * the other end, else just to the water beside it.
+ * the other end, else just to the water beside it (`beside`, null for an end with none in reach, which gets no way out).
  */
-function openWayOut(grid: Grid, end: LatLon, meet: number | null, islands: readonly RimRing[]) {
-  if (isOpenWater(grid, cellAt(grid, end), end, meet)) return;
+function openWayOut(grid: Grid, end: LatLon, beside: number[] | null, meet: number | null, islands: readonly RimRing[]) {
+  if (!beside || isOpenWater(grid, cellAt(grid, end), end, meet)) return;
   const known = new Map<number, boolean>();
-  const way = wayToWater(grid, end, islands, (cell) => isOpenWater(grid, cell, end, meet, known)) ?? wayToWater(grid, end, islands, () => true);
-  for (const cell of way ?? []) openCell(grid, cell, LAND);
+  const way = wayToWater(grid, end, islands, (cell) => isOpenWater(grid, cell, end, meet, known)) ?? beside;
+  for (const cell of way) openCell(grid, cell, LAND);
+}
+
+/**
+ * For an end ashore whose water does not lead to the other end, opens a way to the water that does, while there is little
+ * land on it: a strip of island can have long water on both sides. A boat afloat stays on the water it is in.
+ */
+function openWayAcross(grid: Grid, end: LatLon, other: LatLon, islands: readonly RimRing[]) {
+  if (!islands.some((ring) => pointInRing(end.lat, end.lon, ring))) return;
+  const goal = cellAt(grid, other);
+  if (grid.flags[cellAt(grid, end)] || grid.flags[goal]) return;
+  const joined = waterJoinedTo(grid, goal);
+  if (joined[cellAt(grid, end)]) return;
+  const way = wayToWater(grid, end, islands, (cell) => joined[cell] === 1) ?? [];
+  const landCells = way.filter((cell) => grid.flags[cell] & LAND).length;
+  if (landCells * grid.cellKm * 1000 > ASHORE_REACH_M) return;
+  for (const cell of way) openCell(grid, cell, LAND);
+}
+
+/** 1 for every clear cell a boat on `from` can get to without crossing anything that blocks. */
+function waterJoinedTo(grid: Grid, from: number): Uint8Array {
+  const joined = new Uint8Array(grid.flags.length);
+  const queue = [from];
+  joined[from] = 1;
+  while (queue.length > 0) {
+    const cell = queue.pop()!;
+    const x = cell % grid.width;
+    const y = Math.floor(cell / grid.width);
+    for (const [dx, dy] of SIDEWAYS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) continue;
+      const next = ny * grid.width + nx;
+      if (grid.flags[next] || joined[next]) continue;
+      joined[next] = 1;
+      queue.push(next);
+    }
+  }
+  return joined;
 }
 
 /** The cells from an end, its own first, over the least land to the nearest clear cell that `wanted` accepts; null when none is in reach. */
@@ -431,8 +477,13 @@ function wayToWater(grid: Grid, end: LatLon, islands: readonly RimRing[], wanted
   const { width, height, flags } = grid;
   const close = ringsWithin(grid, end, WATER_REACH_M / 1000, islands);
   const onLand = (lat: number, lon: number) => close.some((ring) => pointInRing(lat, lon, ring));
-  // Inland, the reach stays short: a spot in the middle of a big island has no way out by boat.
-  const reach = onLand(end.lat, end.lon) ? endReach(grid) : Math.max(WATER_REACH_M / 1000 / grid.cellKm, 1);
+  const cellsIn = (metres: number) => Math.max(metres / 1000 / grid.cellKm, 1);
+  // Inland, the reach stays short: a spot in the middle of a big island has no way out by boat. One on a quay, or a GPS
+  // fix a little ashore, has water beside it and gets the harbour's full reach.
+  let ashore = onLand(end.lat, end.lon);
+  if (ashore) forCellsWithin(grid, end, cellsIn(ASHORE_REACH_M), (cell) => (ashore &&= !!flags[cell]));
+  if (ashore) return null;
+  const reach = cellsIn(WATER_REACH_M);
   const [cx, cy] = toCellXY(grid, end.lat, end.lon);
   const start = cellAt(grid, end);
   const cost = new Map([[start, 0]]);

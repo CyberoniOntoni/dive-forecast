@@ -28,7 +28,7 @@ import { clearRingMemo, ringSamples } from "./atoll-ring";
 import { flowSite } from "./load-site";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
-import { readPhotoBytes } from "./site-photos";
+import { newPhotoId, readPhotoBytes } from "./site-photos";
 import { UNSEEDED_ATOLL_ID } from "./types";
 import { withdrawSiteEdit } from "./wiki-actions";
 import { EDIT_ALREADY_LOOKED_AT } from "./site-wiki-limits";
@@ -212,6 +212,19 @@ describe("addSitePhoto", () => {
     expect(findSite(site.id)?.photos).toHaveLength(6);
     if (!first.ok) throw new Error(first.error);
     expect(await readPhotoBytes(site.id, first.photo.id)).not.toBeNull();
+  });
+
+  it("keeps a photo's file when saving its record fails, since a retry may be about to use it", async () => {
+    const site = await addSite({ name: "Shaky Reef", lat: 4.2342, lon: 73.534 });
+    const key = crypto.randomUUID();
+    const form = photoForm();
+    form.append("key", key);
+    const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    expect((await addSitePhoto(site.id, form)).ok).toBe(false);
+    rename.mockRestore();
+    expect(await readPhotoBytes(site.id, await newPhotoId(site.id, "diver-1", key))).not.toBeNull();
   });
 
   it("refuses another diver, a catalog site, a non-JPEG and a seventh photo", async () => {

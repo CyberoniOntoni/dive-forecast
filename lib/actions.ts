@@ -34,6 +34,7 @@ import {
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_SITE,
   photoUrl,
+  isRetryKey,
   newPhotoId,
   savePhotoBytes,
 } from "./site-photos";
@@ -174,11 +175,13 @@ export async function addSitePhoto(siteId: string, formData: FormData): Promise<
 
     const photo: SitePhoto = { id, addedBy: session.userId, addedAt: new Date().toISOString() };
     await savePhotoBytes(siteId, photo.id, clean);
-    let saved = false;
+    let saved: boolean | "failed" = "failed";
     try {
       saved = await addSitePhotoRecord(siteId, photo, MAX_PHOTOS_PER_SITE);
     } finally {
-      if (!saved) await dropUnlessKept(siteId, photo.id, () => readStore().sites.find((item) => item.id === siteId)?.photos);
+      if (saved === false || (saved === "failed" && !isRetryKey(formData.get("key")))) {
+        await dropUnlessKept(siteId, photo.id, () => readStore().sites.find((item) => item.id === siteId)?.photos);
+      }
     }
     if (!saved) {
       // Refused either because the site filled up meanwhile or because it is no longer this diver's (account deleted).
@@ -199,7 +202,8 @@ function sentReviewPhotos(siteId: string, userId: string): SitePhoto[] | undefin
 
 /**
  * Deletes a photo whose record was not saved, unless another send of the same photo saved it meanwhile (a retry while the
- * first was still under way). When that cannot be read the bytes stay: nothing links to them.
+ * first was still under way). When that cannot be read the bytes stay: nothing links to them. Not called when saving a
+ * photo sent with a retry key failed: a retry may have written the same file and be about to save its record.
  */
 async function dropUnlessKept(siteId: string, photoId: string, recorded: () => readonly SitePhoto[] | undefined): Promise<void> {
   try {
@@ -364,7 +368,9 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     try {
       problem = await addReviewPhotoRecord(siteId, session.userId, photo, MAX_PHOTOS_PER_SITE, REVIEW_PHOTOS_PER_DAY);
     } finally {
-      if (problem) await dropUnlessKept(siteId, photo.id, () => sentReviewPhotos(siteId, session.userId));
+      if (problem && !(problem === "failed" && isRetryKey(formData.get("key")))) {
+        await dropUnlessKept(siteId, photo.id, () => sentReviewPhotos(siteId, session.userId));
+      }
     }
     if (problem === "not-rated") return { ok: false, error: "Rate the site first, then add your photos." };
     if (problem === "full") return { ok: false, error: `A review can have at most ${MAX_PHOTOS_PER_SITE} photos.` };

@@ -14,6 +14,7 @@ import {
   type SiteReview,
   type SiteReviews as Reviews,
 } from "@/lib/actions";
+import { callError } from "@/lib/action-call";
 import { POINTS } from "@/lib/points-rules";
 import { REVIEW_MAX } from "@/lib/site-details";
 import { MAX_PHOTOS_PER_SITE } from "@/lib/site-photos-limits";
@@ -70,8 +71,8 @@ export function SiteReviews({
         setShown(result.reviews);
         after?.(result.reviews);
         if (done) setNote(done);
-      } catch {
-        setError("Could not save that. Check your connection and try again.");
+      } catch (caught) {
+        setError(callError(caught));
       }
     });
   }
