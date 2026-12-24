@@ -24,7 +24,7 @@ export function SitePhotoAdder({ siteId, room }: { siteId: string; room: number 
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-unsaved={photos.length > 0} className="flex flex-col gap-2">
       <PhotoPicker photos={photos} onChange={setPhotos} max={room} disabled={pending} label="Add your photos" />
       {photos.length > 0 ? (
         <button

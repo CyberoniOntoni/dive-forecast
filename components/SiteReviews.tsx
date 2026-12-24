@@ -123,7 +123,11 @@ export function SiteReviews({
   }
 
   return (
-    <section className="flex min-w-0 flex-col gap-4 surface p-5 sm:p-6" aria-labelledby="reviews-heading">
+    <section
+      data-unsaved={textChanged || photos.length > 0}
+      className="flex min-w-0 flex-col gap-4 surface p-5 sm:p-6"
+      aria-labelledby="reviews-heading"
+    >
       <div className="flex flex-col gap-3">
         <h2 id="reviews-heading" className="card-title">
           Ratings and reviews

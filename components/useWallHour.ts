@@ -37,8 +37,27 @@ function noteServerTime(renderedWall: string) {
   if (Number.isFinite(serverMs)) clockOffsetMs = Math.max(clockOffsetMs ?? -Infinity, serverMs - Date.now());
 }
 
+const clockIsWrong = () => clockOffsetMs != null && Math.abs(clockOffsetMs) > CLOCK_SLACK_MS;
+
 function nowMs(): number {
-  return Date.now() + (clockOffsetMs != null && Math.abs(clockOffsetMs) > CLOCK_SLACK_MS ? clockOffsetMs : 0);
+  return Date.now() + (clockIsWrong() ? (clockOffsetMs ?? 0) : 0);
+}
+
+/** Asks the server for a small file: throws with no signal, and its answer's date sets this device's clock offset afresh. */
+async function askServer(): Promise<void> {
+  const response = await fetch("/icon.svg", { method: "HEAD", cache: "no-store" });
+  const dateMs = Date.parse(response.headers.get("date") ?? "");
+  if (Number.isFinite(dateMs)) clockOffsetMs = dateMs - Date.now();
+}
+
+const RECHECK_MS = 60_000;
+let recheckedAtMs = -Infinity;
+
+/** A phone set to the wrong time may be put right while the page is open: until then its clock is checked every minute. */
+function recheckWrongClock() {
+  if (!clockIsWrong() || document.visibilityState !== "visible" || Math.abs(Date.now() - recheckedAtMs) < RECHECK_MS) return;
+  recheckedAtMs = Date.now();
+  askServer().catch(() => {}); // no signal: the next minute tries again
 }
 
 /** The site's current hour, "YYYY-MM-DDTHH:00", kept current while the page stays open. `rendered` is the server's, used until the
@@ -47,6 +66,7 @@ function nowMs(): number {
 export function useWallHour(zone: SiteTimeZone, rendered: string, renderedWall?: string): string {
   useEffect(() => {
     if (renderedWall) noteServerTime(renderedWall);
+    return onClock(recheckWrongClock);
   }, [renderedWall]);
   return useSyncExternalStore(
     onClock,
@@ -92,8 +112,13 @@ export function useHourRefresh(renderedWall: string, paused = false) {
     if (paused) return;
     noteServerTime(renderedWall);
     const shown = nearestHour(renderedWall);
-    /** Something typed, ticked or picked that a full page load would lose. A field no longer on the page was sent or dropped. */
-    const unsaved = () => [...edited.current].some((field) => field.isConnected);
+    /**
+     * Something typed, ticked or picked that a full page load would lose. A part of the page that keeps its fields after a
+     * save says so itself (data-unsaved); elsewhere any edited field counts, until it is off the page: sent or dropped.
+     */
+    const unsaved = () =>
+      document.querySelector('[data-unsaved="true"]') != null ||
+      [...edited.current].some((field) => field.isConnected && !field.closest("[data-unsaved]"));
     let live = true;
     let asking = false;
     const check = async () => {
@@ -106,7 +131,7 @@ export function useHourRefresh(renderedWall: string, paused = false) {
       if (times >= ASKS_PER_HOUR || (times > 0 && Date.now() - last.atMs < ASK_AGAIN_MS)) return;
       asking = true;
       try {
-        await fetch("/icon.svg", { method: "HEAD", cache: "no-store" });
+        await askServer();
         if (!live || unsaved()) return;
         asked.current = { hour: now, times: times + 1, atMs: Date.now() };
         router.refresh();

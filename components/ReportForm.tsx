@@ -179,6 +179,7 @@ export function ReportForm({
       </p>
       <form
         ref={formRef}
+        data-unsaved={settled != null}
         action={formAction}
         // React empties a form after its action, a failed one too. Sent by hand, it keeps the answers for another try.
         onSubmit={(event) => {
