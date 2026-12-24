@@ -928,6 +928,11 @@ function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps:
   const end = path.length - 1;
   // Where a path cell puts the boat: the ends are where they are, not at their cells' centres.
   const at = (index: number) => (index === 0 ? start : index === end ? goal : cellLatLon(grid, path[index]));
+  const landM = (a: [number, number], b: [number, number]) => {
+    const point = { lat: a[0], lon: a[1] };
+    const km = distanceKm(point, { lat: b[0], lon: b[1] });
+    return landShare(point, b, ringsWithin(grid, point, km, islands), SHORE_STEP_M) * km * 1000;
+  };
   const points: [number, number][] = [start];
   const pull = (first: number, last: number) => {
     const kept = pullStraight(grid, path.slice(first, last + 1)).map((cell) => cellLatLon(grid, cell));
@@ -950,13 +955,19 @@ function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps:
       if (index < 0 || index > end) return foot;
       const beside = footOnLine(line, at(index));
       const saves = (beside.along - foot.along) * way * side > 0 && (off.along - beside.along) * way >= 0 && (beside.along - onto.along) * way >= 0;
-      const [lat, lon] = at(index);
-      return saves && landShare({ lat, lon }, beside.point, ringsWithin(grid, { lat, lon }, distanceKm({ lat, lon }, { lat: beside.point[0], lon: beside.point[1] }), islands), SHORE_STEP_M) === 0 ? beside : foot;
+      return saves && landM(at(index), beside.point) === 0 ? beside : foot;
     };
     const joined = across(first - 1, onto, 1);
     const left = across(last + 1, off, -1);
     // Two short cuts that pass each other leave nothing of the line: the cells' own stretch of it stands then.
-    points.push(...((left.along - joined.along) * way >= 0 ? lineBetween(line, joined, left) : lineBetween(line, onto, off)));
+    const stretch = (left.along - joined.along) * way >= 0 ? lineBetween(line, joined, left) : lineBetween(line, onto, off);
+    // From the cell beside the cut to the line by the cut's own cell, as the path goes, where straight to it clips land.
+    const corner = (index: number, cutIndex: number, foot: [number, number]) => {
+      if (index < 0 || index > end) return [];
+      const straight = landM(at(index), foot);
+      return straight > 0 && landM(at(index), at(cutIndex)) + landM(at(cutIndex), foot) < straight ? [at(cutIndex)] : [];
+    };
+    points.push(...corner(first - 1, first, stretch[0]), ...stretch, ...corner(last + 1, last, stretch[stretch.length - 1]));
     open = last + 1;
     first = last;
   }
