@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { changeAbout } from "@/lib/account-actions";
+import { answered } from "@/lib/action-call";
 import { ABOUT_MAX } from "@/lib/accounts";
 
 /** The diver's "About me", shown on their public page (opened from the scoreboard). */
@@ -18,7 +19,7 @@ export function AboutForm({ about, userId }: { about: string; userId: string }) 
     event.preventDefault();
     setMessage(null);
     startTransition(async () => {
-      const result = await changeAbout(text);
+      const result = await answered(changeAbout(text));
       if (!result.ok) {
         setMessage({ text: result.error ?? "Could not save About me.", error: true });
         return;

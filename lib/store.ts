@@ -364,6 +364,7 @@ export async function addSitePhotoRecord(siteId: string, photo: SitePhoto, max: 
     // Checked again here: the adder may have deleted their account since the action read the store.
     if (site.addedBy !== photo.addedBy) return false;
     const photos = site.photos ?? [];
+    if (photos.some((item) => item.id === photo.id)) return true;
     if (photos.length >= max) return false;
     site.photos = [...photos, photo];
     return true;
@@ -435,6 +436,7 @@ export async function addReviewPhotoRecord(
     const rating = liveRating(store, siteId, userId);
     if (!rating) return "not-rated";
     const photos = rating.photos ?? [];
+    if (photos.some((item) => item.id === photo.id)) return null;
     if (photos.length >= max) return "full";
     // Counted from the diver's upload log, not the photos still kept, so deleting a photo or the whole rating and
     // adding again never lifts the limit.

@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { whoAmI } from "@/lib/account-actions";
+import { callError } from "@/lib/action-call";
 import { submitSite } from "@/lib/actions";
 import { DIVER_SITE_TYPES, HOW_TO_DIVE_MAX, MAX_DIVE_DEPTH_M } from "@/lib/site-details";
 import { MAX_PHOTOS_PER_SITE } from "@/lib/site-photos-limits";
@@ -70,7 +71,10 @@ export function AddSiteForm({
         diveMaxM: max.trim() || undefined,
         howToDive: howToDive.trim() || undefined,
         rating: rating ?? undefined,
-      }).catch(() => ({ ok: false as const, error: "Could not add that site." }));
+      }).catch((caught) => ({
+        ok: false as const,
+        error: callError(caught, "Could not add that site. Check your connection and try again."),
+      }));
       if (!result.ok) {
         setProgress(null);
         setError(result.error);
@@ -80,7 +84,7 @@ export function AddSiteForm({
         ? await uploadPhotos(result.site.id, photos, (done) =>
             setProgress(`Sending photo ${done + 1} of ${photos.length}…`),
           )
-        : { saved: 0, error: null };
+        : { saved: 0, unsent: [], error: null };
       setProgress(null);
       if (sent.saved < photos.length) {
         const missing = photos.length - sent.saved;

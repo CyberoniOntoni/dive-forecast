@@ -405,7 +405,8 @@ from `getBoatRoute` (`lib/boat-route.ts`, `lib/route-current-data.ts`). Satellit
 
 - `points` are `[lat, lon]` from the boat to the destination; with `routed: false` no way through the known water was
   found and they are the straight line. `gaps` are the outline gaps the route goes through, in order; `shallow` is a
-  reef-flat sill (check the depth).
+  reef-flat sill (check the depth). `crossesReef` is true when the map shows no clear way, so the route crosses lagoon
+  reef or shallows where there is least of them: show a warning.
 - `current` is null when it could not be read; the route still stands. `samples` has one entry every `stepKm` along
   the route from its start: an index into `sources`, or `-1` where no forecast covers it (inside a lagoon away from
   sites). A source is a site's forecast near the route (`siteId` set; its arrow heading at a typical speed for its band,

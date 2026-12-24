@@ -16,6 +16,7 @@ import {
   STOP_NOTE_MAX,
   type PickerSite,
 } from "@/lib/dive-plan";
+import { callError } from "@/lib/action-call";
 import { deletePlan, savePlan } from "@/lib/plan-actions";
 import { moveStopKeepingTimes } from "@/lib/plan-legs";
 import { matchesSearch } from "@/lib/site-search";
@@ -120,8 +121,8 @@ export function PlanEditor({
       }
       router.push(`/plans/${result.id}`);
       router.refresh();
-    } catch {
-      setError("Could not save the plan. Check your connection and try again.");
+    } catch (caught) {
+      setError(callError(caught, "Could not save the plan. Check your connection and try again."));
     } finally {
       setSaving(false);
     }
@@ -138,8 +139,8 @@ export function PlanEditor({
       }
       router.push("/plans");
       router.refresh();
-    } catch {
-      setError("Could not delete the plan.");
+    } catch (caught) {
+      setError(callError(caught, "Could not delete the plan. Check your connection and try again."));
     } finally {
       setSaving(false);
     }

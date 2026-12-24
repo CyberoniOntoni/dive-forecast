@@ -933,6 +933,7 @@ export type ApiBoatRoute = {
   lengthKm: number;
   directKm: number;
   routed: boolean;
+  crossesReef: boolean;
   gaps: { lat: number; lon: number; widthM: number; shallow: boolean }[];
   current: {
     stepKm: number;
@@ -953,6 +954,7 @@ export function apiBoatRoute(trip: BoatTrip): ApiBoatRoute {
     lengthKm: roundTo(trip.lengthKm, 3),
     directKm: roundTo(trip.directKm, 3),
     routed: trip.routed,
+    crossesReef: trip.crossesReef,
     gaps: trip.gaps.map((gap) => ({
       lat: roundCoord(gap.lat),
       lon: roundCoord(gap.lon),

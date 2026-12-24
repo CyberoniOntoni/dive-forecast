@@ -5,12 +5,14 @@ import Link from "next/link";
 import { TideLine } from "./TideLine";
 import { useRouter } from "next/navigation";
 import { completeSignIn, requestSignIn } from "@/lib/account-actions";
+import { answered } from "@/lib/action-call";
 import { LOGIN_CODE_TTL_MS, NICKNAME_MAX } from "@/lib/accounts";
 
 const FIELD =
   "field w-full min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming";
 const PRIMARY =
   "button-primary w-full";
+const OFFLINE = "Could not reach 50Bar. Check your connection and try again.";
 
 /**
  * Two steps, no password: an email gets a six-digit code, the code signs in. A new address picks its nickname on the
@@ -41,7 +43,7 @@ export function SignInForm({
     event?.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await requestSignIn(email, next);
+      const result = await answered(requestSignIn(email, next), OFFLINE);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -57,13 +59,16 @@ export function SignInForm({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await completeSignIn({ email, code, nickname: askNickname ? nickname : undefined, acceptTerms: agreed });
+      const result = await answered(
+        completeSignIn({ email, code, nickname: askNickname ? nickname : undefined, acceptTerms: agreed }),
+        OFFLINE,
+      );
       if (result.ok) {
         router.replace(next);
         router.refresh();
         return;
       }
-      if (result.needsNickname && !askNickname) {
+      if ("needsNickname" in result && result.needsNickname && !askNickname) {
         // Opened from the email link: the address is new, so it still needs a nickname.
         setAskNickname(true);
         return;

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
@@ -106,7 +107,11 @@ class OfflineAreasTest {
     val imagery = FakeImagery()
     val offline = areas(imagery)
     offline.save("north-male")
-    withTimeout(10_000) { offline.areas.first { it.isNotEmpty() } }
+    withTimeout(10_000) {
+      offline.areas.first { it.isNotEmpty() }
+      // The list shows the atoll a moment before its save has ended, and a save asked in that moment is ignored.
+      scope.coroutineContext.job.children.forEach { it.join() }
+    }
     imagery.fail = true
     offline.save("north-male")
     withTimeout(10_000) {
