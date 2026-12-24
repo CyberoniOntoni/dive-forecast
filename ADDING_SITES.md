@@ -117,7 +117,7 @@ npm run build
 
 `lib/rim.test.ts` fails if any seeded site's inward bearing, taken one kilometre along, is not inside its atoll outline. If a new pin sits on a thin or coarse part of the outline and no heading stays inside, add its id to `THIN_OUTLINE_SITES` in that test with a reason, and only after looking at the imagery.
 
-If the site has reports in `data/benchmark-reports.json`, its seaward sample point needs a fixture in `data/benchmark-marine-cache/`, or the benchmark falls back to the atoll's ocean-point cache, which may not cover the report times, and skips them. Run `npm run benchmark` and check the report count. A moved bearing moves the point.
+If the site has reports in `data/benchmark-reports.json`, its seaward sample point needs a fixture in `data/benchmark-marine-cache/`, or the benchmark falls back to the atoll's ocean-point cache, which may not cover the report times, and skips them. Run `npm run benchmark` and check the report count, and write it in `BENCHMARK_SCORED_REPORTS` (`scripts/replay.ts`), so losing those reports later fails the replay. A moved bearing moves the point.
 
 ## 7. Commit
 

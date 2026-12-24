@@ -25,10 +25,15 @@ describe("benchmark replay runner", () => {
     expect(all.metrics.totalReports).toBe(40);
     expect(all.problems).toEqual([]);
     expect(all.metrics.flowReports).toBe(35);
+    // Every scored site is listed with all its reports, or losing one would pass.
+    const scored = all.siteResults.filter((site) => site.evaluatedReports > 0);
+    expect(Object.fromEntries(scored.map((site) => [site.siteId, site.evaluatedReports]))).toEqual(BENCHMARK_SCORED_REPORTS);
 
     const one = runBenchmarkSuite(parseCliArgs(["--benchmark", "--site", "miyaru-kandu"]));
     expect(one.siteResults.map((site) => site.siteId)).toEqual(["miyaru-kandu"]);
     expect(one.metrics.totalReports).toBe(9);
+    // The benchmark's limits, such as the other sites' reports, are not for one site.
+    expect(one.problems).toEqual([]);
   });
 
   type FixtureReport = { siteId: string; direction: string };
