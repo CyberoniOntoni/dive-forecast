@@ -18,8 +18,9 @@ export type RouteGap = LatLon & {
   /** Where the gap meets its outline, when its middle lies off it (a hand-traced cut). Opened as well as the middle. */
   rim?: LatLon;
   /**
-   * The middle of a narrow cut, from the open sea to the lagoon, traced on imagery that shows it clear all the way. Its
-   * cells are water whatever the reef and island shapes say, and the route follows it to the metre.
+   * The middle of a narrow cut, from the open sea to the lagoon, traced on imagery that shows it clear all the way. A
+   * boat goes along it whatever the reef and island shapes say, and the route is drawn on the line itself. Joining or
+   * leaving it part way still costs the reef mapped there.
    */
   line?: readonly (readonly [number, number])[];
 };
@@ -195,11 +196,10 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   const onReef = cells.slice(1).map((cell, index) => reefOnStep(grid, cells[index], cell));
   const sum = (steps: number[]) => steps.reduce((total, step) => total + step, 0) * grid.cellKm * 1000;
   // The reef an end sits on: from it to the first clear cell.
-  const left = cells.findIndex((cell) => grid.reef[cell] < ON_REEF_SHARE);
-  const back = cells.findLastIndex((cell) => grid.reef[cell] < ON_REEF_SHARE);
-  const points = routePoints(grid, cells, shapes.gaps);
-  points[0] = [from.lat, from.lon];
-  points[points.length - 1] = [to.lat, to.lon];
+  const clear = (cell: number) => grid.cutOf.has(cell) || grid.reef[cell] < ON_REEF_SHARE;
+  const left = cells.findIndex(clear);
+  const back = cells.findLastIndex(clear);
+  const points = routePoints(grid, cells, from, to, shapes.gaps);
   return {
     points,
     gaps: gapsOnPath(grid, cells, shapes.gaps),
@@ -211,10 +211,17 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
 
 /**
  * Reef crossed on a step to a neighbouring cell, in cells. A diagonal step also counts the two cells it squeezes between,
- * or a thin reef lying diagonally to the grid would cost a fraction of its thickness.
+ * or a thin reef lying diagonally to the grid would cost a fraction of its thickness. Along a traced cut there is none;
+ * a step out of one counts the reef of the cut's cell too, as the boat crosses that to get off the line.
  */
 function reefOnStep(grid: Grid, from: number, to: number): number {
-  const { width, reef } = grid;
+  const { width, reef, cutOf } = grid;
+  const cut = cutOf.get(from);
+  if (cut && cut === cutOf.get(to)) return 0;
+  return (cut ? reef[from] : 0) + reefBeside(width, reef, from, to);
+}
+
+function reefBeside(width: number, reef: Float32Array, from: number, to: number): number {
   const dx = (to % width) - (from % width);
   const dy = Math.floor(to / width) - Math.floor(from / width);
   if (dx === 0 || dy === 0) return reef[to];
@@ -280,7 +287,7 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     if (gap.shallow) return;
     openGap(grid, gap, gap.widthM, index);
     if (gap.rim) openGap(grid, gap.rim, gap.widthM, index);
-    if (gap.line) openCut(grid, gap.line, index);
+    if (gap.line) openCut(grid, gap.line, gap.widthM, index, [from, to], shapes.blockers, islands);
   });
   addMargins(grid);
   const nearEnd = new Set<number>();
@@ -472,16 +479,39 @@ function openGap(grid: Grid, at: LatLon, widthM: number, index: number) {
   });
 }
 
-/** Clears every cell a cut's traced line runs through: the outline, and the reef, shoal or land drawn over the cut. */
-function openCut(grid: Grid, line: NonNullable<RouteGap["line"]>, index: number) {
+/**
+ * Opens every cell a cut's traced line runs through: the outline, and the shoal or land drawn over the cut. The reef in
+ * them stays, for joining or leaving the line there. A cell holding an end with land between it and the line stays as
+ * the map has it, or that end would count as in the cut; an end in the cut is, though the line may miss its cell.
+ */
+function openCut(
+  grid: Grid,
+  line: NonNullable<RouteGap["line"]>,
+  widthM: number,
+  index: number,
+  ends: readonly LatLon[],
+  blockers: RouteShapes["blockers"],
+  islands: readonly RimRing[],
+) {
+  const cells = new Set<number>();
   for (let at = 0; at + 1 < line.length; at += 1) {
-    forCellsOnLine(grid, toCellXY(grid, ...line[at]), toCellXY(grid, ...line[at + 1]), (cell) => {
-      if (grid.flags[cell] & RIM) grid.gapOf[cell] = index + 1;
-      grid.way[cell] |= grid.flags[cell] & LAND ? CUT_WAY | WAY_LAND : CUT_WAY;
-      grid.flags[cell] = 0;
-      grid.reef[cell] = 0;
-      grid.cutOf.set(cell, index + 1);
-    });
+    forCellsOnLine(grid, toCellXY(grid, ...line[at]), toCellXY(grid, ...line[at + 1]), (cell) => cells.add(cell));
+  }
+  for (const end of ends) {
+    const cell = cellAt(grid, end);
+    const foot = footOnLine(line, [end.lat, end.lon]).point;
+    const inCut = distanceKm(end, { lat: foot[0], lon: foot[1] }) * 1000 <= widthM / 2;
+    if (!inCut && !cells.has(cell)) continue;
+    if (landShare(end, foot, ringsWithin(grid, end, 3 * grid.cellKm, islands), SHORE_STEP_M) > 0) cells.delete(cell);
+    else cells.add(cell);
+  }
+  openShoals(grid, blockers, (cell) => cells.has(cell));
+  for (const cell of cells) {
+    if (grid.flags[cell] & RIM) grid.gapOf[cell] = index + 1;
+    grid.way[cell] |= grid.flags[cell] & LAND ? CUT_WAY | WAY_LAND : CUT_WAY;
+    grid.flags[cell] = 0;
+    grid.extra[cell] = 0;
+    grid.cutOf.set(cell, index + 1);
   }
 }
 
@@ -845,44 +875,68 @@ function pullStraight(grid: Grid, path: number[]): number[] {
   return kept;
 }
 
-/** The path as points: pulled straight, but along the traced line itself through a cut, which is narrower than a cell. */
-function routePoints(grid: Grid, path: number[], gaps: readonly RouteGap[]): [number, number][] {
-  const points: [number, number][] = [cellLatLon(grid, path[0])];
-  const pull = (from: number, to: number) =>
-    points.push(...pullStraight(grid, path.slice(from, to + 1)).slice(1).map((cell) => cellLatLon(grid, cell)));
-  let done = 0;
-  for (let first = 0; first < path.length; first += 1) {
+/**
+ * The path as points, from one end to the other: pulled straight, but along the traced line itself through a cut, which
+ * is narrower than a cell. From where the path first meets a cut to where it last leaves it, the line stands for it.
+ */
+function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps: readonly RouteGap[]): [number, number][] {
+  const start: [number, number] = [from.lat, from.lon];
+  const goal: [number, number] = [to.lat, to.lon];
+  const end = path.length - 1;
+  // Where a path cell puts the boat: the ends are where they are, not at their cells' centres.
+  const at = (index: number) => (index === 0 ? start : index === end ? goal : cellLatLon(grid, path[index]));
+  const points: [number, number][] = [start];
+  const pull = (first: number, last: number) => {
+    const kept = pullStraight(grid, path.slice(first, last + 1)).map((cell) => cellLatLon(grid, cell));
+    points.push(...kept.slice(first === 0 ? 1 : 0, last === end ? -1 : undefined));
+  };
+  let open = 0;
+  for (let first = 0; first <= end; first += 1) {
     const cut = grid.cutOf.get(path[first]);
-    if (!cut) continue;
-    let last = first;
-    while (grid.cutOf.get(path[last + 1]) === cut) last += 1;
-    const line = gaps[cut - 1].line;
-    if (line && last - first + 1 >= CUT_RUN_CELLS) {
-      if (first > done) {
-        pull(done, first);
-        points.pop();
-      }
-      points.push(...lineBetween(line, cellLatLon(grid, path[first]), cellLatLon(grid, path[last])));
-      done = last;
-    }
+    const line = cut && gaps[cut - 1].line;
+    if (!line) continue;
+    const last = path.findLastIndex((cell) => grid.cutOf.get(cell) === cut);
+    if (last - first + 1 < CUT_RUN_CELLS) continue;
+    if (first > open) pull(open, first - 1);
+    const onto = footOnLine(line, at(first));
+    const off = footOnLine(line, at(last));
+    const way = Math.sign(off.along - onto.along);
+    // Straight across from the cell beside the cut, where that saves going back along the line to its first cell.
+    const across = (index: number, foot: LineFoot, side: number) => {
+      if (index < 0 || index > end) return foot;
+      const beside = footOnLine(line, at(index));
+      const saves = (beside.along - foot.along) * way * side > 0 && (off.along - beside.along) * way >= 0 && (beside.along - onto.along) * way >= 0;
+      return saves && !(grid.way[cellAt(grid, { lat: beside.point[0], lon: beside.point[1] })] & WAY_LAND) ? beside : foot;
+    };
+    const joined = across(first - 1, onto, 1);
+    const left = across(last + 1, off, -1);
+    // Two short cuts that pass each other leave nothing of the line: the cells' own stretch of it stands then.
+    points.push(...((left.along - joined.along) * way >= 0 ? lineBetween(line, joined, left) : lineBetween(line, onto, off)));
+    open = last + 1;
     first = last;
   }
-  if (done < path.length - 1) pull(done, path.length - 1);
-  else points.push(cellLatLon(grid, path[done]));
-  return points;
+  if (open <= end) pull(open, end);
+  points.push(goal);
+  // An end on the line is its own foot on it.
+  return points.filter((point, index) => index === 0 || index === points.length - 1 || !samePoint(point, points[index - 1]) && !samePoint(point, goal));
 }
 
-/** The stretch of a line between its points nearest `from` and `to`, in that direction. */
-function lineBetween(line: NonNullable<RouteGap["line"]>, from: [number, number], to: [number, number]): [number, number][] {
-  const [a, b] = [from, to].map((point) => footOnLine(line, point));
+/** Within about a metre. */
+const samePoint = (a: readonly [number, number], b: readonly [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-5;
+
+/** A point on a line, and how far along it lies: the segment's index plus the share of it. */
+type LineFoot = { along: number; point: [number, number] };
+
+/** The stretch of a line from one point on it to another, in that direction. */
+function lineBetween(line: NonNullable<RouteGap["line"]>, a: LineFoot, b: LineFoot): [number, number][] {
   const forward = a.along <= b.along;
   const [low, high] = forward ? [a, b] : [b, a];
   const middle = line.filter((_, index) => index > low.along && index < high.along).map(([lat, lon]): [number, number] => [lat, lon]);
   return [a.point, ...(forward ? middle : middle.reverse()), b.point];
 }
 
-/** The point of a line nearest `point`, and how far along it lies: the segment's index plus the share of it. */
-function footOnLine(line: NonNullable<RouteGap["line"]>, [lat, lon]: [number, number]): { along: number; point: [number, number] } {
+/** The point of a line nearest `point`. */
+function footOnLine(line: NonNullable<RouteGap["line"]>, [lat, lon]: [number, number]): LineFoot {
   const scale = Math.cos((lat * Math.PI) / 180);
   let best = { km: Infinity, along: 0, point: [line[0][0], line[0][1]] as [number, number] };
   for (let index = 0; index + 1 < line.length; index += 1) {

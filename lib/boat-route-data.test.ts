@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { decodeRing } from "./atlas-overlays";
 import { planLeg } from "./boat-route-data";
+import { distanceKm } from "./geometry";
+import { readIslands } from "./islands";
 import { readOpenings } from "./openings";
 import { pointInRing, ringBox } from "./rim";
 import { readRouteReefs } from "./rim-reefs";
@@ -52,5 +54,35 @@ describe("boat route on the real reefs", () => {
         expect(route.lengthKm).toBeLessThan(route.directKm * 1.4);
       }
     }
+  });
+
+  it("joins and leaves a traced cut without turning back, crossing land or cutting its corners", () => {
+    const sites = readCatalog().sites;
+    const at = (lat: number, lon: number) => ({ lat, lon });
+    const onLand = (lat: number, lon: number) => readIslands().some(({ ring }) => pointInRing(lat, lon, ring));
+
+    // Afloat in the Hulhumeedhoo cut, 32 m past the middle of the line's nearest cell.
+    const inside = planLeg(at(-0.58575, 73.21745), at(-0.5862, 73.21651), sites);
+    expect(inside.lengthKm).toBeLessThan(inside.directKm + 0.02);
+
+    // Beside the same cut, a strip of land between.
+    const beside = planLeg(at(-0.5817, 73.22008), at(-0.5862, 73.21651), sites);
+    const [first, second] = beside.points;
+    for (let step = 0; step <= 40; step += 1) {
+      expect(onLand(first[0] + ((second[0] - first[0]) * step) / 40, first[1] + ((second[1] - first[1]) * step) / 40)).toBe(false);
+    }
+
+    // Goidhoo's harbour cut: the grid's way leaves the line and comes back, the boat's must not.
+    const goidhoo = planLeg(at(4.87881, 72.99468), at(4.88342, 72.99626), sites);
+    const middle = goidhoo.points.filter(([lat]) => lat > 4.8797 && lat < 4.8833);
+    expect(middle.length).toBeGreaterThan(0);
+    for (const [, lon] of middle) expect(Math.abs(lon - 72.9961)).toBeLessThan(0.0001);
+
+    // Lhaviyani: from the north, the line is met at its sea end, not over the reef beside it.
+    const lhaviyani = planLeg(at(5.40337, 73.66532), at(5.35262, 73.65249), sites);
+    const line = readOpenings().find(({ line: points }) => points && points[0][0] > 5.3 && points[0][0] < 5.4)!.line!;
+    const joined = lhaviyani.points.findIndex(([lat, lon]) => distanceKm(at(lat, lon), at(line[1][0], line[1][1])) < 0.005);
+    expect(joined).toBeGreaterThan(0);
+    expect(lhaviyani.points[joined - 1][1]).toBeGreaterThan(73.6597);
   });
 });
