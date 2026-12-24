@@ -176,8 +176,8 @@ type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number;
 function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number, last: boolean): PathFound | null {
   const grid = buildGrid(from, to, shapes, padKm);
   const islands = shapes.islands ?? [];
-  const start = berthOf(grid, from, to, shapes.gaps, islands);
-  const goal = berthOf(grid, to, from, shapes.gaps, islands);
+  let start = berthOf(grid, from, to, shapes.gaps, islands);
+  let goal = berthOf(grid, to, from, shapes.gaps, islands);
   let found = findPath(grid, start, goal);
   if (!found && last) {
     openWayAcross(grid, from, FROM_WAY, to, islands);
@@ -194,6 +194,11 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
       openWayAcross(grid, from, FROM_WAY, to, islands, HARBOUR_REACH_M);
       openWayAcross(grid, to, TO_WAY, from, islands, HARBOUR_REACH_M);
       found = findPath(grid, start, goal);
+    }    // The water beside a cut that an end was given does not join the other end: from the end itself then, by the cut.
+    for (const [a, b] of [[from, goal], [start, to], [from, to]]) {
+      if (found || (a === start && b === goal)) continue;
+      found = findPath(grid, a, b);
+      if (found) [start, goal] = [a, b];
     }
   }
   if (!found) return null;
@@ -204,7 +209,7 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   const clear = (cell: number) => grid.cutOf.has(cell) || grid.reef[cell] < ON_REEF_SHARE;
   const left = cells.findIndex(clear);
   const back = cells.findLastIndex(clear);
-  const points = routePoints(grid, cells, start, goal, shapes.gaps);
+  const points = routePoints(grid, cells, start, goal, shapes.gaps, islands);
   if (start !== from) points.unshift([from.lat, from.lon]);
   if (goal !== to) points.push([to.lat, to.lon]);
   return {
@@ -911,7 +916,7 @@ function pullStraight(grid: Grid, path: number[]): number[] {
  * The path as points, from one end to the other: pulled straight, but along the traced line itself through a cut, which
  * is narrower than a cell. From where the path first meets a cut to where it last leaves it, the line stands for it.
  */
-function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps: readonly RouteGap[]): [number, number][] {
+function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps: readonly RouteGap[], islands: readonly RimRing[]): [number, number][] {
   const start: [number, number] = [from.lat, from.lon];
   const goal: [number, number] = [to.lat, to.lon];
   const end = path.length - 1;
@@ -928,7 +933,8 @@ function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps:
     const line = cut && gaps[cut - 1].line;
     if (!line) continue;
     const last = path.findLastIndex((cell) => grid.cutOf.get(cell) === cut);
-    if (last - first + 1 < CUT_RUN_CELLS) continue;
+    // Over land the line alone keeps to the water, so there it is followed however short the way along it.
+    if (last - first + 1 < CUT_RUN_CELLS && !path.slice(first, last + 1).some((cell) => grid.way[cell] & WAY_LAND)) continue;
     if (first > open) pull(open, first - 1);
     const onto = footOnLine(line, at(first));
     const off = footOnLine(line, at(last));
@@ -938,7 +944,8 @@ function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps:
       if (index < 0 || index > end) return foot;
       const beside = footOnLine(line, at(index));
       const saves = (beside.along - foot.along) * way * side > 0 && (off.along - beside.along) * way >= 0 && (beside.along - onto.along) * way >= 0;
-      return saves && !(grid.way[cellAt(grid, { lat: beside.point[0], lon: beside.point[1] })] & WAY_LAND) ? beside : foot;
+      const [lat, lon] = at(index);
+      return saves && landShare({ lat, lon }, beside.point, ringsWithin(grid, { lat, lon }, distanceKm({ lat, lon }, { lat: beside.point[0], lon: beside.point[1] }), islands), SHORE_STEP_M) === 0 ? beside : foot;
     };
     const joined = across(first - 1, onto, 1);
     const left = across(last + 1, off, -1);

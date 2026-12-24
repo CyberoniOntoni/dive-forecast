@@ -85,6 +85,21 @@ describe("boat route on the real reefs", () => {
     expect(middle.length).toBeGreaterThan(0);
     for (const [, lon] of middle) expect(Math.abs(lon - 72.9961)).toBeLessThan(0.0001);
 
+    // Short trips there, and one that leaves the Hithadhoo cut past a corner of the island: over no land.
+    for (const [from, to] of [
+      [at(4.8791, 72.99474), at(4.87903, 72.99385)],
+      [at(4.87913, 72.99414), at(4.87896, 72.99473)],
+      [at(-0.59992, 73.10298), at(-0.60288, 73.09928)],
+    ]) {
+      const { points } = planLeg(from, to, sites);
+      for (let leg = 1; leg < points.length; leg += 1) {
+        const [a, b] = [points[leg - 1], points[leg]];
+        for (let step = 0; step <= 40; step += 1) {
+          expect(onLand(a[0] + ((b[0] - a[0]) * step) / 40, a[1] + ((b[1] - a[1]) * step) / 40)).toBe(false);
+        }
+      }
+    }
+
     // Lhaviyani: from the north, the line is met at its sea end, not over the reef beside it.
     const lhaviyani = planLeg(at(5.40337, 73.66532), at(5.35262, 73.65249), sites);
     const line = readOpenings().find(({ line: points }) => points && points[0][0] > 5.3 && points[0][0] < 5.4)!.line!;
