@@ -132,6 +132,8 @@ const WAY_LAND = 4;
 const CUT_WAY = 8;
 /** A path along a cut's line for at least this many cells runs through the cut; fewer only touch its end. */
 const CUT_RUN_CELLS = 3;
+/** How far, in cells, an end shut off from a cut's line by land looks for water of its own. */
+const BERTH_CELLS = 3;
 
 /**
  * False for a step off an end's opened way, or a traced cut, out of a cell that holds land: with a narrow island or a harbour wall wholly
@@ -173,22 +175,25 @@ type PathFound = { points: [number, number][]; gaps: RouteGap[]; costKm: number;
  */
 function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number, last: boolean): PathFound | null {
   const grid = buildGrid(from, to, shapes, padKm);
-  let found = findPath(grid, from, to);
+  const islands = shapes.islands ?? [];
+  const start = berthOf(grid, from, to, shapes.gaps, islands);
+  const goal = berthOf(grid, to, from, shapes.gaps, islands);
+  let found = findPath(grid, start, goal);
   if (!found && last) {
-    openWayAcross(grid, from, FROM_WAY, to, shapes.islands ?? []);
-    openWayAcross(grid, to, TO_WAY, from, shapes.islands ?? []);
-    found = findPath(grid, from, to);
+    openWayAcross(grid, from, FROM_WAY, to, islands);
+    openWayAcross(grid, to, TO_WAY, from, islands);
+    found = findPath(grid, start, goal);
     // Every lagoon has a way out, so the map has closed it: a mouth narrower than a cell, or reef drawn across it.
     if (!found) {
       openShoals(grid, shapes.blockers, () => true);
-      openWaysOut(grid, from, to, shapes.islands ?? []);
-      found = findPath(grid, from, to);
+      openWaysOut(grid, from, to, islands);
+      found = findPath(grid, start, goal);
     }
     // A long harbour, whose mouth the grid closes far from the boat.
     if (!found) {
-      openWayAcross(grid, from, FROM_WAY, to, shapes.islands ?? [], HARBOUR_REACH_M);
-      openWayAcross(grid, to, TO_WAY, from, shapes.islands ?? [], HARBOUR_REACH_M);
-      found = findPath(grid, from, to);
+      openWayAcross(grid, from, FROM_WAY, to, islands, HARBOUR_REACH_M);
+      openWayAcross(grid, to, TO_WAY, from, islands, HARBOUR_REACH_M);
+      found = findPath(grid, start, goal);
     }
   }
   if (!found) return null;
@@ -199,7 +204,9 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   const clear = (cell: number) => grid.cutOf.has(cell) || grid.reef[cell] < ON_REEF_SHARE;
   const left = cells.findIndex(clear);
   const back = cells.findLastIndex(clear);
-  const points = routePoints(grid, cells, from, to, shapes.gaps);
+  const points = routePoints(grid, cells, start, goal, shapes.gaps);
+  if (start !== from) points.unshift([from.lat, from.lon]);
+  if (goal !== to) points.push([to.lat, to.lon]);
   return {
     points,
     gaps: gapsOnPath(grid, cells, shapes.gaps),
@@ -481,8 +488,8 @@ function openGap(grid: Grid, at: LatLon, widthM: number, index: number) {
 
 /**
  * Opens every cell a cut's traced line runs through: the outline, and the shoal or land drawn over the cut. The reef in
- * them stays, for joining or leaving the line there. A cell holding an end with land between it and the line stays as
- * the map has it, or that end would count as in the cut; an end in the cut is, though the line may miss its cell.
+ * them stays, for joining or leaving the line there. The cell of an end in the cut is opened with them, though the line
+ * may miss it.
  */
 function openCut(
   grid: Grid,
@@ -498,12 +505,9 @@ function openCut(
     forCellsOnLine(grid, toCellXY(grid, ...line[at]), toCellXY(grid, ...line[at + 1]), (cell) => cells.add(cell));
   }
   for (const end of ends) {
-    const cell = cellAt(grid, end);
     const foot = footOnLine(line, [end.lat, end.lon]).point;
-    const inCut = distanceKm(end, { lat: foot[0], lon: foot[1] }) * 1000 <= widthM / 2;
-    if (!inCut && !cells.has(cell)) continue;
-    if (landShare(end, foot, ringsWithin(grid, end, 3 * grid.cellKm, islands), SHORE_STEP_M) > 0) cells.delete(cell);
-    else cells.add(cell);
+    if (distanceKm(end, { lat: foot[0], lon: foot[1] }) * 1000 > widthM / 2) continue;
+    if (landToLine(grid, end, line, islands) === 0) cells.add(cellAt(grid, end));
   }
   openShoals(grid, blockers, (cell) => cells.has(cell));
   for (const cell of cells) {
@@ -513,6 +517,34 @@ function openCut(
     grid.extra[cell] = 0;
     grid.cutOf.set(cell, index + 1);
   }
+}
+
+/** The share of the way from an end straight to a cut's line that is land. */
+function landToLine(grid: Grid, end: LatLon, line: NonNullable<RouteGap["line"]>, islands: readonly RimRing[]): number {
+  return landShare(end, footOnLine(line, [end.lat, end.lon]).point, ringsWithin(grid, end, 3 * grid.cellKm, islands), SHORE_STEP_M);
+}
+
+/**
+ * Where the search starts or stops for an end. The end itself, but for one in a cut's cell with land between it and the
+ * line: then the nearest water it has clear, or it would cross that land to the cut. With no such water leading anywhere,
+ * the cut is its way out and the end stands, the land being the strip or quay inside one cell.
+ */
+function berthOf(grid: Grid, end: LatLon, other: LatLon, gaps: readonly RouteGap[], islands: readonly RimRing[]): LatLon {
+  const cut = grid.cutOf.get(cellAt(grid, end));
+  const line = cut && gaps[cut - 1].line;
+  if (!line || landToLine(grid, end, line, islands) === 0) return end;
+  const close = ringsWithin(grid, end, 2 * BERTH_CELLS * grid.cellKm, islands);
+  const known = new Map<number, boolean>();
+  let best: { km: number; at: LatLon } | null = null;
+  forCellsWithin(grid, end, BERTH_CELLS, (cell) => {
+    if (grid.flags[cell] || grid.way[cell] & WAY_LAND) return;
+    const centre = cellLatLon(grid, cell);
+    const at = { lat: centre[0], lon: centre[1] };
+    const km = distanceKm(end, at);
+    if ((best && km >= best.km) || landShare(end, centre, close, SHORE_STEP_M) > 0) return;
+    if (isOpenWater(grid, cell, end, cellAt(grid, other), known)) best = { km, at };
+  });
+  return (best as { km: number; at: LatLon } | null)?.at ?? end;
 }
 
 /** Calls `visit` for each grid cell whose centre lies within `reach` cells of the point. */

@@ -72,6 +72,13 @@ describe("boat route on the real reefs", () => {
       expect(onLand(first[0] + ((second[0] - first[0]) * step) / 40, first[1] + ((second[1] - first[1]) * step) / 40)).toBe(false);
     }
 
+    // Moored where that strip shuts the boat off from the line inside one cell: still through the cut, not round the atoll.
+    for (const [lat, lon] of [[-0.58041, 73.21977], [-0.60229, 73.10059]]) {
+      const end = lon > 73.15 ? at(-0.5862, 73.21651) : at(-0.59994, 73.10384);
+      const moored = planLeg(at(lat, lon), end, sites);
+      expect(moored.lengthKm).toBeLessThan(moored.directKm + 1);
+    }
+
     // Goidhoo's harbour cut: the grid's way leaves the line and comes back, the boat's must not.
     const goidhoo = planLeg(at(4.87881, 72.99468), at(4.88342, 72.99626), sites);
     const middle = goidhoo.points.filter(([lat]) => lat > 4.8797 && lat < 4.8833);
