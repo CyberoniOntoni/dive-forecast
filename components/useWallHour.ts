@@ -132,11 +132,16 @@ export function useHourRefresh(renderedWall: string, paused = false) {
       if (now <= shown) return;
       const last = asked.current;
       const times = last.hour === now ? last.times : 0;
-      if (times >= ASKS_PER_HOUR || (times > 0 && Date.now() - last.atMs < ASK_AGAIN_MS)) return;
+      if (times >= ASKS_PER_HOUR || (last.hour === now && Date.now() - last.atMs < ASK_AGAIN_MS)) return;
       asking = true;
       try {
         await askServer();
         if (!live || unsaved()) return;
+        // A phone a few minutes fast gets here before the server's hour turns: that is not one of its asks.
+        if (nearestHour(new Date(Date.now() + (clockOffsetMs ?? 0) + MALDIVES_TIME.offsetMinutes * 60_000).toISOString()) <= shown) {
+          asked.current = { hour: now, times, atMs: Date.now() };
+          return;
+        }
         asked.current = { hour: now, times: times + 1, atMs: Date.now() };
         router.refresh();
       } catch {

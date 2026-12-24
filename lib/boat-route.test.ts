@@ -119,6 +119,23 @@ describe("planRoute", () => {
     expect(route.points.every(([, lon]) => lon > 73.41)).toBe(true);
   });
 
+  it("goes round an island narrower than a grid cell from a boat right beside it", () => {
+    for (const widthM of [15, 25, 40]) {
+      for (let shift = 0; shift < 60; shift += 5) {
+        const west = 73.41 + shift / 111_000;
+        const east = west + widthM / 111_000;
+        const island = box(4.0, west, 4.03, east);
+        const boat = { lat: 4.015, lon: east + 8 / 111_000 };
+        const out = planRoute(boat, { lat: 4.016, lon: 73.39 }, { ...NONE, islands: [island] });
+        const back = planRoute({ lat: 4.016, lon: 73.39 }, boat, { ...NONE, islands: [island] });
+        for (const route of [out, back]) {
+          expect(route.routed).toBe(true);
+          expect(route.lengthKm).toBeGreaterThan(3);
+        }
+      }
+    }
+  });
+
   it("gives no route to a spot far inland", () => {
     const island = box(4.01, 73.41, 4.03, 73.43);
     const route = planRoute({ lat: 4.02, lon: 73.40 }, { lat: 4.02, lon: 73.42 }, { ...NONE, islands: [island] });

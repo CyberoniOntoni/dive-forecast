@@ -76,6 +76,8 @@ const LAND = 4;
 const LAND_EXIT_COST = 20;
 /** Step at which that way out is checked for land, metres. */
 const LAND_STEP_M = 10;
+/** The same at an end's own shore, where an island may be a few metres wide. */
+const SHORE_STEP_M = 2;
 /** How far that way out is looked for, metres. */
 const WATER_REACH_M = 1000;
 /** An end ashore with no water this near is inland and gets no way out: the free reach, and the shore cells at its edge. */
@@ -98,7 +100,23 @@ type Grid = {
   reef: Float32Array;
   /** 1 + the index in RouteShapes.gaps of the gap that opened this outline cell; 0 elsewhere. */
   gapOf: Int32Array;
+  /** The ways opened over land at the ends: a bit per end on every cell of its way, and WAY_LAND on those that hold land. */
+  way: Uint8Array;
 };
+
+const FROM_WAY = 1;
+const TO_WAY = 2;
+const WAY_LAND = 4;
+
+/**
+ * False for a step off an end's opened way out of a cell that holds land: with a narrow island or a harbour wall wholly
+ * inside the cell, that step would land on the other side of it.
+ */
+function canStep(grid: Grid, from: number, to: number): boolean {
+  const a = grid.way[from];
+  const b = grid.way[to];
+  return !((a | b) & WAY_LAND) || (a & b & (FROM_WAY | TO_WAY)) !== 0;
+}
 
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   let best: PathFound | null = null;
@@ -130,8 +148,8 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   let found = findPath(grid, from, to);
   // Only once the widest search found no way round.
   if (!found && padKm === ATTEMPTS[ATTEMPTS.length - 1].padKm) {
-    openWayAcross(grid, from, to, shapes.islands ?? []);
-    openWayAcross(grid, to, from, shapes.islands ?? []);
+    openWayAcross(grid, from, FROM_WAY, to, shapes.islands ?? []);
+    openWayAcross(grid, to, TO_WAY, from, shapes.islands ?? []);
     found = findPath(grid, from, to);
   }
   if (!found) return null;
@@ -190,6 +208,7 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     extra: new Float32Array(width * height),
     reef: new Float32Array(width * height),
     gapOf: new Int32Array(width * height),
+    way: new Uint8Array(width * height),
   };
   const box: RingBox = { south, north, west, east };
   for (const ring of shapes.blockers) {
@@ -218,8 +237,8 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
   for (const end of [from, to]) forCellsWithin(grid, end, endReach(grid), (cell) => openCell(grid, cell, BLOCK | RIM));
   // The water at each end, so that two ends in one closed lagoon are joined there and not sent out over land.
   const [fromWater, toWater] = [from, to].map((end) => wayToWater(grid, end, islands, () => true));
-  openWayOut(grid, from, fromWater, toWater?.at(-1) ?? null, islands);
-  openWayOut(grid, to, toWater, fromWater?.at(-1) ?? null, islands);
+  openWayOut(grid, from, FROM_WAY, fromWater, toWater?.at(-1) ?? null, islands);
+  openWayOut(grid, to, TO_WAY, toWater, fromWater?.at(-1) ?? null, islands);
   return grid;
 }
 
@@ -427,18 +446,25 @@ function openCell(grid: Grid, cell: number, flags: number) {
  * whose mouth is too narrow for the grid, a pool between a beach and a shoal): to open water, or to `meet`, the water at
  * the other end, else just to the water beside it (`beside`, null for an end with none in reach, which gets no way out).
  */
-function openWayOut(grid: Grid, end: LatLon, beside: number[] | null, meet: number | null, islands: readonly RimRing[]) {
+function openWayOut(
+  grid: Grid,
+  end: LatLon,
+  side: number,
+  beside: number[] | null,
+  meet: number | null,
+  islands: readonly RimRing[],
+) {
   if (!beside || isOpenWater(grid, cellAt(grid, end), end, meet)) return;
   const known = new Map<number, boolean>();
   const way = wayToWater(grid, end, islands, (cell) => isOpenWater(grid, cell, end, meet, known)) ?? beside;
-  for (const cell of way) openCell(grid, cell, LAND);
+  openWay(grid, way, end, side, islands);
 }
 
 /**
  * For an end ashore whose water does not lead to the other end, opens a way to the water that does, while there is little
  * land on it: a strip of island can have long water on both sides. A boat afloat stays on the water it is in.
  */
-function openWayAcross(grid: Grid, end: LatLon, other: LatLon, islands: readonly RimRing[]) {
+function openWayAcross(grid: Grid, end: LatLon, side: number, other: LatLon, islands: readonly RimRing[]) {
   if (!islands.some((ring) => pointInRing(end.lat, end.lon, ring))) return;
   const goal = cellAt(grid, other);
   if (grid.flags[cellAt(grid, end)] || grid.flags[goal]) return;
@@ -447,7 +473,38 @@ function openWayAcross(grid: Grid, end: LatLon, other: LatLon, islands: readonly
   const way = wayToWater(grid, end, islands, (cell) => joined[cell] === 1) ?? [];
   const landCells = way.filter((cell) => grid.flags[cell] & LAND).length;
   if (landCells * grid.cellKm * 1000 > ASHORE_REACH_M) return;
-  for (const cell of way) openCell(grid, cell, LAND);
+  openWay(grid, way, end, side, islands);
+}
+
+/** Opens the land cells of a way from an end, to be entered and left along it only (canStep). */
+function openWay(grid: Grid, way: readonly number[], end: LatLon, side: number, islands: readonly RimRing[]) {
+  for (const cell of way) {
+    grid.way[cell] |= grid.flags[cell] & LAND ? side | WAY_LAND : side;
+    openCell(grid, cell, LAND);
+  }
+  const start = cellAt(grid, end);
+  if (!(grid.way[start] & WAY_LAND)) return;
+  // The end's own cell may also be left to any water beside it that has no land between.
+  const close = ringsWithin(grid, end, 3 * grid.cellKm, islands);
+  for (const [dx, dy] of NEIGHBOURS) {
+    const x = (start % grid.width) + dx;
+    const y = Math.floor(start / grid.width) + dy;
+    if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) continue;
+    const next = y * grid.width + x;
+    if (!grid.flags[next] && landShare(end, cellLatLon(grid, next), close, SHORE_STEP_M) === 0) grid.way[next] |= side;
+  }
+}
+
+/** The share of a straight leg that lies on land, checked every `stepM` metres. */
+function landShare(from: LatLon, [lat, lon]: readonly [number, number], islands: readonly RimRing[], stepM: number): number {
+  const steps = Math.max(1, Math.ceil((distanceKm(from, { lat, lon }) * 1000) / stepM));
+  let land = 0;
+  for (let step = 0; step < steps; step += 1) {
+    const share = (step + 0.5) / steps;
+    const at = [from.lat + (lat - from.lat) * share, from.lon + (lon - from.lon) * share] as const;
+    if (islands.some((ring) => pointInRing(at[0], at[1], ring))) land += 1;
+  }
+  return land / steps;
 }
 
 /** 1 for every clear cell a boat on `from` can get to without crossing anything that blocks. */
@@ -464,7 +521,7 @@ function waterJoinedTo(grid: Grid, from: number): Uint8Array {
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) continue;
       const next = ny * grid.width + nx;
-      if (grid.flags[next] || joined[next]) continue;
+      if (grid.flags[next] || joined[next] || !canStep(grid, cell, next)) continue;
       joined[next] = 1;
       queue.push(next);
     }
@@ -512,14 +569,8 @@ function wayToWater(grid: Grid, end: LatLon, islands: readonly RimRing[], wanted
       if (closed.has(next) || flags[next] & (BLOCK | RIM)) continue;
       const [nextLat, nextLon] = cellLatLon(grid, next);
       const lengthM = distanceKm({ lat, lon }, { lat: nextLat, lon: nextLon }) * 1000;
-      let land = 0;
-      if ((flags[cell] | flags[next]) & LAND) {
-        const steps = Math.max(1, Math.ceil(lengthM / LAND_STEP_M));
-        for (let step = 0; step < steps; step += 1) {
-          const share = (step + 0.5) / steps;
-          if (onLand(lat + (nextLat - lat) * share, lon + (nextLon - lon) * share)) land += 1 / steps;
-        }
-      }
+      const nearLand = (flags[cell] | flags[next]) & LAND || (grid.way[cell] | grid.way[next]) & WAY_LAND;
+      const land = nearLand ? landShare({ lat, lon }, [nextLat, nextLon], close, cell === start ? SHORE_STEP_M : LAND_STEP_M) : 0;
       const through = (cost.get(cell) ?? 0) + lengthM * (1 + LAND_EXIT_COST * land);
       if (through >= (cost.get(next) ?? Infinity)) continue;
       cost.set(next, through);
@@ -551,7 +602,7 @@ function isOpenWater(grid: Grid, cell: number, end: LatLon, meet: number | null,
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) continue;
       const next = ny * grid.width + nx;
-      if (!grid.flags[next]) seen.add(next);
+      if (!grid.flags[next] && canStep(grid, at, next)) seen.add(next);
     }
   }
   if (known) for (const at of seen) known.set(at, open);
@@ -611,8 +662,8 @@ function findPath(grid: Grid, from: LatLon, to: LatLon): { cells: number[]; cost
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const next = ny * width + nx;
-      if (flags[next] || closed[next]) continue;
-      if (dx !== 0 && dy !== 0 && (flags[y * width + nx] || flags[ny * width + x])) continue;
+      if (flags[next] || closed[next] || !canStep(grid, cell, next)) continue;
+      if (dx !== 0 && dy !== 0 && [y * width + nx, ny * width + x].some((side) => flags[side] || !canStep(grid, cell, side))) continue;
       const through = cost[cell] + step * (1 + extra[next]) + REEF_COST * reefOnStep(grid, cell, next);
       if (through >= cost[next]) continue;
       cost[next] = through;
@@ -657,8 +708,9 @@ function pullStraight(grid: Grid, path: number[]): number[] {
       pathReef += reefOnStep(grid, path[next - 1], path[next]);
       const cells = legCells(grid, path[anchor], path[next]);
       let legReef = 0;
-      const clear = cells.every((cell) => {
+      const clear = cells.every((cell, index) => {
         legReef += grid.reef[cell];
+        if (index > 0 && !canStep(grid, cells[index - 1], cell)) return false;
         return !grid.flags[cell] && (cell === path[anchor] || grid.extra[cell] <= worst + 1e-6) && legReef <= pathReef + 1e-3;
       });
       if (clear) reach = next;
