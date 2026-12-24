@@ -820,6 +820,7 @@
       "lat": 2.10636,
       "lon": 73.5392,
       "widthM": 35,
+      "inwardDeg": 98,
       "note": "Narrow channel through the reef flat between islands, into the arm of the lagoon behind them. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 17.",
       "line": [
         [2.10688, 73.5368],

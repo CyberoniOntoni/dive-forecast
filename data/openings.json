@@ -8834,8 +8834,9 @@
       "reefFlatBridges": false,
       "sites": [],
       "handTraced": true,
-      "rimLat": 2.10717,
-      "rimLon": 73.53771,
+      "rimLat": 2.10661,
+      "rimLon": 73.53741,
+      "inwardDeg": 98,
       "line": [
         [
           2.10688,
