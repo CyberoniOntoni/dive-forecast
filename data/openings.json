@@ -9106,6 +9106,34 @@
       "handTraced": true,
       "rimLat": 7.04606,
       "rimLon": 72.97686
+    },
+    {
+      "atollIds": [
+        "goidhoo"
+      ],
+      "wayId": "671807124",
+      "lat": 4.88216,
+      "lon": 72.99617,
+      "widthM": 35,
+      "reefFlatBridges": false,
+      "sites": [],
+      "handTraced": true,
+      "rimLat": 4.88269,
+      "rimLon": 72.99632
+    },
+    {
+      "atollIds": [
+        "thiladhunmathi"
+      ],
+      "wayId": "671807028",
+      "lat": 6.5392,
+      "lon": 73.0542,
+      "widthM": 4450,
+      "reefFlatBridges": false,
+      "sites": [],
+      "handTraced": true,
+      "rimLat": 6.53949,
+      "rimLon": 73.05887
     }
   ],
   "openCoast": [

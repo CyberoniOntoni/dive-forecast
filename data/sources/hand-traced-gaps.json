@@ -1062,6 +1062,30 @@
       "lon": 72.97533,
       "widthM": 365,
       "note": "Deep channel between two island reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16."
+    },
+    {
+      "name": "Goidhoo north rim: dredged cut at Goidhoo harbour",
+      "traced": "2026-12-24",
+      "wayId": "671807124",
+      "lat": 4.88216,
+      "lon": 72.99617,
+      "widthM": 35,
+      "note": "Straight dredged channel through the reef flat to the harbour, open to the lagoon round the island's west end. The one like it 2.2 km west, at Fehendhoo, ends in its harbour with reef flat behind, and is left out. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on Esri World Imagery, zoom 16.",
+      "gridWidthM": 40,
+      "gridDepthMeanM": 7,
+      "gridDepthMaxM": 8
+    },
+    {
+      "name": "Haa Dhaalu east rim: opening at 6.539 N",
+      "traced": "2026-12-24",
+      "wayId": "671807028",
+      "lat": 6.5392,
+      "lon": 73.0542,
+      "widthM": 4450,
+      "note": "Open water between two island reefs; neither walk listed it. Found by scripts/imagery/find-cuts.py on Sentinel-2 at 10 m, measured on the same composite.",
+      "gridWidthM": 4690,
+      "gridDepthMeanM": 51,
+      "gridDepthMaxM": 66
     }
   ]
 }

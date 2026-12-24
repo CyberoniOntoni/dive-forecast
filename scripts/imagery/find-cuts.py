@@ -3,7 +3,7 @@ Finds the ways through each atoll's rim that data/openings.json does not list, o
 at their native 10 m (scripts/imagery/sentinel2.py composite), for the hand-traced list in
 data/sources/hand-traced-gaps.json. Every pixel gets a shoalness: how much redder it is than the open sea, plus how much
 greener than blue. Flooding that surface from the sea and from the lagoon at once (a watershed) meets on the crest of the
-rim, and each low stretch of that crest clear of every listed gap is a candidate, down to cuts of about 30 m.
+rim, and each dip in that crest clear of every listed gap is a candidate, down to cuts of about 30 m.
 
 Prints candidates only and changes nothing: each must be checked by eye on imagery before it goes in the list (dark
 seagrass, wet land, breaking waves and lagoons shut inside the reef also come up; so do coasts open for over 5 km).
@@ -13,8 +13,9 @@ seagrass, wet land, breaking waves and lagoons shut inside the reef also come up
   python3 scripts/imagery/find-cuts.py <work dir> <way id> [threshold]
 
 The threshold is the shoalness still taken as a way through: 60 finds deep water and most cuts, 110 the narrowest dredged
-ones, whose pixels are half reef. One line of JSON a candidate: its shoalness, its middle, how far the stretch runs, how
-far it lies from the nearest listed gap's edge and inside the outline, all in metres, and `around`, the upper quartile of
+ones, whose pixels are half reef. Two dips are two candidates when the crest between them rises DIP_RISE above the
+shallower one, however low it all is. One line of JSON a candidate: its shoalness, its middle, how far the dip runs before
+it joins a deeper one, how far it lies from the nearest listed gap's edge and inside the outline, all in metres, and `around`, the upper quartile of
 the shoalness within 250 m (a narrow cut stands far below it). Needs about 5 GB for the largest atolls: run one at a time.
 """
 import glob
@@ -29,6 +30,9 @@ from PIL import Image, ImageDraw
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
 from scipy import ndimage as nd
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from skimage.segmentation import watershed
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data")
@@ -37,6 +41,9 @@ STEP_DEG = 0.00009  # 10 m
 M_PER_DEG = 111_320
 # A candidate this near a listed gap's edge is that gap, m.
 GAP_CLEAR_M = 60
+# How far the crest rises between two dips for both to be listed, and the steps it is climbed in.
+DIP_RISE = 20
+DIP_STEP = 5
 
 
 def composite_of(work, way, transform, shape):
@@ -44,8 +51,9 @@ def composite_of(work, way, transform, shape):
     rgb = np.zeros((3, *shape), np.uint8)
     source = np.zeros(shape, np.uint8)
     files = sorted(glob.glob(os.path.join(work, f"{way}-*.tif")))
-    if not files:
-        sys.exit(f"no composite of {way} in {work}: run sentinel2.py composite {work} {way}")
+    # The marker is written once every tile is done: a missing tile would read as reef, hiding its cuts.
+    if not files or not os.path.exists(os.path.join(work, f"{way}.done")):
+        sys.exit(f"no finished composite of {way} in {work}: run sentinel2.py composite {work} {way}")
     for index, file in enumerate(files, 1):
         with rasterio.open(file) as src:
             part = np.zeros_like(rgb)
@@ -55,6 +63,36 @@ def composite_of(work, way, transform, shape):
         rgb[:, fresh] = part[:, fresh]
         source[fresh] = index
     return rgb, source, len(files)
+
+
+def dips(crest, threshold):
+    """
+    The pixels of each dip in the crest, climbing it step by step: dips that meet become the deepest one, and the others
+    are listed as they were just before, when they lay DIP_RISE below the meeting.
+    """
+    ys, xs = np.nonzero(crest < threshold)
+    if not len(ys):
+        return []
+    height = crest[ys, xs]
+    # Crest pixels up to three apart still touch: it steps from one side of the flood line to the other.
+    pairs = cKDTree(np.column_stack([ys, xs])).query_pairs(3, p=np.inf, output_type="ndarray")
+    meets = np.maximum(height[pairs[:, 0]], height[pairs[:, 1]])
+    listed, live = [], []
+    for top in [*np.arange(DIP_STEP, threshold, DIP_STEP), threshold]:
+        low = np.flatnonzero(height < top)
+        near = pairs[meets < top]
+        links = coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), shape=(len(ys), len(ys)))
+        labels = connected_components(links, directed=False)[1]
+        met = {}
+        for floor, dip in live:
+            met.setdefault(labels[dip[0]], []).append((floor, dip))
+        live = []
+        order = low[np.argsort(labels[low], kind="stable")]
+        for dip in np.split(order, np.flatnonzero(np.diff(labels[order])) + 1) if len(order) else []:
+            joined = sorted(met.get(labels[dip[0]], []), key=lambda item: item[0])
+            listed += [other for floor, other in joined[1:] if top - floor >= DIP_RISE]
+            live.append((joined[0][0] if joined else height[dip].min(), dip))
+    return [(ys[dip], xs[dip]) for dip in listed + [dip for _, dip in live]]
 
 
 def main():
@@ -81,6 +119,9 @@ def main():
         own = sea & (source == index)
         if own.sum() > 5000:
             base[source == index] = np.median(red[own])
+    unseen = 100 * np.mean(~seen[np.abs(inside) < 500])
+    if unseen >= 0.05:
+        print(f"{way}: no imagery on {unseen:.1f} % of the rim, not searched", file=sys.stderr)
     shoal = np.clip(red - base, 0, None) + 1.5 * np.clip(green - 1.1 * blue, 0, None)
     shoal[~seen] = 255
     shoal[~seen & (inside < -300)] = 0
@@ -121,15 +162,13 @@ def main():
     keep = clear > GAP_CLEAR_M
     free[ys[keep], xs[keep]] = True
     away[ys, xs] = clear
-    stretches, _ = nd.label(nd.binary_dilation(free, np.ones((3, 3))), np.ones((3, 3)))
     found = []
-    for index, box in enumerate(nd.find_objects(stretches), 1):
-        yy, xx = np.nonzero((stretches[box] == index) & free[box])
-        level = crest[box][yy, xx]
+    for yy, xx in dips(np.where(free, crest, np.inf), threshold):
+        level = crest[yy, xx]
         # The middle of its lowest part.
         low = level <= level.min() + 8
         middle = np.where(low, np.hypot(yy - yy[low].mean(), xx - xx[low].mean()), np.inf).argmin()
-        y, x = yy[middle] + box[0].start, xx[middle] + box[1].start
+        y, x = yy[middle], xx[middle]
         near = shoal[max(0, y - 25): y + 26, max(0, x - 25): x + 26]
         found.append({
             "shoal": round(float(level.min())),

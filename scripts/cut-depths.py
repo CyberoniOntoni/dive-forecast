@@ -21,7 +21,8 @@ STEP_M = 10
 REEF_M = 5.0  # as scripts/channel-depths.py
 OFFSETS = sorted(range(-12, 13), key=abs)
 WIDTH_MISMATCH = 0.35
-BOX_DEG = 0.045
+# Kept clear round the longest transect, degrees.
+BOX_PAD_DEG = 0.003
 M_PER_DEG_LAT = 111_320
 FIELDS = ("gridWidthM", "gridDepthMeanM", "gridDepthMaxM")
 
@@ -51,12 +52,13 @@ def main() -> None:
     dlat, dlon = float(ds["lat"][1]) - lat0, float(ds["lon"][1]) - lon0
     data = json.loads(CUTS.read_text())
     for cut in data["gaps"]:
-        i0, j0 = int((cut["lat"] - BOX_DEG - lat0) / dlat), int((cut["lon"] - BOX_DEG - lon0) / dlon)
-        span = int(2 * BOX_DEG / dlat) + 2
+        half = int(cut["widthM"] * 1.5 + 300)
+        box = half / M_PER_DEG_LAT + BOX_PAD_DEG
+        i0, j0 = int((cut["lat"] - box - lat0) / dlat), int((cut["lon"] - box - lon0) / dlon)
+        span = int(2 * box / dlat) + 2
         # Grid z is elevation; flip to depth, positive down.
         depth = -np.ma.filled(ds["z"][i0 : i0 + span, j0 : j0 + span].astype(float), np.nan)
         m_per_deg_lon = M_PER_DEG_LAT * math.cos(math.radians(cut["lat"]))
-        half = int(cut["widthM"] * 1.5 + 300)
         best = None
         for bearing in range(0, 180, 5):
             rad = math.radians(bearing)
