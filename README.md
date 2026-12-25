@@ -37,7 +37,7 @@ A separate CI job builds the Android app. The other maintenance and calibration 
 ## What the site does
 
 - **Map**: an arrow on every pin for this hour, the side list (or phone drawer) of sites in view, and the current-flow animation (see [Map](#map)).
-- **Site page**: the hour slider over about a week with a strip of the whole week, the direction arrow, sea state (swell and wind chop, with a warning when swell runs against the current), the forecast's confidence, the dive report form and the diver reviews.
+- **Site page**: a chart of the picked day (a bar per hour, tide line, night darkened) with a button per day for about a week, an hour slider, the direction arrow, sea state (swell and wind chop, with a warning when swell runs against the current), the forecast's confidence, the dive report form and the diver reviews.
 - **Site texts, wiki style**: any signed-in diver can propose a change to a site's "About the site" or "How to dive it". A moderator approves it with a word diff; credits go to the divers whose text still stands, and `/sites/<id>/history` shows each revision (`lib/site-wiki.ts`). The forecast never reads these texts.
 - **Dive plans** (`/plans`): a guide or liveaboard crew lays out days of dives, each read against the forecast (very strong, wrong way at a channel, rough sea) with a suggested window, and shares the plan by link.
 - **Route** tab: a boat route between sites or points round islands, shoals and mapped reef, crossing reef outlines only at mapped gaps, with the forecast current along it for a steer bearing and ETA. Satellite outlines, not a chart.
