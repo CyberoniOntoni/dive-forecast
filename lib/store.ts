@@ -55,10 +55,17 @@ function storeFilePath(): string {
   return path.join(storeDir ?? path.join(process.cwd(), "data"), storeFile);
 }
 
+/**
+ * The catalog, parsed once per version of the file: a flow or map build asks for it once or more per site, and parsing
+ * it each time was the largest part of the build's CPU. Shared by every caller, so nothing may change it in place.
+ */
 export function readCatalog(): Catalog {
   const raw = readDataFile("sites.json");
-  return JSON.parse(raw) as Catalog;
+  if (parsedCatalog?.raw !== raw) parsedCatalog = { raw, catalog: JSON.parse(raw) as Catalog };
+  return parsedCatalog.catalog;
 }
+
+let parsedCatalog: { raw: string; catalog: Catalog } | null = null;
 
 /**
  * On a worker: this request's store, as read from D1 by refreshStore (run by every server action) or as this request

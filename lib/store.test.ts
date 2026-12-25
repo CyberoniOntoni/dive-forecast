@@ -105,6 +105,12 @@ describe("forecastReportsForFlow", () => {
   });
 });
 
+describe("readCatalog", () => {
+  it("parses the catalog once: a flow or map build reads it for every site", () => {
+    expect(readCatalog()).toBe(readCatalog());
+  });
+});
+
 describe("reportPlaceOf", () => {
   it("counts the dive sites in one reef opening as one place, so a dive at two of them earns once", () => {
     const placeOf = reportPlaceOf();
