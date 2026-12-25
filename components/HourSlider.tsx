@@ -182,6 +182,12 @@ export function HourSlider({
             value={selected}
             disabled={day.end === day.start}
             onChange={(event) => setIndex(Number(event.target.value))}
+            onKeyDown={(event) => {
+              const next = hourPastDay(event.key, selected, day, hours.length);
+              if (next == null) return;
+              event.preventDefault();
+              setIndex(next);
+            }}
             aria-valuemin={day.start}
             aria-valuemax={day.end}
             aria-valuenow={selected}
@@ -622,6 +628,13 @@ export function dayOpensOn(hours: readonly HourForecast[], span: DaySpan, today:
   return hourInDay(hours, span, hourOfDay(hours[selected].time));
 }
 
+/** An arrow key at the edge of the slider's day goes on into the next or previous one; null leaves the key to the slider. */
+export function hourPastDay(key: string, selected: number, day: DaySpan, hourCount: number): number | null {
+  if ((key === "ArrowRight" || key === "ArrowUp") && selected === day.end && selected + 1 < hourCount) return selected + 1;
+  if ((key === "ArrowLeft" || key === "ArrowDown") && selected === day.start && selected > 0) return selected - 1;
+  return null;
+}
+
 /** The hour of day (0 to 23) of a wall time. */
 function hourOfDay(time: string): number {
   return Number(time.slice(11, 13)) || 0;
@@ -652,7 +665,7 @@ function DayPicker({
             key={span.date}
             type="button"
             aria-pressed={on}
-            // The week's first and last days share a weekday, and a narrow phone shows no date beside it.
+            // The week's first and last days share a weekday, and a phone shows no date beside it.
             aria-label={shortDayName(span.date, today)}
             onClick={() => onPick(dayOpensOn(hours, span, today, nowIndex, selected))}
             className={`min-h-11 min-w-0 flex-1 rounded-full text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-incoming ${on ? "bg-foam/15 font-semibold text-foam ring-1 ring-foam/15" : "text-foam/80 hover:bg-foam/10"}`}
@@ -893,13 +906,13 @@ function dayName(date: string, today: string): string {
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** "Thu 29" on a day button; just "Thu" on a narrow phone, where the dates would run into each other. */
+/** "Thu 29" on a day button; just "Thu" on a phone, where eight dates in a row would run into each other. */
 function DayTick({ date, today }: { date: string; today: string }) {
   const [weekday, day] = shortDayName(date, today).split(" ");
   return (
     <>
       {weekday}
-      {day ? <span className="hidden min-[400px]:inline"> {day}</span> : null}
+      {day ? <span className="hidden sm:inline"> {day}</span> : null}
     </>
   );
 }

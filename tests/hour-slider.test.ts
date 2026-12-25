@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STRIP_HEIGHT, clampHourIndex, dayOpensOn, dayTurns, flowNextText, hourInDay, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
+import { STRIP_HEIGHT, clampHourIndex, dayOpensOn, dayTurns, flowNextText, hourInDay, hourPastDay, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
 import type { HourForecast } from "@/lib/types";
 
 describe("clampHourIndex", () => {
@@ -204,5 +204,15 @@ describe("the picked day", () => {
   it("still opens today just before midnight, when the nearest hour is tomorrow's", () => {
     const hours = [...day("2026-10-06", 0, strong(24)), ...day("2026-10-07", 0, strong(24))];
     expect(dayOpensOn(hours, { date: "2026-10-06", start: 0, end: 23 }, "2026-10-06", 24, 24)).toBe(23);
+  });
+
+  it("takes the arrow keys over midnight, and leaves them to the slider inside the day", () => {
+    const span = { date: "2026-10-07", start: 24, end: 47 };
+    expect(hourPastDay("ArrowRight", 47, span, 72)).toBe(48);
+    expect(hourPastDay("ArrowLeft", 24, span, 72)).toBe(23);
+    expect(hourPastDay("ArrowRight", 30, span, 72)).toBeNull();
+    expect(hourPastDay("ArrowRight", 47, span, 48)).toBeNull();
+    expect(hourPastDay("ArrowLeft", 0, { date: "2026-10-06", start: 0, end: 23 }, 72)).toBeNull();
+    expect(hourPastDay("Tab", 47, span, 72)).toBeNull();
   });
 });
