@@ -642,7 +642,7 @@ type KeyPress = { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: bo
  * An arrow key at the edge of the slider's day goes on into the next or previous one. Null leaves the key alone: the
  * slider's own inside the day, and the browser's with a modifier (Alt+Left goes back a page).
  */
-export function hourPastDay(press: KeyPress, selected: number, day: Pick<DaySpan, "start" | "end">, hourCount: number): number | null {
+export function hourPastDay(press: KeyPress, selected: number, day: Partial<DaySpan> & Pick<DaySpan, "start" | "end">, hourCount: number): number | null {
   if (press.altKey || press.ctrlKey || press.metaKey) return null;
   const { key } = press;
   if ((key === "ArrowRight" || key === "ArrowUp") && selected === day.end && selected + 1 < hourCount) return selected + 1;
