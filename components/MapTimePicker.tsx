@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RANGE_CLASS, hourPastDay } from "@/components/HourSlider";
 import { loadMapHour, saveMapHour } from "@/lib/map-view";
 import { addWallHours, wallHoursBetween, weekLength, type WeekSite } from "@/lib/nowcast-week";
@@ -69,7 +69,7 @@ export function useMapTime(maldivesWall: string): MapTime {
     };
   }, [wanted, now, attempt]);
 
-  const length = useMemo(() => (week ? weekLength(week.values(), today) : 0), [week, today]);
+  const length = week ? weekLength(week.values(), today) : 0;
   const loaded = picked != null && wallHoursBetween(`${today}T00:00`, picked) < length;
   return {
     shown: loaded ? picked : null,
@@ -99,6 +99,7 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
 /** The map's hour as one row over the list, which opens into a button per day and a slider for the hour. */
 export function MapTimePicker({ time, maldivesWall }: { time: MapTime; maldivesWall: string }) {
   const { shown, picked, now, length, open, failed } = time;
+  const toggle = useRef<HTMLButtonElement>(null);
   const today = maldivesWall.slice(0, 10);
   const start = `${today}T00:00`;
   const selected = Math.min(wallHoursBetween(start, picked ?? now), Math.max(length - 1, 0));
@@ -114,6 +115,7 @@ export function MapTimePicker({ time, maldivesWall }: { time: MapTime; maldivesW
     <div className="border-t border-foam/10">
       <div className="flex min-h-11 items-stretch">
         <button
+          ref={toggle}
           type="button"
           aria-expanded={open}
           aria-controls={open ? "map-time-body" : undefined}
@@ -134,14 +136,22 @@ export function MapTimePicker({ time, maldivesWall }: { time: MapTime; maldivesW
           />
         </button>
         {shown ? (
-          <button type="button" onClick={() => time.pick(null)} className={`shrink-0 px-4 text-sm font-semibold text-incoming hover:bg-foam/10 lg:px-3 ${FOCUS}`}>
+          <button
+            type="button"
+            onClick={() => {
+              time.pick(null);
+              // This button goes away with the pick: a keyboard goes on from the row, not from the top of the page.
+              toggle.current?.focus();
+            }}
+            className={`shrink-0 px-4 text-sm font-semibold text-incoming hover:bg-foam/10 lg:px-3 ${FOCUS}`}
+          >
             Back to now
           </button>
         ) : null}
       </div>
-      {!open && picked != null && shown == null && !failed && length === 0 ? (
+      {!open && picked != null && shown == null && length === 0 ? (
         <p role="status" className="px-4 pb-2 text-xs text-foam/80 lg:px-3">
-          Loading {hourWhen(picked, today)}…
+          {failed ? `${hourWhen(picked, today)} did not load. This is now.` : `Loading ${hourWhen(picked, today)}…`}
         </p>
       ) : null}
       {open ? (

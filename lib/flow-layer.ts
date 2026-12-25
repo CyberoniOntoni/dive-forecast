@@ -304,7 +304,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   };
 
   const showTime = () => {
-    if (parts) parts.time.textContent = field ? shortHour(field.time) : "";
+    if (parts) parts.time.textContent = time ? shortHour(time) : "";
   };
 
   /** After a move, zoom, new field or new arrows: what to build, and the words in the legend. */
@@ -613,6 +613,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       field = null;
       fieldFor = null;
       failed = false;
+      showTime();
     }
     if (changedTime || changedArrows) {
       rasters = new Map();

@@ -23,6 +23,7 @@ describe("MapTimePicker", () => {
     const loading = draw({ picked: "2026-12-26T07:00" });
     expect(loading).toContain("Now · 11:51 Maldives");
     expect(loading).toContain("Loading Tomorrow · 26 Dec 07:00");
+    expect(draw({ picked: "2026-12-26T07:00", failed: true })).toContain("Tomorrow · 26 Dec 07:00 did not load. This is now.");
   });
 
   it("offers a day per button and the picked day's hours on the slider, the last day only as far as it goes", () => {

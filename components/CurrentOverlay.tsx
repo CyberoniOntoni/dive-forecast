@@ -143,7 +143,8 @@ export function CurrentOverlay({
       className={SHEET_CLASS}
     >
       <style>{SHEET_STYLE}</style>
-      <div className="sticky top-0 z-10 border-b border-foam/15 bg-ink">
+      {/* On a phone held sideways the open picker is taller than the open sheet: there this scrolls with the list. */}
+      <div className="sticky top-0 z-10 border-b border-foam/15 bg-ink [@media(max-height:500px)]:static">
         <button
           type="button"
           className="relative flex min-h-14 w-full items-center justify-between gap-3 px-4 pt-1 text-left text-sm font-medium lg:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming"
