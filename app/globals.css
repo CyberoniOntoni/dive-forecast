@@ -3,6 +3,9 @@
 /* One scheme, the dark one, whatever the device is set to. Only a printed page is light (below). */
 :root {
   color-scheme: dark;
+  /* The browser's own parts: ticked boxes in the app's teal, not its blue, and scrollbars in the page's tint. */
+  accent-color: var(--incoming);
+  scrollbar-color: color-mix(in srgb, var(--foam) 28%, transparent) transparent;
   --ink: #07151d;
   --foam: #dce8ee;
   --incoming: #3ecfb8;
@@ -309,6 +312,49 @@ main > .chart-credit {
 .chart-bar a:focus-visible {
   outline: 2px solid var(--incoming);
   outline-offset: 2px;
+}
+
+/*
+ * Leaflet's own parts are white. Every map (the main one, a plan's, the pin picker) takes the app's colours instead.
+ * "body" outweighs leaflet.css, which can load after this file. The main map's extras are in components/map-style.ts.
+ */
+body .leaflet-container .leaflet-bar {
+  border: 1px solid color-mix(in srgb, var(--foam) 18%, transparent);
+  border-radius: 14px;
+  overflow: hidden;
+}
+body .leaflet-container .leaflet-bar a {
+  background-color: var(--glass);
+  border-bottom-color: color-mix(in srgb, var(--foam) 18%, transparent);
+  color: var(--foam);
+}
+body .leaflet-container .leaflet-bar a:hover,
+body .leaflet-container .leaflet-bar a:focus {
+  background-color: color-mix(in srgb, var(--ink) 78%, var(--foam));
+}
+body .leaflet-container .leaflet-bar a.leaflet-disabled {
+  color: color-mix(in srgb, var(--foam) 40%, transparent);
+}
+body .leaflet-container .leaflet-control-attribution {
+  background: var(--glass);
+  color: var(--foam);
+}
+body .leaflet-container .leaflet-tooltip {
+  border: 1px solid color-mix(in srgb, var(--foam) 18%, transparent);
+  border-radius: 10px;
+  background-color: var(--ink);
+  color: var(--foam);
+}
+body .leaflet-container .leaflet-tooltip-top::before {
+  border-top-color: var(--ink);
+}
+body .leaflet-container .leaflet-popup-content-wrapper,
+body .leaflet-container .leaflet-popup-tip {
+  background: var(--ink);
+  color: var(--foam);
+}
+body .leaflet-container a.leaflet-popup-close-button {
+  color: color-mix(in srgb, var(--foam) 75%, transparent);
 }
 
 ::selection {

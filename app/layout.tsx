@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense, type ReactNode } from "react";
 import { AccountLink } from "@/components/AccountLink";
@@ -24,6 +24,9 @@ export const metadata: Metadata = {
   title: "50Bar · Maldives dive currents",
   description: "Maldives dive-site current forecast: which way and how strong, hour by hour for a week, from the tide, the monsoon current and divers' reports.",
 };
+
+/** The phone browser's own bar in the page's colour (--ink in globals.css). */
+export const viewport: Viewport = { themeColor: "#07151d", colorScheme: "dark" };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
