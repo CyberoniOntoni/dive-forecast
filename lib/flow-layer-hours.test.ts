@@ -98,6 +98,37 @@ describe("the flow layer's hour", () => {
     expect(looks()).toBe(before);
   });
 
+  it("draws an hour come back to while its flow was on the way, and does not ask for it twice", async () => {
+    const answers = new Map<string, (value: FlowFieldView) => void>();
+    const asked: string[] = [];
+    const { pick, hour, looks } = mount((time) => {
+      asked.push(time);
+      return new Promise((resolve) => answers.set(time, resolve));
+    });
+    const [slow, quick] = ["2026-12-26T07:00", "2026-12-26T12:00"];
+    // Back to the slow hour with the other one still on the way, then again once that one has loaded.
+    for (const quickFirst of [false, true]) {
+      asked.length = 0;
+      pick(slow);
+      pick(quick);
+      if (quickFirst) answers.get(quick)?.(field(quick));
+      await settle();
+      pick(slow);
+      expect(hour()).toBe("Sat 07:00 · loading…");
+      const before = looks();
+      answers.get(slow)?.(field(slow));
+      await settle();
+      expect(hour()).toBe("Sat 07:00");
+      expect(looks()).toBeGreaterThan(before);
+      expect(asked).toEqual([slow, quick]);
+      answers.get(quick)?.(field(quick));
+      await settle();
+      pick("2026-12-26T18:00");
+      answers.get("2026-12-26T18:00")?.(field("2026-12-26T18:00"));
+      await settle();
+    }
+  });
+
   it("says an hour whose flow did not load is unavailable", async () => {
     const { pick, hour } = mount(() => Promise.reject(new Error("no signal")));
     pick("2026-12-26T07:00");
