@@ -12,6 +12,7 @@ import {
   type NowcastInput,
   type SiteNowcast,
 } from "./nowcast";
+import type { WeekSite } from "./nowcast-week";
 import { readStore } from "./store";
 import type { Atoll, Site, StoreData } from "./types";
 
@@ -23,6 +24,9 @@ import type { Atoll, Site, StoreData } from "./types";
  */
 const RETRY_MS = 5 * 60 * 1000;
 const KEY_PREFIX = "nowcast/";
+const WEEK_PREFIX = "nowcast-week/";
+/** A data centre's copy of the week is not checked, only dropped, so a new report reaches it within this. */
+const WEEK_EDGE_SECONDS = 10 * 60;
 /** Maldives time is UTC+5 all year. */
 const HOUR_MS = 60 * 60 * 1000;
 const MALDIVES_OFFSET_MS = 5 * HOUR_MS;
@@ -43,6 +47,9 @@ type SavedEntry = { stamp: string; hour?: string; builtAt: number; seriesAsOf: n
  * once more while every site is made again.
  */
 type SavedNowcasts = { computedAt: number; dataKey?: string; entries?: SavedEntry[]; nowcasts: SiteNowcast[] };
+
+/** Every site's week for the map's time picker, with the deploy that made it. */
+type SavedWeek = { dataKey: string; sites: WeekSite[] };
 
 type KeptNowcast = { nowcast: SiteNowcast; entry: SavedEntry };
 
@@ -182,7 +189,7 @@ async function saveNowcasts(
   maldivesWall: string,
   kept: ReadonlyMap<string, KeptNowcast>,
   options: FetchOptions = { wait: false },
-): Promise<{ nowcasts: SiteNowcast[]; saved: boolean }> {
+): Promise<{ nowcasts: SiteNowcast[]; weeks: WeekSite[]; saved: boolean }> {
   const builtAt = Date.now();
   const hour = nowcastHourWall(maldivesWall);
   const keptNowcasts = new Map([...kept].map(([id, { nowcast }]) => [id, nowcast]));
@@ -193,9 +200,60 @@ async function saveNowcasts(
   );
   const list: SavedNowcasts = { computedAt: Date.now(), dataKey: dataKey(), entries, nowcasts };
   const text = JSON.stringify(list);
-  const saved = await save(env, key, text);
+  const weeks = made.flatMap(({ week }) => (week ? [week] : []));
+  const [saved] = await Promise.all([save(env, key, text), saveWeeks(env, inputs, weeks)]);
   edgeWrite(key, text, EDGE_SECONDS);
-  return { nowcasts, saved };
+  return { nowcasts, weeks, saved };
+}
+
+/**
+ * Every site's week, for the map's time picker (components/MapTimePicker.tsx). It is a by-product of the map's list:
+ * a site's load makes all its hours, so each build saves the weeks of the sites it made and the rest stay. The hourly
+ * warm-up makes every site, and so does the first map after a deploy. Here it is only read, and built when there is none.
+ */
+export async function mapWeek(sites: readonly Site[], atolls: readonly Atoll[], maldivesWall: string): Promise<WeekSite[]> {
+  const env = workerEnv();
+  if (!env) {
+    const made = await nowcastsFor(nowcastInputs(sites, false), atolls, maldivesWall);
+    return made.flatMap(({ week }) => (week ? [week] : []));
+  }
+  const near = parseWeek(await edgeRead(WEEK_KEY));
+  const week = near ?? (await readWeek(env));
+  if (!week) return (await saveNowcasts(env, hourKey(maldivesWall), inputsFor(sites), atolls, maldivesWall, new Map())).weeks;
+  if (!near) edgeWrite(WEEK_KEY, JSON.stringify(week), WEEK_EDGE_SECONDS);
+  // A pin taken down since the week was saved is not sent.
+  const shown = new Set(sites.map((site) => site.id));
+  return week.sites.filter(({ siteId }) => shown.has(siteId));
+}
+
+/** Saves the weeks just made, over the saved ones of the sites that were not. */
+async function saveWeeks(env: WorkerEnv, inputs: readonly NowcastInput[], made: readonly WeekSite[]): Promise<void> {
+  if (made.length === 0) return;
+  const deploy = dataKey();
+  const byId = new Map(made.map((week) => [week.siteId, week]));
+  if (made.length < inputs.length) {
+    const saved = await readWeek(env);
+    // Nothing to add these to, or another deploy's: a build of every site writes the whole week.
+    if (saved?.dataKey !== deploy) return;
+    for (const week of saved.sites) if (!byId.has(week.siteId)) byId.set(week.siteId, week);
+  }
+  const sites = inputs.flatMap(({ site }) => byId.get(site.id) ?? []);
+  const text = JSON.stringify({ dataKey: deploy, sites } satisfies SavedWeek);
+  if (await save(env, WEEK_KEY, text)) edgeWrite(WEEK_KEY, text, WEEK_EDGE_SECONDS);
+}
+
+async function readWeek(env: WorkerEnv): Promise<SavedWeek | null> {
+  return parseWeek(await cacheGet(env, WEEK_KEY).catch(() => null));
+}
+
+function parseWeek(text: string | null): SavedWeek | null {
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as Partial<SavedWeek>;
+    return typeof parsed.dataKey === "string" && Array.isArray(parsed.sites) ? (parsed as SavedWeek) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A site's entry for a nowcast just made. With no reads (it was meant to be kept) it is tried again soon. */
@@ -245,6 +303,7 @@ function hourKey(maldivesWall: string): string {
 }
 
 const MODEL_TAG = FORECAST_MODEL_VERSION.split("/").pop();
+const WEEK_KEY = `${WEEK_PREFIX}m${MODEL_TAG}.json`;
 
 /** Unix ms at the start of the Maldives hour of a wall time. parseWall reads the wall as if it were UTC; it is UTC+5. */
 function hourStartMs(maldivesWall: string): number {

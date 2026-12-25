@@ -18,14 +18,16 @@ import { getFlowField, getFlowShapes, getShelter, getShelterPoint, getShelterSha
 import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
 import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
+import { useMapTime } from "@/components/MapTimePicker";
 import { useHourRefresh } from "./useWallHour";
 import { addMapLayers } from "@/lib/map-layers";
 import type { ScreenBox } from "@/lib/place-names";
 import { FIRST_VIEW, loadStartView, saveStartView, spotlightZoom, type MapView } from "@/lib/map-view";
-import { nowcastGlance, webPinOpacity, type NowcastGlance } from "@/lib/nowcast-glance";
+import { hourGlance, nowcastGlance, webPinOpacity, type NowcastGlance } from "@/lib/nowcast-glance";
 import { SkipLink } from "@/components/SkipLink";
 import { pointDestinationId } from "@/lib/point-destination";
 import type { SiteNowcast } from "@/lib/nowcast";
+import { weekHour, type WeekSite } from "@/lib/nowcast-week";
 import type { Site, Strength } from "@/lib/types";
 
 type Point = { lat: number; lon: number };
@@ -35,7 +37,7 @@ const PIN_SIZE = 44;
 
 type MapProps = {
   siteGlances: readonly SiteGlance[];
-  /** The Maldives wall time the pins show: the flow animation draws the same hour. */
+  /** The Maldives wall time the pins show, now or a picked hour: the flow animation draws the same hour. */
   maldivesWall: string;
   draft: Point | null;
   adding: boolean;
@@ -133,7 +135,7 @@ function arrowPin(spoken: string, arrow: ArrowFields, strengthMark: string): str
 }
 
 /** `phoneBottom`: how much of a phone map's bottom edge a panel covers (the closed site sheet by default). */
-function framePadding(phoneBottom = 88) {
+function framePadding(phoneBottom = 132) {
   const wide = window.matchMedia("(min-width: 1024px)").matches;
   if (wide) {
     return { paddingTopLeft: [24, 48] as [number, number], paddingBottomRight: [56, 36] as [number, number], maxZoom: 11 };
@@ -366,14 +368,26 @@ function glancesFor(
   return sites.map((site) => {
     const nowcast = byId.get(site.id);
     const glance = nowcastGlance(site.name, nowcast, true);
-    const stale = glance.confidence != null && nowcast?.stale === true;
-    return {
-      site,
-      glance,
-      age: stale ? (shortSeriesAge(glance.fetchedAt, maldivesWall) ?? "old") : null,
-    };
+    return { site, glance, age: staleAge(glance, nowcast?.stale, maldivesWall) };
   });
 }
+
+/** glancesFor at a picked hour of the week. */
+function weekGlances(sites: readonly Site[], week: ReadonlyMap<string, WeekSite>, picked: string, maldivesWall: string): SiteGlance[] {
+  return sites.map((site) => {
+    const saved = week.get(site.id);
+    const hour = saved ? weekHour(saved, picked) : null;
+    const glance = saved && hour ? hourGlance(site.name, hour, saved, true) : nowcastGlance(site.name, undefined, true);
+    return { site, glance, age: staleAge(glance, saved?.stale, maldivesWall) };
+  });
+}
+
+function staleAge(glance: NowcastGlance, stale: boolean | undefined, maldivesWall: string): string | null {
+  return stale && glance.confidence != null ? (shortSeriesAge(glance.fetchedAt, maldivesWall) ?? "old") : null;
+}
+
+/** A slider on the move passes many hours: the flow, one request each, waits for the one it stops on. */
+const FLOW_SETTLE_MS = 350;
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -432,6 +446,7 @@ const LeafletMap = dynamic(
       const mapRef = useRef<LeafletMapType | null>(null);
       const pinsRef = useRef<MarkerClusterGroup | null>(null);
       const setFlowRef = useRef<((time: string, arrows: FlowArrows) => void) | null>(null);
+      const flowHourRef = useRef<string | null>(null);
       const redrawNamesRef = useRef<(() => void) | null>(null);
       const onViewRef = useRef(onView);
       const markersRef = useRef<Marker[]>([]);
@@ -515,7 +530,13 @@ const LeafletMap = dynamic(
       useEffect(() => {
         const hour = nearestWallHour(maldivesWall);
         if (!setFlowRef.current || mapEpoch === 0 || !hour) return;
-        setFlowRef.current(hour, flowArrows(siteGlances));
+        const apply = () => {
+          flowHourRef.current = hour;
+          setFlowRef.current?.(hour, flowArrows(siteGlances));
+        };
+        if (flowHourRef.current == null || flowHourRef.current === hour) return apply();
+        const timer = setTimeout(apply, FLOW_SETTLE_MS);
+        return () => clearTimeout(timer);
       }, [siteGlances, maldivesWall, mapEpoch]);
 
       useEffect(() => {
@@ -627,9 +648,13 @@ export function SiteMap({
   const [spotlight, setSpotlight] = useState<{ siteId: string; count: number } | null>(null);
   const [navDraw, setNavDraw] = useState<NavDraw | null>(null);
   const [navCover, setNavCover] = useState(0);
+  const time = useMapTime(maldivesWall);
+  // The Route tab has no time on it, and its boat sails now.
+  const shownHour = navigating ? null : time.shown;
+  const { week } = time;
   const siteGlances = useMemo(
-    () => glancesFor(sites, nowcasts, maldivesWall),
-    [sites, nowcasts, maldivesWall],
+    () => (shownHour && week ? weekGlances(sites, week, shownHour, maldivesWall) : glancesFor(sites, nowcasts, maldivesWall)),
+    [sites, nowcasts, maldivesWall, week, shownHour],
   );
 
   function setAddingMode(open: boolean) {
@@ -667,6 +692,7 @@ export function SiteMap({
             atollNames={atollNames}
             view={view}
             maldivesWall={maldivesWall}
+            time={time}
             draft={draft}
             adding={adding}
             onAddingChange={setAddingMode}
@@ -681,7 +707,7 @@ export function SiteMap({
         <div id="site-map" className="relative z-0 h-full min-h-0 min-w-0 flex-1 focus:outline-none">
           <LeafletMap
             siteGlances={siteGlances}
-            maldivesWall={maldivesWall}
+            maldivesWall={shownHour ?? maldivesWall}
             draft={draft}
             adding={adding}
             onPick={setDraft}

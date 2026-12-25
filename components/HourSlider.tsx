@@ -2,9 +2,11 @@
 
 import { TideLine } from "./TideLine";
 import { useHourRefresh } from "./useWallHour";
-import { useId, useMemo, useState, type PointerEvent } from "react";
+import { useId, useMemo, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
+import { loadMapHour } from "@/lib/map-view";
+import { MONTHS, clock, hourWhen, shortDayName } from "@/lib/wall-words";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
 import { compassWord, confidenceOpacity, onCompass, webPinOpacity, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
 import type { BearingSource, Confidence, Direction, ForecastRoute, HourForecast, SeaBand, SeaStateHour, Strength } from "@/lib/types";
@@ -16,11 +18,14 @@ const STRENGTH_LABEL: Record<Strength, string> = {
   too_strong: "Very strong",
 };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const noSubscription = () => () => {};
+const nothingOnServer = () => null;
 
+/** The hour slider's look, on the site page and the map's time picker; its colour is the text colour. */
 const RANGE_TRACK = "h-11 w-full min-w-0 cursor-pointer appearance-none rounded-full bg-transparent bg-[linear-gradient(transparent_20px,color-mix(in_srgb,var(--foam)_22%,transparent)_20px,color-mix(in_srgb,var(--foam)_22%,transparent)_24px,transparent_24px)]";
 const RANGE_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-incoming disabled:cursor-default";
 const RANGE_THUMB = "[&::-moz-range-thumb]:h-7 [&::-moz-range-thumb]:w-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:shadow-[0_0_14px_currentColor] [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-ink [&::-moz-range-thumb]:bg-current [&::-moz-range-track]:bg-transparent [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-[0_0_14px_currentColor] [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-ink [&::-webkit-slider-thumb]:bg-current";
+export const RANGE_CLASS = `${RANGE_TRACK} ${RANGE_FOCUS} ${RANGE_THUMB}`;
 
 export function HourSlider({
   hours,
@@ -68,7 +73,10 @@ export function HourSlider({
 }) {
   useHourRefresh(maldivesWall);
   // The picked hour by its time, not its place: the list moves on when the page loads the next hours. Null follows now.
-  const [picked, setPicked] = useState<string | null>(null);
+  // Until one is picked here, the hour the map was left on, so a site opened from it shows the same hour.
+  const mapHour = useSyncExternalStore(noSubscription, loadMapHour, nothingOnServer);
+  const [edited, setPicked] = useState<string | null | undefined>(undefined);
+  const picked = edited === undefined ? (mapHour != null && mapHour.slice(0, 10) >= maldivesWall.slice(0, 10) ? mapHour : null) : edited;
   const found = picked == null ? -1 : hours.findIndex((hour) => hour.time === picked);
   const index = found < 0 ? initialIndex : found;
   const setIndex = (next: number) => setPicked(next === initialIndex ? null : (hours[next]?.time ?? null));
@@ -192,7 +200,7 @@ export function HourSlider({
             aria-valuemax={day.end}
             aria-valuenow={selected}
             aria-valuetext={hourValueText(hour, today, wordFor(hour.direction))}
-            className={`${RANGE_TRACK} ${RANGE_FOCUS} ${tone} ${RANGE_THUMB}`}
+            className={`${RANGE_CLASS} ${tone}`}
           />
         </label>
       </div>
@@ -634,7 +642,7 @@ type KeyPress = { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: bo
  * An arrow key at the edge of the slider's day goes on into the next or previous one. Null leaves the key alone: the
  * slider's own inside the day, and the browser's with a modifier (Alt+Left goes back a page).
  */
-export function hourPastDay(press: KeyPress, selected: number, day: DaySpan, hourCount: number): number | null {
+export function hourPastDay(press: KeyPress, selected: number, day: Pick<DaySpan, "start" | "end">, hourCount: number): number | null {
   if (press.altKey || press.ctrlKey || press.metaKey) return null;
   const { key } = press;
   if ((key === "ArrowRight" || key === "ArrowUp") && selected === day.end && selected + 1 < hourCount) return selected + 1;
@@ -867,15 +875,6 @@ function capitalized(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** "Today · 6 Oct 20:00", or "Thu · 8 Oct 18:00" past tomorrow, so the day matches the strip's labels. */
-function hourWhen(time: string, today: string): string {
-  const date = time.slice(0, 10);
-  const day = dayName(date, today);
-  const weekday = shortDayName(date, today).split(" ")[0];
-  const named = date === today || date === addUtcDay(today) || !/^\d{4}-/.test(date) ? day : `${weekday} · ${day}`;
-  return `${named} ${clock(time)}`;
-}
-
 function hourValueText(hour: HourForecast, today: string, way: string): string {
   const when = hourWhen(hour.time, today);
   return `${when}, ${way.toLowerCase()}, ${STRENGTH_LABEL[hour.strength]}, ${hour.confidence} confidence`;
@@ -892,27 +891,6 @@ function daySpans(hours: readonly HourForecast[]): DaySpan[] {
   return spans;
 }
 
-function addUtcDay(date: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return date;
-  const year = Number(match[1]);
-  const monthIndex = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  return new Date(Date.UTC(year, monthIndex, day + 1)).toISOString().slice(0, 10);
-}
-
-function dayName(date: string, today: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const day = match ? Number(match[3]) : date;
-  const month = match ? MONTHS[Number(match[2]) - 1] ?? "" : "";
-  const pretty = month ? `${day} ${month}` : date;
-  if (date === today) return `Today · ${pretty}`;
-  if (date === addUtcDay(today)) return `Tomorrow · ${pretty}`;
-  return pretty;
-}
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 /** "Thu 29" on a day button; just "Thu" on a phone, where eight dates in a row would run into each other. */
 function DayTick({ date, today }: { date: string; today: string }) {
   const [weekday, day] = shortDayName(date, today).split(" ");
@@ -922,15 +900,6 @@ function DayTick({ date, today }: { date: string; today: string }) {
       {day ? <span className="hidden sm:inline"> {day}</span> : null}
     </>
   );
-}
-
-/** A week of labels has to fit a phone: "Today", then "Fri 2". */
-function shortDayName(date: string, today: string): string {
-  if (date === today) return "Today";
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return date;
-  const weekday = WEEKDAYS[new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay()];
-  return `${weekday} ${Number(match[3])}`;
 }
 
 /** "at 23:00" on the same day, "Wed 7 at 02:00" on another. */
@@ -947,7 +916,3 @@ function fetchedCaption(wall: string): string {
   return `${Number(match[3])} ${month} ${match[4]}`;
 }
 
-function clock(time: string): string {
-  const match = /T(\d{2}:\d{2})/.exec(time);
-  return match ? match[1] : time;
-}

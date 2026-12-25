@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { AddSiteForm } from "@/components/AddSiteForm";
+import { MapTimePicker, type MapTime } from "@/components/MapTimePicker";
 import { DOCKED_PANEL_CLASS, GRAB_HANDLE_CLASS } from "@/components/map-panel";
 import { SEARCH_FIELD_CLASS, SiteName } from "@/components/site-ui";
 import { loadSheetOpen, saveSheetOpen, siteCountLabel, type MapView } from "@/lib/map-view";
@@ -44,11 +45,6 @@ function noFilterOnServer(): string {
 function chevronTurn(expanded: boolean): string {
   return expanded ? "rotate(135deg)" : "rotate(-45deg)";
 }
-function maldivesHourTitle(wall: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wall);
-  if (!match) return "Maldives hour";
-  return `${match[4]}:${match[5]} Maldives`;
-}
 
 /** Phone: bottom sheet. Wide window: a fixed column beside the map, not an overlay. */
 const SHEET_CLASS = `now-sheet ${DOCKED_PANEL_CLASS} max-h-full overflow-x-hidden bg-ink pb-[env(safe-area-inset-bottom)] shadow-lg lg:pb-0`;
@@ -72,6 +68,7 @@ export function CurrentOverlay({
   atollNames,
   view,
   maldivesWall,
+  time,
   draft,
   adding,
   onAddingChange,
@@ -84,6 +81,8 @@ export function CurrentOverlay({
   /** The map's visible area. The list shows only the sites inside it; null (before the map loads) shows all. */
   view: MapView | null;
   maldivesWall: string;
+  /** The hour the map and this list show, and its picker. */
+  time: MapTime;
   draft: Point | null;
   adding: boolean;
   onAddingChange: (open: boolean) => void;
@@ -138,16 +137,16 @@ export function CurrentOverlay({
 
   return (
     <aside
-      aria-label="Currents now"
+      aria-label={time.shown ? "Currents at the picked hour" : "Currents now"}
       data-open={expanded ? "true" : "false"}
       data-adding={adding ? "true" : undefined}
       className={SHEET_CLASS}
     >
       <style>{SHEET_STYLE}</style>
-      <div className="sticky top-0 z-10 border-b border-foam/15 bg-ink lg:hidden">
+      <div className="sticky top-0 z-10 border-b border-foam/15 bg-ink">
         <button
           type="button"
-          className="relative flex min-h-14 w-full items-center justify-between gap-3 px-4 pt-1 text-left text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming"
+          className="relative flex min-h-14 w-full items-center justify-between gap-3 px-4 pt-1 text-left text-sm font-medium lg:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming"
           aria-expanded={expanded}
           aria-controls="now-sheet-body"
           onClick={toggleSheet}
@@ -164,15 +163,15 @@ export function CurrentOverlay({
             />
           </span>
         </button>
-      </div>
-      <div className="sticky top-0 z-10 hidden border-b border-foam/15 bg-ink px-3 py-3 lg:block">
-        <div className="flex min-h-11 items-center justify-between gap-3">
-          <h2 className="eyebrow">Currents now</h2>
+        <div className="hidden min-h-14 items-center justify-between gap-3 px-3 lg:flex">
+          <h2 className="eyebrow">{time.shown ? "Currents" : "Currents now"}</h2>
           <p className="text-sm tabular-nums text-foam/80">{countLabel}</p>
         </div>
+        {/* In reach with the phone sheet closed too: the map above shows the picked hour. */}
+        <MapTimePicker time={time} maldivesWall={maldivesWall} />
       </div>
       <div id="now-sheet-body" className={expanded ? "block" : "hidden lg:block"}>
-        {/* Search and atoll share one row, and the hour and "Add site" another, so an open phone sheet shows sites. */}
+        {/* Search and atoll share one row, and "Add site" another, so an open phone sheet shows sites. */}
         <div className="flex flex-col gap-2 px-3 pt-3 pb-2" role="search">
           <div className="flex min-w-0 gap-2">
             <label className="sr-only" htmlFor="site-search">
@@ -207,8 +206,7 @@ export function CurrentOverlay({
             </select>
           </div>
         </div>
-        <div className="flex min-h-11 items-center justify-between gap-2 px-3 pb-2">
-          <p className="text-xs tabular-nums text-foam/80">{maldivesHourTitle(maldivesWall)}</p>
+        <div className="flex min-h-11 items-center justify-end gap-2 px-3 pb-2">
           <div className="flex items-center gap-1">
             {filtered ? (
               <button

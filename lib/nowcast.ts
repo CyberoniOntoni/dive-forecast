@@ -1,6 +1,7 @@
 import { parseWall } from "./forecast";
 import { loadSite } from "./load-site";
 import { stampOf } from "./map-inputs";
+import { encodeWeek, type WeekSite } from "./nowcast-week";
 import { newSeriesReads, type FetchOptions, type SeriesReads } from "./marine";
 import { forecastReportsForFlows, readCatalog } from "./store";
 import type { Atoll, BearingSource, ForecastRoute, HourForecast, Report, Site } from "./types";
@@ -121,8 +122,8 @@ export function nowcastSites(
   return nowcastsFor(nowcastInputs(sites, false), atolls, maldivesWall, options).then((made) => made.map(({ nowcast }) => nowcast));
 }
 
-/** A nowcast, and what its load read; null for one kept as it was. */
-export type MadeNowcast = { nowcast: SiteNowcast; reads: SeriesReads | null };
+/** A nowcast, with the same load's whole week for the map's time picker and what it read; both null for one kept as it was. */
+export type MadeNowcast = { nowcast: SiteNowcast; week: WeekSite | null; reads: SeriesReads | null };
 
 /**
  * The nowcasts for the inputs, in their order, each with what its load read (lib/map-inputs.ts). `kept` holds nowcasts
@@ -140,10 +141,10 @@ export function nowcastsFor(
   return Promise.all(
     inputs.map(async (input) => {
       const same = kept.get(input.site.id);
-      if (same) return { nowcast: same, reads: null };
+      if (same) return { nowcast: same, week: null, reads: null };
       const reads = newSeriesReads();
       const atoll = atollById.get(input.site.atollId);
-      return { nowcast: await nowcastOne(input, mates, atoll, maldivesWall, { ...options, reads }), reads };
+      return { ...(await nowcastOne(input, mates, atoll, maldivesWall, { ...options, reads })), reads };
     }),
   );
 }
@@ -154,24 +155,25 @@ async function nowcastOne(
   atoll: Atoll | undefined,
   maldivesWall: string,
   options: FetchOptions,
-): Promise<SiteNowcast> {
+): Promise<{ nowcast: SiteNowcast; week: WeekSite }> {
   // The map never waits for a first fetch (options.wait false): a site with no cache yet shows no forecast until its
   // fetch lands. The scheduled warm-up waits, and refreshes series that are nearly due.
   const loaded = await loadSite(site, mates, atoll, reports, options);
   // The hour on the dot, as a saved list keeps it (nowcastHourWall), so Node and a worker pick the same one.
   const hour = nearestForecastHour(loaded.hours, nowcastHourWall(maldivesWall));
   const hasHours = loaded.hours.length > 0;
-  return {
+  const shared = {
     siteId: site.id,
-    atollId: site.atollId,
     inwardBearingDeg: loaded.bearing,
     outgoingBearingDeg: loaded.outgoingBearingDeg ?? null,
     bearingSource: loaded.bearingSource,
     forecastRoute: loaded.forecastRoute,
     alongHeadingDeg: loaded.alongHeadingDeg,
-    hour: hasHours ? hour : null,
-    unavailable: !hasHours,
     stale: hasHours && loaded.stale,
     fetchedAt: hasHours ? loaded.fetchedAt : null,
+  };
+  return {
+    nowcast: { ...shared, atollId: site.atollId, hour: hasHours ? hour : null, unavailable: !hasHours },
+    week: { ...shared, ...encodeWeek(loaded.hours) },
   };
 }
