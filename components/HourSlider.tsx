@@ -183,7 +183,7 @@ export function HourSlider({
             disabled={day.end === day.start}
             onChange={(event) => setIndex(Number(event.target.value))}
             onKeyDown={(event) => {
-              const next = hourPastDay(event.key, selected, day, hours.length);
+              const next = hourPastDay(event, selected, day, hours.length);
               if (next == null) return;
               event.preventDefault();
               setIndex(next);
@@ -628,8 +628,15 @@ export function dayOpensOn(hours: readonly HourForecast[], span: DaySpan, today:
   return hourInDay(hours, span, hourOfDay(hours[selected].time));
 }
 
-/** An arrow key at the edge of the slider's day goes on into the next or previous one; null leaves the key to the slider. */
-export function hourPastDay(key: string, selected: number, day: DaySpan, hourCount: number): number | null {
+type KeyPress = { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean };
+
+/**
+ * An arrow key at the edge of the slider's day goes on into the next or previous one. Null leaves the key alone: the
+ * slider's own inside the day, and the browser's with a modifier (Alt+Left goes back a page).
+ */
+export function hourPastDay(press: KeyPress, selected: number, day: DaySpan, hourCount: number): number | null {
+  if (press.altKey || press.ctrlKey || press.metaKey) return null;
+  const { key } = press;
   if ((key === "ArrowRight" || key === "ArrowUp") && selected === day.end && selected + 1 < hourCount) return selected + 1;
   if ((key === "ArrowLeft" || key === "ArrowDown") && selected === day.start && selected > 0) return selected - 1;
   return null;

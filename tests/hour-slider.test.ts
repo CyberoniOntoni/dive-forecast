@@ -208,11 +208,12 @@ describe("the picked day", () => {
 
   it("takes the arrow keys over midnight, and leaves them to the slider inside the day", () => {
     const span = { date: "2026-10-07", start: 24, end: 47 };
-    expect(hourPastDay("ArrowRight", 47, span, 72)).toBe(48);
-    expect(hourPastDay("ArrowLeft", 24, span, 72)).toBe(23);
-    expect(hourPastDay("ArrowRight", 30, span, 72)).toBeNull();
-    expect(hourPastDay("ArrowRight", 47, span, 48)).toBeNull();
-    expect(hourPastDay("ArrowLeft", 0, { date: "2026-10-06", start: 0, end: 23 }, 72)).toBeNull();
-    expect(hourPastDay("Tab", 47, span, 72)).toBeNull();
+    expect(hourPastDay({ key: "ArrowRight" }, 47, span, 72)).toBe(48);
+    expect(hourPastDay({ key: "ArrowLeft" }, 24, span, 72)).toBe(23);
+    expect(hourPastDay({ key: "ArrowRight" }, 30, span, 72)).toBeNull();
+    expect(hourPastDay({ key: "ArrowRight" }, 47, span, 48)).toBeNull();
+    expect(hourPastDay({ key: "ArrowLeft" }, 0, { date: "2026-10-06", start: 0, end: 23 }, 72)).toBeNull();
+    expect(hourPastDay({ key: "ArrowLeft", altKey: true }, 24, span, 72)).toBeNull();
+    expect(hourPastDay({ key: "Tab" }, 47, span, 72)).toBeNull();
   });
 });
