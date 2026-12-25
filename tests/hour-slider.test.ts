@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STRIP_HEIGHT, clampHourIndex, dayTurns, flowNextText, hourInDay, leastCurrentText, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
+import { STRIP_HEIGHT, clampHourIndex, dayTurns, flowNextText, hourInDay, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
 import type { HourForecast } from "@/lib/types";
 
 describe("clampHourIndex", () => {
@@ -191,22 +191,5 @@ describe("the picked day", () => {
     expect(hourInDay(hours, first, 8)).toBe(0);
     expect(hourInDay(hours, { date: "2026-10-07", start: 4, end: 27 }, 8)).toBe(12);
     expect(hourInDay(hours, { date: "2026-10-07", start: 4, end: 27 }, 22.6)).toBe(27);
-  });
-
-  it("names every daylight stretch with the least current, not a weaker night", () => {
-    const strengths: HourForecast["strength"][] = strong(24);
-    strengths[2] = "slack";
-    strengths[6] = "mild";
-    strengths[9] = strengths[10] = strengths[11] = "mild";
-    expect(leastCurrentText(day("2026-10-07", 0, strengths), "2026-10-07")).toBe("Least current in daylight: mild, 06:00 and 09:00 to 11:00.");
-  });
-
-  it("says so when the strength never changes in daylight", () => {
-    expect(leastCurrentText(day("2026-10-07", 0, strong(24)), "2026-10-07")).toBe("Strong all through daylight.");
-  });
-
-  it("claims nothing when some of the daylight is missing", () => {
-    expect(leastCurrentText(day("2026-10-07", 8, strong(16)), "2026-10-07")).toBeNull();
-    expect(leastCurrentText(day("2026-10-07", 0, strong(24)), "2026-10-08")).toBeNull();
   });
 });

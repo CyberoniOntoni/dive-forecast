@@ -31,14 +31,12 @@ export default function Loading() {
             <div className="h-4 w-36 animate-pulse rounded-xl bg-foam/10" />
           </div>
         </div>
-        <div className="mt-6">
-          <div className="h-12 w-full animate-pulse rounded-xl bg-foam/10" />
-          <div className="mt-6 h-32 w-full animate-pulse rounded-xl bg-foam/10 sm:h-36" />
-          <div className="mt-12 h-14 w-full animate-pulse rounded-xl bg-foam/10" />
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="h-[4.5rem] animate-pulse rounded-2xl bg-foam/10" />
+          <div className="h-[4.5rem] animate-pulse rounded-2xl bg-foam/10" />
         </div>
-        <div className="mt-10 grid grid-cols-2 gap-2">
-          <div className="h-[4.5rem] animate-pulse rounded-2xl bg-foam/10" />
-          <div className="h-[4.5rem] animate-pulse rounded-2xl bg-foam/10" />
+        <div className="mt-6 px-3.5">
+          <div className="h-11 w-full animate-pulse rounded-full bg-foam/15" />
         </div>
       </section>
     </main>
