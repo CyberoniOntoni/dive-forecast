@@ -20,7 +20,9 @@ export async function GET(request: Request) {
     // kept long by a cache on the way, which would hold back the outlines that join later. Partial as the web map
     // reads it (lib/flow-layer.ts): an outline left out, or none in yet (a field saved before `missing` was counted).
     const partial = (field.missing ?? 0) > 0 || field.atolls.length === 0;
-    const cacheControl = partial ? "no-store" : asked == null ? "public, max-age=60" : undefined;
+    // No stale-while-revalidate either: the map draws the first answer it gets, and a day-old flow would lie under pins
+    // that already show the newest forecast.
+    const cacheControl = partial ? "no-store" : asked == null ? "public, max-age=60" : "public, max-age=300";
     return apiJson(apiFlowField(field), { cacheControl });
   });
 }

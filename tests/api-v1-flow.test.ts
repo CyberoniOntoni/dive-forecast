@@ -85,7 +85,7 @@ describe("GET /api/v1/flow", () => {
   });
 
   it("lets a cache keep a whole field for an asked hour, but not one with outlines left out", async () => {
-    expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toContain("max-age=300");
+    expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toBe("public, max-age=300");
     field = { time: "2026-11-28T15:00", atolls: [], missing: 1 };
     expect((await flowRoute.GET(ask("?time=2026-11-28T15:00"))).headers.get("Cache-Control")).toBe("no-store");
     // A field saved before `missing` was counted, with no outline in yet, is partial too.

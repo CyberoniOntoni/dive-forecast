@@ -554,7 +554,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   mapped. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
 - An outline whose series are not cached yet, or that failed to build, is left out and counted in `missing`: ask again after a while (the web
   waits 15 s). Such a field is sent `no-store`, and one asked for with no `time` is kept a minute; a whole field for
-  a given hour has the usual five minutes.
+  a given hour has five minutes, with no stale copy after that (`public, max-age=300`).
 
 ### `GET /api/v1/flow/shapes/{wayId}`
 
