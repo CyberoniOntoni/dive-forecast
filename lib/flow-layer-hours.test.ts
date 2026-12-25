@@ -4,6 +4,7 @@ import type { FlowFieldView } from "./flow-wire";
 
 /** Just enough of Leaflet and the page for the layer to load fields and write its legend. */
 function mount(load: (time: string) => Promise<FlowFieldView>) {
+  let looks = 0;
   const made: { cls: string; textContent: string }[] = [];
   const element = (cls = "") => {
     const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: () => null };
@@ -26,13 +27,21 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
     getPane: () => element(),
     getZoom: () => 11,
     getSize: () => ({ x: 100, y: 100 }),
-    getBounds: () => ({ getSouth: () => 4, getNorth: () => 5, getWest: () => 73, getEast: () => 74 }),
+    getBounds: () => {
+      looks += 1;
+      return { getSouth: () => 4, getNorth: () => 5, getWest: () => 73, getEast: () => 74 };
+    },
     containerPointToLayerPoint: () => ({ x: 0, y: 0 }),
     on() {},
   };
   const flow = flowLayer(L as never, map as never, { load, shapes: async () => null });
   (flow.layer as unknown as { onAdd: () => void }).onAdd();
-  return { pick: (time: string) => flow.setArrows(time, new Map()), hour: () => made.find((item) => item.cls === "dive-flow-time")?.textContent };
+  return {
+    /** How often the layer set the flow up for the view: each time starts the particles over. */
+    looks: () => looks,
+    pick: (time: string) => flow.setArrows(time, new Map()),
+    hour: () => made.find((item) => item.cls === "dive-flow-time")?.textContent,
+  };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -73,6 +82,20 @@ describe("the flow layer's hour", () => {
     answers.get("2026-12-26T10:00")?.(field("2026-12-26T10:00"));
     await settle();
     expect(hour()).toBe("Sat 10:00");
+  });
+
+  it("leaves the flow on the map running when an hour since left answers", async () => {
+    const answers = new Map<string, (value: FlowFieldView) => void>();
+    const { pick, looks } = mount((time) => new Promise((resolve) => answers.set(time, resolve)));
+    pick("2026-12-25T13:00");
+    pick("2026-12-26T07:00");
+    answers.get("2026-12-26T07:00")?.(field("2026-12-26T07:00"));
+    await settle();
+    const before = looks();
+    expect(before).toBeGreaterThan(0);
+    answers.get("2026-12-25T13:00")?.(field("2026-12-25T13:00"));
+    await settle();
+    expect(looks()).toBe(before);
   });
 
   it("says an hour whose flow did not load is unavailable", async () => {

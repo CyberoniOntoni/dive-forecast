@@ -386,12 +386,15 @@ function staleAge(glance: NowcastGlance, stale: boolean | undefined, maldivesWal
   return stale && glance.confidence != null ? (shortSeriesAge(glance.fetchedAt, maldivesWall) ?? "old") : null;
 }
 
+/** A request lost on a boat's signal must not hold up the flow for good; an hour made from scratch has taken 26 s. */
+const FLOW_TIMEOUT_MS = 60 * 1000;
+
 /**
  * An hour's flow, over the app API and not a server action: actions run one at a time, and the first look at an hour
  * can take many seconds, which would hold up the next picked hour and everything else the page asks for.
  */
 async function loadFlowField(time: string): Promise<FlowFieldView> {
-  const response = await fetch(`/api/v1/flow?time=${encodeURIComponent(time)}`);
+  const response = await fetch(`/api/v1/flow?time=${encodeURIComponent(time)}`, { signal: AbortSignal.timeout(FLOW_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return response.json() as Promise<FlowFieldView>;
 }

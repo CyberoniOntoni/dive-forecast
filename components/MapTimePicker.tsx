@@ -61,6 +61,8 @@ export function useMapTime(maldivesWall: string, loadedWith: unknown): MapTime {
       })
       .then(({ sites }) => {
         if (!live) return;
+        // Just after a deploy the server may have no site's hours yet: that is worth asking again, not an empty picker.
+        if (sites.every((site) => site.codes === "")) throw new Error("No hours yet");
         setWeek(new Map(sites.map((site) => [site.siteId, site])));
         setFailed(false);
         weekFor.current = loadedWith;

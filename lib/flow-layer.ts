@@ -305,9 +305,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     running += 1;
     const load = loadField().finally(() => {
       running -= 1;
-      if (loading === load) loading = null;
-      // An hour picked while MAX_LOADS were on the way is asked for now; those passed in between never are.
-      if (!loading) refresh();
+      const current = loading === load;
+      if (current) loading = null;
+      // An hour picked while MAX_LOADS were on the way is asked for now; those passed in between never are. The load of
+      // an hour since left changes nothing on a map that has its flow: refresh would start that flow over.
+      if (current || (!loading && !field)) refresh();
     });
     loading = load;
     return field != null;
