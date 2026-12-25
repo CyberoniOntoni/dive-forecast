@@ -36,6 +36,8 @@ const MAX_PARTICLES_SMALL = 500;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
 const RETRY_MS = 15 * 1000;
 const RELOAD_MS = 5 * 60 * 1000;
+/** Loads at once: the server makes a new hour from scratch, and finishes it even when another was picked meanwhile. */
+const MAX_LOADS = 2;
 /** Longest step a frame may take; a slow frame or a tab coming back does not throw the particles. */
 const MAX_STEP_S = 0.05;
 
@@ -104,6 +106,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   let field: FlowFieldView | null = null;
   let fieldFor: string | null = null;
   let loading: Promise<void> | null = null;
+  /** Loads still on the way, those of hours since left included. */
+  let running = 0;
   let failed = false;
   /** When the field was last asked for (a load that came back or failed), for the retries in refresh. */
   let askedAt = 0;
@@ -290,7 +294,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
    */
   const ensureField = (): boolean => {
     // No hour yet (the arrows come after the layer is added): nothing to load until setArrows.
-    if (loading || !time) return false;
+    if (loading || !time || running >= MAX_LOADS) return false;
     const since = Date.now() - askedAt;
     const partial = field != null && (field.atolls.length === 0 || (field.missing ?? 0) > 0);
     const retry = (failed || partial) && since >= RETRY_MS;
@@ -298,11 +302,12 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (failed && !retry) return false;
     failed = false;
     fieldFor = null;
+    running += 1;
     const load = loadField().finally(() => {
-      // Another hour was picked meanwhile: its own load is the one to follow.
-      if (loading !== load) return;
-      loading = null;
-      refresh();
+      running -= 1;
+      if (loading === load) loading = null;
+      // An hour picked while MAX_LOADS were on the way is asked for now; those passed in between never are.
+      if (!loading) refresh();
     });
     loading = load;
     return field != null;
@@ -311,7 +316,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** The hour, and whether its flow is on the way: said here too because the note is folded away on a phone. */
   const showTime = () => {
     if (!parts) return;
-    const state = field ? "" : failed ? " · unavailable" : time && fieldFor === time ? " · loading…" : "";
+    const state = field ? "" : failed ? " · unavailable" : time && (fieldFor === time || running >= MAX_LOADS) ? " · loading…" : "";
     parts.time.textContent = time ? `${shortHour(time)}${state}` : "";
   };
 

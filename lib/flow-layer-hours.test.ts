@@ -61,6 +61,20 @@ describe("the flow layer's hour", () => {
     expect(hour()).toBe("Sat 07:00");
   });
 
+  it("has two hours on the way at most, then asks only for the one it stopped on", async () => {
+    const answers = new Map<string, (value: FlowFieldView) => void>();
+    const { pick, hour } = mount((time) => new Promise((resolve) => answers.set(time, resolve)));
+    for (const at of ["06", "07", "08", "09", "10"]) pick(`2026-12-26T${at}:00`);
+    expect([...answers.keys()]).toEqual(["2026-12-26T06:00", "2026-12-26T07:00"]);
+    expect(hour()).toBe("Sat 10:00 · loading…");
+    answers.get("2026-12-26T06:00")?.(field("2026-12-26T06:00"));
+    await settle();
+    expect([...answers.keys()].slice(2)).toEqual(["2026-12-26T10:00"]);
+    answers.get("2026-12-26T10:00")?.(field("2026-12-26T10:00"));
+    await settle();
+    expect(hour()).toBe("Sat 10:00");
+  });
+
   it("says an hour whose flow did not load is unavailable", async () => {
     const { pick, hour } = mount(() => Promise.reject(new Error("no signal")));
     pick("2026-12-26T07:00");
