@@ -699,7 +699,8 @@ export function leastCurrentText(hours: readonly HourForecast[], date: string): 
     if (index > 0 && heights[index - 1] === least) runs[runs.length - 1].to = clock(hour.time);
     else runs.push({ from: clock(hour.time), to: clock(hour.time) });
   });
-  const when = runs.map(({ from, to }) => (from === to ? from : `${from} to ${to}`)).join(", ");
+  const spells = runs.map(({ from, to }) => (from === to ? from : `${from} to ${to}`));
+  const when = [spells.slice(0, -1).join(", "), spells[spells.length - 1]].filter(Boolean).join(" and ");
   return `Least current in daylight: ${word.toLowerCase()}, ${when}.`;
 }
 
@@ -720,7 +721,7 @@ function DayChips({
   onPick: (index: number) => void;
 }) {
   return (
-    <div role="group" aria-label="Forecast day" className="-mx-2 mt-2 flex gap-0.5 overflow-x-auto px-2 py-1">
+    <div role="group" aria-label="Forecast day" className="-mx-2 mt-2 flex py-1">
       {spans.map((span) => {
         const on = selected >= span.start && selected <= span.end;
         const [weekday, day] = shortDayName(span.date, today).split(" ");
@@ -730,7 +731,7 @@ function DayChips({
             type="button"
             aria-pressed={on}
             onClick={() => onPick(span.date === today ? nowIndex : hourInDay(hours, span, hourOfDay(hours[selected].time)))}
-            className={`flex min-h-12 min-w-10 flex-1 flex-col items-center justify-center rounded-xl text-sm leading-tight font-medium focus-visible:outline-2 focus-visible:outline-incoming ${on ? "bg-foam text-ink" : "text-foam/80 hover:bg-foam/10"}`}
+            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-xs leading-tight min-[400px]:text-sm font-medium focus-visible:outline-2 focus-visible:outline-incoming ${on ? "bg-foam text-ink" : "text-foam/80 hover:bg-foam/10"}`}
           >
             {weekday}
             <span className="text-xs font-normal tabular-nums">{day ?? Number(span.date.slice(8, 10))}</span>
@@ -801,6 +802,8 @@ function DayChart({
         onPointerCancel={releasePointer}
       >
         <svg viewBox="0 0 23 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+          {/* A faint light on the day as well: on the dark theme the night's shade alone hardly shows. */}
+          <rect x={DAYLIGHT.from} width={DAYLIGHT.to - DAYLIGHT.from} y={0} height={100} fill="var(--foam)" fillOpacity={0.07} />
           <rect x={-0.5} width={DAYLIGHT.from + 0.5} y={0} height={100} fill="black" fillOpacity={0.28} />
           <rect x={DAYLIGHT.to} width={23.5 - DAYLIGHT.to} y={0} height={100} fill="black" fillOpacity={0.28} />
           {indexes.map((index) => {
@@ -831,7 +834,7 @@ function DayChart({
           .map((turn) => (
             <span
               key={hours[turn.index].time}
-              className="pointer-events-none absolute text-xs font-medium whitespace-nowrap text-tide [text-shadow:0_0_3px_var(--ink),0_0_3px_var(--ink)]"
+              className="pointer-events-none absolute text-xs font-medium whitespace-nowrap rounded bg-ink/80 px-1 text-tide"
               // Kept inside the chart at midnight and 23:00: the label slides from its left edge to its right.
               style={{ left: at(slot(turn.index)), top: `${tideY(turn.index)}%`, translate: `-${(slot(turn.index) / 23) * 100}% ${turn.high ? "calc(-100% - 4px)" : "4px"}` }}
             >

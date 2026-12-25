@@ -198,7 +198,7 @@ describe("the picked day", () => {
     strengths[2] = "slack";
     strengths[6] = "mild";
     strengths[9] = strengths[10] = strengths[11] = "mild";
-    expect(leastCurrentText(day("2026-10-07", 0, strengths), "2026-10-07")).toBe("Least current in daylight: mild, 06:00, 09:00 to 11:00.");
+    expect(leastCurrentText(day("2026-10-07", 0, strengths), "2026-10-07")).toBe("Least current in daylight: mild, 06:00 and 09:00 to 11:00.");
   });
 
   it("says so when the strength never changes in daylight", () => {
