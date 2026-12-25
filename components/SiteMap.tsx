@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CircleMarker, LayerGroup, LeafletMouseEvent, Map as LeafletMapType, Marker, MarkerClusterGroup } from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -14,10 +14,10 @@ import { MAP_STYLE } from "@/components/map-style";
 import { CurrentOverlay, hasForecast, type SiteGlance } from "@/components/CurrentOverlay";
 import { NavigatePanel, useNavigateTab } from "@/components/NavigatePanel";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowSvgBody } from "@/lib/arrow-shape";
-import { getFlowField, getFlowShapes, getShelter, getShelterPoint, getShelterShapes } from "@/lib/actions";
+import { getFlowShapes, getShelter, getShelterPoint, getShelterShapes } from "@/lib/actions";
 import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
-import { FLOW_KNOTS, nearestWallHour } from "@/lib/flow-wire";
+import { FLOW_KNOTS, nearestWallHour, type FlowFieldView } from "@/lib/flow-wire";
 import { useMapTime } from "@/components/MapTimePicker";
 import { useHourRefresh } from "./useWallHour";
 import { addMapLayers } from "@/lib/map-layers";
@@ -175,7 +175,7 @@ function mountDiveMap(
   });
   const { readSea, setFlowArrows, redrawNames } = addMapLayers(L, map, {
     shelter: { load: getShelter, shapes: getShelterShapes, point: getShelterPoint },
-    flow: { load: getFlowField, shapes: getFlowShapes },
+    flow: { load: loadFlowField, shapes: getFlowShapes },
     pinBoxes: () => drawnPinBoxes(map, pins),
   });
   pins.addTo(map);
@@ -384,6 +384,16 @@ function weekGlances(sites: readonly Site[], week: ReadonlyMap<string, WeekSite>
 
 function staleAge(glance: NowcastGlance, stale: boolean | undefined, maldivesWall: string): string | null {
   return stale && glance.confidence != null ? (shortSeriesAge(glance.fetchedAt, maldivesWall) ?? "old") : null;
+}
+
+/**
+ * An hour's flow, over the app API and not a server action: actions run one at a time, and the first look at an hour
+ * can take many seconds, which would hold up the next picked hour and everything else the page asks for.
+ */
+async function loadFlowField(time: string): Promise<FlowFieldView> {
+  const response = await fetch(`/api/v1/flow?time=${encodeURIComponent(time)}`);
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  return response.json() as Promise<FlowFieldView>;
 }
 
 /** A slider on the move passes many hours: the flow, one request each, waits for the one it stops on. */
@@ -648,9 +658,11 @@ export function SiteMap({
   const [spotlight, setSpotlight] = useState<{ siteId: string; count: number } | null>(null);
   const [navDraw, setNavDraw] = useState<NavDraw | null>(null);
   const [navCover, setNavCover] = useState(0);
-  const time = useMapTime(maldivesWall);
+  const time = useMapTime(maldivesWall, nowcasts);
+  // Hundreds of pins and rows redraw for an hour: a drag moves the slider first and skips the hours it has passed.
+  const drawnHour = useDeferredValue(time.shown);
   // The Route tab has no time on it, and its boat sails now.
-  const shownHour = navigating ? null : time.shown;
+  const shownHour = navigating ? null : drawnHour;
   const { week } = time;
   const siteGlances = useMemo(
     () => (shownHour && week ? weekGlances(sites, week, shownHour, maldivesWall) : glancesFor(sites, nowcasts, maldivesWall)),

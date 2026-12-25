@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flowLayer } from "./flow-layer";
+import type { FlowFieldView } from "./flow-wire";
+
+/** Just enough of Leaflet and the page for the layer to load fields and write its legend. */
+function mount(load: (time: string) => Promise<FlowFieldView>) {
+  const made: { cls: string; textContent: string }[] = [];
+  const element = (cls = "") => {
+    const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: () => null };
+    made.push(item);
+    return item;
+  };
+  const L = {
+    Layer: class {},
+    Control: class {
+      onAdd() {}
+      addTo() {
+        this.onAdd();
+      }
+    },
+    DomUtil: { create: (_tag: string, cls: string) => element(cls), setPosition() {} },
+    DomEvent: { disableClickPropagation() {}, disableScrollPropagation() {}, on() {} },
+  };
+  const map = {
+    hasLayer: () => true,
+    getPane: () => element(),
+    getZoom: () => 11,
+    getSize: () => ({ x: 100, y: 100 }),
+    getBounds: () => ({ getSouth: () => 4, getNorth: () => 5, getWest: () => 73, getEast: () => 74 }),
+    containerPointToLayerPoint: () => ({ x: 0, y: 0 }),
+    on() {},
+  };
+  const flow = flowLayer(L as never, map as never, { load, shapes: async () => null });
+  (flow.layer as unknown as { onAdd: () => void }).onAdd();
+  return { pick: (time: string) => flow.setArrows(time, new Map()), hour: () => made.find((item) => item.cls === "dive-flow-time")?.textContent };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const field = (time: string): FlowFieldView => ({ time, atolls: [], missing: 0, land: [] });
+
+describe("the flow layer's hour", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", { devicePixelRatio: 1, matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for a newly picked hour at once, and keeps it when the earlier one answers late", async () => {
+    const answers = new Map<string, (value: FlowFieldView) => void>();
+    const { pick, hour } = mount((time) => new Promise((resolve) => answers.set(time, resolve)));
+    pick("2026-12-25T13:00");
+    expect(hour()).toBe("Fri 13:00 · loading…");
+    pick("2026-12-26T07:00");
+    expect([...answers.keys()]).toEqual(["2026-12-25T13:00", "2026-12-26T07:00"]);
+    answers.get("2026-12-25T13:00")?.(field("2026-12-25T13:00"));
+    await settle();
+    expect(hour()).toBe("Sat 07:00 · loading…");
+    answers.get("2026-12-26T07:00")?.(field("2026-12-26T07:00"));
+    await settle();
+    expect(hour()).toBe("Sat 07:00");
+  });
+
+  it("says an hour whose flow did not load is unavailable", async () => {
+    const { pick, hour } = mount(() => Promise.reject(new Error("no signal")));
+    pick("2026-12-26T07:00");
+    await settle();
+    expect(hour()).toBe("Sat 07:00 · unavailable");
+  });
+});

@@ -259,6 +259,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     fieldFor = asked;
     failed = false;
     setNote("Loading the flow…");
+    showTime();
     try {
       const next = await source.load(asked);
       if (time !== asked) return;
@@ -277,6 +278,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         failed = true;
         fieldFor = null;
         setNote("The flow is unavailable right now");
+        showTime();
       }
     }
   };
@@ -296,15 +298,21 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (failed && !retry) return false;
     failed = false;
     fieldFor = null;
-    loading = loadField().finally(() => {
+    const load = loadField().finally(() => {
+      // Another hour was picked meanwhile: its own load is the one to follow.
+      if (loading !== load) return;
       loading = null;
       refresh();
     });
+    loading = load;
     return field != null;
   };
 
+  /** The hour, and whether its flow is on the way: said here too because the note is folded away on a phone. */
   const showTime = () => {
-    if (parts) parts.time.textContent = time ? shortHour(time) : "";
+    if (!parts) return;
+    const state = field ? "" : failed ? " · unavailable" : time && fieldFor === time ? " · loading…" : "";
+    parts.time.textContent = time ? `${shortHour(time)}${state}` : "";
   };
 
   /** After a move, zoom, new field or new arrows: what to build, and the words in the legend. */
@@ -613,6 +621,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       field = null;
       fieldFor = null;
       failed = false;
+      loading = null;
       showTime();
     }
     if (changedTime || changedArrows) {
