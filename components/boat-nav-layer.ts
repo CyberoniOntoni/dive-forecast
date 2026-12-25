@@ -22,7 +22,7 @@ export function drawNav(L: LeafletLib, map: LeafletMapType, nav: NavDraw): Layer
   L.circleMarker(target, { radius: 13, color: "#ffffff", weight: 3, fill: false, interactive: false }).addTo(group);
   if (nav.boat) {
     const boat = L.latLng(nav.boat.lat, nav.boat.lon);
-    L.circle(boat, { radius: nav.boat.accuracyM, color: "#8ef6e4", weight: 1, fillOpacity: 0.1, interactive: false }).addTo(group);
+    L.circle(boat, { radius: nav.boat.accuracyM, color: "#3ecfb8", weight: 1, fillOpacity: 0.1, interactive: false }).addTo(group);
     L.marker(boat, { icon: boatIcon(L, nav.courseDeg), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(group);
   }
   group.addTo(map);
@@ -33,8 +33,8 @@ export function drawNav(L: LeafletLib, map: LeafletMapType, nav: NavDraw): Layer
 function boatIcon(L: LeafletLib, courseDeg: number | null) {
   const body =
     courseDeg == null
-      ? '<circle cx="14" cy="14" r="7" fill="#8ef6e4" stroke="#07151d" stroke-width="3"/>'
-      : `<g transform="rotate(${courseDeg} 14 14)"><path d="M14 2 L22 24 L14 19 L6 24 Z" fill="#8ef6e4" stroke="#07151d" stroke-width="2.5" stroke-linejoin="round"/></g>`;
+      ? '<circle cx="14" cy="14" r="7" fill="#3ecfb8" stroke="#07151d" stroke-width="3"/>'
+      : `<g transform="rotate(${courseDeg} 14 14)"><path d="M14 2 L22 24 L14 19 L6 24 Z" fill="#3ecfb8" stroke="#07151d" stroke-width="2.5" stroke-linejoin="round"/></g>`;
   return L.divIcon({
     className: "dive-boat",
     html: `<svg width="28" height="28" viewBox="0 0 28 28" aria-label="Your boat">${body}</svg>`,

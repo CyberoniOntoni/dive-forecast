@@ -76,6 +76,7 @@ export function HourSlider({
   const seaByTime = useMemo(() => new Map((seaState ?? []).map((sea) => [sea.time, sea])), [seaState]);
   const levels = useMemo(() => hours.map((hour) => hour.levelM), [hours]);
   const tideTurnList = useMemo(() => tideTurns(levels), [levels]);
+  const spans = useMemo(() => daySpans(hours), [hours]);
 
   if (unavailable || hours.length === 0) {
     return (
@@ -115,6 +116,7 @@ export function HourSlider({
   const change = nextFlowChange(hours, selected);
   const flowNext = flowNextText(change, hours, selected, today, wordFor);
   const sea = seaByTime.get(hour.time) ?? null;
+  const day = spans.find((span) => selected <= span.end) ?? spans[spans.length - 1];
 
   return (
     <section aria-labelledby="forecast-heading" className="rise-in tideline-card surface px-5 pt-10 pb-5 sm:px-6 sm:pb-6">
@@ -166,22 +168,28 @@ export function HourSlider({
           <span className={`font-semibold ${tone}`}>{way}</span>
           <span className={`font-medium ${strengthTone(hour.strength)}`}>{STRENGTH_LABEL[hour.strength]}</span>
         </p>
-        <WeekLegend up={wordFor("incoming")} down={wordFor("outgoing")} compass={compass} />
-        <WeekStrip hours={hours} levels={levels} selected={selected} nowIndex={nowIndex} compass={compass} today={today} onPick={setIndex} />
-        {seaByTime.size > 0 ? <SeaStrip hours={hours} seaByTime={seaByTime} selected={selected} nowIndex={nowIndex} /> : null}
+        <DayPicker hours={hours} spans={spans} selected={selected} nowIndex={nowIndex} today={today} onPick={setIndex} />
+        <FlowLegend up={wordFor("incoming")} down={wordFor("outgoing")} compass={compass} />
+        <DayStrip hours={hours} levels={levels} day={day} selected={selected} nowIndex={nowIndex} compass={compass} onPick={setIndex} />
         <label className="block min-w-0" htmlFor="forecast-hour">
           <span className="sr-only">Forecast hour</span>
           <input
             id="forecast-hour"
             type="range"
-            min={0}
-            max={Math.max(hours.length - 1, 0)}
+            min={day.start}
+            max={day.end}
             step={1}
             value={selected}
-            disabled={hours.length < 2}
+            disabled={day.end === day.start}
             onChange={(event) => setIndex(Number(event.target.value))}
-            aria-valuemin={0}
-            aria-valuemax={hours.length - 1}
+            onKeyDown={(event) => {
+              const next = hourPastDay(event, selected, day, hours.length);
+              if (next == null) return;
+              event.preventDefault();
+              setIndex(next);
+            }}
+            aria-valuemin={day.start}
+            aria-valuemax={day.end}
             aria-valuenow={selected}
             aria-valuetext={hourValueText(hour, today, wordFor(hour.direction))}
             className={`${RANGE_TRACK} ${RANGE_FOCUS} ${tone} ${RANGE_THUMB}`}
@@ -238,14 +246,6 @@ export const SEA_LABEL: Record<SeaBand, string> = {
   rough: "Rough",
 };
 
-/** Strip colour per sea band: calm and moderate stay foam, choppy takes the outgoing amber, rough the stop red. */
-export const SEA_COLOR: Record<SeaBand, { fill: string; opacity: number }> = {
-  calm: { fill: "var(--foam)", opacity: 0.18 },
-  moderate: { fill: "var(--foam)", opacity: 0.5 },
-  choppy: { fill: "var(--outgoing)", opacity: 0.9 },
-  rough: { fill: "var(--stop)", opacity: 1 },
-};
-
 /** "Sea surface: choppy · 1.2 m swell from SW, 11 s · 0.4 m wind chop", and the swell-against-current warning. */
 function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
   if (sea == null) {
@@ -270,50 +270,7 @@ function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
   );
 }
 
-
-/** One cell per forecast hour, coloured by sea band, under the week strip so a calm window can be picked by eye. */
-function SeaStrip({
-  hours,
-  seaByTime,
-  selected,
-  nowIndex,
-}: {
-  hours: readonly HourForecast[];
-  seaByTime: ReadonlyMap<string, SeaStateHour>;
-  selected: number;
-  nowIndex: number;
-}) {
-  const last = Math.max(hours.length - 1, 1);
-  return (
-    <div className="mx-[14px] mt-2" aria-hidden="true">
-      <svg viewBox={`0 0 ${last} 10`} preserveAspectRatio="none" shapeRendering="crispEdges" className="block h-2.5 w-full overflow-visible rounded-full">
-        {hours.map((hour, index) => {
-          const sea = seaByTime.get(hour.time);
-          if (!sea) return null;
-          const color = SEA_COLOR[sea.band];
-          return <rect key={hour.time} x={index - 0.5} width={1} y={0} height={10} fill={color.fill} fillOpacity={color.opacity} />;
-        })}
-        {nowIndex > 0 ? <rect x={-0.5} width={nowIndex} y={0} height={10} fill="var(--ink)" fillOpacity={0.55} /> : null}
-        <line x1={selected} x2={selected} y1={-2} y2={12} stroke="var(--foam)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      </svg>
-      <p className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-foam/80 min-[400px]:gap-x-2.5 min-[400px]:text-xs">
-        {/* The band names say it is the sea; on a narrow phone the word would push "rough" to a second line. */}
-        <span className="hidden min-[400px]:inline">Surface:</span>
-        {(Object.keys(SEA_LABEL) as SeaBand[]).map((band) => (
-          <span key={band} className="inline-flex items-center gap-1">
-            <span
-              className="inline-block h-2 w-3"
-              style={{ backgroundColor: SEA_COLOR[band].fill, opacity: SEA_COLOR[band].opacity }}
-            />
-            {SEA_LABEL[band].toLowerCase()}
-          </span>
-        ))}
-      </p>
-    </div>
-  );
-}
-
-/** A smooth line through the points (Catmull-Rom turned into cubic Béziers), so a week of hours reads as water. */
+/** A smooth line through the points (Catmull-Rom turned into cubic Béziers), so the hours read as water. */
 export function smoothPath(points: readonly (readonly [number, number])[]): string {
   if (points.length === 0) return "";
   if (points.length === 1) return `M${points[0][0]},${points[0][1]}`;
@@ -621,7 +578,7 @@ function hoursBetween(from: string, to: string): number | null {
 /** Up-to-strength share of the strip's half height. Slack still shows a sliver so its hour reads. */
 export const STRIP_HEIGHT: Record<Strength, number> = { slack: 0.1, mild: 0.38, strong: 0.68, too_strong: 1 };
 
-function WeekLegend({ up, down, compass }: { up: string; down: string; compass: boolean }) {
+function FlowLegend({ up, down, compass }: { up: string; down: string; compass: boolean }) {
   // Up and down say the way: at a wall or in a lagoon both ways are foam, so the triangles are all that tell them apart.
   return (
     <p className="mb-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foam/80">
@@ -650,34 +607,122 @@ function WeekLegend({ up, down, compass }: { up: string; down: string; compass: 
   );
 }
 
+/** One day of the series: its date and its first and last hour's place in the list. */
+type DaySpan = { date: string; start: number; end: number };
+
+/** The index of the day's hour nearest to `hour`: the week's first and last days, or a gap, can lack the hour itself. */
+export function hourInDay(hours: readonly HourForecast[], span: DaySpan, hour: number): number {
+  let best = span.start;
+  for (let index = span.start; index <= span.end; index += 1) {
+    if (Math.abs(hourOfDay(hours[index].time) - hour) < Math.abs(hourOfDay(hours[best].time) - hour)) best = index;
+  }
+  return best;
+}
+
 /**
- * Every hour as a bar: up for incoming (or the reef heading), down for outgoing, as tall as it is strong and as solid
- * as it is sure. It is inset by half the slider thumb, so each bar sits over the thumb's spot for that hour.
+ * The hour a day button opens: now for today, else the hour of day already picked, so mornings compare. In the last
+ * half hour before midnight the nearest forecast hour, "now", is tomorrow's first, so today opens on its own last hour.
  */
-function WeekStrip({
+export function dayOpensOn(hours: readonly HourForecast[], span: DaySpan, today: string, nowIndex: number, selected: number): number {
+  if (span.date === today) return Math.max(span.start, Math.min(nowIndex, span.end));
+  return hourInDay(hours, span, hourOfDay(hours[selected].time));
+}
+
+type KeyPress = { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean };
+
+/**
+ * An arrow key at the edge of the slider's day goes on into the next or previous one. Null leaves the key alone: the
+ * slider's own inside the day, and the browser's with a modifier (Alt+Left goes back a page).
+ */
+export function hourPastDay(press: KeyPress, selected: number, day: DaySpan, hourCount: number): number | null {
+  if (press.altKey || press.ctrlKey || press.metaKey) return null;
+  const { key } = press;
+  if ((key === "ArrowRight" || key === "ArrowUp") && selected === day.end && selected + 1 < hourCount) return selected + 1;
+  if ((key === "ArrowLeft" || key === "ArrowDown") && selected === day.start && selected > 0) return selected - 1;
+  return null;
+}
+
+/** The hour of day (0 to 23) of a wall time. */
+function hourOfDay(time: string): number {
+  return Number(time.slice(11, 13)) || 0;
+}
+
+/** The week's days as buttons. */
+function DayPicker({
   hours,
-  levels,
+  spans,
   selected,
   nowIndex,
-  compass,
   today,
   onPick,
 }: {
   hours: readonly HourForecast[];
-  levels: readonly number[];
+  spans: readonly DaySpan[];
   selected: number;
   nowIndex: number;
-  compass: boolean;
   today: string;
   onPick: (index: number) => void;
 }) {
+  return (
+    <div role="group" aria-label="Forecast day" className="mb-3 flex">
+      {spans.map((span) => {
+        const on = selected >= span.start && selected <= span.end;
+        return (
+          <button
+            key={span.date}
+            type="button"
+            aria-pressed={on}
+            // The week's first and last days share a weekday, and a phone shows no date beside it.
+            aria-label={shortDayName(span.date, today)}
+            onClick={() => onPick(dayOpensOn(hours, span, today, nowIndex, selected))}
+            className={`min-h-11 min-w-0 flex-1 rounded-full text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-incoming ${on ? "bg-foam/15 font-semibold text-foam ring-1 ring-foam/15" : "text-foam/80 hover:bg-foam/10"}`}
+          >
+            <DayTick date={span.date} today={today} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The picked day's current and tide: the flow swells up for incoming (or the reef heading) and down for outgoing, as
+ * tall as it is strong and as solid as it is sure, with the tide's line over it. It is inset by half the slider thumb,
+ * so each hour sits over the thumb's spot for it.
+ */
+function DayStrip({
+  hours: week,
+  levels: weekLevels,
+  day,
+  selected: picked,
+  nowIndex,
+  compass,
+  onPick,
+}: {
+  hours: readonly HourForecast[];
+  levels: readonly number[];
+  day: DaySpan;
+  selected: number;
+  nowIndex: number;
+  compass: boolean;
+  onPick: (index: number) => void;
+}) {
+  const hours = week.slice(day.start, day.end + 1);
+  const levels = weekLevels.slice(day.start, day.end + 1);
+  const selected = picked - day.start;
+  const now = nowIndex - day.start;
   const last = Math.max(hours.length - 1, 1);
-  const spans = daySpans(hours);
+  const showsNow = now >= 0 && now < hours.length;
+  // How much of the day is behind us: none of a coming day, all of a past one.
+  const past = Math.min(now > 0 ? now + 0.5 : 0, last + 1);
+  // Labels every six hours; closer together on the week's short first and last days.
+  const every = hours.length > 12 ? 6 : hours.length > 6 ? 3 : 1;
   const at = (index: number) => `${(index / last) * 100}%`;
   const id = useId();
   const flowId = `flow-${id}`;
   const depthId = `depth-${id}`;
-  const maxLevel = Math.max(0.05, ...levels.map((level) => Math.abs(level)));
+  // Against the whole week, so a neap day's tide reads smaller than a spring day's.
+  const maxLevel = Math.max(0.05, ...weekLevels.map((level) => Math.abs(level)));
   const tideY = (index: number) => 50 - (levels[index] / maxLevel) * 36;
   const flowPoints = hours.map((hour, index): [number, number] => [index, 50 - (hour.direction === "incoming" ? 1 : -1) * STRIP_HEIGHT[hour.strength] * 46]);
   const flowLine = smoothPath(flowPoints);
@@ -686,15 +731,17 @@ function WeekStrip({
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
     const share = (event.clientX - box.left) / box.width;
-    onPick(clampHourIndex(Math.round(share * last), hours.length));
+    onPick(day.start + clampHourIndex(Math.round(share * last), hours.length));
   };
 
   return (
     <div className="mx-[14px]" aria-hidden="true">
       <div className="relative h-5 text-[10px] font-medium text-foam/80">
-        <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap" style={{ left: at(nowIndex) }}>
-          Now
-        </span>
+        {showsNow ? (
+          <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap" style={{ left: at(now) }}>
+            Now
+          </span>
+        ) : null}
       </div>
       <div
         className="relative h-28 cursor-pointer touch-pan-y sm:h-32"
@@ -710,7 +757,7 @@ function WeekStrip({
       >
         <svg viewBox={`0 0 ${last} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           <defs>
-            {/* One band of colour per hour along the week: the way's colour, very strong in red, faded by confidence. */}
+            {/* One band of colour per hour along the day: the way's colour, very strong in red, faded by confidence. */}
             <linearGradient id={flowId} gradientUnits="userSpaceOnUse" x1={-0.5} x2={last + 0.5} y1={0} y2={0}>
               {hours.flatMap((hour, index) => {
                 const color = stripColor(hour, compass);
@@ -723,7 +770,7 @@ function WeekStrip({
               })}
             </linearGradient>
             {/* Brightest at the crest, fading toward the slack line, so the flow reads as a swell, not a block. */}
-            {/* In the chart's own units, so the faint band sits on the slack line whatever the week's shape. */}
+            {/* In the chart's own units, so the faint band sits on the slack line whatever the day's shape. */}
             <linearGradient id={depthId} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={4} y2={96}>
               <stop offset={0} stopColor="white" stopOpacity={0.95} />
               <stop offset={0.5} stopColor="white" stopOpacity={0.4} />
@@ -733,33 +780,28 @@ function WeekStrip({
               <rect x={-1} y={-4} width={last + 2} height={108} fill={`url(#${depthId})`} />
             </mask>
           </defs>
-          {spans.slice(1).map((span) => (
-            <line
-              key={span.date}
-              x1={span.start - 0.5}
-              x2={span.start - 0.5}
-              y1={0}
-              y2={100}
-              stroke="var(--foam)"
-              strokeOpacity={0.12}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
+          {hours.map((hour, index) =>
+            index > 0 && hourOfDay(hour.time) % every === 0 ? (
+              <line
+                key={hour.time}
+                x1={index}
+                x2={index}
+                y1={0}
+                y2={100}
+                stroke="var(--foam)"
+                strokeOpacity={0.12}
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : null,
+          )}
           <path d={`${flowLine} L${last},50 L0,50 Z`} fill={`url(#${flowId})`} mask={`url(#${depthId}-mask)`} />
           <path d={flowLine} fill="none" stroke={`url(#${flowId})`} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
           <line x1={-0.5} x2={last + 0.5} y1={50} y2={50} stroke="var(--foam)" strokeOpacity={0.25} vectorEffect="non-scaling-stroke" />
           <path d={tideLine} fill="none" stroke="var(--tide)" strokeOpacity={0.85} strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          {nowIndex > 0 ? <rect x={-0.5} width={nowIndex + 0.5} y={-4} height={108} fill="var(--ink)" fillOpacity={0.55} /> : null}
-          <line
-            x1={nowIndex}
-            x2={nowIndex}
-            y1={0}
-            y2={100}
-            stroke="var(--foam)"
-            strokeOpacity={0.6}
-            strokeDasharray="3 3"
-            vectorEffect="non-scaling-stroke"
-          />
+          {past > 0 ? <rect x={-0.5} width={past} y={-4} height={108} fill="var(--ink)" fillOpacity={0.55} /> : null}
+          {showsNow ? (
+            <line x1={now} x2={now} y1={0} y2={100} stroke="var(--foam)" strokeOpacity={0.6} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+          ) : null}
         </svg>
         <span
           className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-foam shadow-[0_0_10px_2px_color-mix(in_srgb,var(--foam)_45%,transparent)]"
@@ -771,16 +813,12 @@ function WeekStrip({
         />
       </div>
       <div className="relative mt-1 h-4 text-xs text-foam/80">
-        {spans.map((span) =>
-          (span.end - span.start + 1) / hours.length < 0.1 ? null : (
-            <span
-              key={span.date}
-              className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
-              style={{ left: at((span.start + span.end) / 2) }}
-            >
-              <DayTick date={span.date} today={today} />
+        {hours.map((hour, index) =>
+          hourOfDay(hour.time) % every === 0 ? (
+            <span key={hour.time} className="absolute top-0 -translate-x-1/2 tabular-nums" style={{ left: at(index) }}>
+              {clock(hour.time)}
             </span>
-          ),
+          ) : null,
         )}
       </div>
     </div>
@@ -843,8 +881,8 @@ function hourValueText(hour: HourForecast, today: string, way: string): string {
   return `${when}, ${way.toLowerCase()}, ${STRENGTH_LABEL[hour.strength]}, ${hour.confidence} confidence`;
 }
 
-function daySpans(hours: readonly HourForecast[]): { date: string; start: number; end: number }[] {
-  const spans: { date: string; start: number; end: number }[] = [];
+function daySpans(hours: readonly HourForecast[]): DaySpan[] {
+  const spans: DaySpan[] = [];
   for (let index = 0; index < hours.length; index += 1) {
     const date = hours[index].time.slice(0, 10);
     const last = spans[spans.length - 1];
@@ -875,13 +913,13 @@ function dayName(date: string, today: string): string {
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** "Thu 29" under the week strip; just "Thu" on a narrow phone, where the dates would run into each other. */
+/** "Thu 29" on a day button; just "Thu" on a phone, where eight dates in a row would run into each other. */
 function DayTick({ date, today }: { date: string; today: string }) {
   const [weekday, day] = shortDayName(date, today).split(" ");
   return (
     <>
       {weekday}
-      {day ? <span className="hidden min-[400px]:inline"> {day}</span> : null}
+      {day ? <span className="hidden sm:inline"> {day}</span> : null}
     </>
   );
 }
