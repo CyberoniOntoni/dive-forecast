@@ -6,7 +6,7 @@ import { useMemo, useState, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
-import { compassWord, confidenceOpacity, onCompass, webPinOpacity, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
+import { compassWord, onCompass, webPinOpacity, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
 import type { BearingSource, Confidence, Direction, ForecastRoute, HourForecast, SeaBand, SeaStateHour, Strength } from "@/lib/types";
 
 const STRENGTH_LABEL: Record<Strength, string> = {
@@ -18,9 +18,6 @@ const STRENGTH_LABEL: Record<Strength, string> = {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const RANGE_TRACK = "h-11 w-full min-w-0 cursor-pointer appearance-none rounded-full bg-transparent bg-[linear-gradient(transparent_20px,color-mix(in_srgb,var(--foam)_22%,transparent)_20px,color-mix(in_srgb,var(--foam)_22%,transparent)_24px,transparent_24px)]";
-const RANGE_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-incoming disabled:cursor-default";
-const RANGE_THUMB = "[&::-moz-range-thumb]:h-7 [&::-moz-range-thumb]:w-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:shadow-[0_0_14px_currentColor] [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-ink [&::-moz-range-thumb]:bg-current [&::-moz-range-track]:bg-transparent [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-[0_0_14px_currentColor] [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-ink [&::-webkit-slider-thumb]:bg-current";
 
 export function HourSlider({
   hours,
@@ -143,7 +140,23 @@ export function HourSlider({
           <ConfidenceMeter confidence={hour.confidence} />
         </div>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="mt-4">
+        <DayChips hours={hours} spans={spans} selected={selected} nowIndex={nowIndex} today={today} onPick={setIndex} />
+        <DayChart
+          hours={hours}
+          span={span}
+          levels={levels}
+          turns={tideTurnList}
+          selected={selected}
+          nowIndex={nowIndex}
+          compass={compass}
+          up={wordFor("incoming")}
+          down={wordFor("outgoing")}
+          valueText={hourValueText(hour, today, way)}
+          onPick={setIndex}
+        />
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-2">
         <TideCell levels={levels} turns={tideTurnList} selected={selected} hours={hours} today={today} />
         <div className="min-w-0 rounded-2xl bg-ink/40 px-3 py-2.5 ring-1 ring-foam/10">
           <p className="eyebrow !text-foam/70">Flow next</p>
@@ -160,37 +173,6 @@ export function HourSlider({
           The arrow heading is an estimate. This pin has no measured channel bearing.
         </p>
       ) : null}
-
-      <div className="mt-6">
-        {/* The picked hour, right over the chart and slider, so scrubbing shows the answer without scrolling up. */}
-        <p aria-hidden="true" className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
-          <span className="font-medium text-foam/80">{hourWhen(hour.time, today)}</span>
-          <span className={`font-semibold ${tone}`}>{way}</span>
-          <span className={`font-medium ${strengthTone(hour.strength)}`}>{STRENGTH_LABEL[hour.strength]}</span>
-        </p>
-        <WeekLegend up={wordFor("incoming")} down={wordFor("outgoing")} compass={compass} />
-        <DayChips hours={hours} spans={spans} selected={selected} nowIndex={nowIndex} today={today} onPick={setIndex} />
-        <DayChart hours={hours} span={span} levels={levels} turns={tideTurnList} selected={selected} nowIndex={nowIndex} compass={compass} onPick={setIndex} />
-        {seaByTime.size > 0 ? <SeaStrip hours={hours.slice(span.start, span.end + 1)} seaByTime={seaByTime} selected={hour} now={span.start <= nowIndex && nowIndex <= span.end ? hours[nowIndex] : null} /> : null}
-        <label className="block min-w-0" htmlFor="forecast-hour">
-          <span className="sr-only">Forecast hour</span>
-          <input
-            id="forecast-hour"
-            type="range"
-            min={0}
-            max={23}
-            step={1}
-            value={hourOfDay(hour.time)}
-            disabled={hours.length < 2}
-            onChange={(event) => setIndex(hourInDay(hours, span, Number(event.target.value)))}
-            aria-valuemin={0}
-            aria-valuemax={23}
-            aria-valuenow={hourOfDay(hour.time)}
-            aria-valuetext={hourValueText(hour, today, wordFor(hour.direction))}
-            className={`${RANGE_TRACK} ${RANGE_FOCUS} ${tone} ${RANGE_THUMB}`}
-          />
-        </label>
-      </div>
       <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="meta">
           {stale ? "This series is old." : null}
@@ -218,7 +200,7 @@ export function HourSlider({
         </svg>
         <span>{FORECAST_GUIDANCE}</span>
       </p>
-      {/* Folded so a phone shows the week without scrolling past the method; the confidence above still says how sure. */}
+      {/* Folded so a phone shows the forecast without scrolling past the method; the confidence above still says how sure. */}
       {siteNote ? <p className="mt-3 copy">{siteNote}</p> : null}
       <details className="group mt-3 copy">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-foam focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming [&::-webkit-details-marker]:hidden">
@@ -239,14 +221,6 @@ export const SEA_LABEL: Record<SeaBand, string> = {
   moderate: "Moderate",
   choppy: "Choppy",
   rough: "Rough",
-};
-
-/** Strip colour per sea band: calm and moderate stay foam, choppy takes the outgoing amber, rough the stop red. */
-export const SEA_COLOR: Record<SeaBand, { fill: string; opacity: number }> = {
-  calm: { fill: "var(--foam)", opacity: 0.18 },
-  moderate: { fill: "var(--foam)", opacity: 0.5 },
-  choppy: { fill: "var(--outgoing)", opacity: 0.9 },
-  rough: { fill: "var(--stop)", opacity: 1 },
 };
 
 /** "Sea surface: choppy · 1.2 m swell from SW, 11 s · 0.4 m wind chop", and the swell-against-current warning. */
@@ -274,51 +248,7 @@ function SeaLine({ sea, stale }: { sea: SeaStateHour | null; stale: boolean }) {
 }
 
 
-/** One cell per hour of the picked day, coloured by sea band, under the chart so a calm window can be picked by eye. */
-function SeaStrip({
-  hours,
-  seaByTime,
-  selected,
-  now,
-}: {
-  hours: readonly HourForecast[];
-  seaByTime: ReadonlyMap<string, SeaStateHour>;
-  selected: HourForecast;
-  /** The hour that is now, when it is on this day. */
-  now: HourForecast | null;
-}) {
-  const nowAt = now ? hourOfDay(now.time) : 0;
-  const selectedAt = hourOfDay(selected.time);
-  return (
-    <div className="mx-[14px] mt-2" aria-hidden="true">
-      <svg viewBox="0 0 23 10" preserveAspectRatio="none" shapeRendering="crispEdges" className="block h-2.5 w-full overflow-visible rounded-full">
-        {hours.map((hour) => {
-          const sea = seaByTime.get(hour.time);
-          if (!sea) return null;
-          const color = SEA_COLOR[sea.band];
-          return <rect key={hour.time} x={hourOfDay(hour.time) - 0.5} width={1} y={0} height={10} fill={color.fill} fillOpacity={color.opacity} />;
-        })}
-        {nowAt > 0 ? <rect x={-0.5} width={nowAt} y={0} height={10} fill="var(--ink)" fillOpacity={0.55} /> : null}
-        <line x1={selectedAt} x2={selectedAt} y1={-2} y2={12} stroke="var(--foam)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      </svg>
-      <p className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-foam/80 min-[400px]:gap-x-2.5 min-[400px]:text-xs">
-        {/* The band names say it is the sea; on a narrow phone the word would push "rough" to a second line. */}
-        <span className="hidden min-[400px]:inline">Surface:</span>
-        {(Object.keys(SEA_LABEL) as SeaBand[]).map((band) => (
-          <span key={band} className="inline-flex items-center gap-1">
-            <span
-              className="inline-block h-2 w-3"
-              style={{ backgroundColor: SEA_COLOR[band].fill, opacity: SEA_COLOR[band].opacity }}
-            />
-            {SEA_LABEL[band].toLowerCase()}
-          </span>
-        ))}
-      </p>
-    </div>
-  );
-}
-
-/** A smooth line through the points (Catmull-Rom turned into cubic Béziers), so a day of hours reads as water. */
+/** A smooth line through the points (Catmull-Rom turned into cubic Béziers), so a day of tide reads as water. */
 export function smoothPath(points: readonly (readonly [number, number])[]): string {
   if (points.length === 0) return "";
   if (points.length === 1) return `M${points[0][0]},${points[0][1]}`;
@@ -564,7 +494,6 @@ function DayTurns({
   const date = hours[selected].time.slice(0, 10);
   // The week's first and last days are partly outside the series: no turn there says nothing about the rest of the day.
   const partDay = hours.filter((item) => item.time.slice(0, 10) === date).length < 24;
-  const quiet = leastCurrentText(hours, date);
   const day = date === today ? "today" : `on ${shortDayName(date, today)}`;
   return (
     <div className="mt-3">
@@ -590,7 +519,6 @@ function DayTurns({
           ))}
         </ul>
       )}
-      {quiet ? <p className="meta mt-1.5">{quiet}</p> : null}
     </div>
   );
 }
@@ -627,35 +555,6 @@ function hoursBetween(from: string, to: string): number | null {
 
 /** Up-to-strength share of the strip's half height. Slack still shows a sliver so its hour reads. */
 export const STRIP_HEIGHT: Record<Strength, number> = { slack: 0.1, mild: 0.38, strong: 0.68, too_strong: 1 };
-
-function WeekLegend({ up, down, compass }: { up: string; down: string; compass: boolean }) {
-  // Up and down say the way: at a wall or in a lagoon both ways are foam, so the triangles are all that tell them apart.
-  return (
-    <p className="mb-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foam/80">
-      <span className="inline-flex items-center gap-1">
-        <span aria-hidden="true" className={compass ? "text-foam" : "text-incoming"}>
-          ▲
-        </span>
-        {up}
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <span aria-hidden="true" className={compass ? "text-foam" : "text-outgoing"}>
-          ▼
-        </span>
-        {down}
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden="true" className="inline-block size-2 rounded-full bg-stop" />
-        Very strong
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden="true" className="inline-block h-0.5 w-3.5 rounded-full bg-tide" />
-        Tide
-      </span>
-      <span className="text-foam/65">Taller is stronger, fainter is less sure, darker is night</span>
-    </p>
-  );
-}
 
 /**
  * Daylight in the Maldives, whole hours: within half an hour of sunrise and sunset all year this close to the equator.
@@ -743,9 +642,10 @@ function DayChips({
 }
 
 /**
- * The picked day, a bar per hour: up for incoming (or the reef heading), down for outgoing, as tall as it is strong and
- * as solid as it is sure, over the tide's line with its highs and lows named. Night is darker. It is inset by half the
- * slider thumb, so each bar sits over the thumb's spot for that hour. Tap or drag to pick an hour.
+ * The picked day's current, a bar per hour: up for incoming (or the reef heading), down for outgoing, taller for
+ * stronger, red for very strong. Only the current is drawn there: the tide has its own line underneath, since over the
+ * bars its rise and fall reads as the current's. Tap or drag either to pick an hour; the slider is for keyboards and
+ * screen readers.
  */
 function DayChart({
   hours,
@@ -755,6 +655,9 @@ function DayChart({
   selected,
   nowIndex,
   compass,
+  up,
+  down,
+  valueText,
   onPick,
 }: {
   hours: readonly HourForecast[];
@@ -764,33 +667,43 @@ function DayChart({
   selected: number;
   nowIndex: number;
   compass: boolean;
+  /** The words for the two ways, "Incoming" or "Running NE", written on their own side of the chart. */
+  up: string;
+  down: string;
+  valueText: string;
   onPick: (index: number) => void;
 }) {
   const indexes = Array.from({ length: span.end - span.start + 1 }, (_, offset) => span.start + offset);
   const slot = (index: number) => hourOfDay(hours[index].time);
-  const at = (hour: number) => `${(hour / 23) * 100}%`;
+  const at = (hour: number) => `${((hour + 0.5) / 24) * 100}%`;
   // One tide scale for the whole week, so days compare.
   const maxLevel = Math.max(0.05, ...levels.map((level) => Math.abs(level)));
-  const tideY = (index: number) => 50 - (levels[index] / maxLevel) * 34;
-  const tideLine = smoothPath(indexes.map((index): [number, number] => [slot(index), tideY(index)]));
-  const now = nowIndex >= span.start && nowIndex <= span.end ? slot(nowIndex) : null;
+  const tideLine = smoothPath(indexes.map((index): [number, number] => [slot(index) + 0.5, 50 - (levels[index] / maxLevel) * 42]));
+  const today = nowIndex >= span.start && nowIndex <= span.end;
+  const veryStrong = indexes.some((index) => hours[index].strength === "too_strong");
+  const quiet = leastCurrentText(hours, span.date);
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
-    onPick(hourInDay(hours, span, ((event.clientX - box.left) / box.width) * 23));
+    onPick(hourInDay(hours, span, ((event.clientX - box.left) / box.width) * 24 - 0.5));
   };
 
   return (
-    <div className="mx-[14px]" aria-hidden="true">
-      <div className="relative h-5 text-xs font-medium text-foam/80">
-        {now == null ? null : (
-          <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap" style={{ left: at(now) }}>
-            Now
-          </span>
-        )}
-      </div>
+    <div className="mt-2">
+      <input
+        type="range"
+        aria-label="Forecast hour"
+        min={0}
+        max={23}
+        step={1}
+        value={slot(selected)}
+        onChange={(event) => onPick(hourInDay(hours, span, Number(event.target.value)))}
+        aria-valuetext={valueText}
+        className="peer sr-only"
+      />
       <div
-        className="relative h-36 cursor-pointer touch-pan-y sm:h-40"
+        aria-hidden="true"
+        className="relative cursor-pointer touch-pan-y rounded-xl peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-incoming"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
           pick(event);
@@ -801,58 +714,66 @@ function DayChart({
         onPointerUp={releasePointer}
         onPointerCancel={releasePointer}
       >
-        <svg viewBox="0 0 23 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-          {/* A faint light on the day as well: on the dark theme the night's shade alone hardly shows. */}
-          <rect x={DAYLIGHT.from} width={DAYLIGHT.to - DAYLIGHT.from} y={0} height={100} fill="var(--foam)" fillOpacity={0.07} />
-          <rect x={-0.5} width={DAYLIGHT.from + 0.5} y={0} height={100} fill="black" fillOpacity={0.28} />
-          <rect x={DAYLIGHT.to} width={23.5 - DAYLIGHT.to} y={0} height={100} fill="black" fillOpacity={0.28} />
+        <p className={`text-xs font-medium ${compass ? "text-foam" : "text-incoming"}`}>↑ {up}</p>
+        <div className="relative h-32 sm:h-36">
+          {/* Night, on either side of the day. */}
+          <span className="absolute inset-y-0 left-0 rounded-l-lg bg-black/25" style={{ width: `${(DAYLIGHT.from / 24) * 100}%` }} />
+          <span className="absolute inset-y-0 right-0 rounded-r-lg bg-black/25" style={{ width: `${((24 - DAYLIGHT.to) / 24) * 100}%` }} />
+          <span className="absolute inset-y-0 bg-foam/5" style={{ left: `${(DAYLIGHT.from / 24) * 100}%`, right: `${((24 - DAYLIGHT.to) / 24) * 100}%` }} />
+          <span className="absolute inset-x-0 top-1/2 h-px bg-foam/40" />
           {indexes.map((index) => {
             const hour = hours[index];
-            const height = STRIP_HEIGHT[hour.strength] * 46;
-            const picked = index === selected;
+            const incoming = hour.direction === "incoming";
             return (
-              <rect
+              <span
                 key={hour.time}
-                x={slot(index) - 0.42}
-                width={0.84}
-                y={hour.direction === "incoming" ? 50 - height : 50}
-                height={height}
-                fill={stripColor(hour, compass)}
-                fillOpacity={picked ? 1 : (0.35 + 0.45 * confidenceOpacity(hour.confidence)) * (now != null && index < nowIndex ? 0.5 : 1)}
+                className={`absolute ${incoming ? "bottom-1/2 rounded-t-[3px]" : "top-1/2 rounded-b-[3px]"} ${index === selected ? "outline-2 outline-foam" : ""}`}
+                style={{
+                  left: `calc(${(slot(index) / 24) * 100}% + 1px)`,
+                  width: `calc(${100 / 24}% - 2px)`,
+                  height: `${STRIP_HEIGHT[hour.strength] * 48}%`,
+                  background: stripColor(hour, compass),
+                  opacity: index === selected ? 1 : today && index < nowIndex ? 0.35 : 0.75,
+                }}
               />
             );
           })}
-          <line x1={-0.5} x2={23.5} y1={50} y2={50} stroke="var(--foam)" strokeOpacity={0.35} vectorEffect="non-scaling-stroke" />
-          <path d={tideLine} fill="none" stroke="var(--ink)" strokeOpacity={0.7} strokeWidth={5} vectorEffect="non-scaling-stroke" />
-          <path d={tideLine} fill="none" stroke="var(--tide)" strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          {now == null ? null : (
-            <line x1={now} x2={now} y1={0} y2={100} stroke="var(--foam)" strokeOpacity={0.6} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-          )}
-        </svg>
-        {turns
-          .filter((turn) => turn.index >= span.start && turn.index <= span.end)
-          .map((turn) => (
-            <span
-              key={hours[turn.index].time}
-              className="pointer-events-none absolute text-xs font-medium whitespace-nowrap rounded bg-ink/80 px-1 text-tide"
-              // Kept inside the chart at midnight and 23:00: the label slides from its left edge to its right.
-              style={{ left: at(slot(turn.index)), top: `${tideY(turn.index)}%`, translate: `-${(slot(turn.index) / 23) * 100}% ${turn.high ? "calc(-100% - 4px)" : "4px"}` }}
-            >
-              {turn.high ? "High" : "Low"} {clock(hours[turn.index].time)}
+        </div>
+        <p className={`text-xs font-medium ${compass ? "text-foam" : "text-outgoing"}`}>↓ {down}</p>
+        <div className="relative mt-1 h-4 text-xs tabular-nums text-foam/80">
+          {[0, 6, 12, 18].map((hour) => (
+            <span key={hour} className={`absolute top-0 ${hour === 0 ? "" : "-translate-x-1/2"}`} style={{ left: `${(hour / 24) * 100}%` }}>
+              {String(hour).padStart(2, "0")}:00
             </span>
           ))}
-        <span
-          className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-foam"
-          style={{ left: at(slot(selected)), top: `${tideY(selected)}%` }}
-        />
+        </div>
+        <p className="mt-3 text-xs font-medium text-tide">Tide</p>
+        <div className="relative h-8">
+          <svg viewBox="0 0 24 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+            <path d={tideLine} fill="none" stroke="var(--tide)" strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <span
+            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-foam"
+            style={{ left: at(slot(selected)), top: `${50 - (levels[selected] / maxLevel) * 42}%` }}
+          />
+        </div>
+        <div className="relative mt-1 h-4 text-xs tabular-nums text-foam/80">
+          {turns
+            .filter((turn) => turn.index >= span.start && turn.index <= span.end)
+            .map((turn) => {
+              // Under its turn, or flush with the chart's edge near midnight, where it would stick out.
+              const hour = slot(turn.index);
+              const edge = hour < 2 ? { left: 0 } : hour > 21 ? { right: 0 } : { left: at(hour), translate: "-50% 0" };
+              return (
+                <span key={hours[turn.index].time} className="absolute top-0 whitespace-nowrap" style={edge}>
+                  {turn.high ? "High" : "Low"} {clock(hours[turn.index].time)}
+                </span>
+              );
+            })}
+        </div>
       </div>
-      <div className="relative mt-1 h-4 text-xs tabular-nums text-foam/80">
-        {[0, 6, 12, 18].map((hour) => (
-          <span key={hour} className="absolute top-0 -translate-x-1/2" style={{ left: at(hour) }}>
-            {String(hour).padStart(2, "0")}:00
-          </span>
-        ))}
-      </div>
+      {quiet ? <p className="mt-3 text-sm text-foam">{quiet}</p> : null}
+      <p className="meta mt-1">Taller is stronger{veryStrong ? ", red is very strong" : ""}. Night is shaded.</p>
     </div>
   );
 }
