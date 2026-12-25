@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STRIP_HEIGHT, clampHourIndex, dayTurns, flowNextText, hourInDay, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
+import { STRIP_HEIGHT, clampHourIndex, dayOpensOn, dayTurns, flowNextText, hourInDay, nextFlowChange, shortTurnTarget, smoothPath, stripColor, tideTrend, tideTurns } from "@/components/HourSlider";
 import type { HourForecast } from "@/lib/types";
 
 describe("clampHourIndex", () => {
@@ -191,5 +191,18 @@ describe("the picked day", () => {
     expect(hourInDay(hours, first, 8)).toBe(0);
     expect(hourInDay(hours, { date: "2026-10-07", start: 4, end: 27 }, 8)).toBe(12);
     expect(hourInDay(hours, { date: "2026-10-07", start: 4, end: 27 }, 22.6)).toBe(27);
+  });
+
+  it("opens today on now, and another day on the hour already picked", () => {
+    const hours = [...day("2026-10-06", 0, strong(24)), ...day("2026-10-07", 0, strong(24))];
+    const today = { date: "2026-10-06", start: 0, end: 23 };
+    const tomorrow = { date: "2026-10-07", start: 24, end: 47 };
+    expect(dayOpensOn(hours, today, "2026-10-06", 9, 38)).toBe(9);
+    expect(dayOpensOn(hours, tomorrow, "2026-10-06", 9, 15)).toBe(39);
+  });
+
+  it("still opens today just before midnight, when the nearest hour is tomorrow's", () => {
+    const hours = [...day("2026-10-06", 0, strong(24)), ...day("2026-10-07", 0, strong(24))];
+    expect(dayOpensOn(hours, { date: "2026-10-06", start: 0, end: 23 }, "2026-10-06", 24, 24)).toBe(23);
   });
 });

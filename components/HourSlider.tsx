@@ -613,12 +613,21 @@ export function hourInDay(hours: readonly HourForecast[], span: DaySpan, hour: n
   return best;
 }
 
+/**
+ * The hour a day button opens: now for today, else the hour of day already picked, so mornings compare. In the last
+ * half hour before midnight the nearest forecast hour, "now", is tomorrow's first, so today opens on its own last hour.
+ */
+export function dayOpensOn(hours: readonly HourForecast[], span: DaySpan, today: string, nowIndex: number, selected: number): number {
+  if (span.date === today) return Math.max(span.start, Math.min(nowIndex, span.end));
+  return hourInDay(hours, span, hourOfDay(hours[selected].time));
+}
+
 /** The hour of day (0 to 23) of a wall time. */
 function hourOfDay(time: string): number {
   return Number(time.slice(11, 13)) || 0;
 }
 
-/** The week's days as buttons. A new day keeps the hour of day, so mornings compare; today opens on now. */
+/** The week's days as buttons. */
 function DayPicker({
   hours,
   spans,
@@ -643,7 +652,9 @@ function DayPicker({
             key={span.date}
             type="button"
             aria-pressed={on}
-            onClick={() => onPick(span.date === today ? nowIndex : hourInDay(hours, span, hourOfDay(hours[selected].time)))}
+            // The week's first and last days share a weekday, and a narrow phone shows no date beside it.
+            aria-label={shortDayName(span.date, today)}
+            onClick={() => onPick(dayOpensOn(hours, span, today, nowIndex, selected))}
             className={`min-h-11 min-w-0 flex-1 rounded-full text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-incoming ${on ? "bg-foam/15 font-semibold text-foam ring-1 ring-foam/15" : "text-foam/80 hover:bg-foam/10"}`}
           >
             <DayTick date={span.date} today={today} />

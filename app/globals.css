@@ -332,7 +332,14 @@ body .leaflet-container .leaflet-bar a:hover,
 body .leaflet-container .leaflet-bar a:focus {
   background-color: color-mix(in srgb, var(--ink) 78%, var(--foam));
 }
-body .leaflet-container .leaflet-bar a.leaflet-disabled {
+/* Inside the button: the bar's round corners would clip a ring around it. */
+body .leaflet-container .leaflet-bar a:focus-visible {
+  outline: 2px solid var(--incoming);
+  outline-offset: -2px;
+}
+body .leaflet-container .leaflet-bar a.leaflet-disabled,
+body .leaflet-container .leaflet-bar a.leaflet-disabled:hover {
+  background-color: var(--glass);
   color: color-mix(in srgb, var(--foam) 40%, transparent);
 }
 body .leaflet-container .leaflet-control-attribution {
@@ -355,6 +362,10 @@ body .leaflet-container .leaflet-popup-tip {
 }
 body .leaflet-container a.leaflet-popup-close-button {
   color: color-mix(in srgb, var(--foam) 75%, transparent);
+}
+body .leaflet-container a.leaflet-popup-close-button:hover,
+body .leaflet-container a.leaflet-popup-close-button:focus {
+  color: var(--foam);
 }
 
 ::selection {
