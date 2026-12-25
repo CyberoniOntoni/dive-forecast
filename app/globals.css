@@ -1,19 +1,19 @@
 @import "tailwindcss";
 
-/* Light scheme is a luminous navy so type holds up in sun. Dark scheme drops luminance for night. */
+/* One scheme, the dark one, whatever the device is set to. Only a printed page is light (below). */
 :root {
-  color-scheme: light;
-  --ink: #16556e;
-  --foam: #f5fbfc;
-  --incoming: #8ef6e4;
-  --outgoing: #ffd089;
+  color-scheme: dark;
+  --ink: #07151d;
+  --foam: #dce8ee;
+  --incoming: #3ecfb8;
+  --outgoing: #e0a24a;
   /* Too strong. Not the incoming teal or the outgoing amber. */
-  --stop: #ff7a8a;
+  --stop: #d45266;
   /* The stop colour for small text on ink, lighter so 12 px words keep 4.5:1. */
-  --stop-text: #ffb3bc;
+  --stop-text: #ef8f9c;
   /* The tide line: sea level, not the current, so neither of the flow colours. */
-  --tide: #9fd8ff;
-  --glass: rgba(14, 62, 82, 0.9);
+  --tide: #6fb6e0;
+  --glass: rgba(8, 22, 32, 0.88);
   --background: var(--ink);
   --foreground: var(--foam);
 }
@@ -167,22 +167,6 @@
   line-height: 1.25rem;
   font-weight: 500;
   color: var(--foam);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --ink: #07151d;
-    --foam: #dce8ee;
-    --incoming: #3ecfb8;
-    --outgoing: #e0a24a;
-    --stop: #d45266;
-    --stop-text: #ef8f9c;
-    --tide: #6fb6e0;
-    --glass: rgba(8, 22, 32, 0.88);
-    --background: var(--ink);
-    --foreground: var(--foam);
-  }
 }
 
 html {
