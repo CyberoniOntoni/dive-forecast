@@ -3,7 +3,7 @@
 import { atollForPin } from "./bearing";
 import type { BoatTrip } from "./boat-route-data";
 import { boatRoute } from "./boat-route-data";
-import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat-route-limits";
+import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_LIMITED, ROUTE_OUTSIDE } from "./boat-route-limits";
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
 import { flowKey } from "./channels";
@@ -24,7 +24,8 @@ import { currentWallTime, timeZoneForSite, zoneLabel, type SiteTimeZone } from "
 import { blockedIds, requireTermsAccepted } from "./moderation";
 import { ready, readyWith } from "./ready";
 import { readLagoonReefs, readReefBanks, readRimReefs } from "./rim-reefs";
-import { runInBackground } from "./cloudflare";
+import { runInBackground, workerEnv } from "./cloudflare";
+import { underLimit } from "./visitor-limit";
 import { currentSession, requestIpGroup, requireSession } from "./auth";
 import { requireReviewText, requireSiteDetails, type SiteDetailsInput } from "./site-details";
 import {
@@ -412,7 +413,9 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  requireNotDuplicate(readStore(), site.id, session.userId, time, body.direction as Direction, body.strength as Strength);
+  const along = await reportAlongHeading(site);
+  const direction = directionAlong(body.direction as Direction, body.heading, along);
+  requireNotDuplicate(readStore(), site.id, session.userId, time, direction, body.strength as Strength);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -424,7 +427,7 @@ export async function addReport(input: unknown): Promise<Report> {
     id: crypto.randomUUID(),
     siteId: body.siteId as string,
     time,
-    direction: body.direction as Direction,
+    direction,
     strength: body.strength as Strength,
     slopeM: tide ? tide.slopeWindowM[REPORT_HOUR_INDEX] : null,
     filedAt: filedAt.toISOString(),
@@ -436,7 +439,6 @@ export async function addReport(input: unknown): Promise<Report> {
     if (tide.throughflowM != null) report.throughflowM = tide.throughflowM;
     if (tide.headWindowM != null) report.headWindowM = tide.headWindowM;
   }
-  const along = await reportAlongHeading(site);
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
@@ -454,9 +456,12 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
     const time = String(formData.get("time") ?? "").trim();
     const direction = String(formData.get("direction") ?? "");
     const strength = String(formData.get("strength") ?? "");
+    // The heading the form's compass words were for; empty on a channel's form.
+    const heading = String(formData.get("heading") ?? "").trim();
     const report = await addReport({
       siteId,
       time,
+      ...(heading ? { heading: Number(heading) } : {}),
       direction: direction as Direction,
       strength: strength as Strength,
     });
@@ -500,6 +505,18 @@ async function reportAlongHeading(site: Site): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * The direction as the site's heading has it now. The form shows compass words ("Running N") for `shown`, the heading it
+ * had when the page loaded; a lagoon's main axis can have turned right round since, and "incoming" with it. Without a
+ * heading (a channel's in and out, or an app that sends none) the direction stands as sent.
+ */
+function directionAlong(sent: Direction, shown: unknown, now: number | null): Direction {
+  if (now == null || typeof shown !== "number" || !Number.isFinite(shown)) return sent;
+  const turned = Math.abs((((shown - now) % 360) + 540) % 360 - 180);
+  if (turned <= 90) return sent;
+  return sent === "incoming" ? "outgoing" : "incoming";
 }
 
 async function reportTide(site: Site, time: string, options: FetchOptions = {}): Promise<ReportTide | null> {
@@ -685,9 +702,10 @@ function requireReportInput(input: unknown): {
   time: unknown;
   direction: unknown;
   strength: unknown;
+  heading?: unknown;
 } {
   if (input === null || typeof input !== "object") throw new Error("Report is required");
-  return input as { siteId: unknown; time: unknown; direction: unknown; strength: unknown };
+  return input as ReturnType<typeof requireReportInput>;
 }
 
 /** Control characters, and the bidi embeddings and overrides that make a name read backwards or hide a part of it. */
@@ -929,5 +947,6 @@ export async function getBoatRoute(from: { lat: number; lon: number }, destinati
   if (typeof destinationId !== "string" || destinationId.length === 0) throw new Error(ROUTE_BAD_DESTINATION);
   const point = readPointDestination(destinationId);
   if (point && !inRouteBox(point)) throw new Error(ROUTE_BAD_DESTINATION);
+  if (!(await underLimit(workerEnv()?.BOAT_ROUTES, await requestIpGroup()))) throw new Error(ROUTE_LIMITED);
   return boatRoute({ lat, lon }, destinationId);
 }

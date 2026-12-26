@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class PlanEditUiState(
   /** Null until the saved plan (or the site list for a new one) has loaded. */
@@ -54,6 +55,9 @@ class PlanEditViewModel(
 ) : ViewModel() {
   private val _state = MutableStateFlow(PlanEditUiState())
   val state: StateFlow<PlanEditUiState> = _state.asStateFlow()
+
+  /** The new plan's own key: Save tapped again after an answer lost on the way is the same plan. */
+  private val sentKey = if (planId == null) UUID.randomUUID().toString() else null
 
   init {
     load()
@@ -121,7 +125,7 @@ class PlanEditViewModel(
             return@launch
           }
         }
-        val id = account.savePlan(planId, draft.body { known[it]?.channel == true })
+        val id = account.savePlan(planId, draft.body { known[it]?.channel == true }.copy(key = sentKey))
         _state.update { it.copy(saving = false, savedId = id, original = draft) }
       } catch (_: SignedOutException) {
         _state.update { it.copy(saving = false, signedOut = true, error = "Sign in again, then save. Your changes stay here.") }

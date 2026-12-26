@@ -4,7 +4,7 @@ import { distanceKm, type LatLon } from "./geometry";
 import { loadSite } from "./load-site";
 import { fetchMarine } from "./marine";
 import { routeArrowBearing } from "./nowcast-glance";
-import { allRims, boxesOverlap, pointInRing, ringBox, type RimRing, type RingBox } from "./rim";
+import { allRims, boxesOverlap, KM_PER_DEG_LAT, padBox, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
 import { currentVector, STRENGTH_KNOTS, type RouteCurrent, type RouteCurrentHour, type RouteCurrentSource } from "./route-current";
 import { MALDIVES_TIME } from "./site-time";
 import { forecastReportsForFlow, readCatalog } from "./store";
@@ -25,6 +25,12 @@ const MAX_SAMPLES = 200;
 const MIN_STEP_KM = 0.25;
 /** The ocean current is read on a grid this many degrees apart: about the ocean model's own 1/12° cells. */
 const OCEAN_GRID_DEG = 1 / 12;
+/**
+ * Only sea points this near an atoll outline are asked of Open-Meteo, km: a few hundred, whatever routes are asked for.
+ * A route anywhere in the sea around could else name thousands, and use up the day's requests. Farther out the current
+ * is shown where it is cached already.
+ */
+const OCEAN_FETCH_KM = 30;
 /** Forecast hours sent, from an hour before now. Long enough for any trip the boat panel plans. */
 const HOURS_AHEAD = 12;
 const HOUR_MS = 3_600_000;
@@ -60,7 +66,7 @@ export async function routeCurrent(points: Points, sites: readonly Site[], nowMs
     if (insideAnyRim(point, rims)) return null;
     const node = oceanNode(point);
     const key = `sea:${node.lat.toFixed(4)}_${node.lon.toFixed(4)}`;
-    if (!ocean.has(key)) ocean.set(key, oceanSource(node, window));
+    if (!ocean.has(key)) ocean.set(key, oceanSource(node, window, nearAnyRim(node, rims)));
     return { key, source: ocean.get(key) as Promise<RouteCurrentSource | null> };
   });
 
@@ -145,10 +151,10 @@ async function siteSource(site: Site, window: Window): Promise<SiteCurrent | nul
   return { site, route: loaded.forecastRoute, source: { siteId: site.id, name: site.name, hours } };
 }
 
-/** The ocean model's current at a grid node. Null while the node has no cached series. */
-async function oceanSource(node: LatLon, window: Window): Promise<RouteCurrentSource | null> {
+/** The ocean model's current at a grid node. Null while the node has no cached series, which only `mayFetch` asks for. */
+async function oceanSource(node: LatLon, window: Window, mayFetch: boolean): Promise<RouteCurrentSource | null> {
   // Only the current is read here: no tide.
-  const fetched = await fetchMarine(node.lat, node.lon, { wait: false, tide: false });
+  const fetched = await fetchMarine(node.lat, node.lon, { wait: false, tide: false, cachedOnly: !mayFetch });
   if (!fetched.ok) return null;
   const hours = fetched.hours.flatMap((hour) => oceanHour(hour, window));
   return hours.length > 0 ? { siteId: null, name: "open sea", hours } : null;
@@ -173,4 +179,9 @@ function rimBoxes(): { ring: RimRing; box: RingBox }[] {
 function insideAnyRim(point: LatLon, rims: readonly { ring: RimRing; box: RingBox }[]): boolean {
   const here: RingBox = { south: point.lat, north: point.lat, west: point.lon, east: point.lon };
   return rims.some(({ ring, box }) => boxesOverlap(box, here) && pointInRing(point.lat, point.lon, ring));
+}
+
+function nearAnyRim(point: LatLon, rims: readonly { ring: RimRing; box: RingBox }[]): boolean {
+  const reach = padBox({ south: point.lat, north: point.lat, west: point.lon, east: point.lon }, OCEAN_FETCH_KM / KM_PER_DEG_LAT + 0.01);
+  return rims.some(({ ring, box }) => boxesOverlap(box, reach) && rimEdgeKm(point, ring) <= OCEAN_FETCH_KM);
 }

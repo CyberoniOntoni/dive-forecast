@@ -23,7 +23,7 @@ import { FORECAST_MODEL_VERSION } from "./forecast";
 import { marineCacheDir, seawardPoint } from "./marine";
 import { seawardKmFor } from "./seaward-floor";
 import { clearRingMemo, ringSamples } from "./atoll-ring";
-import { flowSite } from "./load-site";
+import { alongHeadingFor, flowSite } from "./load-site";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
 import { newPhotoId, readPhotoBytes } from "./site-photos";
@@ -56,12 +56,17 @@ async function signInAs(userId: string, nickname = userId) {
 }
 
 let testFile = "";
-let liveSnapshot = "";
+let liveSnapshot: string | null = null;
+
+/** The machine's own store, which no test may touch; null where there is none (it is not in the repo). */
+function liveStore(): string | null {
+  return fs.existsSync(LIVE_STORE) ? fs.readFileSync(LIVE_STORE, "utf8") : null;
+}
 
 beforeEach(async () => {
   // The day after the fixture reports' dives, so they are inside the reporting window (REPORT_MAX_AGE_DAYS).
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-28T00:00:00Z") });
-  liveSnapshot = fs.readFileSync(LIVE_STORE, "utf8");
+  liveSnapshot = liveStore();
   testFile = `.store-test-${crypto.randomUUID()}.json`;
   setStorePath(testFile);
   jar.clear();
@@ -78,7 +83,7 @@ afterEach(() => {
     }
   }
   setStorePath("store.json");
-  expect(fs.readFileSync(LIVE_STORE, "utf8")).toBe(liveSnapshot);
+  expect(liveStore()).toBe(liveSnapshot);
 });
 
 function addSiteUnknown(input: unknown) {
@@ -103,6 +108,22 @@ describe("addSite", () => {
     expect(fromNull).not.toBeInstanceOf(TypeError);
     expect(fromEmpty).toBeInstanceOf(Error);
     expect(fromEmpty).not.toBeInstanceOf(TypeError);
+  });
+
+  it("gives back the same diver's site sent again, and refuses it with other details", async () => {
+    const first = await addSite({ name: "Twice Reef", lat: 4.3, lon: 73.5, howToDive: "Drop north.", rating: 4 });
+    const again = await addSite({ name: "twice  reef ", lat: 4.30001, lon: 73.5, howToDive: "Drop north.", rating: 4 });
+    expect(again.id).toBe(first.id);
+    expect(readStore().sites).toHaveLength(1);
+    expect(await submitSite({ name: "Twice Reef", lat: 4.3, lon: 73.5, howToDive: "Drop south." })).toEqual({
+      ok: false,
+      error: "You already added Twice Reef here. Open its page to change it.",
+    });
+    // Another spot, or another diver, is another site.
+    await addSite({ name: "Twice Reef", lat: 4.32, lon: 73.5 });
+    await signInAs("diver-2");
+    await addSite({ name: "Twice Reef", lat: 4.3, lon: 73.5, howToDive: "Drop north." });
+    expect(readStore().sites).toHaveLength(3);
   });
 
   it("rejects a 5000-character name", async () => {
@@ -243,6 +264,20 @@ describe("addSitePhoto", () => {
 });
 
 describe("addReport", () => {
+  it("saves the way the diver meant when the site's heading has turned round since the form loaded", async () => {
+    // A wall: its heading comes from the outline, so no forecast is needed.
+    const catalog = readCatalog();
+    const heading = (id: string) => alongHeadingFor(findSite(id)!, catalog.sites, catalog.atolls.find((atoll) => atoll.id === findSite(id)!.atollId));
+    const wall = catalog.sites.find((site) => site.siteType === "outer-reef" && heading(site.id) != null)!;
+    const now = heading(wall.id)!;
+    const file = (time: string, shown: unknown) =>
+      addReport({ siteId: wall.id, time, direction: "incoming", strength: "mild", heading: shown }).then((report) => report.direction);
+    expect(await file("2026-09-27T06:00", now)).toBe("incoming");
+    expect(await file("2026-09-27T08:00", (now + 170) % 360)).toBe("outgoing");
+    expect(await file("2026-09-27T10:00", undefined)).toBe("incoming");
+    expect(await file("2026-09-27T12:00", "north")).toBe("incoming");
+  });
+
   it("rejects null with Error and not TypeError", async () => {
     const fromNull = await rejection(addReport(null));
     expect(fromNull).toBeInstanceOf(Error);

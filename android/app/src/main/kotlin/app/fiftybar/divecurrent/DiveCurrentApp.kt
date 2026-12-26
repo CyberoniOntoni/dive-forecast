@@ -1,6 +1,7 @@
 package app.fiftybar.divecurrent
 
 import android.app.Application
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.data.AccountRepository
 import app.fiftybar.divecurrent.data.DataRepository
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
@@ -40,7 +41,7 @@ class DiveCurrentApp : Application() {
     // Map tiles a diver has looked at stay on the phone for the boat, up to this much; the oldest go first. Esri's and
     // OpenStreetMap's terms allow keeping what was viewed, not downloading an area ahead of time.
     OfflineManager.getInstance(this).setMaximumAmbientCacheSize(MAP_CACHE_BYTES, null)
-    val api = DiveCurrentApi(BuildConfig.API_BASE_URL)
+    val api = DiveCurrentApi(BuildConfig.API_BASE_URL, onServerTime = AppClock::serverSaid)
     repository = DataRepository(api, CacheDatabase.create(this).bodies())
     account = AccountRepository(api, SessionStore(PrefsSessionStorage(this)))
     // A region's zooms are the map's: its 256 px tiles are a zoom deeper, so the region starts a zoom early to take in

@@ -12,6 +12,7 @@ import app.fiftybar.divecurrent.data.api.ApiNowcast
 import app.fiftybar.divecurrent.data.api.ApiNowcastWeek
 import app.fiftybar.divecurrent.data.api.ApiSite
 import app.fiftybar.divecurrent.data.api.ApiSites
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.domain.Glance
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.MapTime
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /**
  * One pin and list row: the site and how the hour shown reads, now or a picked one. [fromSaved] is set when the hour comes from the
@@ -72,7 +74,7 @@ class MapViewModel(
   private val offline: OfflineAreas? = null,
   /** Where the week's large body is read. */
   private val decodeOn: CoroutineDispatcher = Dispatchers.Default,
-  private val clock: () -> Long = System::currentTimeMillis,
+  private val clock: () -> Long = AppClock::now,
 ) : ViewModel() {
   private val _state = MutableStateFlow(MapUiState())
   val state: StateFlow<MapUiState> = _state.asStateFlow()
@@ -228,7 +230,7 @@ class MapViewModel(
     if (lastSites != null) _state.update { it.copy(outdatedWall = outdated(lastNowcast, nowMs)) }
     val wall = _state.value.maldivesWall ?: return
     if (_state.value.loading || !isEarlierHour(wall, nowMs)) return
-    if (whileShown && _state.value.error != null && nowMs - lastHourTry < RETRY_AFTER_ERROR_MS) return
+    if (whileShown && _state.value.error != null && abs(nowMs - lastHourTry) < RETRY_AFTER_ERROR_MS) return
     lastHourTry = nowMs
     refresh()
   }
@@ -315,7 +317,7 @@ class MapViewModel(
     private val NETWORK_BACK_TRIES_MS = listOf(0L, 4_000L, 15_000L)
 
     /** The nowcast's wall time when it is for an earlier Maldives hour than [nowMs]; null when it is current. */
-    fun outdated(nowcast: ApiNowcast?, nowMs: Long = System.currentTimeMillis()): String? {
+    fun outdated(nowcast: ApiNowcast?, nowMs: Long = AppClock.now()): String? {
       val wall = nowcast?.maldivesWall ?: return null
       return if (isEarlierHour(wall, nowMs)) wall else null
     }
@@ -339,7 +341,7 @@ class MapViewModel(
       sites: ApiSites,
       nowcast: ApiNowcast?,
       saved: Map<String, ApiForecast> = emptyMap(),
-      nowMs: Long = System.currentTimeMillis(),
+      nowMs: Long = AppClock.now(),
       week: MapWeek? = null,
     ): List<SiteRow> {
       val hourNow = MaldivesTime.nearestHour(nowMs)

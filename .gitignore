@@ -46,6 +46,8 @@ next-env.d.ts
 /data/replay.json
 /data/.store-test-*
 /data/.store.*.tmp
+# the store (reports and accounts, on a Docker host or from npm run d1:export): never committed, it holds emails
+/data/store*.json*
 
 # agents
 /.agents/

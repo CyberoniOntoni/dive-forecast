@@ -169,6 +169,11 @@ export function seawardPoint(
 export type FetchOptions = {
   wait?: boolean;
   /**
+   * Only what is cached already: a point with no series is unavailable, and nothing is asked of Open-Meteo. For points a
+   * visitor's request can name anywhere on the map.
+   */
+  cachedOnly?: boolean;
+  /**
    * Don't wait again for a point with no cache whose last fetch failed: answer unavailable at once and retry in the
    * background, as the wave and wind points always do. Set for drift lenders, which are an extra a page can do without.
    */
@@ -570,6 +575,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
       // only asked behind the response), so no page or map list is made from it; once per clock hour while
       // R2 has nothing newer, as from a new run until the warm-up.
       if (workerEnv() && isDue(cached, CACHE_TTL_MS) && !checkedR2Lately(name)) cached = (await readR2(name, cached)) ?? cached;
+      if (options.cachedOnly) return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: seriesOld(cached) };
       const limit = options.refreshOlderThanMs;
       if (limit != null && isDue(cached, limit)) {
         const latest = newest(await revalidate(lat, lon, limit), cached)!;
@@ -583,6 +589,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
       }
       return { ok: true, hours: cached.hours, fetchedAt: cached.fetchedAt, stale: seriesOld(cached) };
     }
+    if (options.cachedOnly) return { ok: false, unavailable: true };
     const failed = failedPoints.has(fileName(lat, lon));
     if (options.wait === false || (failed && (source.skipFailedPoints || options.skipFailed))) {
       // A point whose last fetch failed is not waiting on anything: the caller falls back as when it waits.
@@ -723,12 +730,23 @@ export function inFlightKey(options: Pick<FetchOptions, "wait">, key: string): s
  */
 export const REPORT_PAST_DAYS = 16;
 
+/**
+ * Whether the hours hold any sea level and any current. An answer with times but nothing under them is a failed fetch:
+ * kept, it would replace a good series for up to a day.
+ */
+function hasMarineValues(hours: readonly MarineHour[]): boolean {
+  return (
+    hours.some((hour) => hour.seaLevelM != null) &&
+    hours.some((hour) => hour.currentVelocityMs != null && hour.currentDirectionDeg != null)
+  );
+}
+
 async function requestMarine(lat: number, lon: number, past = false): Promise<RequestedSeries<MarineHour> | null> {
   const query = marineQuery(lat, lon, past);
   for (const endpoint of MARINE_ENDPOINTS) {
     const body = await fetchOpenMeteoJson(`${endpoint}?${query}`, "Marine");
     const hours = body == null ? null : marineHoursFromApi(body);
-    if (hours) return { hours, cell: responseCell(body) };
+    if (hours && hasMarineValues(hours)) return { hours, cell: responseCell(body) };
   }
   return null;
 }

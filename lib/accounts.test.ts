@@ -109,6 +109,23 @@ describe("requireAbout", () => {
 });
 
 describe("deleteAccountRecords", () => {
+  it("keeps reports about a site that stays on the map, with nothing that leads to the deleted diver", () => {
+    const store = emptyStore();
+    store.users = [
+      { id: "u1", email: "a@b.co", nickname: "Ann", createdAt: "" },
+      { id: "u2", email: "c@d.co", nickname: "Bob", createdAt: "" },
+    ];
+    store.sites = [{ id: "s1", name: "Bad name", atollId: "x", lat: 4, lon: 73, sourceUrl: "user", addedBy: "u1" }];
+    const flag = { reporterId: "u2", userId: "u1", reason: "hate" as const, createdAt: "" };
+    store.flags = [
+      { ...flag, id: "f1", kind: "site", siteId: "s1" },
+      { ...flag, id: "f2", kind: "review", siteId: "s1" },
+      { ...flag, id: "f3", kind: "diver" },
+    ];
+    deleteAccountRecords(store, "u1");
+    expect(store.flags).toEqual([{ id: "f1", kind: "site", siteId: "s1", reporterId: "u2", reason: "hate", createdAt: "" }]);
+  });
+
   it("drops the diver's rows and photos, and keeps their reports and sites without their id", () => {
     const store = emptyStore();
     const photo = (id: string, addedBy: string) => ({ id, addedBy, addedAt: "2026-11-01T00:00:00Z" });

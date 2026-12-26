@@ -36,6 +36,8 @@ describe("report form", () => {
       />,
     );
     expect(html).toContain("As forecast: running SW, mild");
+    // The heading those words are for goes with the report.
+    expect(html).toContain('name="heading" value="45"');
   });
 
   it("leaves it out when the chosen hour has no forecast", () => {

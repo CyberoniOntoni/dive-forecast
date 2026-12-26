@@ -232,8 +232,9 @@ export function deleteAccountRecords(store: StoreData, userId: string): AccountP
   store.logins = store.logins.filter((login) => login.email !== user.email);
   store.plans = store.plans.filter((plan) => plan.ownerId !== userId);
   // Reports they filed, and reports on their content (which goes too). Reports on their site texts stay: the approved
-  // text stays live under the anonymous id below, so a moderator can still act on them.
-  store.flags = store.flags.filter((flag) => flag.reporterId !== userId && (flag.userId !== userId || flag.kind === "text"));
+  // text stays live under the anonymous id below, so a moderator can still act on them. So do reports on a site they
+  // added, which stays on the map with no adder: the report loses its diver the same way.
+  store.flags = store.flags.filter((flag) => flag.reporterId !== userId && (flag.userId !== userId || flag.kind === "text" || flag.kind === "site"));
   for (const other of store.users) {
     if (!other.blocked?.includes(userId)) continue;
     const kept = other.blocked.filter((id) => id !== userId);
@@ -262,7 +263,9 @@ export function deleteAccountRecords(store: StoreData, userId: string): AccountP
   // A moderator's own edit names them as its reviewer too, and every edit they reviewed names them: both take the
   // anonymous id, so nothing left points back to the account (and an own edit still reads as one).
   for (const flag of store.flags) {
-    if (flag.kind === "text" && flag.userId === userId) flag.userId = anonymous;
+    if (flag.userId !== userId) continue;
+    if (flag.kind === "text") flag.userId = anonymous;
+    else delete flag.userId;
   }
   for (const edit of store.siteEdits) {
     if (edit.reviewerId === userId) edit.reviewerId = anonymous;

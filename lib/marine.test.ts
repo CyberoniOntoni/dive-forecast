@@ -358,6 +358,25 @@ describe("marine fetch", () => {
     }
   });
 
+  it("counts an answer with times but no values as a failed fetch", async () => {
+    const [lat, lon] = [1.0808, 73.0808];
+    const time = [maldivesWall(Date.now())];
+    try {
+      for (const body of [marineApiBody(time, [null], [0.1], [10]), marineApiBody(time, [0.4], [], [])]) {
+        vi.stubGlobal("fetch", async () => jsonResponse(body));
+        await expect(fetchMarine(lat, lon)).resolves.toMatchObject({ ok: false });
+      }
+      // Asked only for what is cached, a point with nothing asks for nothing.
+      const asked = vi.fn();
+      vi.stubGlobal("fetch", asked);
+      await expect(fetchMarine(lat, lon, { cachedOnly: true })).resolves.toEqual({ ok: false, unavailable: true });
+      expect(asked).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      forgetMarineCache(lat, lon);
+    }
+  });
+
   it("records in options.reads when each series was fetched, and a point that gave none", async () => {
     const lat = 1.0909;
     const lon = 73.0909;
@@ -757,7 +776,7 @@ function maldivesWall(utcMs: number): string {
 
 function marineApiBody(
   times: string[],
-  levels: number[],
+  levels: (number | null)[],
   velocities: (number | null)[],
   directions: (number | null)[],
 ) {

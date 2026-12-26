@@ -12,6 +12,7 @@ data/incoming
 data/replay.json
 data/.store-test-*
 data/.store.*.tmp
+data/store*.json*
 *.md
 !README.md
 tsconfig.tsbuildinfo

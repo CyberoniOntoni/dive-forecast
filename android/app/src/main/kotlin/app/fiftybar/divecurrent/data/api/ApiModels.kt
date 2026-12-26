@@ -141,7 +141,14 @@ data class ApiForecast(
 )
 
 /** What the report form's two choices say here: "Incoming" / "Outgoing", or "Running NE" / "Running SW" on a wall. */
-@Serializable data class ApiReportWays(val legend: String, val incoming: String, val outgoing: String)
+@Serializable
+data class ApiReportWays(
+  val legend: String,
+  val incoming: String,
+  val outgoing: String,
+  /** The heading "incoming" runs toward, on a wall or lagoon site; sent back with the report. Null at a channel. */
+  val headingDeg: Double? = null,
+)
 
 @Serializable
 data class ApiNowcast(
@@ -309,8 +316,11 @@ data class ApiAward(val points: Int, val reasons: List<String> = emptyList(), va
 /** `acceptTerms`: the "I agree to the content rules and privacy policy" box, always sent (no default, so it is encoded). */
 @Serializable data class TokenRequest(val email: String, val code: String, val nickname: String? = null, val acceptTerms: Boolean)
 
-/** A report as the app files it: Maldives wall time, incoming | outgoing, and a Strength wire value. */
-@Serializable data class ReportRequest(val time: String, val direction: String, val strength: String)
+/**
+ * A report as the app files it: Maldives wall time, incoming | outgoing, and a Strength wire value. [heading] is the one
+ * the form's words were for (ApiReportWays.headingDeg): the server's may have turned round since.
+ */
+@Serializable data class ReportRequest(val time: String, val direction: String, val strength: String, val heading: Double? = null)
 
 /** A write that answers with nothing more than its version. */
 @Serializable data class ApiOk(val apiVersion: Int)
@@ -449,8 +459,9 @@ data class ApiEditablePlan(
   val limits: ApiPlanLimits = ApiPlanLimits(),
 )
 
+/** [key]: on a new plan, a random UUID of the editor's own, so the plan sent twice is saved once. */
 @Serializable
-data class PlanBody(val title: String, val notes: String?, val boatSpeedKn: Double, val days: List<PlanDayBody>)
+data class PlanBody(val title: String, val notes: String?, val boatSpeedKn: Double, val days: List<PlanDayBody>, val key: String? = null)
 
 /** `stops` has no default: ApiJson leaves a default out of what it sends, and the server needs the list on a day with no dives. */
 @Serializable data class PlanDayBody(val date: String, val stops: List<PlanStopBody>)

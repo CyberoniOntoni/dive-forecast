@@ -13,6 +13,7 @@ import app.fiftybar.divecurrent.data.api.ApiSite
 import app.fiftybar.divecurrent.data.api.ReportRequest
 import app.fiftybar.divecurrent.data.api.Strength
 import app.fiftybar.divecurrent.data.session.Session
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.ReportTime
 import app.fiftybar.divecurrent.domain.retryAfterNetworkBack
@@ -54,6 +55,11 @@ data class SiteUiState(
  */
 data class ReportFormState(
   val quickHours: Int? = 0,
+  /**
+   * The hour [quickHours] was when the diver first touched the form or sent it, "YYYY-MM-DDTHH:00": the clock passing an
+   * hour, or a send tried again later in port, never moves the dive. Null on an untouched form, which keeps to now.
+   */
+  val settledWall: String? = null,
   val otherWall: String? = null,
   val direction: String? = null,
   val strength: Strength? = null,
@@ -190,17 +196,20 @@ class SiteViewModel(
     }.also { refreshJob = it }
   }
 
-  fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours) }
+  fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours, settledWall = ReportTime.hoursAgo(hours)) }
 
-  fun reportOther(wall: String) = editReport { it.copy(quickHours = null, otherWall = wall) }
+  fun reportOther(wall: String) = editReport { it.copy(quickHours = null, settledWall = null, otherWall = wall) }
 
-  fun reportDirection(direction: String) = editReport { it.copy(direction = direction) }
+  fun reportDirection(direction: String) = editReport { settled(it).copy(direction = direction) }
 
-  fun reportStrength(strength: Strength) = editReport { it.copy(strength = strength) }
+  fun reportStrength(strength: Strength) = editReport { settled(it).copy(strength = strength) }
+
+  private fun settled(form: ReportFormState): ReportFormState =
+    if (form.quickHours == null || form.settledWall != null) form else form.copy(settledWall = ReportTime.hoursAgo(form.quickHours))
 
   /** The dive time picked on the form, Maldives wall clock. */
-  fun reportTime(form: ReportFormState = _state.value.report, nowMs: Long = System.currentTimeMillis()): String? =
-    form.quickHours?.let { ReportTime.hoursAgo(it, nowMs) } ?: form.otherWall
+  fun reportTime(form: ReportFormState = _state.value.report, nowMs: Long = AppClock.now()): String? =
+    form.quickHours?.let { form.settledWall ?: ReportTime.hoursAgo(it, nowMs) } ?: form.otherWall
 
   /** Sends what is ticked on the form. */
   fun sendReport() {
@@ -208,21 +217,21 @@ class SiteViewModel(
     send(form.direction ?: return, form.strength ?: return)
   }
 
-  /** One tap: the current ran as the forecast said for the picked hour. */
-  fun sendAsForecast() {
-    val time = reportTime() ?: return
+  /** One tap: the current ran as the forecast said for [time], the hour the button named. */
+  fun sendAsForecast(time: String) {
     val hour = ReportTime.forecastAt(_state.value.forecast?.hours.orEmpty(), time) ?: return
-    send(hour.direction, Strength.of(hour.strength) ?: return)
+    send(hour.direction, Strength.of(hour.strength) ?: return, time)
   }
 
-  private fun send(direction: String, strength: Strength) {
-    val form = _state.value.report
+  private fun send(direction: String, strength: Strength, at: String? = null) {
+    val form = _state.value.report.let { if (at != null && it.quickHours != null) it.copy(settledWall = at) else settled(it) }
     val time = reportTime(form) ?: return
+    val heading = _state.value.forecast?.reportWays?.headingDeg
     if (form.sending) return
     _state.update { it.copy(report = form.copy(direction = direction, strength = strength, sending = true, error = null, savedLine = null)) }
     viewModelScope.launch {
       try {
-        val saved = account.fileReport(siteId, ReportRequest(time, direction, strength.wire))
+        val saved = account.fileReport(siteId, ReportRequest(time, direction, strength.wire, heading))
         val line = saved.award?.line?.takeIf { it.isNotBlank() } ?: "Report saved."
         // A fresh form; the report joins the list below and the next hours take its pull.
         _state.update { it.copy(report = ReportFormState(savedLine = "Thanks! $line", savedPoints = saved.award?.points)) }
@@ -250,7 +259,14 @@ class SiteViewModel(
       error = loaded.offlineError?.message,
       fromCache = loaded.fromCache,
       notFound = false,
+      report = current.report.turned(current.forecast?.reportWays?.headingDeg, loaded.value.reportWays?.headingDeg),
     )
+  }
+
+  /** "Running N" stays picked when the site's heading, and which way "incoming" is with it, turns round on a new forecast. */
+  private fun ReportFormState.turned(before: Double?, now: Double?): ReportFormState {
+    if (direction == null || before == null || now == null || abs((before - now).mod(360.0) - 180) >= 90) return this
+    return copy(direction = if (direction == "incoming") "outgoing" else "incoming")
   }
 
   private companion object {

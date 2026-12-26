@@ -38,6 +38,11 @@
       "name": "FLOW_BUILDS",
       "namespace_id": "5001",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "BOAT_ROUTES",
+      "namespace_id": "5003",
+      "simple": { "limit": 60, "period": 60 }
     }
   ],
   "send_email": [
@@ -82,7 +87,10 @@
         "database_id": "edae9e32-8eec-4ae0-9307-f666f2b9718f"
       }
     ],
-    "ratelimits": [{ "name": "FLOW_BUILDS", "namespace_id": "5002", "simple": { "limit": 20, "period": 60 } }],
+    "ratelimits": [
+      { "name": "FLOW_BUILDS", "namespace_id": "5002", "simple": { "limit": 20, "period": 60 } },
+      { "name": "BOAT_ROUTES", "namespace_id": "5004", "simple": { "limit": 60, "period": 60 } }
+    ],
     "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@50bar.app"] }],
     "vars": {
       "EMAIL_FROM": "login@50bar.app",

@@ -200,6 +200,7 @@ export function ReportForm({
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="text-sm font-medium text-foam">When were you in the water?</legend>
           <input type="hidden" name="time" value={time} />
+          {along ? <input type="hidden" name="heading" value={alongHeadingDeg ?? ""} /> : null}
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {QUICK_HOURS.map((hours) => (
               <label key={hours} className={`${CHOICE} justify-center has-[:checked]:border-foam`}>

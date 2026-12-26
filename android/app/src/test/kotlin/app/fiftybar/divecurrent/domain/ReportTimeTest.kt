@@ -21,6 +21,13 @@ class ReportTimeTest {
   }
 
   @Test
+  fun `an hour settled on earlier moves down the quick choices as the clock goes`() {
+    assertEquals(0, ReportTime.quickHoursOf("2026-11-16T09:00", now))
+    assertEquals(2, ReportTime.quickHoursOf("2026-11-16T09:00", now + 2 * 3_600_000))
+    assertNull(ReportTime.quickHoursOf("2026-11-16T09:00", now + 4 * 3_600_000))
+  }
+
+  @Test
   fun `crosses midnight in Maldives time, not the phone's`() {
     val early = Instant.parse("2026-11-15T19:10:00Z").toEpochMilli() // 00:10 on the 16th in the Maldives
     assertEquals("2026-11-15T22:00", ReportTime.hoursAgo(2, early))

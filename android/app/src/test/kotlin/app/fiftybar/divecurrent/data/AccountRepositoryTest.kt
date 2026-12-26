@@ -305,6 +305,27 @@ class AccountRepositoryTest {
     assertEquals("new.sig", account.sessions.current()?.token)
   }
 
+  @Test
+  fun `a photo sent again carries the same key, and another photo its own`() {
+    val key = DiveCurrentApi.photoKey(byteArrayOf(1, 2, 3))
+    // What the server takes for a photo id (lib/site-photos.ts).
+    assertTrue(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").matches(key))
+    assertEquals(key, DiveCurrentApi.photoKey(byteArrayOf(1, 2, 3)))
+    assertTrue(key != DiveCurrentApi.photoKey(byteArrayOf(1, 2, 4)))
+  }
+
+  @Test
+  fun `tells the server's time from its own answers, not from a copy kept on the way`() = runTest {
+    val told = mutableListOf<Long>()
+    val api = DiveCurrentApi(server.url("/").toString()) { told += it }
+    val date = "Sat, 26 Dec 2026 07:00:00 GMT"
+    server.enqueue(reply(200, """{"apiVersion":1,"sites":[]}""").setHeader("Date", date))
+    api.sites()
+    server.enqueue(reply(200, """{"apiVersion":1,"sites":[]}""").setHeader("Date", date).setHeader("Age", "240"))
+    api.sites()
+    assertEquals(listOf(java.time.Instant.parse("2026-12-26T07:00:00Z").toEpochMilli()), told)
+  }
+
   private class MemoryStorage : SessionStorage {
     var saved: Session? = null
 

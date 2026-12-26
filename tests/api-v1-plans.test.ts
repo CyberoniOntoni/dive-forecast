@@ -118,6 +118,24 @@ async function annPlan(): Promise<{ id: string; token: string }> {
 }
 
 describe("API v1 plans", () => {
+  it("makes one plan of a new plan sent again after its answer was lost", async () => {
+    const token = await signInApp("a@example.com", "Ann");
+    const body = { title: "Trip", notes: null, boatSpeedKn: 8, days: [{ date: "2026-09-29", stops: [] }] };
+    const send = async (more: Record<string, unknown> = {}) => (await createPlan(call("/api/v1/plans", { body: { ...body, ...more }, token }))).json();
+    // An app that sends no key: the same plan exactly.
+    const first = await send();
+    expect((await send()).id).toBe(first.id);
+    // One editor's key: the same plan, changed to what it sent last, also after a change made on the plan page.
+    const key = "11111111-2222-4333-8444-555555555555";
+    const keyed = await send({ key, title: "Week" });
+    expect(keyed.id).not.toBe(first.id);
+    await updatePlan(call(`/api/v1/plans/${keyed.id}`, { method: "PUT", body: { ...body, title: "Week 1" }, token }), planParams(keyed.id));
+    expect((await send({ key, title: "Week 2" })).id).toBe(keyed.id);
+    expect((await send({ title: "Other" })).id).not.toBe(first.id);
+    expect(readStore().plans.map((plan) => plan.title)).toEqual(["Trip", "Week 2", "Other"]);
+    expect(JSON.stringify(await (await getPlan(call(`/api/v1/plans/${keyed.id}`), planParams(keyed.id))).json())).not.toContain(key);
+  });
+
   it("reads a shared plan in the plan page's words, with no diver id", async () => {
     const { id } = await annPlan();
     const response = await getPlan(call(`/api/v1/plans/${id}`), planParams(id));

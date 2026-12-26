@@ -1,7 +1,7 @@
 import { getBoatRoute } from "@/lib/actions";
 import { apiBoatRoute, apiError, apiHandler, apiJson } from "@/lib/api-v1";
 import { readPointDestination } from "@/lib/point-destination";
-import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "@/lib/boat-route-limits";
+import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_LIMITED, ROUTE_LIMITED_RETRY_S, ROUTE_OUTSIDE } from "@/lib/boat-route-limits";
 
 /** getBoatRoute's refusals in words a diver can act on. */
 const REFUSED: Record<string, string> = {
@@ -31,6 +31,11 @@ export async function GET(request: Request) {
       if (!trip) return apiError(404, "not_found", "No such site.");
       return apiJson(apiBoatRoute(trip), { cacheControl: "no-store" });
     } catch (error) {
+      if (error instanceof Error && error.message === ROUTE_LIMITED) {
+        const busy = apiError(429, "too_many", "Many routes were asked for at once. Try again in a minute.");
+        busy.headers.set("Retry-After", String(ROUTE_LIMITED_RETRY_S));
+        return busy;
+      }
       const refused = error instanceof Error ? REFUSED[error.message] : undefined;
       if (refused) return apiError(400, "bad_request", refused);
       throw error;

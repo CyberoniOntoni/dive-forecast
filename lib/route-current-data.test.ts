@@ -48,6 +48,22 @@ describe("samplePoints", () => {
 });
 
 describe("routeCurrent", () => {
+  it("asks Open-Meteo only for sea near an atoll, however far the route goes", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      // Not the model's newest run, which is asked for on its own.
+      if (url.includes("latitude=")) asked.push(url);
+      return new Response("down", { status: 503 });
+    });
+    // 76.5°E is some 300 km off the atolls; 4.17°N, 73.7°E a few km off North Malé.
+    await routeCurrent([[2, 76.5], [6, 76.5]], [], NOW);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toEqual([]);
+    await routeCurrent([[4.17, 73.7], [4.17, 73.75]], [], NOW);
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    vi.unstubAllGlobals();
+  });
+
   it("reads the ocean model's current out at sea from the cached series", async () => {
     const hours = [-2, 0, 1, 20].map((offset) => ({
       time: wall(offset),

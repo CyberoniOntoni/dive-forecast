@@ -613,6 +613,8 @@ export type DivePlan = {
   days: PlanDay[];
   createdAt: string;
   updatedAt: string;
+  /** The editor that made it, a random UUID: the same plan sent again is known by it. Never shown. */
+  sentKey?: string;
 };
 
 export type StoreData = {

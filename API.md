@@ -319,7 +319,8 @@ already deleted. The app asks the diver to confirm first.
 
 Signed in. `{"time": "2026-11-15T08:00", "direction": "incoming" | "outgoing", "strength": "slack" | "mild" |
 "strong" | "too_strong"}`: the dive's Maldives wall time and what the diver felt. At a wall, strait or lagoon site
-`incoming` means toward the forecast's `alongHeadingDeg`, as on the web form. Checked exactly as the web form
+`incoming` means toward the forecast's `alongHeadingDeg`, as on the web form; send that number too (also in `reportWays.headingDeg`), as `"heading"`, so
+a report made from a page whose heading has since turned round is still saved the way the diver meant. Checked exactly as the web form
 (`addReport` in `lib/actions.ts`: not ahead of now, at most 14 days old, no duplicate), and saved with the prediction
 the site showed at that hour, so it counts for `npm run verify` like a web report. Answers 201
 
@@ -366,7 +367,9 @@ Signed in, owner only (anyone else, or an unknown id: 404). The plan in the shap
 
 Signed in. `POST` makes a plan from `{"title", "notes", "boatSpeedKn", "days": [{"date", "stops": [{"siteId", "time",
 "note", "want"}]}]}` (a `null` reads as left out; days and dives are sorted on save; `want` is `incoming`, `outgoing` or
-absent) and answers 201 `{"apiVersion": 1, "id"}`; the server picks the id. `PUT` replaces the owner's plan with the
+absent) and answers 201 `{"apiVersion": 1, "id"}`; the server picks the id. `"key"`, a random UUID the app
+makes once per new plan, makes `POST` safe to send again after a lost answer: the same key is the same plan, changed to
+what was sent last (without a key, the same plan exactly is). `PUT` replaces the owner's plan with the
 same body (200, same answer); `DELETE` removes it (`{"apiVersion": 1, "id", "deleted": true}`) and its link stops
 working. A body the editor refuses is 400 with its words (`"Give the plan a title"`, a full plan list), someone
 else's plan 403 `forbidden` on `PUT` and 404 on `DELETE`, a deleted or unknown plan 404.
@@ -453,7 +456,8 @@ from `getBoatRoute` (`lib/boat-route.ts`, `lib/route-current-data.ts`). Satellit
 - `from` and a point `to` are `<lat>,<lon>` with at most two digits before the latitude's point and three before the
   longitude's, on the globe. A `to` with a comma is always a point (no site id holds one).
 - 400 `bad_request` for a missing or bad `from` or `to`, or a start or point outside the Maldives (the message says
-  which). 404 only for a site id that is not on the map.
+  which). 404 only for a site id that is not on the map. 429 `too_many` with `Retry-After` for more than 60 routes a
+  minute from one address.
 
 ## Map layers
 
@@ -809,7 +813,10 @@ required").
 The body is one JPEG (`Content-Type: image/jpeg`, at most 1.5 MB, shrunk on the phone to 1600 px as the web does).
 Only the diver who added the site adds photos, up to 6; camera data is stripped before it is saved. Answers 201 with
 the site, as above, its new photo last in `photoUrls`. 403 on a catalog site or another diver's, 404 for a site not on
-the map, 413 for a larger body, 415 for another type, 400 for a file that is not a JPEG or a site that is full.
+the map, 413 for a larger body, 415 for another type, 400 for a file that is not a JPEG or a site that is full. An `X-Photo-Key`
+header, a random UUID kept for the picked photo, makes it safe to send again after a lost answer (`…/review/photos`
+takes it too). A site itself needs none: the diver's own site of the same name at the same spot is given back, or
+refused when its details differ.
 
 ## Scoreboard, divers and the account
 

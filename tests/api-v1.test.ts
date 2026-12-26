@@ -295,8 +295,8 @@ describe("API v1 routes", () => {
 
 describe("report words", () => {
   it("says incoming and outgoing at a channel, compass points along an axis", () => {
-    expect(apiReportWays("channel", 40)).toEqual({ legend: "Incoming or outgoing", incoming: "Incoming", outgoing: "Outgoing" });
-    expect(apiReportWays("along-reef", 45)).toEqual({ legend: "Which way along the reef", incoming: "Running NE", outgoing: "Running SW" });
+    expect(apiReportWays("channel", 40)).toEqual({ legend: "Incoming or outgoing", incoming: "Incoming", outgoing: "Outgoing", headingDeg: null });
+    expect(apiReportWays("along-reef", 45)).toEqual({ legend: "Which way along the reef", incoming: "Running NE", outgoing: "Running SW", headingDeg: 45 });
     expect(apiReportWays("lagoon", 180)).toMatchObject({ legend: "Which way it ran", incoming: "Running S", outgoing: "Running N" });
     expect(apiReportWays("lagoon", null)).toMatchObject({ incoming: "Incoming" });
   });

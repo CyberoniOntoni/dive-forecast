@@ -1,3 +1,4 @@
+import { distanceKm } from "./geometry";
 import fs from "fs";
 import path from "path";
 import { atollForPin } from "./bearing";
@@ -340,10 +341,31 @@ function hiddenReviewerContent(authorId: string | undefined, reviewers: Set<stri
   return authorId != null && reviewers.has(authorId) && authorId !== viewerId;
 }
 
-/** Adds an app-added pin. With `perDay`, throws when its adder already added that many in the last 24 hours. */
+/** Two pins of one diver with one name, this near each other, are one site sent twice, km. */
+const SAME_PIN_KM = 0.02;
+/** What a diver says about a site when adding it. */
+const ADDED_DETAILS = ["diverSiteType", "diveTopM", "diveMaxM", "howToDive"] as const;
+
+/**
+ * Adds an app-added pin. With `perDay`, throws when its adder already added that many in the last 24 hours. The same
+ * diver's site of the same name at the same spot is the first send of this one, whose answer was lost: it is given back
+ * and nothing is added, or, with other details on it, the diver is told it is there.
+ */
 export async function addUserSite(site: Site, perDay?: number): Promise<Site> {
   return mutateStore((store) => {
     if (store.sites.some((existing) => existing.id === site.id)) return site;
+    const sent = store.sites.find(
+      (existing) =>
+        site.addedBy != null &&
+        existing.addedBy === site.addedBy &&
+        !existing.hidden &&
+        existing.name.toLowerCase() === site.name.toLowerCase() &&
+        distanceKm(existing, site) <= SAME_PIN_KM,
+    );
+    if (sent) {
+      if (ADDED_DETAILS.every((field) => (sent[field] ?? null) === (site[field] ?? null))) return sent;
+      throw new Error(`You already added ${sent.name} here. Open its page to change it.`);
+    }
     if (perDay != null && site.addedBy) {
       const since = Date.parse(site.addedAt ?? new Date().toISOString()) - 24 * 60 * 60 * 1000;
       const recent = store.sites.filter(
@@ -500,13 +522,29 @@ export function plansForOwner(ownerId: string): DivePlan[] {
  * Adds a new plan (its id made by newPlanId on the server), unless its owner already keeps `max`. A new plan whose id
  * is already taken is refused rather than replacing anything.
  */
-export async function addPlanRecord(plan: DivePlan, max: number): Promise<"saved" | "full" | "taken"> {
+/**
+ * Adds a new plan and says its id. The same diver's plan made with the same `sentKey` (one editor's, sent again after its
+ * answer was lost) is changed instead; without a key (an older app), one that holds exactly the same is the first send.
+ */
+export async function addPlanRecord(plan: DivePlan, max: number): Promise<{ id: string } | "full" | "taken"> {
   return mutateStore((store) => {
+    const own = store.plans.filter((item) => item.ownerId === plan.ownerId);
+    const sent = own.find((item) => (plan.sentKey ? item.sentKey === plan.sentKey : planContent(item) === planContent(plan)));
+    if (sent) {
+      if (planContent(sent) !== planContent(plan)) store.plans[store.plans.indexOf(sent)] = { ...plan, id: sent.id, createdAt: sent.createdAt };
+      return { id: sent.id };
+    }
     if (store.plans.some((item) => item.id === plan.id)) return "taken";
-    if (store.plans.filter((item) => item.ownerId === plan.ownerId).length >= max) return "full";
+    if (own.length >= max) return "full";
     store.plans.push(plan);
-    return "saved";
+    return { id: plan.id };
   });
+}
+
+/** What the diver wrote in a plan, to tell one plan sent twice from two. */
+function planContent({ title, notes, boatSpeedKn, days }: DivePlan): string {
+  const stops = (day: DivePlan["days"][number]) => day.stops.map(({ siteId, time, note, want }) => [siteId, time, note ?? null, want ?? null]);
+  return JSON.stringify([title, notes ?? null, boatSpeedKn, days.map((day) => [day.date, stops(day)])]);
 }
 
 /** Replaces the owner's existing plan with the same id. Never creates one: a plan is only made by addPlanRecord. */
@@ -515,7 +553,8 @@ export async function updatePlanRecord(plan: DivePlan): Promise<"saved" | "missi
     const index = store.plans.findIndex((item) => item.id === plan.id);
     if (index < 0) return "missing";
     if (store.plans[index].ownerId !== plan.ownerId) return "not-yours";
-    store.plans[index] = { ...plan, createdAt: store.plans[index].createdAt };
+    const { createdAt, sentKey } = store.plans[index];
+    store.plans[index] = { ...plan, createdAt, ...(sentKey ? { sentKey } : {}) };
     return "saved";
   });
 }

@@ -26,17 +26,17 @@ object MaldivesTime {
       null
     }
 
-  fun nowWall(nowMs: Long = System.currentTimeMillis()): String =
+  fun nowWall(nowMs: Long = AppClock.now()): String =
     LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), OFFSET).format(WALL)
 
   /** The current Maldives hour, "YYYY-MM-DDTHH:00". */
-  fun nowHour(nowMs: Long = System.currentTimeMillis()): String = nowWall(nowMs).take(13) + ":00"
+  fun nowHour(nowMs: Long = AppClock.now()): String = nowWall(nowMs).take(13) + ":00"
 
   /**
    * The Maldives hour nearest the clock, "YYYY-MM-DDTHH:00", as the server's nearestForecastHour picks the map's
    * hour: 10:48 reads as 11:00. Exactly half past keeps the earlier hour, as the server does.
    */
-  fun nearestHour(nowMs: Long = System.currentTimeMillis()): String =
+  fun nearestHour(nowMs: Long = AppClock.now()): String =
     nowHour(Math.floorDiv(nowMs + HALF_HOUR_MS - 1, HOUR_MS) * HOUR_MS)
 
   /**
@@ -62,7 +62,7 @@ object MaldivesTime {
    * Index of the hour that is now (the nearest Maldives hour, else the first after it), or null when every hour is
    * already past: an old offline copy, whose last hour must not be called "Now".
    */
-  fun nowIndexOrNull(times: List<String>, nowMs: Long = System.currentTimeMillis()): Int? {
+  fun nowIndexOrNull(times: List<String>, nowMs: Long = AppClock.now()): Int? {
     if (times.isEmpty()) return null
     val now = nearestHour(nowMs)
     val at = times.indexOfFirst { it.take(16) >= now }
@@ -73,7 +73,7 @@ object MaldivesTime {
    * Index of the hour to open on: the Maldives hour nearest the clock (the one the map shows), else the first hour
    * after it, else the last.
    */
-  fun currentIndex(times: List<String>, nowMs: Long = System.currentTimeMillis()): Int {
+  fun currentIndex(times: List<String>, nowMs: Long = AppClock.now()): Int {
     if (times.isEmpty()) return 0
     val now = nearestHour(nowMs)
     val exact = times.indexOfFirst { it.take(16) == now }

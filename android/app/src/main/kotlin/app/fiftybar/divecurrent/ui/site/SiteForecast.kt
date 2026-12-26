@@ -82,6 +82,7 @@ import app.fiftybar.divecurrent.data.api.ApiSeaStateHour
 import app.fiftybar.divecurrent.data.api.Confidence
 import app.fiftybar.divecurrent.data.api.SeaBand
 import app.fiftybar.divecurrent.data.api.Strength
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.domain.Glance
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.SiteOutlook
@@ -101,7 +102,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The week read once per forecast: glances, tide turns, day starts and the hour that is now. */
-internal class WeekView(forecast: ApiForecast, nowMs: Long = System.currentTimeMillis()) {
+internal class WeekView(forecast: ApiForecast, nowMs: Long = AppClock.now()) {
   val hours = forecast.hours
   /** Each hour's Maldives hour of day (0..23), parsed once; the chart reads it per bar on every frame. */
   val hourOfDay: List<Int?> = hours.map { MaldivesTime.parse(it.time)?.hour }

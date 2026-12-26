@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fiftybar.divecurrent.BuildConfig
@@ -67,12 +69,13 @@ import app.fiftybar.divecurrent.data.api.ApiPlan
 import app.fiftybar.divecurrent.data.api.ApiPlanDay
 import app.fiftybar.divecurrent.data.api.ApiPlanLeg
 import app.fiftybar.divecurrent.data.api.ApiPlanStop
-import app.fiftybar.divecurrent.domain.ageLabel
 import app.fiftybar.divecurrent.ui.appAccount
 import app.fiftybar.divecurrent.ui.appRepository
 import app.fiftybar.divecurrent.ui.components.CurrentArrow
 import app.fiftybar.divecurrent.ui.theme.CurrentColors
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A dive plan as its web page shows it: each day's dives with the forecast at the dive time and its warnings, and the
@@ -96,6 +99,18 @@ fun PlanScreen(
   val colors = CurrentTheme.colors
   // Back from the editor (or a report): the plan may have changed, so it reloads.
   LaunchedEffect(Unit) { viewModel.shown() }
+  // Left open or come back to, the plan moves on: only while on screen.
+  val ticks = rememberCoroutineScope()
+  LifecycleStartEffect(viewModel) {
+    val ticker =
+      ticks.launch {
+        while (true) {
+          viewModel.keepCurrent()
+          delay(60_000)
+        }
+      }
+    onStopOrDispose { ticker.cancel() }
+  }
   val context = LocalContext.current
   val plan = state.plan
   val webUrl = "${BuildConfig.WEB_URL}/plans/$planId"
@@ -145,6 +160,7 @@ fun PlanScreen(
           DayCard(
             index = index,
             day = day,
+            today = state.today,
             legs = state.legs[index],
             total = state.totals[index],
             legsFailed = index in state.legsFailed,
@@ -163,14 +179,12 @@ private fun PlanHeader(plan: ApiPlan, state: PlanUiState, mine: Boolean, onEdit:
   val colors = CurrentTheme.colors
   val facts = listOfNotNull(plan.span.takeIf { it.isNotBlank() }, plan.ownerNickname?.let { "by $it" }, "boat ${trim(plan.boatSpeedKn)} kn")
   Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.foam)
-  if (state.fromCache) {
-    state.savedAt?.let {
-      Text(
-        "Offline copy saved ${ageLabel(it)}. The forecast in it is from then.",
-        style = MaterialTheme.typography.bodySmall,
-        color = colors.foam.copy(alpha = 0.75f),
-      )
-    }
+  state.age?.let {
+    Text(
+      if (state.fromCache) "Offline copy saved $it. The forecast in it is from then." else "Updated $it",
+      style = MaterialTheme.typography.bodySmall,
+      color = colors.foam.copy(alpha = 0.75f),
+    )
   }
   plan.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam) }
   if (mine) {
@@ -192,6 +206,7 @@ private fun trim(value: Double): String = if (value == Math.floor(value)) value.
 private fun DayCard(
   index: Int,
   day: ApiPlanDay,
+  today: String,
   legs: List<ApiPlanLeg>?,
   total: String?,
   legsFailed: Boolean,
@@ -213,8 +228,9 @@ private fun DayCard(
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.semantics { heading() },
         )
-        if (day.today) Badge("Today", colors.incoming)
-        else if (day.past) Badge("Done", colors.foam.copy(alpha = 0.7f))
+        // By the phone's own date: the plan may be a copy from an earlier day.
+        if (day.date == today) Badge("Today", colors.incoming)
+        else if (day.date < today) Badge("Done", colors.foam.copy(alpha = 0.7f))
         if (day.toCheck > 0) Badge(if (day.toCheck == 1) "1 dive to check" else "${day.toCheck} dives to check", colors.stop)
       }
       // The web day's line under the heading: how many dives, and the boat between them.
