@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flowLayer } from "./flow-layer";
-import type { FlowFieldView } from "./flow-wire";
+import { FlowLimited, type FlowFieldView } from "./flow-wire";
 
 /** Just enough of Leaflet and the page for the layer to load fields and write its legend. */
 function mount(load: (time: string) => Promise<FlowFieldView>) {
@@ -139,6 +139,33 @@ describe("the flow layer's hour", () => {
     const before = wiped();
     pick("2026-12-26T12:00");
     expect(wiped()).toBeGreaterThan(before);
+  });
+
+  it("waits when the server asks it to, then loads the hour by itself, and an hour that is ready meanwhile at once", async () => {
+    vi.useFakeTimers();
+    const limited = new Set(["2026-12-26T07:00"]);
+    const asked: string[] = [];
+    const { pick, hour } = mount(async (time) => {
+      asked.push(time);
+      if (limited.has(time)) throw new FlowLimited();
+      return field(time);
+    });
+    pick("2026-12-26T07:00");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hour()).toBe("Sat 07:00 · waiting…");
+    pick("2026-12-26T12:00");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(hour()).toBe("Sat 12:00");
+    expect(asked).toEqual(["2026-12-26T07:00", "2026-12-26T12:00"]);
+    // Back on the hour that waits: turned away twice more, then let in, with nobody touching the map.
+    pick("2026-12-26T07:00");
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(hour()).toBe("Sat 07:00 · waiting…");
+    limited.clear();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(hour()).toBe("Sat 07:00");
+    expect(asked.slice(2)).toEqual(Array(3).fill("2026-12-26T07:00"));
+    vi.useRealTimers();
   });
 
   it("says an hour whose flow did not load is unavailable", async () => {

@@ -170,6 +170,12 @@ export async function requestIpKey(secret: string): Promise<string | null> {
   return (await hashLoginCode("ip", ipGroup(ip), secret)).slice(0, 22);
 }
 
+/** The request's IP address as a limit counts it (ipGroup), for a count kept only in memory. Null when there is none. */
+export async function requestIpGroup(): Promise<string | null> {
+  const ip = (await fromRequest(headers))?.get("cf-connecting-ip");
+  return ip ? ipGroup(ip) : null;
+}
+
 /**
  * The address a limit counts by: an IPv4 address as it is, an IPv6 address by its /64 (the first four groups), since
  * one device or home gets a whole /64 and can pick a new address in it at will.

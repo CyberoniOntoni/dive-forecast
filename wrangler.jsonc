@@ -31,6 +31,15 @@
       "database_id": "354f2a29-933a-4613-9146-58e02859c51b"
     }
   ],
+  "ratelimits": [
+    {
+      // Current-flow hours made from scratch, per visitor (lib/flow-field-cache.ts): each costs seconds of CPU, and the
+      // address is public. An hour already saved never counts. Counted per Cloudflare location, about right, not exactly.
+      "name": "FLOW_BUILDS",
+      "namespace_id": "5001",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
   "send_email": [
     {
       // Cloudflare Email Sending for the sign-in email (lib/email.ts); Mailgun is the fallback. 50bar.app must be
@@ -73,6 +82,7 @@
         "database_id": "edae9e32-8eec-4ae0-9307-f666f2b9718f"
       }
     ],
+    "ratelimits": [{ "name": "FLOW_BUILDS", "namespace_id": "5002", "simple": { "limit": 20, "period": 60 } }],
     "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@50bar.app"] }],
     "vars": {
       "EMAIL_FROM": "login@50bar.app",

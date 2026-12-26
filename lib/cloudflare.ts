@@ -14,7 +14,12 @@ export type WorkerEnv = {
   CACHE?: R2Bucket;
   DB: D1Database;
   EMAIL?: SendEmail;
+  /** How many flow hours a visitor may have made from scratch in a minute (lib/flow-field-cache.ts). Absent: no limit. */
+  FLOW_BUILDS?: RateLimiter;
 };
+
+/** The subset of Cloudflare's rate limiting binding this app uses: counts one for the key, unless it is at the limit. */
+export type RateLimiter = { limit: (options: { key: string }) => Promise<{ success: boolean }> };
 
 /** The subset of Cloudflare's send_email binding this app uses. It throws (an Error with a code) when it refuses. */
 export type SendEmail = {

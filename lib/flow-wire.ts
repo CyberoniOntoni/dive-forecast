@@ -93,6 +93,20 @@ export type FlowFieldView = {
   land?: { south: number; north: number; west: number; east: number }[];
 };
 
+/**
+ * This visitor had many hours' flow made from scratch in the last minute: no more until some of them are a minute old.
+ * Thrown by the server's build and, for its 429, by the web map's load, which asks again by itself after the wait.
+ */
+export class FlowLimited extends Error {
+  override readonly name = "FlowLimited";
+}
+
+/** How long to wait before asking for the hour again. */
+export const FLOW_LIMITED_RETRY_MS = 15_000;
+
+/** By name, not instanceof: a bundle can hold the class twice. */
+export const isFlowLimited = (error: unknown): boolean => error instanceof Error && error.name === "FlowLimited";
+
 /** The map's speed for each forecast band, knots: the boat route's (lib/route-current.ts), with slack barely moving. */
 export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 1.2, strong: 3, too_strong: 4 };
 

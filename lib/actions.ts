@@ -25,7 +25,7 @@ import { blockedIds, requireTermsAccepted } from "./moderation";
 import { ready, readyWith } from "./ready";
 import { readLagoonReefs, readReefBanks, readRimReefs } from "./rim-reefs";
 import { runInBackground } from "./cloudflare";
-import { currentSession, requireSession } from "./auth";
+import { currentSession, requestIpGroup, requireSession } from "./auth";
 import { requireReviewText, requireSiteDetails, type SiteDetailsInput } from "./site-details";
 import {
   cleanJpeg,
@@ -899,7 +899,7 @@ export async function getShelterPoint(lat: number, lon: number, time: string): P
 export async function getFlowField(time: string): Promise<FlowFieldView> {
   await ready();
   if (typeof time !== "string" || !WALL_HOUR.test(time) || !flowHourInWindow(time)) throw new Error("Bad time");
-  return withReportedPins(await mapFlowField(time));
+  return withReportedPins(await mapFlowField(time, requestIpGroup));
 }
 
 export type { BoatTrip } from "./boat-route-data";

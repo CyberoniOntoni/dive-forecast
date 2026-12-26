@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FlowFieldView } from "@/lib/flow-wire";
+import { FlowLimited, type FlowFieldView } from "@/lib/flow-wire";
 
 /** What the mocked actions answer, and the calls they had. */
 let field: FlowFieldView = { time: "2026-11-28T15:00", atolls: [] };
 let shapes: { outline: [number, number][]; islands: [number, number][][]; reefs?: number[][][] } | null = null;
 const calls: unknown[][] = [];
+let limited = false;
 vi.mock("@/lib/actions", () => ({
   getFlowField: async (time: string) => {
     calls.push(["field", time]);
+    if (limited) throw new FlowLimited();
     return field;
   },
   getFlowShapes: async (wayId: string) => {
@@ -25,6 +27,7 @@ const ask = (path: string) => new Request(`https://50bar.app/api/v1/flow${path}`
 
 beforeEach(() => {
   calls.length = 0;
+  limited = false;
   // One outline in and none missing: a whole field.
   field = { time: "2026-11-28T15:00", atolls: [WHOLE], missing: 0 };
   shapes = null;
@@ -82,6 +85,15 @@ describe("GET /api/v1/flow", () => {
     const response = await flowRoute.GET(ask(""));
     expect(calls).toEqual([["field", "2026-11-28T14:00"]]);
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=60");
+  });
+
+  it("asks a visitor at the limit to wait, and lets no cache keep that answer", async () => {
+    limited = true;
+    const response = await flowRoute.GET(ask("?time=2026-11-28T15:00"));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("15");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect((await response.json()).error.code).toBe("too_many");
   });
 
   it("lets a cache keep a whole field for an asked hour, but not one with outlines left out", async () => {

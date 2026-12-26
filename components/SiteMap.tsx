@@ -17,7 +17,7 @@ import { ARROW_LENGTH, ARROW_WIDTH, arrowSvgBody } from "@/lib/arrow-shape";
 import { getFlowShapes, getShelter, getShelterPoint, getShelterShapes } from "@/lib/actions";
 import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
-import { FLOW_KNOTS, nearestWallHour, type FlowFieldView } from "@/lib/flow-wire";
+import { FLOW_KNOTS, FlowLimited, nearestWallHour, type FlowFieldView } from "@/lib/flow-wire";
 import { useMapTime } from "@/components/MapTimePicker";
 import { useHourRefresh } from "./useWallHour";
 import { addMapLayers } from "@/lib/map-layers";
@@ -395,6 +395,7 @@ const FLOW_TIMEOUT_MS = 60 * 1000;
  */
 async function loadFlowField(time: string): Promise<FlowFieldView> {
   const response = await fetch(`/api/v1/flow?time=${encodeURIComponent(time)}`, { signal: AbortSignal.timeout(FLOW_TIMEOUT_MS) });
+  if (response.status === 429) throw new FlowLimited("The server asked to wait");
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return response.json() as Promise<FlowFieldView>;
 }

@@ -1,7 +1,7 @@
 import type { Control, Layer, Map as LeafletMap } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
-import type { FlowAtoll, FlowFieldView } from "./flow-wire";
+import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
 
@@ -107,6 +107,12 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** The hours whose loads are on the way, those since left included: one come back to waits for its own. */
   const onTheWay = new Set<string>();
   let failed = false;
+  /** Set while the server has asked to wait (FlowLimited): the hour in view is then asked for again without a move. */
+  let waiting: ReturnType<typeof setTimeout> | null = null;
+  const stopWaiting = () => {
+    if (waiting) clearTimeout(waiting);
+    waiting = null;
+  };
   /** When the field was last asked for (a load that came back or failed), for the retries in refresh. */
   let askedAt = 0;
   /** Rasters built for the current field and arrows, by way id; null while one is being built. */
@@ -260,6 +266,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const asked = time;
     onTheWay.add(asked);
     failed = false;
+    stopWaiting();
     setNote("Loading the flow…");
     showTime();
     try {
@@ -274,11 +281,19 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         buildQueue = [];
       }
       showTime();
-    } catch {
+    } catch (error) {
       if (time === asked) {
         askedAt = Date.now();
         failed = true;
-        setNote("The flow is unavailable right now");
+        if (isFlowLimited(error)) {
+          waiting = setTimeout(() => {
+            waiting = null;
+            failed = false;
+            refresh();
+            showTime();
+          }, FLOW_LIMITED_RETRY_MS);
+        }
+        setNote(waiting ? "Many new hours were opened at once. The flow comes back by itself in a moment." : "The flow is unavailable right now");
         showTime();
       }
     } finally {
@@ -313,7 +328,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** The hour, and whether its flow is on the way: said here too because the note is folded away on a phone. */
   const showTime = () => {
     if (!parts) return;
-    const state = field ? "" : failed ? " · unavailable" : time && (onTheWay.has(time) || onTheWay.size >= MAX_LOADS) ? " · loading…" : "";
+    const state = field ? "" : waiting ? " · waiting…" : failed ? " · unavailable" : time && (onTheWay.has(time) || onTheWay.size >= MAX_LOADS) ? " · loading…" : "";
     parts.time.textContent = time ? `${shortHour(time)}${state}` : "";
   };
 
@@ -597,6 +612,9 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
 
   layer.onRemove = () => {
     stop();
+    // Switched on again, it asks at once: there is no timer left to do it.
+    if (waiting) failed = false;
+    stopWaiting();
     map.off("zoomstart", onZoomStart);
     map.off("zoomend", onZoomEnd);
     map.off("moveend", onMoveEnd);
@@ -622,6 +640,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (changedTime) {
       field = null;
       failed = false;
+      stopWaiting();
       showTime();
       clear();
     }

@@ -258,7 +258,8 @@ export type ApiErrorCode =
   | "unauthorized"
   | "forbidden"
   | "needs_nickname"
-  | "needs_terms";
+  | "needs_terms"
+  | "too_many";
 
 /** Who wrote a site's texts, for apiSite: by default nobody, with how to dive it the adder's own. */
 export type ApiSiteWiki = {

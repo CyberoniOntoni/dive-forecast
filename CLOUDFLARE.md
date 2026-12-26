@@ -184,6 +184,9 @@ requests a day, inside its free 10,000). R2 (under 20 MB stored, a few
 thousand writes a day) stays inside its free allowance. D1 on Workers Paid includes 25 billion rows read and 50 million
 rows written a month and 5 GB stored; a request reads one row while nothing changed, and every store row after a write.
 
+Each current-flow hour opened for the first time costs a few seconds of CPU. One visitor can have 20 made a minute
+(`ratelimits` in `wrangler.jsonc`; counted per Cloudflare location, approximately); saved hours are not counted.
+
 ## Moving reports back
 
 Run `npm run d1:export` (wrangler signed in) and put the `data/store.json` it writes on the Docker host. D1 also keeps
