@@ -415,7 +415,17 @@ export async function addReport(input: unknown): Promise<Report> {
   requireNotTooOld(time, zone, filedAt.getTime());
   const along = await reportAlongHeading(site);
   const direction = directionAlong(body.direction as Direction, body.heading, along);
-  requireNotDuplicate(readStore(), site.id, session.userId, time, direction, body.strength as Strength, along);
+  const same: SentReport = {
+    siteId: site.id,
+    userId: session.userId,
+    time,
+    direction,
+    strength: body.strength as Strength,
+    along,
+    // Sent without the heading it was for (an app version that knows none): its words may be the first send's, not today's.
+    wordsOnly: typeof body.heading !== "number",
+  };
+  requireNotDuplicate(readStore(), same);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -443,7 +453,7 @@ export async function addReport(input: unknown): Promise<Report> {
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
     // Again: a retry can come in while the first send is still reading the tide above.
-    requireNotDuplicate(store, site.id, session.userId, time, report.direction, report.strength, along);
+    requireNotDuplicate(store, same);
     requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
     store.reports.push(report);
     return report;
@@ -772,29 +782,24 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
 
 const ALREADY_SAVED = "This report is already saved.";
 
+type SentReport = Pick<Report, "siteId" | "time" | "direction" | "strength"> & { userId: string; along: number | null; wordsOnly: boolean };
+
 /**
  * The same diver sending the same report again: a double tap, or a retry, hours later in port, of one whose answer was
  * lost on the way back. Another diver's identical report is a second diver on the same dive, which is what the forecast
  * most wants to hear.
  */
-function requireNotDuplicate(
-  store: Parameters<typeof countedReports>[0],
-  siteId: string,
-  userId: string,
-  time: string,
-  direction: Direction,
-  strength: Strength,
-  along: number | null,
-): void {
+function requireNotDuplicate(store: Parameters<typeof countedReports>[0], sent: SentReport): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
   const repeat = countedReports(store).some(
     (report) =>
-      report.siteId === siteId &&
-      report.userId === userId &&
-      report.time === time &&
+      report.siteId === sent.siteId &&
+      report.userId === sent.userId &&
+      report.time === sent.time &&
       // The way it ran, as `along` has it: the first send may have been saved under the heading before it turned round.
-      directionAlong(report.direction, report.alongHeadingDeg, along) === direction &&
-      report.strength === strength,
+      (directionAlong(report.direction, report.alongHeadingDeg, sent.along) === sent.direction ||
+        (sent.wordsOnly && report.direction === sent.direction)) &&
+      report.strength === sent.strength,
   );
   if (repeat) throw new Error(ALREADY_SAVED);
 }
