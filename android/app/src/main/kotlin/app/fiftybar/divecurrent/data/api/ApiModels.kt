@@ -154,7 +154,11 @@ data class ApiReportWays(
 ) {
   /** What a report says of it: the heading, null when the form said "Incoming" and "Outgoing", nothing when unknown (an older server or copy). */
   val sentHeading: JsonElement?
-    get() = headingDeg?.let { JsonPrimitive(it) } ?: if (incoming == "Incoming") JsonNull else null
+    get() = headingDeg?.let { JsonPrimitive(it) } ?: if (inOut) JsonNull else null
+
+  /** The words are in and out of the atoll, not compass points. */
+  val inOut: Boolean
+    get() = incoming == "Incoming"
 }
 
 @Serializable

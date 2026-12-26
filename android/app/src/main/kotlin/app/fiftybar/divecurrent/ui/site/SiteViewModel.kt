@@ -9,6 +9,7 @@ import app.fiftybar.divecurrent.data.Loaded
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.ApiForecast
 import app.fiftybar.divecurrent.data.api.ApiRecentReport
+import app.fiftybar.divecurrent.data.api.ApiReportWays
 import app.fiftybar.divecurrent.data.api.ApiSite
 import app.fiftybar.divecurrent.data.api.ReportRequest
 import app.fiftybar.divecurrent.data.api.Strength
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
 import kotlin.math.abs
 
 data class SiteUiState(
@@ -243,7 +245,8 @@ class SiteViewModel(
   private fun send(direction: String, strength: Strength, at: String? = null) {
     val form = _state.value.report.let { if (at != null && it.quickHours != null && it.settled == null) it.copy(settled = SettledHour(at)) else settled(it) }
     val time = reportTime(form) ?: return
-    val heading = _state.value.forecast?.reportWays?.sentHeading
+    // With no forecast yet the form says "Incoming" and "Outgoing" (ReportSheet).
+    val heading = _state.value.forecast.let { if (it == null) JsonNull else it.reportWays?.sentHeading }
     if (form.sending) return
     _state.update { it.copy(report = form.copy(direction = direction, strength = strength, sending = true, tried = true, error = null, savedLine = null)) }
     viewModelScope.launch {
@@ -256,7 +259,9 @@ class SiteViewModel(
       } catch (_: SignedOutException) {
         _state.update { it.copy(report = it.report.copy(sending = false, error = "Sign in again to report.")) }
       } catch (e: ApiException) {
-        _state.update { it.copy(report = it.report.copy(sending = false, error = e.message)) }
+        // Refused (already saved, too old), it is not waiting to be sent again: its hour goes when the sheet closes.
+        val refused = e is ApiException.Server && e.status in 400..499
+        _state.update { it.copy(report = it.report.copy(sending = false, tried = !refused, error = e.message)) }
       }
     }
   }
@@ -279,13 +284,20 @@ class SiteViewModel(
       error = loaded.offlineError?.message,
       fromCache = loaded.fromCache,
       notFound = false,
-      report = current.report.turned(current.forecast?.reportWays?.headingDeg, loaded.value.reportWays?.headingDeg),
+      report = current.report.reworded(current.forecast?.reportWays, loaded.value.reportWays),
     )
   }
 
-  /** "Running N" stays picked when the site's heading, and which way "incoming" is with it, turns round on a new forecast. */
-  private fun ReportFormState.turned(before: Double?, now: Double?): ReportFormState {
-    if (direction == null || before == null || now == null || abs((before - now).mod(360.0) - 180) >= 90) return this
+  /**
+   * The way picked, under the words a new forecast gives the form. "Running N" stays picked when the site's heading, and
+   * which way "incoming" is with it, turns round. "Incoming" is not "Running N": between those the pick goes.
+   */
+  private fun ReportFormState.reworded(before: ApiReportWays?, now: ApiReportWays?): ReportFormState {
+    if (direction == null) return this
+    if ((before?.inOut ?: true) != (now?.inOut ?: true)) return copy(direction = null)
+    val was = before?.headingDeg ?: return this
+    val heading = now?.headingDeg ?: return this
+    if (abs((was - heading).mod(360.0) - 180) >= 90) return this
     return copy(direction = if (direction == "incoming") "outgoing" else "incoming")
   }
 
