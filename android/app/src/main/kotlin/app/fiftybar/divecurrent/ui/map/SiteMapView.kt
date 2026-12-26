@@ -304,7 +304,9 @@ fun SiteMapView(
       m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(f.south, f.west), f.zoom))
     } else {
       val pad = (48 * context.resources.displayMetrics.density).toInt()
-      m.animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(f.north, f.east, f.south, f.west), pad))
+      // Clear of the time row along the bottom edge too.
+      val timeRow = (64 * context.resources.displayMetrics.density).toInt()
+      m.animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(f.north, f.east, f.south, f.west), pad, pad, pad, pad + timeRow))
     }
   }
 

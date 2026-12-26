@@ -32,6 +32,7 @@ class SiteSearchTest {
     assertTrue(line(0, searched = true, inAtoll = true, strength = null)!!.contains("in this atoll"))
     assertTrue(line(4, searched = false, inAtoll = true, strength = "very strong")!!.startsWith("No site in this atoll runs very strong now."))
     assertTrue(line(346, searched = false, inAtoll = false, strength = "strong")!!.startsWith("No site runs strong now."))
+    assertTrue(SiteSearch.emptyLine(346, 346, shown = 0, searched = false, inAtoll = false, strengthWord = "strong", at = "at this hour")!!.startsWith("No site runs strong at this hour."))
     // Still loading, or sites listed: nothing to explain.
     assertNull(line(0, searched = true, inAtoll = false, strength = null, total = 0))
     assertNull(SiteSearch.emptyLine(346, 4, 4, searched = true, inAtoll = false, strengthWord = null))

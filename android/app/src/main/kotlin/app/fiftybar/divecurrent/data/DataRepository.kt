@@ -8,6 +8,7 @@ import app.fiftybar.divecurrent.data.api.ApiForecast
 import app.fiftybar.divecurrent.data.api.ApiJson
 import app.fiftybar.divecurrent.data.api.ApiPlanSites
 import app.fiftybar.divecurrent.data.api.ApiNowcast
+import app.fiftybar.divecurrent.data.api.ApiNowcastWeek
 import app.fiftybar.divecurrent.data.api.ApiPlan
 import app.fiftybar.divecurrent.data.api.ApiPlanLegs
 import app.fiftybar.divecurrent.data.api.ApiRecentReports
@@ -74,6 +75,11 @@ class DataRepository(
   suspend fun sites(): Loaded<ApiSites> = load(Keys.SITES, ApiSites.serializer()) { api.sites().second }
 
   suspend fun nowcast(): Loaded<ApiNowcast> = load("nowcast", ApiNowcast.serializer()) { api.nowcast().second }
+
+  /** Every site's hours for the map's time picker; the last copy serves offline, for as many of its hours as are left. */
+  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = load(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek().second }
+
+  suspend fun cachedNowcastWeek(): Loaded<ApiNowcastWeek>? = cached(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer(), null)
 
   suspend fun site(siteId: String): Loaded<ApiSite> = load(Keys.site(siteId), ApiSite.serializer()) { api.site(siteId).second }
 
@@ -302,6 +308,8 @@ class DataRepository(
   /** The phone's copy keys, one per endpoint; an offline area lists the ones it saved. */
   object Keys {
     const val SITES = "sites"
+
+    const val NOWCAST_WEEK = "nowcast-week"
 
     fun site(id: String) = "site/$id"
 

@@ -25,6 +25,7 @@ import {
 } from "./dive-plan";
 import { FORECAST_MODEL_VERSION } from "./forecast";
 import type { SiteNowcast } from "./nowcast";
+import { weekHour, type WeekSite } from "./nowcast-week";
 import {
   compassWord,
   glanceRank,
@@ -214,6 +215,26 @@ export type ApiNowcast = {
   nowcasts: ApiSiteNowcast[];
 };
 
+/** One way an hour can read at a site: what the app draws for it. */
+export type ApiWeekLook = Pick<HourForecast, "direction" | "strength" | "confidence"> & { glance: ApiGlance };
+
+/**
+ * One site's hours for the app's time picker. An hour is a place in `looks`, since a site's week repeats a few of
+ * them, so every site's week is one small body and the app still draws the server's own words and colours.
+ */
+export type ApiSiteWeek = {
+  siteId: string;
+  stale: boolean;
+  fetchedAt: number | null;
+  /** The first hour's Maldives wall time, "YYYY-MM-DDTHH:00". Null when the site has no hours. */
+  from: string | null;
+  looks: ApiWeekLook[];
+  /** A place in `looks` for each hour from `from` on; -1 where that hour has no arrow to draw. */
+  hours: number[];
+};
+
+export type ApiNowcastWeek = { apiVersion: number; modelVersion: string; sites: ApiSiteWeek[] };
+
 /** The forecast as the app sees it: an allow-list, so a field added to SiteForecast is not public until listed here. */
 export type ApiForecast = {
   apiVersion: number;
@@ -363,7 +384,7 @@ export function apiSites(
 }
 
 /** The glance for one hour, or null when there is no hour or no bearing to point the arrow. A pick of hourGlance. */
-export function apiGlance(hour: HourForecast | null, bearings: GlanceBearings): ApiGlance | null {
+export function apiGlance(hour: Pick<HourForecast, "direction" | "strength" | "confidence"> | null, bearings: GlanceBearings): ApiGlance | null {
   if (!hour) return null;
   const g = hourGlance("", hour, bearings, true);
   if (
@@ -424,6 +445,25 @@ export function apiNowcast(nowcasts: SiteNowcast[], maldivesWall: string): ApiNo
     maldivesWall,
     nowcasts: nowcasts.map(apiSiteNowcast),
   };
+}
+
+function apiSiteWeek(week: WeekSite): ApiSiteWeek {
+  const looks: ApiWeekLook[] = [];
+  const placeOf = new Map<string, number>();
+  const hours = Array.from(week.codes, (code) => {
+    const known = placeOf.get(code);
+    if (known != null) return known;
+    const hour = weekHour({ from: week.from, codes: code }, week.from ?? "");
+    const glance = hour && apiGlance(hour, week);
+    const place = hour && glance ? looks.push({ ...hour, glance }) - 1 : -1;
+    placeOf.set(code, place);
+    return place;
+  });
+  return { siteId: week.siteId, stale: week.stale ?? false, fetchedAt: week.fetchedAt ?? null, from: week.from, looks, hours };
+}
+
+export function apiNowcastWeek(weeks: readonly WeekSite[]): ApiNowcastWeek {
+  return { apiVersion: API_VERSION, modelVersion: FORECAST_MODEL_VERSION, sites: weeks.map(apiSiteWeek) };
 }
 
 export function apiForecast(site: Site, forecast: SiteForecast): ApiForecast {

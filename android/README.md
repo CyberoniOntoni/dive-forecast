@@ -23,6 +23,13 @@ What it does:
   name; `domain/SiteSearch.kt`) with the layers button, and under it a row of chips: the atoll (the web list's atoll
   picker, which also moves the map to that atoll), then how many sites run very strong, strong, mild and slack now
   (`domain/NowCounts.kt`; tap a count to show only those sites, on the map and the list). They sit over the map and the list.
+- **Time picker** (`ui/map/TimePicker.kt`, `domain/MapWeek.kt`): one row along the bottom of the map and the list says
+  which hour they show. A tap opens a button per day, today to the end of the forecast week, and an hour slider; Back
+  closes it, "Back to now" returns to the current hour. The arrows, the counts, the list and the current flow all show
+  the picked hour, and a site opened from there opens on it. The week is `GET /api/v1/nowcast/week`, fetched once the
+  picker is first opened (about 550 kB before compression), again on opening once the map's own data is newer, and kept
+  for offline; an older copy shows with its age meanwhile. "Now" is the hour of the map on screen, not the clock's nearest. A picked hour's flow is asked for once
+  the slider has rested 350 ms, two hours at a time at most, as on the web. The sheltered-water layer keeps its own hour.
 - **Now list**: the "List" button beside the layers button (dark glass like it, clear of the tab bar) swaps the map for
   the list of sites strongest first, as the web list does; the same button, now "Map", or Back swaps back. Searching
   opens the list. While loading the button shows a spinner, and an amber chip first in the chip row says when the data
@@ -96,7 +103,8 @@ What it does:
   without signal: every site's page, week of forecast and recent reports, and the Atlas tiles over the atoll's outline
   box (`bounds` in `GET /api/v1/sites`). The list of saved atolls is `offline-areas.json` in the app's files; a saved
   atoll older than 6 h is saved again when the app has signal. With no current map from the server, the map takes
-  this hour for a saved atoll's sites from their saved week (marked "saved").
+  this hour from a week on the phone (marked "saved"): the time picker's, once the picker has been opened, or a saved
+  atoll's own, whichever has the site's newer data. A picked hour without signal goes by the same rule.
 - **Map tiles offline**: MapLibre keeps up to 512 MB of the tiles a diver has looked at. Areas of Esri imagery or
   OpenStreetMap are never downloaded ahead of time: Esri's World Imagery terms and the OSM tile policy forbid it.
   Instead, saving an atoll also downloads our own Sentinel-2 imagery over its box (zoom 8 to 14, about 10 m a pixel;
@@ -202,7 +210,7 @@ the three again, or if a theme sets the short-edges cutout mode. It first runs o
 | `data/DataRepository.kt` | Network first, then the last copy |
 | `domain/Glance.kt` | Reads the server's `glance` (arrow heading, "incoming" / "running NE along the reef", tone, rank) |
 | `domain/MaldivesTime.kt` | Maldives wall-clock strings (UTC+5), never the phone's zone |
-| `ui/map/`, `domain/AtlasOverlay.kt`, `domain/CoordinateGrid.kt`, `domain/ShelterField.kt` | MapLibre map, now list, layers (Atlas, depth, grid, sheltered water) |
+| `ui/map/`, `domain/MapWeek.kt`, `domain/AtlasOverlay.kt`, `domain/CoordinateGrid.kt`, `domain/ShelterField.kt` | MapLibre map, time picker, now list, layers (Atlas, depth, grid, sheltered water) |
 | `ui/site/`, `domain/NewSite.kt` | Site page, day chart, report sheet, recent reports, reviews, adding a site |
 | `ui/account/` | Sign-in and account (About me, nickname, badges) |
 | `ui/scoreboard/` | Scoreboard and divers' public pages |

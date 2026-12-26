@@ -150,10 +150,12 @@ fun SiteScreen(
   onMovePin: (ApiSite) -> Unit = {},
   onPeekMap: (ApiSite?) -> Unit,
   reportAt: String? = null,
+  /** The hour picked on the map this page was opened from; null opens on now. */
+  openAt: String? = null,
 ) {
   val repository = appRepository()
   val account = appAccount()
-  val viewModel: SiteViewModel = viewModel(key = "site/$siteId/${reportAt.orEmpty()}") { SiteViewModel(siteId, repository, account, reportAt) }
+  val viewModel: SiteViewModel = viewModel(key = "site/$siteId/${reportAt.orEmpty()}") { SiteViewModel(siteId, repository, account, reportAt, openAt) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val session by viewModel.session.collectAsStateWithLifecycle()
   val online = rememberOnline()

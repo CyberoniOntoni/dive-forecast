@@ -34,7 +34,14 @@ data class FlowUiState(
   val time: String? = null,
   /** The legend's line: zoom in, loading, unavailable, or how far to trust it. */
   val note: String? = null,
+  /** [time] has no flow yet: it is on its way ([FlowWait.Loading]) or did not come. Null once it is drawn or not wanted. */
+  val wait: FlowWait? = null,
 )
+
+enum class FlowWait {
+  Loading,
+  Unavailable,
+}
 
 /** Where the flow comes from: [DataRepository], or a fake in the tests. */
 interface FlowSource {
@@ -74,7 +81,13 @@ class FlowViewModel(
   private var ocean: List<ApiFlowOcean> = emptyList()
   /** When the last load for this hour came back or failed ([clock]); 0 before the first. */
   private var askedAt = 0L
-  private var load: Job? = null
+  /**
+   * The hours whose loads are on the way, those since left included: a request cannot be called back, and the server
+   * makes a new hour to the end, so they count towards [MAX_LOADS] and an hour come back to waits for its own.
+   */
+  private val onTheWay = HashSet<String>()
+  /** Runs while a picked hour settles: a slider on the move passes many hours, and only the one it stops on is asked for. */
+  private var settle: Job? = null
   /** The wait before the next try after a failed or partial load; while it runs, a map move does not ask again. */
   private var retry: Job? = null
   /** Tries made on a timer since the last complete field; past [AUTO_RETRIES] only a map move asks again. */
@@ -131,7 +144,6 @@ class FlowViewModel(
   }
 
   private fun stopWork(stopBuild: Boolean = true) {
-    load?.cancel()
     retry?.cancel()
     // A raster being built finishes even so; the next build waits for it.
     if (stopBuild) build?.cancel()
@@ -139,12 +151,15 @@ class FlowViewModel(
 
   /** The pins' hour and their arrows; null while the map has no current hour (offline with an old copy). */
   fun setHour(nextTime: String?, nextArrows: Map<String, FlowVector>) {
-    val changedTime = nextTime != time
+    val previous = time
+    val changedTime = nextTime != previous
     val changedArrows = nextArrows != arrows
     time = nextTime
     arrows = nextArrows
     if (changedTime) {
-      load?.cancel()
+      val passing = previous != null && nextTime != null
+      settle?.cancel()
+      settle = if (passing) viewModelScope.launch { delay(SETTLE_MS); settle = null; refresh() } else null
       retry?.cancel()
       field = null
       ocean = emptyList()
@@ -183,11 +198,15 @@ class FlowViewModel(
       return
     }
     if (box.zoom < FlowDraw.MIN_ZOOM) {
-      _state.update { it.copy(rasters = emptyList(), note = "Zoom in on an atoll to see it.") }
+      _state.update { it.copy(rasters = emptyList(), note = "Zoom in on an atoll to see it.", wait = null) }
       return
     }
     val current = field
-    val idle = !afterLoad && load?.isActive != true && retry?.isActive != true
+    if (current == null && (settle != null || busy(hour))) {
+      sayLoading(hour)
+      return
+    }
+    val idle = !afterLoad && !busy(hour) && retry?.isActive != true
     val since = clock() - askedAt
     if (current == null || current.time != hour) {
       // After a failed load the next try waits its turn, however often the map moves meanwhile; a turn cut short by
@@ -213,43 +232,59 @@ class FlowViewModel(
     retry =
       viewModelScope.launch {
         delay(RETRY_MS - since)
-        if (!on || !visible || time != hour || load?.isActive == true) return@launch
+        if (!on || !visible || time != hour) return@launch
         loadField(hour)
       }
   }
 
+  private fun busy(hour: String) = hour in onTheWay || onTheWay.size >= MAX_LOADS
+
+  private fun sayLoading(hour: String) = _state.update { it.copy(time = hour, note = "Loading the flow…", wait = FlowWait.Loading) }
+
   private fun loadField(hour: String) {
-    if (load?.isActive == true) return
-    if (field == null) _state.update { it.copy(note = "Loading the flow…") }
-    load =
-      viewModelScope.launch {
-        val next =
-          try {
-            // Decoded off the main thread: the field is about 180 kB of JSON, an outline's shapes up to 280 kB.
-            withContext(buildDispatcher) { source.flowField(hour) }
-          } catch (_: ApiException) {
-            null
-          }
-        if (time != hour) return@launch
-        askedAt = clock()
-        if (next == null) {
-          // A field already drawn stays, and a complete one is not asked for on a timer (the next move after
-          // RELOAD_MS tries again); without one the legend says why nothing moves.
-          val drawn = field
-          if (drawn == null) _state.update { it.copy(note = "The flow is unavailable right now.") }
-          if (drawn == null || partial(drawn)) retryLater(hour)
-          return@launch
+    if (busy(hour)) return
+    if (field == null) sayLoading(hour)
+    onTheWay += hour
+    viewModelScope.launch {
+      var limited = false
+      val next =
+        try {
+          // Decoded off the main thread: the field is about 180 kB of JSON, an outline's shapes up to 280 kB.
+          withContext(buildDispatcher) { source.flowField(hour) }
+        } catch (e: ApiException) {
+          limited = e is ApiException.Server && e.code == "too_many"
+          null
+        } finally {
+          onTheWay -= hour
         }
-        // A reload that brings the same field keeps what was built for it; a changed one keeps each atoll whose own
-        // part is the same.
-        if (next != field) {
-          field = next
-          ocean = next.atolls.flatMap { it.ocean }
-          keepUnchanged(next)
-        }
-        if (partial(next)) retryLater(hour) else retries = 0
-        refresh(afterLoad = true)
+      if (!on) return@launch
+      if (time != hour) {
+        // The hour the slider stopped on may have waited for this one's place; a flow already drawn is left alone.
+        if (field == null) refresh()
+        return@launch
       }
+      askedAt = clock()
+      if (next == null) {
+        // A field already drawn stays, and a complete one is not asked for on a timer (the next move after
+        // RELOAD_MS tries again); without one the legend says why nothing moves.
+        val drawn = field
+        if (drawn == null) {
+          val note = if (limited) "Many new hours were opened at once. The flow comes back by itself in a moment." else "The flow is unavailable right now."
+          _state.update { it.copy(time = hour, note = note, wait = if (limited) FlowWait.Loading else FlowWait.Unavailable) }
+        }
+        if (drawn == null || partial(drawn)) retryLater(hour)
+        return@launch
+      }
+      // A reload that brings the same field keeps what was built for it; a changed one keeps each atoll whose own
+      // part is the same.
+      if (next != field) {
+        field = next
+        ocean = next.atolls.flatMap { it.ocean }
+        keepUnchanged(next)
+      }
+      if (partial(next)) retryLater(hour) else retries = 0
+      refresh(afterLoad = true)
+    }
   }
 
   /** Atolls left out (their series not cached yet) or a failed load: ask again, less often each time, a few times. */
@@ -261,7 +296,7 @@ class FlowViewModel(
     retry =
       viewModelScope.launch {
         delay(wait)
-        if (!on || !visible || time != hour || load?.isActive == true) return@launch
+        if (!on || !visible || time != hour) return@launch
         loadField(hour)
       }
   }
@@ -404,6 +439,9 @@ class FlowViewModel(
 
   internal companion object {
     const val RETRY_MS = 15_000L
+    /** As the web map: how long a picked hour stays put before its flow is asked for, and the loads at once. */
+    const val SETTLE_MS = 350L
+    const val MAX_LOADS = 2
     private const val MAX_RETRY_MS = 5 * 60_000L
     /** Tries on a timer after a failed or partial load (15 s, 30 s, 1, 2, 4 and 5 min); after them only a move asks. */
     const val AUTO_RETRIES = 6
