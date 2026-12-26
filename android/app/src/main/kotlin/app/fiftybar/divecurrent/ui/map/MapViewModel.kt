@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * One pin and list row: the site and how the hour shown reads, now or a picked one. [fromSaved] is set when the hour comes from the
- * atoll's saved week (no current map from the server), not from the nowcast.
+ * week on this phone, the picker's or the saved atoll's (no current map from the server), not from the nowcast.
  */
 data class SiteRow(val site: ApiSite, val glance: Glance?, val stale: Boolean, val fromSaved: Boolean = false)
 
@@ -54,8 +54,10 @@ data class MapUiState(
    * not shown: they would read as the current hour. Set with the wall time it was for.
    */
   val outdatedWall: String? = null,
-  /** How many rows draw this hour from a saved atoll's week, because the server's map for it is missing or old. */
+  /** How many rows draw this hour from a week on this phone, because the server's map for it is missing or old. */
   val savedRows: Int = 0,
+  /** Those come from the time picker's week, which has every site, not from the saved atolls'. */
+  val nowFromWeek: Boolean = false,
   /** The hour the rows are for, and what the time picker offers. */
   val time: MapTime = MapTime(),
   /** When the phone received the week a picked hour comes from, Unix ms. */
@@ -124,8 +126,11 @@ class MapViewModel(
 
   private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?, nowMs: Long = clock()): MapUiState {
     val timed = withTime(current, nowcast, nowMs)
-    val rows = timed.time.shown?.let { rowsAt(sites, usableWeek(timed.time.today, timed.time.now), saved, it) } ?: rows(sites, nowcast, saved, nowMs)
-    return timed.copy(rows = rows, savedRows = rows.count { it.fromSaved })
+    val whole = usableWeek(timed.time.today, timed.time.now)
+    val shown = timed.time.shown
+    val rows = if (shown != null) rowsAt(sites, whole, saved, shown) else rows(sites, nowcast, saved, nowMs, whole)
+    val savedRows = rows.count { it.fromSaved }
+    return timed.copy(rows = rows, savedRows = savedRows, nowFromWeek = shown == null && whole != null && savedRows > 0)
   }
 
   /** The week while it still has hours past [now]; an older copy gives way to the saved atolls' weeks. */
@@ -141,7 +146,7 @@ class MapViewModel(
     val now = nowcast?.takeIf { outdated(it, nowMs) == null }?.maldivesWall?.let(MaldivesTime::nearestHourOf) ?: MaldivesTime.nearestHour(nowMs)
     val whole = usableWeek(today, now)
     val length = whole?.length(today) ?: MapWeek.savedLength(saved.values, today)
-    val time = MapTime.at(nowMs, picked, length, pickerOpen, asked = weekWanted, now = now, partial = whole == null, updating = weekLoad?.isActive == true)
+    val time = MapTime.at(nowMs, picked, length, pickerOpen, asked = weekWanted, now = now, partial = whole == null, updating = weekLoad?.isActive == true || (weekWanted && current.loading))
     // An hour that no longer means anything (passed, or past the week's end) is let go, not brought back later.
     picked = time.shown
     return current.copy(time = time)
@@ -169,10 +174,7 @@ class MapViewModel(
     showRows()
   }
 
-  fun retryWeek() {
-    loadWeek()
-    showRows()
-  }
+  fun retryWeek() = loadWeek()
 
   /** One at a time: asked for while one is on the way, nothing more is, unless the map's data came in since ([weekAgain]). */
   private fun loadWeek() {
@@ -197,6 +199,8 @@ class MapViewModel(
         weekLoad = null
         if (loaded != null) keepWeek(loaded) else showRows()
       }
+    // Whoever asked, the picker says a newer week is on its way.
+    showRows()
   }
 
   private fun readWeek(loaded: Loaded<ApiNowcastWeek>) = loaded to MapWeek.of(loaded.value)
@@ -256,6 +260,8 @@ class MapViewModel(
 
   private suspend fun load() {
     _state.update { it.copy(loading = true) }
+    // The week is read again after the map, so what shows of it is already waiting for a newer one.
+    if (weekWanted) showRows()
     val (sites, nowcast) =
       coroutineScope {
         val sitesJob = async { runCatching { repository.sites() } }
@@ -324,14 +330,16 @@ class MapViewModel(
     /**
      * Strongest first, as the web list sorts, then by name. A nowcast for an earlier hour gives every row no glance,
      * so an offline copy never draws last hour's water as now's. With no current nowcast (none, or one for an earlier
-     * hour), a site takes this hour from its atoll's saved week in [saved], if the atoll was saved.
+     * hour), a site takes this hour from the time picker's [week], or without one from its atoll's saved week in [saved].
      */
     fun rows(
       sites: ApiSites,
       nowcast: ApiNowcast?,
       saved: Map<String, ApiForecast> = emptyMap(),
       nowMs: Long = System.currentTimeMillis(),
+      week: MapWeek? = null,
     ): List<SiteRow> {
+      val hourNow = WallHours.of(MaldivesTime.nearestHour(nowMs))
       val current = nowcast?.takeIf { outdated(it, nowMs) == null }
       val byId = current?.nowcasts?.associateBy { it.siteId }.orEmpty()
       return sites.sites
@@ -341,9 +349,10 @@ class MapViewModel(
           // The saved week only stands in when the server's map is missing or for an earlier hour: a current map that
           // leaves a site out (no data for it this hour) is the server's word.
           if (g != null || current != null) return@map SiteRow(site, g, stale = n?.stale == true)
-          val week = saved[site.id]
-          val fromWeek = glance(OfflineArea.hourNow(week, nowMs))
-          if (fromWeek != null) SiteRow(site, fromWeek, stale = week?.stale == true, fromSaved = true)
+          if (week != null) return@map week.glance(site.id, hourNow).let { SiteRow(site, it, stale = week.stale(site.id), fromSaved = it != null) }
+          val own = saved[site.id]
+          val fromOwn = glance(OfflineArea.hourNow(own, nowMs))
+          if (fromOwn != null) SiteRow(site, fromOwn, stale = own?.stale == true, fromSaved = true)
           else SiteRow(site, null, stale = n?.stale == true)
         }
         .sortedWith(STRONGEST_FIRST)

@@ -5,6 +5,8 @@ import app.fiftybar.divecurrent.data.FakeCacheDao
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.WallHours
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -30,6 +32,9 @@ class MapViewModelTimeTest {
   private val server = MockWebServer()
   private val dao = FakeCacheDao()
   @Volatile private var weekUp = true
+  @Volatile private var mapUp = true
+  /** Holds the week's answer back until it is counted down. */
+  @Volatile private var hold: CountDownLatch? = null
   @Volatile private var weekAsked = 0
 
   @Volatile private var mapWall = MaldivesTime.nowWall()
@@ -50,11 +55,14 @@ class MapViewModelTimeTest {
           val body =
             when (request.path) {
               "/api/v1/sites" -> """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
-              "/api/v1/nowcast" ->
+              "/api/v1/nowcast" -> {
+                if (!mapUp) return MockResponse().setResponseCode(503)
                 """{"apiVersion":1,"modelVersion":"m","maldivesWall":"$mapWall","nowcasts":[{"siteId":"a","atollId":"x",
                   "hour":{"time":"${MaldivesTime.nearestHour()}","direction":"incoming","strength":"mild","confidence":"low","glance":${glance("incoming", 40)}}}]}"""
+              }
               "/api/v1/nowcast/week" -> {
                 weekAsked += 1
+                hold?.await(10, TimeUnit.SECONDS)
                 if (!weekUp) return MockResponse().setResponseCode(503)
                 """{"apiVersion":1,"modelVersion":"m","sites":[{"siteId":"a","from":"${today}T00:00","hours":[${List(72) { 0 }.joinToString()}],
                   "looks":[{"direction":"outgoing","strength":"mild","confidence":"low","glance":${glance("outgoing", 220)}}]}]}"""
@@ -130,6 +138,63 @@ class MapViewModelTimeTest {
     assertEquals(220.0, map.state.value.bearing()!!, 0.0)
     map.pickHour("${today}T14:00")
     assertNull(map.state.value.time.shown)
+  }
+
+  private fun clockAt(wall: String) {
+    clock = { MaldivesTime.parse(wall)!!.toInstant(MaldivesTime.OFFSET).toEpochMilli() }
+  }
+
+  @Test
+  fun `without a current map the week on the phone shows the current hour, marked as saved, until the map is back`() = runBlocking {
+    mapWall = "${today}T14:05"
+    clockAt("${today}T14:40")
+    val map = model()
+    map.until { !it.loading }
+    map.openPicker(true)
+    map.until { it.time.length == 72 && !it.time.updating }
+    map.pickHour("${today}T15:00")
+
+    mapUp = false
+    weekUp = false
+    clockAt("${today}T15:10")
+    map.refreshIfHourPassed()
+    fun assertSaved() {
+      val s = map.state.value
+      assertEquals("${today}T15:00", s.time.now)
+      assertEquals(220.0, s.bearing()!!, 0.0)
+      assertTrue(s.rows.single().fromSaved && s.nowFromWeek)
+    }
+    assertSaved()
+    map.until { !it.loading && !it.time.updating }
+    // Away from the hour and back to it.
+    map.pickHour("${today}T16:00")
+    assertFalse(map.state.value.nowFromWeek)
+    map.pickHour("${today}T15:00")
+    assertSaved()
+
+    mapUp = true
+    mapWall = "${today}T15:12"
+    map.refresh()
+    map.until { !it.loading && it.bearing() == 40.0 }
+    assertFalse(map.state.value.rows.single().fromSaved || map.state.value.nowFromWeek)
+  }
+
+  @Test
+  fun `a week the map loads again by itself reads as updating until it is in`() = runBlocking {
+    val map = model()
+    map.until { !it.loading }
+    map.openPicker(true)
+    map.until { it.time.length == 72 && !it.time.updating }
+    map.pickHour(tomorrow)
+    map.openPicker(false)
+    hold = CountDownLatch(1)
+    map.refresh()
+    assertTrue(map.state.value.time.updating)
+    map.until { !it.loading }
+    assertTrue(map.state.value.time.updating)
+    hold!!.countDown()
+    map.until { !it.time.updating }
+    assertEquals(tomorrow, map.state.value.time.shown)
   }
 
   @Test
