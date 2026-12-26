@@ -27,7 +27,8 @@ What it does:
   which hour they show. A tap opens a button per day, today to the end of the forecast week, and an hour slider; Back
   closes it, "Back to now" returns to the current hour. The arrows, the counts, the list and the current flow all show
   the picked hour, and a site opened from there opens on it. The week is `GET /api/v1/nowcast/week`, fetched once the
-  picker is first opened (about 550 kB before compression) and kept for offline. A picked hour's flow is asked for once
+  picker is first opened (about 550 kB before compression), again on opening once the map's own data is newer, and kept
+  for offline; an older copy shows with its age meanwhile. "Now" is the hour of the map on screen, not the clock's nearest. A picked hour's flow is asked for once
   the slider has rested 350 ms, two hours at a time at most, as on the web. The sheltered-water layer keeps its own hour.
 - **Now list**: the "List" button beside the layers button (dark glass like it, clear of the tab bar) swaps the map for
   the list of sites strongest first, as the web list does; the same button, now "Map", or Back swaps back. Searching

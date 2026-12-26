@@ -69,6 +69,7 @@ class MapViewModel(
   private val offline: OfflineAreas? = null,
   /** Where the week's large body is read. */
   private val decodeOn: CoroutineDispatcher = Dispatchers.Default,
+  private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
   private val _state = MutableStateFlow(MapUiState())
   val state: StateFlow<MapUiState> = _state.asStateFlow()
@@ -85,6 +86,11 @@ class MapViewModel(
   private var picked: String? = null
   private var pickerOpen = false
   private var weekLoad: Job? = null
+  /** Another week is wanted once the one on the way is in: it was asked for before the map's newest data. */
+  private var weekAgain = false
+  /** How many times the map's own data came from the server, and how many the week in hand was asked for after. */
+  private var mapLoads = 0
+  private var weekAfter = -1
 
   init {
     viewModelScope.launch {
@@ -97,7 +103,7 @@ class MapViewModel(
           withRows(it, sites.value, nowcast?.value).copy(
             savedAt = nowcast?.savedAt,
             maldivesWall = nowcast?.value?.maldivesWall,
-            outdatedWall = outdated(nowcast?.value),
+            outdatedWall = outdated(nowcast?.value, clock()),
           )
         }
       }
@@ -116,27 +122,34 @@ class MapViewModel(
     }
   }
 
-  private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?, nowMs: Long = System.currentTimeMillis()): MapUiState {
-    val timed = withTime(current, nowMs)
-    val rows = timed.time.shown?.let { rowsAt(sites, usableWeek(timed.time.today), saved, it) } ?: rows(sites, nowcast, saved, nowMs)
+  private fun withRows(current: MapUiState, sites: ApiSites, nowcast: ApiNowcast?, nowMs: Long = clock()): MapUiState {
+    val timed = withTime(current, nowcast, nowMs)
+    val rows = timed.time.shown?.let { rowsAt(sites, usableWeek(timed.time.today, timed.time.now), saved, it) } ?: rows(sites, nowcast, saved, nowMs)
     return timed.copy(rows = rows, savedRows = rows.count { it.fromSaved })
   }
 
-  /** The week while it still has hours from today on; an older copy gives way to the saved atolls' weeks. */
-  private fun usableWeek(today: String): MapWeek? = week?.takeIf { it.length(today) > 0 }
+  /** The week while it still has hours past [now]; an older copy gives way to the saved atolls' weeks. */
+  private fun usableWeek(today: String, now: String): MapWeek? = week?.takeIf { it.length(today) > (WallHours.between("${today}T00:00", now) ?: 0) }
 
-  private fun withTime(current: MapUiState, nowMs: Long): MapUiState {
+  /** The picker is open or an hour is picked: the map needs the week. */
+  private val weekWanted: Boolean
+    get() = pickerOpen || picked != null
+
+  private fun withTime(current: MapUiState, nowcast: ApiNowcast?, nowMs: Long): MapUiState {
     val today = MaldivesTime.nowWall(nowMs).take(10)
-    val length = usableWeek(today)?.length(today) ?: MapWeek.savedLength(saved.values, today)
-    val time = MapTime.at(nowMs, picked, length, pickerOpen, asked = pickerOpen && weekLoad?.isActive != true)
+    // The hour the rows for now are for, so the row, the thumb and the arrows agree.
+    val now = nowcast?.takeIf { outdated(it, nowMs) == null }?.maldivesWall?.let(MaldivesTime::nearestHourOf) ?: MaldivesTime.nearestHour(nowMs)
+    val whole = usableWeek(today, now)
+    val length = whole?.length(today) ?: MapWeek.savedLength(saved.values, today)
+    val time = MapTime.at(nowMs, picked, length, pickerOpen, asked = weekWanted, now = now, partial = whole == null, updating = weekLoad?.isActive == true)
     // An hour that no longer means anything (passed, or past the week's end) is let go, not brought back later.
     picked = time.shown
     return current.copy(time = time)
   }
 
-  private fun showRows(nowMs: Long = System.currentTimeMillis()) {
+  private fun showRows(nowMs: Long = clock()) {
     val sites = lastSites
-    _state.update { if (sites == null) withTime(it, nowMs) else withRows(it, sites, lastNowcast, nowMs) }
+    _state.update { if (sites == null) withTime(it, lastNowcast, nowMs) else withRows(it, sites, lastNowcast, nowMs) }
   }
 
   /** Shows a picked hour, "YYYY-MM-DDTHH:00", on the map and the list; null (or the hour that is now) goes back to now. */
@@ -146,10 +159,13 @@ class MapViewModel(
     showRows()
   }
 
-  /** The week is asked for when the picker is first opened: most visits only look at now. */
+  /**
+   * The week is asked for when the picker is first opened (most visits only look at now), and again on opening once
+   * the map's own data is newer: a new hour, or a site just added.
+   */
   fun openPicker(open: Boolean) {
     pickerOpen = open
-    if (open && (week == null || _state.value.weekOffline || _state.value.time.length == 0)) loadWeek()
+    if (open && (week == null || _state.value.weekOffline || _state.value.time.length == 0 || weekAfter != mapLoads)) loadWeek()
     showRows()
   }
 
@@ -158,21 +174,27 @@ class MapViewModel(
     showRows()
   }
 
-  /** One at a time: a site added while a load is on the way is asked for after it. */
+  /** One at a time: asked for while one is on the way, nothing more is, unless the map's data came in since ([weekAgain]). */
   private fun loadWeek() {
-    val previous = weekLoad
+    if (weekLoad?.isActive == true) return
     weekLoad =
       viewModelScope.launch {
-        previous?.join()
         // The phone's copy meanwhile: on a boat's signal the answer can take half a minute.
         if (week == null) withContext(decodeOn) { repository.cachedNowcastWeek()?.let(::readWeek) }?.let(::keepWeek)
-        val loaded =
-          try {
-            withContext(decodeOn) { readWeek(repository.nowcastWeek()) }
-          } catch (_: ApiException) {
-            null
-          }
-        if (weekLoad === coroutineContext[Job]) weekLoad = null
+        var loaded: Pair<Loaded<ApiNowcastWeek>, MapWeek>?
+        do {
+          weekAgain = false
+          val after = mapLoads
+          loaded =
+            try {
+              withContext(decodeOn) { readWeek(repository.nowcastWeek()) }
+            } catch (_: ApiException) {
+              null
+            }
+          if (loaded?.first?.fromCache == false) weekAfter = after
+          if (weekAgain && loaded != null) keepWeek(loaded)
+        } while (weekAgain)
+        weekLoad = null
         if (loaded != null) keepWeek(loaded) else showRows()
       }
   }
@@ -193,7 +215,7 @@ class MapViewModel(
    * check), after a failed load, tries again only every [RETRY_AFTER_ERROR_MS]: offline it would fail every minute,
    * and the network-back retry ([onNetworkBack]) fetches as soon as there is signal.
    */
-  fun refreshIfHourPassed(nowMs: Long = System.currentTimeMillis(), whileShown: Boolean = false) {
+  fun refreshIfHourPassed(nowMs: Long = clock(), whileShown: Boolean = false) {
     // Saved weeks move on with the clock, signal or not.
     showRows(nowMs)
     if (lastSites != null) _state.update { it.copy(outdatedWall = outdated(lastNowcast, nowMs)) }
@@ -210,7 +232,7 @@ class MapViewModel(
   private var networkBack: Job? = null
 
   /**
-   * The phone reaches the internet again: refresh if the last load failed, so the offline copy gives way. A first try
+   * The phone reaches the internet again: refresh what failed to load last (the map, or only the week the picker wants), so the offline copy gives way. A first try
    * can still fail (the network up a moment before its names resolve), so a failed one is tried again a little later.
    */
   fun onNetworkBack() {
@@ -220,8 +242,10 @@ class MapViewModel(
         for (wait in NETWORK_BACK_TRIES_MS) {
           delay(wait)
           val s = _state.value
-          if (s.error == null && !s.weekOffline && !s.time.failed) return@launch
-          if (!s.loading) load()
+          val weekMissing = weekWanted && (s.weekOffline || s.time.failed)
+          if (s.error == null && !weekMissing) return@launch
+          if (s.loading) continue
+          if (s.error != null) load() else loadWeek()
         }
       }
   }
@@ -240,11 +264,15 @@ class MapViewModel(
       }
     sites.getOrNull()?.let { lastSites = it.value }
     nowcast.getOrNull()?.let { lastNowcast = it.value }
+    if (sites.getOrNull()?.fromCache == false || nowcast.getOrNull()?.fromCache == false) mapLoads += 1
     _state.update { current -> next(current, sites, nowcast) }
     // Signal: a good moment to bring saved atolls up to date.
     if (nowcast.getOrNull()?.fromCache == false) offline?.refreshStale()
     // A new hour, a site just added or signal back: the picked hour's arrows are read again too.
-    if (pickerOpen || picked != null) loadWeek()
+    if (weekWanted) {
+      weekAgain = true
+      loadWeek()
+    }
   }
 
   private fun next(
@@ -262,7 +290,7 @@ class MapViewModel(
     val withRows = if (loadedSites != null) withRows(current, loadedSites.value, loadedNowcast?.value ?: lastNowcast) else current
     return withRows.copy(
       maldivesWall = loadedNowcast?.value?.maldivesWall ?: current.maldivesWall,
-      outdatedWall = if (loadedNowcast != null) outdated(loadedNowcast.value) else current.outdatedWall,
+      outdatedWall = if (loadedNowcast != null) outdated(loadedNowcast.value, clock()) else current.outdatedWall,
       savedAt = loadedNowcast?.savedAt ?: current.savedAt,
       loading = false,
       error = failure?.let { (it as? ApiException)?.message ?: "Could not load the forecast." },

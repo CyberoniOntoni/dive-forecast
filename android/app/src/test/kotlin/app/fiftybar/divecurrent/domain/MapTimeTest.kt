@@ -71,6 +71,13 @@ class MapTimeTest {
   }
 
   @Test
+  fun `with only the saved atolls' weeks it says the other sites are loading or did not load`() {
+    fun partial(updating: Boolean) = MapTime.at(ms("2026-12-26T14:12"), null, length, open = true, asked = true, partial = true, updating = updating)
+    assertTrue(partial(updating = true).let { it.partial && it.updating && !it.failed && it.length == length })
+    assertTrue(partial(updating = false).let { it.partial && it.failed && it.length == length })
+  }
+
+  @Test
   fun `reads a site's hours by wall time, across midnight and gaps`() {
     val look = ApiWeekLook("incoming", "mild", "low", ApiGlance(40.0, "incoming", "incoming", "incoming, toward NE", "mild", "incoming", rank = 2))
     val other = look.copy(strength = "unheard of")

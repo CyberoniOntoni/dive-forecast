@@ -62,15 +62,19 @@ class MapWeek private constructor(private val sites: Map<String, SiteWeek>) {
 data class MapTime(
   /** The picked wall hour; null while the map shows now. */
   val shown: String? = null,
-  /** The nearest Maldives hour, which just before midnight is tomorrow's first. */
+  /** The hour the map shows as now: the current nowcast's, else the nearest to the clock (just before midnight, tomorrow's first). */
   val now: String = MaldivesTime.nearestHour(),
   /** The Maldives date, "YYYY-MM-DD". */
   val today: String = MaldivesTime.nowWall().take(10),
   /** How many hours there are to pick from; 0 until the week has loaded. */
   val length: Int = 0,
   val open: Boolean = false,
-  /** The week was asked for and there are no hours to pick from. */
+  /** The week was asked for and did not come: no hours to pick from, or only the saved atolls' ([partial]). */
   val failed: Boolean = false,
+  /** The hours come from the saved atolls' own weeks: every other site's are not on this phone. */
+  val partial: Boolean = false,
+  /** A newer week is on its way. */
+  val updating: Boolean = false,
 ) {
   private val start = "${today}T00:00"
 
@@ -114,15 +118,24 @@ data class MapTime(
 
     /**
      * The picker at [nowMs] with [picked] kept only while it means something: not once now has caught up with it, its
-     * day has passed, or the forecast week ends before it. A week that ended before now offers nothing.
+     * day has passed, or the forecast week ends before it. A week that ended before now offers nothing. [now] is the
+     * hour of the map on screen, which from half past is not the clock's nearest: the map is fetched again on the hour.
      */
-    fun at(nowMs: Long, picked: String?, weekLength: Int, open: Boolean, asked: Boolean): MapTime {
-      val now = MaldivesTime.nearestHour(nowMs)
+    fun at(
+      nowMs: Long,
+      picked: String?,
+      weekLength: Int,
+      open: Boolean,
+      asked: Boolean,
+      now: String = MaldivesTime.nearestHour(nowMs),
+      partial: Boolean = false,
+      updating: Boolean = false,
+    ): MapTime {
       val today = MaldivesTime.nowWall(nowMs).take(10)
       val base = MapTime(now = now, today = today)
       val length = if (weekLength > base.indexOf(now)) weekLength else 0
       val kept = picked?.takeIf { it != now && it.take(10) >= today && base.indexOf(it) < length }
-      return base.copy(shown = kept, length = length, open = open, failed = asked && length == 0)
+      return base.copy(shown = kept, length = length, open = open, failed = asked && !updating && (partial || length == 0), partial = partial && length > 0, updating = updating)
     }
   }
 }

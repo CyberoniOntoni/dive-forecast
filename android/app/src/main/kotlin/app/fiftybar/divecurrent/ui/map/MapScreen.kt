@@ -440,6 +440,7 @@ fun MapScreen(
             searched = SiteSearch.normalize(query).isNotEmpty(),
             inAtoll = atollId.isNotEmpty(),
             strengthWord = picked?.let(::strengthWord),
+            at = if (time.shown != null) "at this hour" else "now",
           ),
         onOpenSite = openSite,
         onRefresh = viewModel::refresh,
@@ -486,10 +487,17 @@ fun MapScreen(
       nowLabel =
         when {
           state.outdatedWall != null && state.savedRows == 0 -> DataStatus.NoCurrentHour.words
-          else -> "Now · ${MaldivesTime.clock(state.maldivesWall?.takeIf { state.outdatedWall == null }?.let(MaldivesTime::nearestHourOf) ?: time.now)} Maldives"
+          else -> "Now · ${MaldivesTime.clock(time.now)} Maldives"
         },
-      flowLine =
-        flowState.wait?.takeIf { time.shown != null && layers.flow && !listShown }?.let { if (it == FlowWait.Loading) "Loading the flow…" else "Flow unavailable" },
+      note =
+        when {
+          time.shown == null -> null
+          time.partial && time.updating -> "Loading the other sites…"
+          time.partial && time.failed -> "Other sites did not load"
+          time.updating -> state.weekSavedAt?.let { "Saved ${ageLabel(it)}, updating…" }
+          layers.flow && !listShown -> flowState.wait?.let { if (it == FlowWait.Loading) "Loading the flow…" else "Flow unavailable" }
+          else -> null
+        },
       reducedMotion = reducedMotion,
       overList = listShown,
       onOpen = viewModel::openPicker,
@@ -670,6 +678,12 @@ private fun NowList(
         color = colors.mist,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
       )
+    }
+    // The rows are sorted anew for each hour, and the list would follow its first row down: at its top it stays there,
+    // so the strongest show first.
+    DisposableEffect(rows) {
+      if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+      onDispose {}
     }
     LazyColumn(Modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = bottomRoom + 8.dp)) {
       items(rows, key = { it.site.id }) { row ->

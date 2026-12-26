@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,13 +67,13 @@ import kotlin.math.roundToInt
  *
  * @param nowLabel what the row says while it shows now.
  * @param overList the list, not the map, is behind the row.
- * @param flowLine why the picked hour's flow is not moving yet; null when it is, or when no flow shows.
+ * @param note what is still missing at the picked hour (other sites, a newer week, the flow); null when nothing is.
  */
 @Composable
 fun TimePicker(
   time: MapTime,
   nowLabel: String,
-  flowLine: String?,
+  note: String?,
   reducedMotion: Boolean,
   overList: Boolean,
   onOpen: (Boolean) -> Unit,
@@ -86,6 +87,8 @@ fun TimePicker(
   Column(
     // Solid once open or over the list: badges or site names showing through would make it hard to read in sun.
     modifier.clip(shape).background(if (time.open || overList) colors.deep else colors.glass).border(1.dp, if (time.shown != null) colors.edge else colors.line, shape)
+      // Its empty parts take touches too: a tap there must not open the site or pan the map behind.
+      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
   ) {
     AnimatedVisibility(
       visible = time.open,
@@ -93,26 +96,12 @@ fun TimePicker(
       exit = if (reducedMotion) ExitTransition.None else shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
     ) {
       Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
-        when {
-          time.length > 0 -> {
-            DayButtons(time, onPick)
-            HourSlider(time, onPick)
-          }
-          time.failed ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-              Text("The other hours did not load.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-              TextButton(onClick = onRetry) { Text("Try again", color = colors.incoming) }
-            }
-          else ->
-            Row(
-              Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              CircularProgressIndicator(color = colors.foam, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-              Text("Loading the week…", style = MaterialTheme.typography.bodyMedium)
-            }
+        if (time.length > 0) {
+          DayButtons(time, onPick)
+          HourSlider(time, onPick)
         }
+        if (time.failed) WeekFailed(if (time.partial) "The other sites did not load." else "The other hours did not load.", onRetry)
+        else if (time.length == 0 || (time.partial && time.updating)) WeekLoading(if (time.partial) "Loading the other sites…" else "Loading the week…")
       }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,8 +117,8 @@ fun TimePicker(
         Icon(ClockIcon, contentDescription = null, tint = if (time.shown != null) colors.incoming else colors.mist, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
           Text(label, style = MaterialTheme.typography.titleSmall, color = colors.foam, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          // The row for now names the place's time itself; a picked hour has it below, where the flow's line goes meanwhile.
-          (flowLine ?: "Maldives time".takeIf { time.shown != null })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.mist, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+          // The row for now names the place's time itself; a picked hour has it below, where a note on what is missing goes meanwhile.
+          (note ?: "Maldives time".takeIf { time.shown != null })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.mist, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (time.shown == null) Text(if (time.open) "Close" else "Change time", style = MaterialTheme.typography.labelLarge, color = colors.mist, maxLines = 1)
         Icon(if (time.open) DownIcon else UpIcon, contentDescription = null, tint = colors.mist, modifier = Modifier.size(18.dp))
@@ -138,6 +127,26 @@ fun TimePicker(
         TextButton(onClick = { onPick(null) }, modifier = Modifier.heightIn(min = 52.dp)) { Text("Back to now", color = colors.incoming, maxLines = 1) }
       }
     }
+  }
+}
+
+@Composable
+private fun WeekFailed(words: String, onRetry: () -> Unit) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(words, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+    TextButton(onClick = onRetry) { Text("Try again", color = CurrentTheme.colors.incoming) }
+  }
+}
+
+@Composable
+private fun WeekLoading(words: String) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    CircularProgressIndicator(color = CurrentTheme.colors.foam, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+    Text(words, style = MaterialTheme.typography.bodyMedium)
   }
 }
 

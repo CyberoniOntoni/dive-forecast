@@ -28,17 +28,17 @@ object SiteSearch {
   /**
    * Why the site list is empty, and what brings the sites back: the search, the atoll or the strength picked. Null
    * when it is not. [matching] counts the sites passing the search and the atoll, [shown] those passing the strength
-   * ([strengthWord], "very strong") too.
+   * ([strengthWord], "very strong") too, at the hour shown ([at]).
    */
-  fun emptyLine(total: Int, matching: Int, shown: Int, searched: Boolean, inAtoll: Boolean, strengthWord: String?): String? =
+  fun emptyLine(total: Int, matching: Int, shown: Int, searched: Boolean, inAtoll: Boolean, strengthWord: String?, at: String = "now"): String? =
     when {
       total == 0 || shown > 0 -> null
       matching == 0 && searched && inAtoll -> "No site by that name in this atoll. Change the search, or pick all atolls."
       matching == 0 && searched -> "No site or atoll by that name."
       matching == 0 -> "No sites in this atoll yet."
-      searched -> "No site matching your search runs $strengthWord now. Tap the count again to show them all."
-      inAtoll -> "No site in this atoll runs $strengthWord now. Tap the count again to show them all."
-      else -> "No site runs $strengthWord now. Tap the count again to show them all."
+      searched -> "No site matching your search runs $strengthWord $at. Tap the count again to show them all."
+      inAtoll -> "No site in this atoll runs $strengthWord $at. Tap the count again to show them all."
+      else -> "No site runs $strengthWord $at. Tap the count again to show them all."
     }
 
   /** An atoll in the picker: "North Malé (23)". */

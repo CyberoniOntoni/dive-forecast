@@ -32,6 +32,9 @@ class MapViewModelTimeTest {
   @Volatile private var weekUp = true
   @Volatile private var weekAsked = 0
 
+  @Volatile private var mapWall = MaldivesTime.nowWall()
+  @Volatile private var clock: () -> Long = System::currentTimeMillis
+
   private val today = MaldivesTime.nowWall().take(10)
   private val tomorrow = WallHours.plus("${today}T00:00", 24)
 
@@ -48,7 +51,7 @@ class MapViewModelTimeTest {
             when (request.path) {
               "/api/v1/sites" -> """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
               "/api/v1/nowcast" ->
-                """{"apiVersion":1,"modelVersion":"m","maldivesWall":"${MaldivesTime.nowWall()}","nowcasts":[{"siteId":"a","atollId":"x",
+                """{"apiVersion":1,"modelVersion":"m","maldivesWall":"$mapWall","nowcasts":[{"siteId":"a","atollId":"x",
                   "hour":{"time":"${MaldivesTime.nearestHour()}","direction":"incoming","strength":"mild","confidence":"low","glance":${glance("incoming", 40)}}}]}"""
               "/api/v1/nowcast/week" -> {
                 weekAsked += 1
@@ -70,7 +73,7 @@ class MapViewModelTimeTest {
     Dispatchers.resetMain()
   }
 
-  private fun model() = MapViewModel(DataRepository(DiveCurrentApi(server.url("/").toString()), dao))
+  private fun model() = MapViewModel(DataRepository(DiveCurrentApi(server.url("/").toString()), dao), clock = { clock() })
 
   private suspend fun MapViewModel.until(check: (MapUiState) -> Boolean) = withTimeout(10_000) { state.first(check) }
 
@@ -111,5 +114,41 @@ class MapViewModelTimeTest {
     later.pickHour(tomorrow)
     assertEquals(220.0, later.state.value.bearing()!!, 0.0)
     assertTrue(later.state.value.weekSavedAt != null)
+  }
+
+  @Test
+  fun `now is the hour of the map on screen, so from half past the next hour can be picked`() = runBlocking {
+    mapWall = "${today}T14:05"
+    clock = { MaldivesTime.parse("${today}T14:40")!!.toInstant(MaldivesTime.OFFSET).toEpochMilli() }
+    val map = model()
+    map.until { !it.loading }
+    map.openPicker(true)
+    map.until { it.time.length == 72 && !it.time.updating }
+    assertEquals("${today}T14:00", map.state.value.time.now)
+    map.pickHour("${today}T15:00")
+    assertEquals("${today}T15:00", map.state.value.time.shown)
+    assertEquals(220.0, map.state.value.bearing()!!, 0.0)
+    map.pickHour("${today}T14:00")
+    assertNull(map.state.value.time.shown)
+  }
+
+  @Test
+  fun `opening the picker loads the week again only once the map's own data is newer`() = runBlocking {
+    val map = model()
+    map.until { !it.loading }
+    map.openPicker(true)
+    map.until { it.time.length == 72 && !it.time.updating }
+    map.openPicker(false)
+    map.openPicker(true)
+    assertFalse(map.state.value.time.updating)
+    assertEquals(1, weekAsked)
+    map.openPicker(false)
+    map.refresh()
+    map.until { !it.loading }
+    assertEquals(1, weekAsked)
+    map.openPicker(true)
+    assertTrue(map.state.value.time.updating)
+    map.until { !it.time.updating }
+    assertEquals(2, weekAsked)
   }
 }
