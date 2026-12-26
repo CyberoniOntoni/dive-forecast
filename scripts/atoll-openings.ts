@@ -49,7 +49,7 @@ function main(): void {
   if (fromTiles && onlyWays.length === 0) throw new Error("--from-tiles needs --ways: it only adds outlines");
   if (fromTiles) process.env.ATLAS_TILE_POLYGONS = writeTilePolygons();
   if (onlyWays.length > 0) process.env.OPENINGS_WAYS = onlyWays.join(",");
-  const result = spawnSync("python", [SAMPLE_PY], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const result = spawnSync("python3", [SAMPLE_PY], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (result.status !== 0) throw new Error(result.stderr || "crest projection failed");
   const measured = JSON.parse(result.stdout) as { ways: WayCrests[] };
 
@@ -205,7 +205,7 @@ function writeTilePolygons(): string {
 
 function reefFlatBridges(mouths: readonly Candidate[]): boolean[] {
   if (mouths.length === 0) return [];
-  const result = spawnSync("python", [BRIDGE_PY], {
+  const result = spawnSync("python3", [BRIDGE_PY], {
     input: JSON.stringify(mouths.map((mouth) => ({ a: mouth.leftShoulder, b: mouth.rightShoulder }))),
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,

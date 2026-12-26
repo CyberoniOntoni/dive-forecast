@@ -49,7 +49,31 @@ export async function boatRoute(from: LatLon, destinationId: string): Promise<Bo
  * be days ahead, past the hours the route current covers.
  */
 export function planLeg(from: LatLon, to: LatLon, sites: readonly Site[]): BoatRoute {
-  return planRoute(from, to, routeShapes(sites));
+  const kept = keptPlanLeg(from, to, sites);
+  if (kept) return kept;
+  const route = planRoute(from, to, routeShapes(sites));
+  if (legs.size >= LEGS_KEPT) legs.delete(legs.keys().next().value!);
+  legs.set(legKey(from, to), route);
+  return route;
+}
+
+/** The leg when it is already worked out, else null. A leg between atolls takes seconds, one from here takes none. */
+export function keptPlanLeg(from: LatLon, to: LatLon, sites: readonly Site[]): BoatRoute | null {
+  // The passes are the one part of the shapes that can change while the server runs.
+  const passes = passSites(sites).map((site) => `${site.id} ${site.lat} ${site.lon}`).join("\n");
+  if (passes !== legsPasses) {
+    legs.clear();
+    legsPasses = passes;
+  }
+  return legs.get(legKey(from, to)) ?? null;
+}
+
+const LEGS_KEPT = 500;
+const legs = new Map<string, BoatRoute>();
+let legsPasses = "";
+
+function legKey(from: LatLon, to: LatLon): string {
+  return `${from.lat},${from.lon} ${to.lat},${to.lon}`;
 }
 
 function routeShapes(sites: readonly Site[]): RouteShapes {
@@ -73,13 +97,17 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
   const { islands, blockers, rims, reefs, gaps } = shapeCache;
   // A pass dive site is a way through its outline even where the crest map shows no gap. The reach is the one the
   // forecast uses to tie a pass to its outline, so a pass the coarse outline puts inside the lagoon still opens it.
-  // Only catalog passes: a diver's pick on an app-added pin never opens the reef to the route. A pin that shows another
-  // pass's forecast (Coral Garden on Kondey Channel's wall) is in that pass, which opens the reef once.
-  const passes = sites
-    .filter((site) => site.siteType === "pass" && site.sourceUrl !== "user" && !followTarget(site, sites))
-    .flatMap((site) => {
-      const foot = nearestRimWithin(site, rims, CHANNEL_RIM_REACH_KM);
-      return foot ? [{ lat: foot.lat, lon: foot.lon, widthM: PASS_OPEN_M * 2, shallow: false }] : [];
-    });
+  const passes = passSites(sites).flatMap((site) => {
+    const foot = nearestRimWithin(site, rims, CHANNEL_RIM_REACH_KM);
+    return foot ? [{ lat: foot.lat, lon: foot.lon, widthM: PASS_OPEN_M * 2, shallow: false }] : [];
+  });
   return { islands, blockers, rims, reefs, gaps: [...gaps, ...passes] };
+}
+
+/**
+ * The dive sites that open the reef to a route. Only catalog passes: a diver's pick on an app-added pin never does. A pin
+ * that shows another pass's forecast (Coral Garden on Kondey Channel's wall) is in that pass, which opens the reef once.
+ */
+function passSites(sites: readonly Site[]): Site[] {
+  return sites.filter((site) => site.siteType === "pass" && site.sourceUrl !== "user" && !followTarget(site, sites));
 }

@@ -140,6 +140,13 @@ def tile_xy(lat, lon, z):
     return x, y
 
 
+def save_tile(image, path):
+    # Beside, then moved into place: a run stopped halfway leaves no cut-off tile for the next one to take as made.
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    image.save(path + ".part", "WEBP", quality=WEBP_QUALITY)
+    os.replace(path + ".part", path)
+
+
 def tiles(work, out):
     sources = [rasterio.open(path) for path in sorted(glob.glob(os.path.join(work, "*.tif")))]
     # Each composite's box in Web Mercator, so a tile only reads the few that reach it.
@@ -172,8 +179,7 @@ def tiles(work, out):
         # Transparent where no scene reached: the map shows its own background there, not black squares.
         alpha = np.where(pixels.sum(0) > 0, 255, 0).astype(np.uint8)
         image = Image.fromarray(np.moveaxis(np.concatenate([pixels, alpha[None]]), 0, -1), "RGBA")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        image.save(path, "WEBP", quality=WEBP_QUALITY)
+        save_tile(image, path)
         made[(x, y)] = image
     print("z", MAX_ZOOM, len(made), flush=True)
     # Each lower zoom from the four tiles under it.
@@ -188,8 +194,7 @@ def tiles(work, out):
                 canvas.paste(image, (dx * TILE, dy * TILE))
             image = canvas.resize((TILE, TILE), Image.LANCZOS)
             path = os.path.join(out, str(z), str(px), f"{py}.webp")
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            image.save(path, "WEBP", quality=WEBP_QUALITY)
+            save_tile(image, path)
             made[(px, py)] = image
         print("z", z, len(made), flush=True)
 
