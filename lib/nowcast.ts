@@ -122,8 +122,11 @@ export function nowcastSites(
   return nowcastsFor(nowcastInputs(sites, false), atolls, maldivesWall, options).then((made) => made.map(({ nowcast }) => nowcast));
 }
 
-/** A nowcast, with the same load's whole week for the map's time picker and what it read; both null for one kept as it was. */
-export type MadeNowcast = { nowcast: SiteNowcast; week: WeekSite | null; reads: SeriesReads | null };
+/**
+ * A nowcast, with the same load's whole week for the map's time picker and what it read; both null for one kept as it was.
+ * `next`: the same site's nowcast for nowcastsFor's nextHour, when one was asked for and the site was loaded.
+ */
+export type MadeNowcast = { nowcast: SiteNowcast; next?: SiteNowcast; week: WeekSite | null; reads: SeriesReads | null };
 
 /**
  * The nowcasts for the inputs, in their order, each with what its load read (lib/map-inputs.ts). `kept` holds nowcasts
@@ -135,6 +138,7 @@ export function nowcastsFor(
   maldivesWall: string,
   options: FetchOptions = { wait: false },
   kept: ReadonlyMap<string, SiteNowcast> = new Map(),
+  nextHour?: string,
 ): Promise<MadeNowcast[]> {
   const atollById = new Map(atolls.map((atoll) => [atoll.id, atoll]));
   const mates = readCatalog().sites;
@@ -144,7 +148,7 @@ export function nowcastsFor(
       if (same) return { nowcast: same, week: null, reads: null };
       const reads = newSeriesReads();
       const atoll = atollById.get(input.site.atollId);
-      return { ...(await nowcastOne(input, mates, atoll, maldivesWall, { ...options, reads })), reads };
+      return { ...(await nowcastOne(input, mates, atoll, maldivesWall, { ...options, reads }, nextHour)), reads };
     }),
   );
 }
@@ -155,12 +159,11 @@ async function nowcastOne(
   atoll: Atoll | undefined,
   maldivesWall: string,
   options: FetchOptions,
-): Promise<{ nowcast: SiteNowcast; week: WeekSite }> {
+  nextHour?: string,
+): Promise<{ nowcast: SiteNowcast; next?: SiteNowcast; week: WeekSite }> {
   // The map never waits for a first fetch (options.wait false): a site with no cache yet shows no forecast until its
   // fetch lands. The scheduled warm-up waits, and refreshes series that are nearly due.
   const loaded = await loadSite(site, mates, atoll, reports, options);
-  // The hour on the dot, as a saved list keeps it (nowcastHourWall), so Node and a worker pick the same one.
-  const hour = nearestForecastHour(loaded.hours, nowcastHourWall(maldivesWall));
   const hasHours = loaded.hours.length > 0;
   const shared = {
     siteId: site.id,
@@ -172,8 +175,16 @@ async function nowcastOne(
     stale: hasHours && loaded.stale,
     fetchedAt: hasHours ? loaded.fetchedAt : null,
   };
+  // The hour on the dot, as a saved list keeps it (nowcastHourWall), so Node and a worker pick the same one.
+  const nowcastAt = (wall: string): SiteNowcast => ({
+    ...shared,
+    atollId: site.atollId,
+    hour: hasHours ? nearestForecastHour(loaded.hours, nowcastHourWall(wall)) : null,
+    unavailable: !hasHours,
+  });
   return {
-    nowcast: { ...shared, atollId: site.atollId, hour: hasHours ? hour : null, unavailable: !hasHours },
+    nowcast: nowcastAt(maldivesWall),
+    ...(nextHour ? { next: nowcastAt(nextHour) } : {}),
     week: { ...shared, ...encodeWeek(loaded.hours) },
   };
 }

@@ -141,7 +141,7 @@ export function siteExposure(
   );
   const byRay = segmentsByRay(segments);
   const gaps = openings
-    .map((opening) => ({ at: project(opening.rimLat ?? opening.lat, opening.rimLon ?? opening.lon), opening }))
+    .map((opening) => ({ at: project(opening.rimLat ?? opening.lat, opening.rimLon ?? opening.lon), inner: project(opening.lat, opening.lon), opening }))
     .filter(({ at }) => Math.hypot(at[0], at[1]) < RAY_KM + 2);
 
   const raySwell: number[] = [];
@@ -190,11 +190,24 @@ export function exposureAt(table: readonly number[], fromDeg: number): number {
   return table[low] * (1 - share) + table[high] * share;
 }
 
+/**
+ * Whether a ray that leaves by a walked gap's clear water on the outline also passes the gap itself, measured between
+ * the reef inside (only such a gap has a rimWidthM). One that does not comes over the reef beside it. A site on the
+ * outline's side of the gap, level with it or past it, does not look out through the gap, nor does a ray leading away
+ * from it.
+ */
+function throughInner(direction: Vec, at: Vec, inner: Vec, opening: GapOpening): boolean {
+  if (opening.rimWidthM == null) return true;
+  const seaward = inner[0] * (at[0] - inner[0]) + inner[1] * (at[1] - inner[1]) <= 0;
+  if (seaward || inner[0] * direction[0] + inner[1] * direction[1] <= 0) return true;
+  return Math.abs(inner[0] * direction[1] - inner[1] * direction[0]) <= opening.widthM / 2000 + GAP_SLACK_KM;
+}
+
 function traceRay(
   towardDeg: number,
   site: ExposureSite,
   segments: readonly Segment[],
-  gaps: readonly { at: Vec; opening: GapOpening }[],
+  gaps: readonly { at: Vec; inner: Vec; opening: GapOpening }[],
   ownSkipKm: number,
 ): { swell: number; wind: number; fetchKm: number | null; lee: boolean } {
   if (site.kind === "wall" && site.inwardBearingDeg != null && angleBetween(towardDeg, site.inwardBearingDeg) < 90) {
@@ -223,8 +236,10 @@ function traceRay(
     const point: Vec = [direction[0] * km, direction[1] * km];
     // Only a mouth in the outline this crossing is on: a neighbouring atoll's gap nearby is not a way through this reef.
     const mouths = gaps.filter(
-      ({ at, opening }) =>
-        opening.wayId === wayId && Math.hypot(at[0] - point[0], at[1] - point[1]) <= opening.widthM / 2000 + GAP_SLACK_KM,
+      ({ at, inner, opening }) =>
+        opening.wayId === wayId &&
+        Math.hypot(at[0] - point[0], at[1] - point[1]) <= (opening.rimWidthM ?? opening.widthM) / 2000 + GAP_SLACK_KM &&
+        throughInner(direction, at, inner, opening),
     );
     if (mouths.length === 0) {
       swell *= REEF_TRANSMISSION;

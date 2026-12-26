@@ -15,8 +15,8 @@ import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, ringBox, typ
 export type RouteGap = LatLon & {
   widthM: number;
   shallow: boolean;
-  /** Where the gap meets its outline, when its middle lies off it (a hand-traced cut). Opened as well as the middle. */
-  rim?: LatLon;
+  /** Where the gap meets its outline, when its middle lies off it, and how wide it is there if narrower. Opened as well as the middle. */
+  rim?: LatLon & { widthM?: number };
   /**
    * The middle of a narrow cut, from the open sea to the lagoon, traced on imagery that shows it clear all the way. A
    * boat goes along it whatever the reef and island shapes say, and the route is drawn on the line itself. Joining or
@@ -304,7 +304,7 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     // A reef-flat sill is shallow reef, not a channel: a boat is never sent over it.
     if (gap.shallow) return;
     openGap(grid, gap, gap.widthM, index);
-    if (gap.rim) openGap(grid, gap.rim, gap.widthM, index);
+    if (gap.rim) openGap(grid, gap.rim, gap.rim.widthM ?? gap.widthM, index);
     if (gap.line) openCut(grid, gap.line, gap.widthM, index, [from, to], shapes.blockers, islands);
   });
   addMargins(grid);
@@ -1061,12 +1061,17 @@ function footOnLine(line: NonNullable<RouteGap["line"]>, [lat, lon]: [number, nu
   return best;
 }
 
-/** The gaps whose opened outline cells the path steps through, in order. */
+/** The gaps whose opened outline cells the path steps through, in order, each where the path crosses the outline. */
 function gapsOnPath(grid: Grid, path: readonly number[], gaps: readonly RouteGap[]): RouteGap[] {
   const used: RouteGap[] = [];
+  let last: RouteGap | undefined;
   for (const cell of path) {
     const gap = gaps[grid.gapOf[cell] - 1];
-    if (gap && used[used.length - 1] !== gap) used.push(gap);
+    if (!gap || gap === last) continue;
+    last = gap;
+    const [lat, lon] = cellLatLon(grid, cell);
+    const atRim = gap.rim && distanceKm({ lat, lon }, gap.rim) < distanceKm({ lat, lon }, gap);
+    used.push(gap.rim && atRim ? { ...gap, lat: gap.rim.lat, lon: gap.rim.lon, widthM: gap.rim.widthM ?? gap.widthM } : gap);
   }
   return used;
 }

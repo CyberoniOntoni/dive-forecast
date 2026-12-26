@@ -907,7 +907,10 @@ export function apiEditablePlan(plan: DivePlan): ApiEditablePlan {
   };
 }
 
-/** A plan body from the app as the editor's checks take it: nulls read as left out. */
+/**
+ * A plan body from the app as the editor's checks take it: nulls read as left out, and a day sent with no list of dives
+ * as a day with none (the Android app left an empty list out).
+ */
 export function planInputFromApi(body: Record<string, unknown>): unknown {
   const days = Array.isArray(body.days)
     ? body.days.map((day) => {
@@ -917,7 +920,7 @@ export function planInputFromApi(body: Record<string, unknown>): unknown {
           ...rest,
           stops: Array.isArray(stops)
             ? stops.map((stop) => (stop !== null && typeof stop === "object" ? withoutNulls(stop as Record<string, unknown>) : stop))
-            : stops,
+            : (stops ?? []),
         };
       })
     : body.days;

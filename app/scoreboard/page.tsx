@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { getLeaderboard, getSiteScouts } from "@/lib/account-actions";
 import { currentSession } from "@/lib/auth";
 import { boardWords, reporterDetail, scoutDetail, sitesUnit } from "@/lib/profile-words";
+import { ready } from "@/lib/ready";
 import { signInHref } from "@/lib/sign-in";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default async function ScoreboardPage({
 }) {
   const params = await searchParams;
   const board: Board = params.board === "sites" ? "sites" : params.period === "all" ? "all" : "month";
+  await ready();
   const session = await currentSession();
 
   return (

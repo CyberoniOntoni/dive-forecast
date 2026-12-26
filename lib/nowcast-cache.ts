@@ -9,6 +9,7 @@ import {
   nowcastInputs,
   nowcastSites,
   nowcastsFor,
+  type MadeNowcast,
   type NowcastInput,
   type SiteNowcast,
 } from "./nowcast";
@@ -32,13 +33,14 @@ const HOUR_MS = 60 * 60 * 1000;
 const MALDIVES_OFFSET_MS = 5 * HOUR_MS;
 /** How long a data centre keeps its copy of an hour's list: the hour, and a little over for clock skew. */
 const EDGE_SECONDS = 65 * 60;
+/** A list built this long before its hour is the warm-up's (at :50), made for it from series just refreshed. */
+const WARM_AHEAD_MS = 10 * 60 * 1000;
 /** A data centre's copy that is not current is checked against R2 at most this often per isolate. */
 const CHECK_EVERY_MS = 60 * 1000;
 
 /**
- * What a site's saved nowcast was made from: its inputs' stamp, the hour it shows (nowcastHourWall: a list is kept
- * past half past, when the map shows the next hour), when it was built, when the oldest series it read was fetched
- * (seriesAsOf), and whether a point it reads gave no series (still on its first fetch, or failed).
+ * What a site's saved nowcast was made from: its inputs' stamp, the hour it shows (nowcastHourWall), when it was built,
+ * when the oldest series it read was fetched (seriesAsOf), and whether a point it reads gave no series (still on its first fetch, or failed).
  */
 type SavedEntry = { stamp: string; hour?: string; builtAt: number; seriesAsOf: number; incomplete?: boolean };
 
@@ -90,10 +92,10 @@ function inputsFor(sites: readonly Site[]): NowcastInput[] {
  * is saved with a stamp of the site and the reports its forecast reads, so a new report makes again only the sites
  * that read it; a deploy makes them all again; a site that read a series fetched before the newest model run or
  * Maldives day (seriesEpoch) is made again, and so is one with a stale hour or a point that gave no series, every
- * RETRY_MS until it holds what is there; and past half past the hour, when the map shows the next hour, every site is
- * made again for it. A list that holds every site asked for is served at once and brought up to date in the
- * background; one that lacks a site is brought up to date first. The scheduled warm-up (lib/warm.ts) saves each hour's list before the hour starts, so the first map of an hour does not
- * build it.
+ * RETRY_MS until it holds what is there. A list is saved under the hour it shows (nowcastHourWall), so past half past,
+ * when the map shows the next hour, the last hour's list is never served as that hour's. A list that holds every site
+ * asked for is served at once and brought up to date in the background; one that lacks a site is brought up to date
+ * first. The scheduled warm-up (lib/warm.ts) saves the coming hour's list and the one after it, so the first map of an hour, or past half past, does not build it.
  */
 export async function mapNowcasts(
   sites: readonly Site[],
@@ -102,7 +104,7 @@ export async function mapNowcasts(
 ): Promise<SiteNowcast[]> {
   const env = workerEnv();
   if (!env) return nowcastSites(sites, atolls, maldivesWall);
-  const key = hourKey(maldivesWall);
+  const key = hourKey(nowcastHourWall(maldivesWall));
   const inputs = inputsFor(sites);
   const judge = planner(inputs, maldivesWall);
   // A check in the background first learns the newest run if this isolate does not know it, so a new isolate does not
@@ -165,7 +167,8 @@ export async function mapNowcasts(
 }
 
 /**
- * Builds the map's nowcasts for the hour of maldivesWall, every site, and saves them in R2 and this data centre's copy
+ * Builds the map's nowcasts for the hour maldivesWall shows and, from the same loads, for the hour after it (the map
+ * shows that one from half past), every site, and saves both lists in R2, the first also to this data centre's copy
  * (for the warm-up that is the cron's data centre, not the visitors'; they copy it from R2). The warm-up passes its
  * own options. `saved` is false only when R2 refused the list (on Node, which only computes, it is true).
  */
@@ -177,10 +180,14 @@ export async function buildMapNowcasts(
 ): Promise<{ nowcasts: SiteNowcast[]; saved: boolean }> {
   const env = workerEnv();
   if (!env) return { nowcasts: await nowcastSites(sites, atolls, maldivesWall, options), saved: true };
-  return saveNowcasts(env, hourKey(maldivesWall), nowcastInputs(sites), atolls, maldivesWall, new Map(), options);
+  return saveNowcasts(env, hourKey(nowcastHourWall(maldivesWall)), nowcastInputs(sites), atolls, maldivesWall, new Map(), options);
 }
 
-/** Makes the nowcasts not kept, and saves the list. The map rebuilds with { wait: false }. */
+/**
+ * Makes the nowcasts not kept, and saves the list. The map rebuilds with { wait: false }. The sites made are also saved
+ * for the hour after it, from the same loads: a report or pin that changes this hour's list is in that one too when the
+ * map turns to it, and any build of every site readies the next hour.
+ */
 async function saveNowcasts(
   env: WorkerEnv,
   key: string,
@@ -192,8 +199,9 @@ async function saveNowcasts(
 ): Promise<{ nowcasts: SiteNowcast[]; weeks: WeekSite[]; saved: boolean }> {
   const builtAt = Date.now();
   const hour = nowcastHourWall(maldivesWall);
+  const nextHour = hourAfter(hour);
   const keptNowcasts = new Map([...kept].map(([id, { nowcast }]) => [id, nowcast]));
-  const made = await nowcastsFor(inputs, atolls, hour, options, keptNowcasts);
+  const made = await nowcastsFor(inputs, atolls, hour, options, keptNowcasts, nextHour);
   const nowcasts = made.map(({ nowcast }) => nowcast);
   const entries = inputs.map(
     ({ site, stamp }, at) => kept.get(site.id)?.entry ?? entryFor(stamp, hour, builtAt, made[at].reads),
@@ -201,9 +209,43 @@ async function saveNowcasts(
   const list: SavedNowcasts = { computedAt: Date.now(), dataKey: dataKey(), entries, nowcasts };
   const text = JSON.stringify(list);
   const weeks = made.flatMap(({ week }) => (week ? [week] : []));
-  const [saved] = await Promise.all([save(env, key, text), saveWeeks(env, inputs, weeks)]);
+  const [saved] = await Promise.all([save(env, key, text), saveNextHour(env, nextHour, inputs, list, made), saveWeeks(env, inputs, weeks)]);
   edgeWrite(key, text, EDGE_SECONDS);
   return { nowcasts, weeks, saved };
+}
+
+/**
+ * Saves the sites just made for the hour after `list`'s, over that hour's saved list where some sites were kept: a kept
+ * site has no load to take that hour from. With no such list from this deploy there is nothing to add them to, and the
+ * hour's list is made when it is next asked for.
+ */
+async function saveNextHour(
+  env: WorkerEnv,
+  nextHour: string,
+  inputs: readonly NowcastInput[],
+  list: SavedNowcasts,
+  made: readonly MadeNowcast[],
+): Promise<void> {
+  const key = hourKey(nextHour);
+  const byId = new Map<string, { nowcast: SiteNowcast; entry: SavedEntry }>();
+  made.forEach(({ next }, at) => {
+    const entry = list.entries?.[at];
+    if (next && entry) byId.set(next.siteId, { nowcast: next, entry: { ...entry, hour: nextHour } });
+  });
+  if (byId.size === 0) return;
+  if (byId.size < inputs.length) {
+    const stored = (await read(env, key))?.saved;
+    if (stored?.dataKey !== list.dataKey || !stored?.entries) return;
+    stored.nowcasts.forEach((nowcast, at) => {
+      const entry = stored.entries![at];
+      const mine = byId.get(nowcast.siteId);
+      if (entry.hour === nextHour && (!mine || entry.builtAt > mine.entry.builtAt)) byId.set(nowcast.siteId, { nowcast, entry });
+    });
+  }
+  const rows = inputs.flatMap(({ site }) => byId.get(site.id) ?? []);
+  const text = JSON.stringify({ ...list, entries: rows.map(({ entry }) => entry), nowcasts: rows.map(({ nowcast }) => nowcast) } satisfies SavedNowcasts);
+  // Only in R2: a data centre's copy made now could hide a newer list another one saves before the hour turns.
+  await save(env, key, text);
 }
 
 /**
@@ -219,7 +261,7 @@ export async function mapWeek(sites: readonly Site[], atolls: readonly Atoll[], 
   }
   const near = parseWeek(await edgeRead(WEEK_KEY));
   const week = near ?? (await readWeek(env));
-  if (!week) return (await saveNowcasts(env, hourKey(maldivesWall), inputsFor(sites), atolls, maldivesWall, new Map())).weeks;
+  if (!week) return (await saveNowcasts(env, hourKey(nowcastHourWall(maldivesWall)), inputsFor(sites), atolls, maldivesWall, new Map())).weeks;
   if (!near) edgeWrite(WEEK_KEY, JSON.stringify(week), WEEK_EDGE_SECONDS);
   // A pin taken down since the week was saved is not sent.
   const shown = new Set(sites.map((site) => site.id));
@@ -269,8 +311,10 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
   const data = dataKey();
   const epoch = seriesEpoch(now);
   const hour = nowcastHourWall(maldivesWall);
-  // The warm-up builds an hour's list at :50 of the hour before: a timer counts from the hour's start.
-  const recent = (entry: SavedEntry) => now - Math.max(entry.builtAt, hourStartMs(maldivesWall)) <= RETRY_MS;
+  // The warm-up builds an hour's list at :50 of the hour before: its timer counts from the hour's start. A list built
+  // earlier has a newer one in R2 since that warm-up, so its timer counts from when it was built.
+  const start = hourStartMs(maldivesWall);
+  const recent = ({ builtAt }: SavedEntry) => now - (builtAt < start && start - builtAt <= WARM_AHEAD_MS ? start : builtAt) <= RETRY_MS;
   // Current while its inputs and the hour it shows are the same: until the next run or day when it read every point and the newest series;
   // otherwise for RETRY_MS, so what was missing or old joins once it is there.
   const isCurrent = (nowcast: SiteNowcast, entry: SavedEntry, input: NowcastInput) => {
@@ -289,6 +333,9 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
       if (at == null) continue;
       const nowcast = saved.nowcasts[at];
       const entry = entries?.[at];
+      // A nowcast for another hour is never shown as this one's, whatever deploy saved it.
+      const savedHour = saved.entries?.[at]?.hour;
+      if (savedHour != null && savedHour !== hour) continue;
       served.push(nowcast);
       if (entry && isCurrent(nowcast, entry, input)) kept.set(input.site.id, { nowcast, entry });
     }
@@ -297,9 +344,14 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
   };
 }
 
-/** An hour's key, with the model version that built it (as the flow field's, lib/flow-field-cache.ts). */
-function hourKey(maldivesWall: string): string {
-  return `${KEY_PREFIX}${maldivesWall.slice(0, 13)}-m${MODEL_TAG}.json`;
+/** The hour after an hour on the dot, both Maldives walls. */
+function hourAfter(hourWall: string): string {
+  return new Date(parseWall(hourWall) + HOUR_MS).toISOString().slice(0, 16);
+}
+
+/** The key of the list that shows an hour, with the model version that built it (as the flow field's, lib/flow-field-cache.ts). */
+function hourKey(shownHour: string): string {
+  return `${KEY_PREFIX}${shownHour.slice(0, 13)}-m${MODEL_TAG}.json`;
 }
 
 const MODEL_TAG = FORECAST_MODEL_VERSION.split("/").pop();

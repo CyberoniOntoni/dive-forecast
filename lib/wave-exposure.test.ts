@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RimRing } from "./rim";
-import { exposureAt, exposureShoal, fetchShare, offshorePoints, REEF_TRANSMISSION, siteExposure, STEP_DEG, type ExposureRing } from "./wave-exposure";
+import { exposureAt, exposureShoal, fetchShare, offshorePoints, REEF_TRANSMISSION, siteExposure, STEP_DEG, type ExposureRing, type ExposureSite, type GapOpening } from "./wave-exposure";
 
 // A square atoll about 22 km across, centred on 4.0 N 73.5 E, with one 1 km gap in the middle of its east side.
 const SQUARE: RimRing = [
@@ -49,6 +49,32 @@ describe("siteExposure", () => {
     const closed = exposureAt(siteExposure(middle, [OWN], []).swell, 90);
     expect(exposureAt(siteExposure(middle, [OWN], [cut]).swell, 90)).toBeCloseTo(closed, 5);
     expect(exposureAt(siteExposure(middle, [OWN], [{ ...cut, rimLat: 4.0, rimLon: 73.6 }]).swell, 90)).toBeGreaterThan(closed);
+  });
+
+  it("opens a gap that lies inside the outline only as far as the clear water on it", () => {
+    const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    const deep = { lat: 4.0, lon: 73.585, widthM: 3000, wayId: "own", rimLat: 4.012, rimLon: 73.6 };
+    const closed = exposureAt(siteExposure(middle, [OWN], []).swell, 90);
+    expect(exposureAt(siteExposure(middle, [OWN], [deep]).swell, 90)).toBeGreaterThan(closed);
+    // 200 m of clear water 1.3 km north of the ray due east: that ray still meets reef.
+    expect(siteExposure(middle, [OWN], [{ ...deep, rimWidthM: 200 }]).rayWind[90 / STEP_DEG]).toBe(siteExposure(middle, [OWN], []).rayWind[90 / STEP_DEG]);
+  });
+
+  it("lets a ray through a walked gap's clear water on the outline only where it passes the gap inside too", () => {
+    const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    const east = (site: ExposureSite, gaps: GapOpening[]) => siteExposure(site, [OWN], gaps).rayWind[90 / STEP_DEG];
+    // The gap lies 1.1 km inside the east rim. Due east of the site its mouth on the outline is clear, but the gap is
+    // 1.1 km north of that line, so the ray comes over the reef beside it.
+    const aside = { lat: 4.01, lon: 73.59, widthM: 400, wayId: "own", rimLat: 4.0, rimLon: 73.6, rimWidthM: 400 };
+    expect(east(middle, [aside])).toBe(east(middle, []));
+    expect(east(middle, [{ ...aside, lat: 4.0 }])).toBeGreaterThan(east(middle, []));
+    // Seaward of the gap nothing lies between the site and the outline.
+    const seaward = { ...middle, lon: 73.595 };
+    expect(east(seaward, [aside])).toBeGreaterThan(east(seaward, []));
+    // Nor beside it: the gap is 2 km north and a little ahead of a site already level with it.
+    const beside = { ...aside, lat: 4.018, lon: 73.593 };
+    const level = { ...middle, lon: 73.5915 };
+    expect(east(level, [beside])).toBeGreaterThan(east(level, []));
   });
 
   it("reads overlapping mouths by the one that lets in the most, in any order", () => {

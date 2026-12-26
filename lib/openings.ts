@@ -111,11 +111,14 @@ export type ReefOpening = {
   atollIds: string[];
   reefFlatBridges?: boolean;
   /**
-   * Where a hand-traced cut meets its outline: the outline's point nearest the cut's middle, which lies on the reef, up
-   * to 1 km inside it. The sea state, which tests where a ray crosses the outline, reads the mouth here.
+   * Where the gap meets its outline, when its middle lies too far inside for its width to reach it: for a hand-traced
+   * cut the outline's point nearest its middle, for a walked gap the clear water on the outline in front of it (rimMouth,
+   * lib/outline-gaps.ts). The sea state, which tests where a ray crosses the outline, and the boat route read the mouth here.
    */
   rimLat?: number;
   rimLon?: number;
+  /** How wide the clear water is there, never more than the gap: on every walked gap met at the outline, never on a hand-traced cut. */
+  rimWidthM?: number;
   /**
    * A hand-traced channel's own axis toward the lagoon, degrees, where the outline crosses its mouth at another angle
    * (Fiyoaree, 31°). Absent: the outline's inward normal.
@@ -180,6 +183,7 @@ export function parseOpenings(text: string): ReefOpening[] {
       atollIds: [...(opening.atollIds as string[])],
       reefFlatBridges: opening.reefFlatBridges === true,
       ...(opening.rimLat != null ? { rimLat: opening.rimLat as number, rimLon: opening.rimLon as number } : {}),
+      ...(opening.rimWidthM != null ? { rimWidthM: opening.rimWidthM as number } : {}),
       ...(opening.inwardDeg != null ? { inwardDeg: opening.inwardDeg as number } : {}),
       ...(opening.line != null ? { line: opening.line as [number, number][] } : {}),
     };
@@ -188,7 +192,7 @@ export function parseOpenings(text: string): ReefOpening[] {
 
 function openingProblem(item: unknown): string | null {
   if (!isRecord(item)) return "is not an object";
-  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges, rimLat, rimLon, inwardDeg, line } = item;
+  const { lat, lon, widthM, wayId, atollIds, reefFlatBridges, rimLat, rimLon, rimWidthM, inwardDeg, line } = item;
   if (typeof lat !== "number" || !Number.isFinite(lat) || Math.abs(lat) > 90) return "has no valid lat";
   if (typeof lon !== "number" || !Number.isFinite(lon) || Math.abs(lon) > 180) return "has no valid lon";
   if (typeof widthM !== "number" || !Number.isFinite(widthM) || widthM <= 0) return "has no positive widthM";
@@ -198,6 +202,7 @@ function openingProblem(item: unknown): string | null {
   }
   if (reefFlatBridges !== undefined && typeof reefFlatBridges !== "boolean") return "has a reefFlatBridges that is not true or false";
   if ((rimLat !== undefined || rimLon !== undefined) && !(Number.isFinite(rimLat) && Number.isFinite(rimLon))) return "has no valid rimLat and rimLon";
+  if (rimWidthM !== undefined && !(typeof rimWidthM === "number" && rimWidthM > 0 && rimWidthM <= widthM && rimLat !== undefined)) return "has no valid rimWidthM";
   if (inwardDeg !== undefined && !(typeof inwardDeg === "number" && inwardDeg >= 0 && inwardDeg < 360)) return "has no valid inwardDeg";
   if (line !== undefined && !(Array.isArray(line) && line.length >= 2 && line.every((point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)))) {
     return "has no valid line";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, opensThrough, ReefIndex, reefTopNotGap, trimToOpenWater, type LatLon } from "./outline-gaps";
+import { gapsAlong, ISLAND_ACROSS_KM, mostlyOnReefTop, opensThrough, ReefIndex, reefTopNotGap, rimMouth, trimToOpenWater, type LatLon } from "./outline-gaps";
 
 const OUTLINE: LatLon[] = [
   [3.9, 73.4],
@@ -56,6 +56,45 @@ describe("gapsAlong", () => {
     expect(gapsAlong(OUTLINE, bridged)).toHaveLength(0);
     // 300 m: no stretch of it is 200 m clear of both sides.
     expect(gapsAlong(OUTLINE, rimReef(3.9985, 4.0012))).toHaveLength(0);
+  });
+});
+
+describe("rimMouth", () => {
+  // The east rim is reef but for 1 km of clear water (3.995 to 4.004 N) and a gap measured between reefs 1.3 km inside it.
+  const gap = { lat: 4.006, lon: 73.588, widthM: 600 };
+
+  it("meets the outline at the clear water in front of a gap, not at the outline's nearest point on the reef beside it", () => {
+    const mouth = rimMouth(gap, OUTLINE, rimReef(3.995, 4.004))!;
+    expect(mouth.lon).toBeCloseTo(73.6, 3);
+    // Half the mouth is clear either side: about 300 m from the reef's end at 4.004.
+    expect(mouth.lat).toBeGreaterThan(4.0);
+    expect(mouth.lat).toBeLessThan(4.0018);
+    expect(mouth.widthM).toBe(600);
+  });
+
+  it("is no wider than the clear water on the outline", () => {
+    const mouth = rimMouth({ ...gap, widthM: 2500 }, OUTLINE, rimReef(3.995, 4.004))!;
+    expect(mouth.lat).toBeCloseTo(3.9995, 3);
+    expect(mouth.widthM).toBeGreaterThan(850);
+    expect(mouth.widthM).toBeLessThan(1050);
+  });
+
+  it("goes round a reef to the clear water that is nearest by boat", () => {
+    // A second opening further south; a wall of reef inside shuts the nearer one off from the gap.
+    const reef = new ReefIndex(4.0);
+    reef.add(box(3.9, 73.598, 3.99, 73.602));
+    reef.add(box(3.995, 73.598, 4.0, 73.602));
+    reef.add(box(4.004, 73.598, 4.1, 73.602));
+    reef.add(box(3.998, 73.592, 4.012, 73.594));
+    reef.add(box(3.998, 73.592, 4.0, 73.602));
+    reef.add(box(4.01, 73.592, 4.012, 73.602));
+    const mouth = rimMouth({ lat: 4.002, lon: 73.588, widthM: 300 }, OUTLINE, reef)!;
+    expect(mouth.lat).toBeGreaterThan(3.99);
+    expect(mouth.lat).toBeLessThan(3.995);
+  });
+
+  it("is null where the outline is reef all along", () => {
+    expect(rimMouth(gap, OUTLINE, rimReef(4.0, 4.0))).toBeNull();
   });
 });
 

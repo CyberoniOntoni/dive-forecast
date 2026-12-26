@@ -41,13 +41,13 @@ const fetchedAt = new Map<string, number>();
 let incomplete = new Set<string>();
 // The hour each build was asked for, and the nowcast's hour: none for a site that is unavailable.
 const walls: string[] = [];
-const nowcastOf = (site: Site) => {
+const nowcastOf = (site: Site, time = walls.at(-1)) => {
   const none = unavailable.has(site.id);
-  return { siteId: site.id, unavailable: none, hour: none ? null : { time: walls.at(-1) } } as SiteNowcast;
+  return { siteId: site.id, unavailable: none, hour: none ? null : { time } } as SiteNowcast;
 };
 // A site's week, marked with its input stamp, to tell which build it came from.
 const weekOf = (site: Site) => ({ siteId: site.id, from: "2026-10-30T00:00", codes: stamps.get(site.id) ?? "s0" }) as WeekSite;
-const nowcastSites = vi.fn(async (sites: readonly Site[]) => sites.map(nowcastOf));
+const nowcastSites = vi.fn(async (sites: readonly Site[]) => sites.map((site) => nowcastOf(site)));
 vi.mock("./nowcast", async (importOriginal) => ({
   nowcastHourWall: (await importOriginal<typeof import("./nowcast")>()).nowcastHourWall,
   nowcastSites: (...args: [readonly Site[]]) => nowcastSites(...args),
@@ -58,13 +58,15 @@ vi.mock("./nowcast", async (importOriginal) => ({
     wall: string,
     _options: unknown,
     kept: ReadonlyMap<string, SiteNowcast> = new Map(),
+    nextHour?: string,
   ) => {
     walls.push(wall);
     made.push(inputs.filter(({ site }) => !kept.has(site.id)).map(({ site }) => site.id));
     return inputs.map(({ site }) => {
       const same = kept.get(site.id);
       if (same) return { nowcast: same, week: null, reads: null };
-      return { nowcast: nowcastOf(site), week: weekOf(site), reads: { oldest: fetchedAt.get(site.id) ?? Date.now(), incomplete: incomplete.has(site.id) } };
+      const next = nextHour ? { next: nowcastOf(site, nextHour) } : {};
+      return { nowcast: nowcastOf(site), ...next, week: weekOf(site), reads: { oldest: fetchedAt.get(site.id) ?? Date.now(), incomplete: incomplete.has(site.id) } };
     });
   },
 }));
@@ -234,9 +236,10 @@ describe("mapNowcasts", () => {
   it("remakes every site for a new hour or a deploy with new data files", async () => {
     epoch = Date.now() - 60 * 60 * 1000;
     await mapNowcasts(sites, [], WALL);
-    await mapNowcasts(sites, [], "2026-10-30T17:00");
+    // 17:00's list was saved with 16:00's; 18:00's was not.
+    await mapNowcasts(sites, [], "2026-10-30T18:00");
     data = "d2";
-    await mapNowcasts(sites, [], "2026-10-30T17:00");
+    await mapNowcasts(sites, [], "2026-10-30T18:00");
     await Promise.all(background);
     expect(made).toEqual([["a", "b"], ["a", "b"], ["a", "b"]]);
   });
@@ -266,7 +269,9 @@ describe("mapNowcasts", () => {
       // A rebuild in this data centre saves the list in R2 and here.
       await buildMapNowcasts(sites, [], WALL);
       await Promise.all(background);
+      // This hour's list only: the next one's, saved in R2 too, may be made again before its hour.
       expect([...entries.keys()].filter((url) => url.includes("/nowcast/"))).toHaveLength(1);
+      expect([...objects.keys()].filter((key) => key.startsWith("nowcast/"))).toHaveLength(2);
       r2Reads.length = 0;
       await mapNowcasts(sites, [], WALL);
       expect(r2Reads).toEqual([]);
@@ -327,8 +332,8 @@ describe("mapNowcasts", () => {
     await mapNowcasts(sites, [], "2026-11-01T16:16");
     await Promise.all(background);
     expect(made).toEqual([["a", "b"], ["b"]]);
-    vi.setSystemTime(at("2026-11-01T11:40:00"));
-    await mapNowcasts(sites, [], "2026-11-01T16:40");
+    vi.setSystemTime(at("2026-11-01T11:28:00"));
+    await mapNowcasts(sites, [], "2026-11-01T16:28");
     expect(made).toHaveLength(2);
   });
 
@@ -345,7 +350,7 @@ describe("mapNowcasts", () => {
     expect(JSON.parse(objects.get("nowcast/2026-11-02T16-m" + TAG + ".json")!).entries[0].incomplete).toBeUndefined();
   });
 
-  it("remakes a list for the next hour past half past, and keeps it for the rest of the hour", async () => {
+  it("never serves this hour's list past half past, when the map shows the next hour", async () => {
     vi.useFakeTimers({ now: at("2026-10-30T11:10:00") });
     epoch = at("2026-10-30T10:20:00");
     await mapNowcasts(sites, [], "2026-10-30T16:10");
@@ -353,16 +358,78 @@ describe("mapNowcasts", () => {
     vi.setSystemTime(at("2026-10-30T11:30:00"));
     await mapNowcasts(sites, [], "2026-10-30T16:30");
     expect(background).toHaveLength(0);
-    // From 16:31 the map shows 17:00: the list saved at 16:10 shows 16:00, so every site is made again for 17:00.
+    // From 16:31 the map shows 17:00: with no list saved for it, even the first answer is made for 17:00.
+    objects.delete(`nowcast/2026-10-30T17-m${TAG}.json`);
     vi.setSystemTime(at("2026-10-30T11:31:00"));
-    await mapNowcasts(sites, [], "2026-10-30T16:31");
-    await Promise.all(background);
+    const first = await mapNowcasts(sites, [], "2026-10-30T16:31");
+    expect(first.map((item) => item.hour?.time)).toEqual(["2026-10-30T17:00", "2026-10-30T17:00"]);
     expect(walls).toEqual(["2026-10-30T16:00", "2026-10-30T17:00"]);
     expect(made).toEqual([["a", "b"], ["a", "b"]]);
     vi.setSystemTime(at("2026-10-30T11:50:00"));
     const late = await mapNowcasts(sites, [], "2026-10-30T16:50");
     expect(late.map((item) => item.hour?.time)).toEqual(["2026-10-30T17:00", "2026-10-30T17:00"]);
     expect(made).toHaveLength(2);
+  });
+
+  it("past half past, serves the next hour's list the warm-up saved from the same loads, with no build", async () => {
+    // 15:50 in the Maldives: the warm-up builds the 16:00 list, and 17:00's with it.
+    vi.useFakeTimers({ now: at("2026-11-01T10:50:00") });
+    epoch = at("2026-11-01T10:20:00");
+    await buildMapNowcasts(sites, [], "2026-11-01T16:00");
+    vi.setSystemTime(at("2026-11-01T11:31:00"));
+    const late = await mapNowcasts(sites, [], "2026-11-01T16:31");
+    expect(late.map((item) => item.hour?.time)).toEqual(["2026-11-01T17:00", "2026-11-01T17:00"]);
+    expect(made).toEqual([["a", "b"]]);
+    expect(background).toHaveLength(0);
+    // A report since then still makes its site again, for 17:00.
+    setStamp("b", "s1");
+    vi.setSystemTime(at("2026-11-01T11:33:00"));
+    await mapNowcasts(sites, [], "2026-11-01T16:33");
+    await Promise.all(background);
+    expect(made).toEqual([["a", "b"], ["b"]]);
+    expect(walls.at(-1)).toBe("2026-11-01T17:00");
+  });
+
+  it("puts a site made again for a report, or a new pin, into the next hour's saved list too", async () => {
+    vi.useFakeTimers({ now: at("2026-11-01T10:50:00") });
+    epoch = at("2026-11-01T10:20:00");
+    await buildMapNowcasts(sites, [], "2026-11-01T16:00");
+    setStamp("b", "s1");
+    const withPin = [...sites, { id: "pin" } as Site];
+    vi.setSystemTime(at("2026-11-01T11:10:00"));
+    await mapNowcasts(withPin, [], "2026-11-01T16:10");
+    await Promise.all(background);
+    expect(made).toEqual([["a", "b"], ["b", "pin"]]);
+    background.length = 0;
+    vi.setSystemTime(at("2026-11-01T11:31:00"));
+    const late = await mapNowcasts(withPin, [], "2026-11-01T16:31");
+    expect(late.map((item) => `${item.siteId} ${item.hour?.time}`)).toEqual(["a 2026-11-01T17:00", "b 2026-11-01T17:00", "pin 2026-11-01T17:00"]);
+    expect(made).toHaveLength(2);
+    expect(background).toHaveLength(0);
+  });
+
+  it("checks a list saved two hours ahead at once, not 5 minutes into its hour, when it cannot tell it is current", async () => {
+    vi.useFakeTimers({ now: at("2026-11-01T09:50:00") });
+    await buildMapNowcasts(sites, [], "2026-11-01T15:00");
+    // 16:00's own warm-up did not run: the list for it is 70 minutes old when its hour starts.
+    vi.setSystemTime(at("2026-11-01T11:00:00"));
+    await mapNowcasts(sites, [], "2026-11-01T16:00");
+    expect(background).toHaveLength(1);
+  });
+
+  it("does not hold up the check of a list a visitor's build made at :48, which the warm-up at :50 made again", async () => {
+    vi.useFakeTimers({ now: at("2026-11-03T10:48:00") });
+    await mapNowcasts(sites, [], "2026-11-03T15:48");
+    vi.setSystemTime(at("2026-11-03T11:00:00"));
+    await mapNowcasts(sites, [], "2026-11-03T16:00");
+    expect(background).toHaveLength(1);
+  });
+
+  it("does not serve a list whose sites show another hour, whatever key it is under", async () => {
+    epoch = Date.now() - 60 * 60 * 1000;
+    const entry = { stamp: "s0", hour: "2026-10-30T15:00", builtAt: Date.now(), seriesAsOf: Date.now() };
+    objects.set(KEY, JSON.stringify({ computedAt: Date.now(), dataKey: "d1", entries: [entry, entry], nowcasts: [{ siteId: "a" }, { siteId: "b" }] }));
+    expect((await mapNowcasts(sites, [], WALL)).map((item) => item.hour?.time)).toEqual(["2026-10-30T16:00", "2026-10-30T16:00"]);
   });
 
   it("in a new isolate, learns the newest run before remaking a list it cannot yet judge", async () => {
