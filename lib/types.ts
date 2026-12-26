@@ -201,6 +201,11 @@ export type ForecastInput = {
    * the channel too (ATOLL_HEAD_TAU_HOURS). Absent: no head term.
    */
   ringLevel?: readonly RingLevel[];
+  /**
+   * The site has a head across its atoll but the ring level could not be read: the forecast runs without it, and no
+   * hour is above low confidence.
+   */
+  headMissing?: boolean;
   /** Overrides ATOLL_HEAD_TAU_HOURS. For calibration. */
   headTauHours?: number;
   reports?: readonly Report[];

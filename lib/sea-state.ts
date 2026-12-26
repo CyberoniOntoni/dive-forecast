@@ -321,7 +321,14 @@ export function exposureForSite(
 }
 
 /** An atoll's offshore samples: ok sides only. fetchedAt is the oldest side's, so the page never claims fresher data. */
-export type Offshore = { sides: OffshoreSide[]; wind: WindHour[] | null; fetchedAt: number | null; stale: boolean };
+export type Offshore = {
+  sides: OffshoreSide[];
+  wind: WindHour[] | null;
+  fetchedAt: number | null;
+  stale: boolean;
+  /** Which series these are: when each side's and the wind's were fetched. The same for the same data. */
+  key?: string;
+};
 
 /**
  * The eight offshore samples round the site's atoll, or null when the atoll has no outline. They do not depend on the
@@ -348,7 +355,8 @@ export async function loadOffshore(atoll: Atoll | undefined, options: FetchOptio
     fetchedAt = fetchedAt == null ? windFetch.fetchedAt : Math.min(fetchedAt, windFetch.fetchedAt);
     stale ||= windFetch.stale;
   }
-  return { sides, wind: windFetch.ok ? windFetch.hours : null, fetchedAt, stale };
+  const key = [...fetched.map(({ waves }) => (waves.ok ? waves.fetchedAt : "")), windFetch.ok ? windFetch.fetchedAt : ""].join(" ");
+  return { sides, wind: windFetch.ok ? windFetch.hours : null, fetchedAt, stale, key };
 }
 
 /**

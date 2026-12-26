@@ -43,6 +43,12 @@
       "name": "BOAT_ROUTES",
       "namespace_id": "5003",
       "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      // Views of the sheltered-water layer, per visitor, and on a count of their own the spots tapped on it.
+      "name": "SHELTER_VIEWS",
+      "namespace_id": "5005",
+      "simple": { "limit": 90, "period": 60 }
     }
   ],
   "send_email": [
@@ -89,7 +95,8 @@
     ],
     "ratelimits": [
       { "name": "FLOW_BUILDS", "namespace_id": "5002", "simple": { "limit": 20, "period": 60 } },
-      { "name": "BOAT_ROUTES", "namespace_id": "5004", "simple": { "limit": 60, "period": 60 } }
+      { "name": "BOAT_ROUTES", "namespace_id": "5004", "simple": { "limit": 60, "period": 60 } },
+      { "name": "SHELTER_VIEWS", "namespace_id": "5006", "simple": { "limit": 90, "period": 60 } }
     ],
     "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@50bar.app"] }],
     "vars": {

@@ -19,6 +19,7 @@ type Table<T> = {
   watchMembership?: boolean;
 };
 
+/** Membership watched, so the same report sent twice at once is saved once, and for the daily limit (lib/actions.ts). */
 const reports: Table<Report> = {
   name: "reports",
   key: (report) => report.id,
@@ -31,6 +32,7 @@ const reports: Table<Report> = {
     columns: ["site_id TEXT NOT NULL", "user_id TEXT", "filed_at TEXT"],
     indexes: ["site_id", "user_id", "filed_at"],
   },
+  watchMembership: true,
 };
 
 /** One per diver per site; the old anonymous rating of a site (no userId) has an empty user_id. */

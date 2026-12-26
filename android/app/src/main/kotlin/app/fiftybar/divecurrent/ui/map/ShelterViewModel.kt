@@ -7,6 +7,7 @@ import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.ApiShelter
 import app.fiftybar.divecurrent.data.api.ApiShelterScale
 import app.fiftybar.divecurrent.data.api.ApiShelterShapes
+import app.fiftybar.divecurrent.domain.LayerHour
 import app.fiftybar.divecurrent.domain.ShelterField
 import app.fiftybar.divecurrent.ui.components.SafetyCopy
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +35,8 @@ data class ShelterUiState(
   /** The hour shown, and the hours that can be picked. */
   val time: String? = null,
   val hours: List<String> = emptyList(),
+  /** The layer is on now and shows it: there is nothing to go back to. */
+  val isNow: Boolean = true,
   val scale: ApiShelterScale? = null,
   val loading: Boolean = false,
   /** The legend's line under the scale: zoom in, loading, old data, clear patches, tap for details. */
@@ -52,8 +55,8 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
 
   private var on = false
   private var view: MapViewBox? = null
-  /** The hour picked, or null for the current one. */
-  private var chosen: String? = null
+  /** The hour asked for: the map's, or the one stepped to here. */
+  private var at = LayerHour()
   private var load: Job? = null
   private var read: Job? = null
   private val kept = HashMap<String, ApiShelterShapes>()
@@ -65,7 +68,7 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
     if (!value) {
       load?.cancel()
       read?.cancel()
-      chosen = null
+      at = at.reset()
       _state.value = ShelterUiState()
     } else refresh(0)
   }
@@ -76,20 +79,32 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
     if (on) refresh(DEBOUNCE_MS)
   }
 
+  /** The hour picked for the map (null for now), and the hour that is now: the layer goes with them. */
+  fun setHour(picked: String?, now: String) {
+    val before = at.shown
+    at = at.follow(picked, now)
+    if (!on || at.shown == before) return showIsNow()
+    closeReadout()
+    // A slider on the move passes many hours: only the one it stops on is asked for.
+    refresh(DEBOUNCE_MS)
+  }
+
+  private fun showIsNow() = _state.update { it.copy(isNow = at.isNow && (it.time == null || it.time == at.shown)) }
+
   fun step(by: Int) {
     val hours = _state.value.hours
     // From the hour already asked for while it loads, so quick taps each count.
-    val from = chosen?.takeIf { load?.isActive == true && it in hours } ?: _state.value.time
-    val at = hours.indexOf(from)
-    if (at < 0) return
-    val target = hours.getOrNull(at + by) ?: return
-    chosen = target
+    val from = at.shown?.takeIf { load?.isActive == true && it in hours } ?: _state.value.time
+    val index = hours.indexOf(from)
+    if (index < 0) return
+    val target = hours.getOrNull(index + by) ?: return
+    at = at.step(target)
     closeReadout()
     refresh(0)
   }
 
   fun backToNow() {
-    chosen = null
+    at = at.toNow()
     closeReadout()
     refresh(0)
   }
@@ -125,7 +140,9 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
     if (box.zoom < MIN_ZOOM) {
       // The tapped spot's readout goes with the shading it was read from.
       read?.cancel()
-      _state.update { it.copy(images = emptyList(), loading = false, readout = null, note = "Zoom in on an atoll to see it.") }
+      // Another hour is due by now: the one last loaded no longer says which.
+      _state.update { it.copy(images = emptyList(), time = it.time?.takeIf { time -> time == at.shown }, loading = false, readout = null, note = "Zoom in on an atoll to see it.") }
+      showIsNow()
       return
     }
     load =
@@ -134,7 +151,7 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
         _state.update { it.copy(loading = true) }
         val body =
           try {
-            repository.shelter(box.south, box.west, box.north, box.east, chosen)
+            repository.shelter(box.south, box.west, box.north, box.east, at.shown)
           } catch (_: ApiException) {
             _state.update { it.copy(loading = false, note = "Sea state is unavailable right now.") }
             return@launch
@@ -150,6 +167,7 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
             note = note(body, drawn.unknown),
           )
         }
+        showIsNow()
       }
   }
 

@@ -1,4 +1,4 @@
-import { cacheGet, cachePut } from "./cache-bucket";
+import { cacheGet, cachePut, dropOldHours } from "./cache-bucket";
 import { inFlightPerRequest, runInBackground, workerEnv, type WorkerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { flowField } from "./flow-field";
@@ -215,3 +215,6 @@ function parseSaved(text: string | null): SavedField | null {
     return null;
   }
 }
+
+/** Deletes the saved hours long past (the hourly warm-up). */
+export const dropOldFlowFields = (now?: number): Promise<number> => dropOldHours(KEY_PREFIX, now);

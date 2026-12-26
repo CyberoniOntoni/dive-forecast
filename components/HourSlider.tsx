@@ -5,7 +5,7 @@ import { useHourRefresh } from "./useWallHour";
 import { useId, useMemo, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { ARROW_LENGTH, ARROW_WIDTH, arrowPath } from "@/lib/arrow-shape";
 import { seaDetail } from "@/lib/sea-text";
-import { loadMapHour } from "@/lib/map-view";
+import { loadMapHour, pickOf, stillPicked } from "@/lib/map-view";
 import { MONTHS, clock, hourWhen, shortDayName } from "@/lib/wall-words";
 import { FORECAST_GUIDANCE, SEA_SURFACE_NOTE } from "@/lib/safety-copy";
 import { compassWord, confidenceOpacity, onCompass, webPinOpacity, routeArrowBearing, routeWay } from "@/lib/nowcast-glance";
@@ -76,10 +76,12 @@ export function HourSlider({
   // Until one is picked here, the hour the map was left on, so a site opened from it shows the same hour.
   const mapHour = useSyncExternalStore(noSubscription, loadMapHour, nothingOnServer);
   const [edited, setPicked] = useState<string | null | undefined>(undefined);
-  const picked = edited === undefined ? (mapHour != null && mapHour.slice(0, 10) >= maldivesWall.slice(0, 10) ? mapHour : null) : edited;
+  const now = hours[initialIndex]?.time ?? "";
+  const kept = edited === undefined ? (mapHour != null && mapHour.slice(0, 10) >= maldivesWall.slice(0, 10) ? mapHour : null) : edited;
+  const picked = stillPicked(kept, now);
   const found = picked == null ? -1 : hours.findIndex((hour) => hour.time === picked);
   const index = found < 0 ? initialIndex : found;
-  const setIndex = (next: number) => setPicked(next === initialIndex ? null : (hours[next]?.time ?? null));
+  const setIndex = (next: number) => setPicked(next === initialIndex || !hours[next] ? null : pickOf(hours[next].time, now));
   // Built once per series, not on every slider move.
   const seaByTime = useMemo(() => new Map((seaState ?? []).map((sea) => [sea.time, sea])), [seaState]);
   const levels = useMemo(() => hours.map((hour) => hour.levelM), [hours]);

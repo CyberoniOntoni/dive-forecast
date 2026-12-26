@@ -18,12 +18,15 @@ export function PhotoPicker({
   max,
   disabled,
   label = "Photos",
+  onBusy,
 }: {
   photos: readonly PickedPhoto[];
   onChange: (photos: PickedPhoto[]) => void;
   max: number;
   disabled?: boolean;
   label?: string;
+  /** Told while picked photos are still being made ready: a form sent then would go without them. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const inputId = useId();
@@ -38,12 +41,18 @@ export function PhotoPicker({
   }, [photos]);
   useEffect(() => () => latest.current.forEach((photo) => URL.revokeObjectURL(photo.preview)), []);
 
+  function change(next: PickedPhoto[]) {
+    latest.current = next;
+    onChange(next);
+  }
+
   async function onPick(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (files.length === 0) return;
     setError(null);
     setBusy(true);
+    onBusy?.(true);
     const added: PickedPhoto[] = [];
     const problems: string[] = [];
     for (const file of files.slice(0, room)) {
@@ -56,14 +65,16 @@ export function PhotoPicker({
     }
     if (files.length > room) problems.push(`Up to ${max} photos.`);
     setBusy(false);
+    onBusy?.(false);
     if (problems.length) setError(problems[0]);
-    if (added.length) onChange([...photos, ...added]);
+    // The photos as they are now: one may have been removed while these were made ready.
+    if (added.length) change([...latest.current, ...added]);
   }
 
   function remove(key: string) {
-    const gone = photos.find((photo) => photo.key === key);
+    const gone = latest.current.find((photo) => photo.key === key);
     if (gone) URL.revokeObjectURL(gone.preview);
-    onChange(photos.filter((photo) => photo.key !== key));
+    change(latest.current.filter((photo) => photo.key !== key));
   }
 
   return (

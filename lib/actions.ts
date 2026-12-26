@@ -13,12 +13,13 @@ import { alongHeadingFor, loadSite, pastWindowBetter, reportTideForSite, type Re
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
 import { flowOutlineShapes, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
-import { WALL_HOUR } from "./shelter-limits";
+import { ShelterLimited, WALL_HOUR } from "./shelter-limits";
 import { withReportedPins } from "./flow-field";
 import { flowHourInWindow, mapFlowField } from "./flow-field-cache";
 import type { FlowFieldView } from "./flow-wire";
 import { SEA_MARGIN_KM } from "./flow-raster";
 import type { RimRing } from "./rim";
+import { isReportRepeat, ReportRepeat } from "./report-repeat";
 import { recentReportRows, type RecentReportRow } from "./recent-reports";
 import { currentWallTime, timeZoneForSite, zoneLabel, type SiteTimeZone } from "./site-time";
 import { blockedIds, requireTermsAccepted } from "./moderation";
@@ -101,6 +102,8 @@ export async function getSite(id: string): Promise<Site | null> {
 
 /** Sites one diver can add in 24 hours: every pin goes on everyone's map and is warmed every hour. */
 const SITES_PER_DAY = 10;
+/** Dive reports one diver can file in 24 hours: room for a whole trip filed at once in port. */
+const DIVE_REPORTS_PER_DAY = 40;
 
 export type AddSiteInput = SiteDetailsInput & { name: string; lat: number; lon: number; rating?: unknown };
 
@@ -428,7 +431,8 @@ export async function addReport(input: unknown): Promise<Report> {
     // Sent without the heading it was for (an app version that knows none): its words may be the first send's, not today's.
     wordsOnly: headingShown(body.heading) == null,
   };
-  requireNotDuplicate(readStore(), same);
+  requireNotDuplicate(readStore().reports, same);
+  requireReportsLeft(readStore().reports, session.userId, filedAt.getTime());
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -456,7 +460,8 @@ export async function addReport(input: unknown): Promise<Report> {
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
     // Again: a retry can come in while the first send is still reading the tide above.
-    requireNotDuplicate(store, same);
+    requireNotDuplicate(store.reports, same);
+    requireReportsLeft(store.reports, session.userId, filedAt.getTime());
     requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
     store.reports.push(report);
     return report;
@@ -481,7 +486,7 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
     return { success: true, error: null, award: reportAwards(countedReports(readStore()), reportPlaceOf()).get(report.id) ?? null };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : "Could not add that report.";
-    if (error === ALREADY_SAVED) return { success: true, error: null, already: true };
+    if (isReportRepeat(caught)) return { success: true, error: null, already: true };
     return { success: false, error };
   }
 }
@@ -786,7 +791,6 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
   }
 }
 
-const ALREADY_SAVED = "This report is already saved.";
 
 type SentReport = Pick<Report, "siteId" | "time" | "direction" | "strength"> & { userId: string; along: number | null; wordsOnly: boolean };
 
@@ -795,9 +799,9 @@ type SentReport = Pick<Report, "siteId" | "time" | "direction" | "strength"> & {
  * lost on the way back. Another diver's identical report is a second diver on the same dive, which is what the forecast
  * most wants to hear.
  */
-function requireNotDuplicate(store: Parameters<typeof countedReports>[0], sent: SentReport): void {
-  // The store-review account's reports never block a real one (lib/review-account.ts).
-  const repeat = countedReports(store).some(
+function requireNotDuplicate(reports: readonly Report[], sent: SentReport): void {
+  // One a moderator hid counts too: sent again, it would be back in the forecast.
+  const repeat = reports.find(
     (report) =>
       report.siteId === sent.siteId &&
       report.userId === sent.userId &&
@@ -807,7 +811,13 @@ function requireNotDuplicate(store: Parameters<typeof countedReports>[0], sent: 
         (sent.wordsOnly && report.direction === sent.direction)) &&
       report.strength === sent.strength,
   );
-  if (repeat) throw new Error(ALREADY_SAVED);
+  if (repeat) throw new ReportRepeat(repeat);
+}
+
+function requireReportsLeft(reports: readonly Report[], userId: string, nowMs: number): void {
+  const since = nowMs - 24 * 60 * 60 * 1000;
+  const recent = reports.filter((report) => report.userId === userId && Date.parse(report.filedAt ?? "") > since);
+  if (recent.length >= DIVE_REPORTS_PER_DAY) throw new Error(`You can file up to ${DIVE_REPORTS_PER_DAY} reports a day. Try again tomorrow.`);
 }
 
 /**
@@ -885,6 +895,7 @@ export async function getShelter(
     throw new Error("Bad view");
   }
   if (time !== undefined && !WALL_HOUR.test(time)) throw new Error("Bad time");
+  await requireShelterTurn("view");
   return shelterView({ south, west, north, east }, time);
 }
 
@@ -920,7 +931,13 @@ export async function getShelterPoint(lat: number, lon: number, time: string): P
   await readyWith("shelter-grid.json");
   if (![lat, lon].every((value) => typeof value === "number" && Number.isFinite(value))) throw new Error("Bad point");
   if (typeof time !== "string" || !WALL_HOUR.test(time)) throw new Error("Bad time");
+  await requireShelterTurn("point");
   return shelterPoint(lat, lon, time);
+}
+
+/** Counts one view or tap of the sheltered-water layer for this visitor: each is worked out on the server. */
+async function requireShelterTurn(kind: "view" | "point"): Promise<void> {
+  if (!(await underLimit(workerEnv()?.SHELTER_VIEWS, await requestIpGroup(), kind))) throw new ShelterLimited();
 }
 
 /**

@@ -8,6 +8,7 @@ import { PhotoPicker, settleUpload, uploadPhotos, type PickedPhoto } from "./Pho
 export function SitePhotoAdder({ siteId, room }: { siteId: string; room: number }) {
   const router = useRouter();
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -25,12 +26,12 @@ export function SitePhotoAdder({ siteId, room }: { siteId: string; room: number 
 
   return (
     <div data-unsaved={photos.length > 0} className="flex flex-col gap-2">
-      <PhotoPicker photos={photos} onChange={setPhotos} max={room} disabled={pending} label="Add your photos" />
+      <PhotoPicker photos={photos} onChange={setPhotos} max={room} disabled={pending} label="Add your photos" onBusy={setPreparing} />
       {photos.length > 0 ? (
         <button
           type="button"
           onClick={send}
-          disabled={pending}
+          disabled={pending || preparing}
           className="button-primary"
         >
           {pending ? (progress ?? "Sending…") : photos.length === 1 ? "Save photo" : `Save ${photos.length} photos`}

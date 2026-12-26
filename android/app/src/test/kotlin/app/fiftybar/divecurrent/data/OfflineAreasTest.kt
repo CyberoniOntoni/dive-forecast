@@ -103,6 +103,23 @@ class OfflineAreasTest {
   }
 
   @Test
+  fun `a phone too full to write the list keeps the atoll and says so, and removes it once there is room`() = runBlocking {
+    val offline = areas()
+    offline.save("north-male")
+    withTimeout(10_000) { offline.areas.first { it.isNotEmpty() } }
+    withTimeout(10_000) { offline.saving.first { it.isEmpty() } }
+    // A folder where the new list is written first: the write fails as it does with no space left.
+    val blocked = File(dir, "areas.json.tmp").apply { mkdirs() }
+    withTimeout(10_000) { offline.remove("north-male").join() }
+    assertTrue("north-male" in offline.areas.value)
+    assertNotNull(offline.errors.value["north-male"])
+    blocked.deleteRecursively()
+    withTimeout(10_000) { offline.remove("north-male").join() }
+    assertTrue(offline.areas.value.isEmpty())
+    assertTrue(offline.errors.value.isEmpty())
+  }
+
+  @Test
   fun `a refresh whose imagery fails keeps drawing what an earlier save completed`() = runBlocking {
     val imagery = FakeImagery()
     val offline = areas(imagery)

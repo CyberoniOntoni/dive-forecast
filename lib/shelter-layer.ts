@@ -1,4 +1,5 @@
 import type { Control, Layer, Map as LeafletMap } from "leaflet";
+import { followMap, LAYER_NOW, layerHour, NOW, stepTo } from "./layer-hour";
 import type { RimRing } from "./rim";
 import { seaDetail } from "./sea-text";
 import { SEA_SURFACE_NOTE } from "./safety-copy";
@@ -197,7 +198,12 @@ type Drawn = { field: ShelterAtollField; inner: HTMLCanvasElement; outer: HTMLCa
  * water (through `read`, which the map's click handler calls) traces that exact spot and shows its sea state.
  */
 /** The layer, and its tap readout for the map's click handler. */
-export type ShelterLayer = { layer: Layer; read: (lat: number, lon: number) => boolean };
+export type ShelterLayer = {
+  layer: Layer;
+  read: (lat: number, lon: number) => boolean;
+  /** The hour picked for the map (null for now), and what now is: the layer goes with them (lib/layer-hour.ts). */
+  setHour: (picked: string | null, now: string) => void;
+};
 
 export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSource | undefined): ShelterLayer {
   const layer = new L.Layer();
@@ -207,7 +213,7 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
   let parts: { time: HTMLElement; note: HTMLElement; back: HTMLButtonElement; next: HTMLButtonElement; now: HTMLButtonElement } | null = null;
   let drawn: Drawn[] = [];
   let view: ShelterFieldView | null = null;
-  let chosen: string | undefined;
+  let at = LAYER_NOW;
   let request = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const shapes = new Map<string, Promise<ShelterShapes | null>>();
@@ -311,7 +317,7 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
   const showTime = () => {
     if (!parts) return;
     const hours = view?.hours ?? [];
-    const at = view ? hours.indexOf(view.time) : -1;
+    const shown = view ? hours.indexOf(view.time) : -1;
     parts.time.textContent = "";
     if (view) {
       // On a phone the date drops out (CSS), leaving "Mon 14:00".
@@ -321,9 +327,9 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
       date.textContent = ` ${dayMonth},`;
       parts.time.append(weekday, date, ` ${clock}`);
     }
-    parts.back.disabled = at <= 0;
-    parts.next.disabled = at < 0 || at >= hours.length - 1;
-    parts.now.disabled = at <= 0;
+    parts.back.disabled = shown <= 0;
+    parts.next.disabled = shown < 0 || shown >= hours.length - 1;
+    parts.now.disabled = layerHour(at) === at.now && (view == null || at.now == null || view.time === at.now);
   };
 
   const refresh = async () => {
@@ -332,13 +338,18 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
     if (map.getZoom() < MIN_ZOOM) {
       drawn = [];
       draw();
+      // Another hour is due by now: the one last loaded no longer says which.
+      if (view && view.time !== layerHour(at)) view = null;
+      showTime();
       return setNote("Zoom in on an atoll to see it");
     }
+    // No hour yet (it comes after the layer is added): setHour asks.
+    if (at.now == null) return;
     const mine = ++request;
     const bounds = map.getBounds();
     let next: ShelterFieldView;
     try {
-      next = await source.load({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() }, chosen);
+      next = await source.load({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() }, layerHour(at) ?? undefined);
     } catch {
       if (mine === request) setNote("Sea state is unavailable right now");
       return;
@@ -375,11 +386,20 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
 
   const step = (by: number) => {
     const hours = view?.hours ?? [];
-    const at = view ? hours.indexOf(view.time) : -1;
-    const target = hours[at + by];
+    // From the hour already asked for while it loads, so quick taps each count.
+    const asked = hours.indexOf(layerHour(at) ?? "");
+    const from = asked >= 0 ? asked : view ? hours.indexOf(view.time) : -1;
+    const target = from < 0 ? undefined : hours[from + by];
     if (!target) return;
-    chosen = target;
-    void refresh();
+    at = stepTo(at, target);
+    soon();
+  };
+
+  const setHour = (picked: string | null, now: string) => {
+    const before = layerHour(at);
+    at = followMap(at, picked, now);
+    if (layerHour(at) !== before) void refresh();
+    else showTime();
   };
 
   /**
@@ -432,7 +452,7 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
       back.onclick = () => step(-1);
       next.onclick = () => step(1);
       now.onclick = () => {
-        chosen = undefined;
+        at = stepTo(at, NOW);
         void refresh();
       };
       const bar = L.DomUtil.create("div", "dive-shelter-bar", box);
@@ -472,11 +492,12 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
     parts = null;
     drawn = [];
     view = null;
-    chosen = undefined;
+    // Switched on again, it starts from the map's hour.
+    at = { ...at, own: null };
     request += 1;
     map.off("moveend resize", soon);
     map.off("zoomend", draw);
     return layer;
   };
-  return { layer, read };
+  return { layer, read, setHour };
 }

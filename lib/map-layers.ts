@@ -371,6 +371,8 @@ export function addMapLayers(
 ): {
   readSea: (lat: number, lon: number) => boolean;
   setFlowArrows: (time: string, arrows: FlowArrows) => void;
+  /** The hour picked for the map (null for now) and what now is, for the sheltered-water layer. */
+  setSeaHour: (picked: string | null, now: string) => void;
   redrawNames: () => void;
 } {
   const shelter = shelterLayer(L, map, options.shelter);
@@ -426,7 +428,7 @@ export function addMapLayers(
   // Leaflet adds layers only once the map has its first view, and removes them all when it is torn down. Both fire
   // the switcher's events, so listen only in between: from the first view (after the initial adds) until unload.
   map.whenReady(() => listenForChoices(map, choice, baseByLabel, overlayByLabel));
-  return { readSea: shelter.read, setFlowArrows: flow.setArrows, redrawNames: names.redraw };
+  return { readSea: shelter.read, setFlowArrows: flow.setArrows, setSeaHour: shelter.setHour, redrawNames: names.redraw };
 }
 
 /**

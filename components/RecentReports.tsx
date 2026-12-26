@@ -22,8 +22,9 @@ export function RecentReports({ rows }: { rows: readonly RecentReportRow[] }) {
         Recent reports
       </h2>
       <ul className="flex min-w-0 flex-col divide-y divide-foam/10">
-        {rows.map((row) => (
-          <ReportRow key={row.time + row.way + row.strength} row={row} />
+        {rows.map((row, index) => (
+          // By place too: two divers on one dive can file the same answer.
+          <ReportRow key={`${index} ${row.time}`} row={row} />
         ))}
       </ul>
       {rows.some((row) => row.beforeAxis) ? (

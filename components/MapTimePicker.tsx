@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RANGE_CLASS, hourPastDay } from "@/components/HourSlider";
-import { loadMapHour, saveMapHour } from "@/lib/map-view";
+import { loadMapHour, pickOf, saveMapHour, stillPicked } from "@/lib/map-view";
 import { addWallHours, wallHoursBetween, weekLength, type WeekSite } from "@/lib/nowcast-week";
 import { nearestHour } from "@/lib/site-time";
 import { clock, hourWhen, shortDayName } from "@/lib/wall-words";
@@ -31,11 +31,12 @@ const nothingOnServer = () => null;
 
 /**
  * The hour kept for the tab counts while its day has not passed: yesterday's pick does not greet a diver today. Nor
- * does one past the end of the week once that has loaded (`length` hours from the start of today; 0 until then).
+ * does one the clock has reached since (stillPicked), or one past the end of the week once that has loaded (`length` hours from the start of today; 0 until then).
  */
 export function pickedHour(kept: string | null, now: string, today: string, length = 0): string | null {
-  if (kept == null || kept === now || kept.slice(0, 10) < today) return null;
-  return length > 0 && wallHoursBetween(`${today}T00:00`, kept) >= length ? null : kept;
+  const hour = stillPicked(kept, now);
+  if (hour == null || hour.slice(0, 10) < today) return null;
+  return length > 0 && wallHoursBetween(`${today}T00:00`, hour) >= length ? null : hour;
 }
 
 /** `loadedWith`: the page's own forecasts, new each time the page loads its data again; the week is then loaded again too. */
@@ -90,7 +91,7 @@ export function useMapTime(maldivesWall: string, loadedWith: unknown): MapTime {
     // A week already here stays in use when a later reload fails.
     failed: failed && week == null,
     pick: (hour) => {
-      const next = hour === now ? null : hour;
+      const next = hour == null || hour === now ? null : pickOf(hour, now);
       setEdited(next);
       saveMapHour(next);
     },

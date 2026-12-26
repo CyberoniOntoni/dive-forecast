@@ -1,7 +1,7 @@
 import { getShelterPoint } from "@/lib/actions";
 import { apiError, apiHandler, apiJson, apiShelterPoint } from "@/lib/api-v1";
 import { readPointDestination } from "@/lib/point-destination";
-import { WALL_HOUR } from "@/lib/shelter-limits";
+import { WALL_HOUR, isShelterLimited, SHELTER_RETRY_SECONDS } from "@/lib/shelter-limits";
 
 /**
  * The sea state at one tapped spot of the sheltered-water layer (`at=lat,lon`) at `time`, with the words the web
@@ -14,6 +14,13 @@ export async function GET(request: Request) {
     if (!at) return apiError(400, "bad_request", "Give the spot as at=lat,lon.");
     const time = params.get("time") ?? "";
     if (!WALL_HOUR.test(time)) return apiError(400, "bad_request", "Give the hour as time=YYYY-MM-DDTHH:00.");
-    return apiJson(apiShelterPoint(time, await getShelterPoint(at.lat, at.lon, time)));
+    try {
+      return apiJson(apiShelterPoint(time, await getShelterPoint(at.lat, at.lon, time)));
+    } catch (error) {
+      if (!isShelterLimited(error)) throw error;
+      const busy = apiError(429, "too_many", error.message);
+      busy.headers.set("Retry-After", String(SHELTER_RETRY_SECONDS));
+      return busy;
+    }
   });
 }

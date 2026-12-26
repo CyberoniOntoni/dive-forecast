@@ -17,6 +17,7 @@ import { ARROW_LENGTH, ARROW_WIDTH, arrowSvgBody } from "@/lib/arrow-shape";
 import { getFlowShapes, getShelter, getShelterPoint, getShelterShapes } from "@/lib/actions";
 import type { FlowArrows } from "@/lib/flow-layer";
 import type { FlowVector } from "@/lib/flow-raster";
+import { nearestHour } from "@/lib/site-time";
 import { FLOW_KNOTS, FlowLimited, nearestWallHour, type FlowFieldView } from "@/lib/flow-wire";
 import { useMapTime } from "@/components/MapTimePicker";
 import { useHourRefresh } from "./useWallHour";
@@ -39,6 +40,9 @@ type MapProps = {
   siteGlances: readonly SiteGlance[];
   /** The Maldives wall time the pins show, now or a picked hour: the flow animation draws the same hour. */
   maldivesWall: string;
+  /** The hour picked for the map, null while it shows now, and the Maldives wall time now. */
+  pickedHour: string | null;
+  nowWall: string;
   draft: Point | null;
   adding: boolean;
   onPick: (point: Point) => void;
@@ -161,6 +165,7 @@ function mountDiveMap(
   map: LeafletMapType;
   pins: MarkerClusterGroup;
   setFlowArrows: (time: string, arrows: FlowArrows) => void;
+  setSeaHour: (picked: string | null, now: string) => void;
   redrawNames: () => void;
   destroy: () => void;
 } {
@@ -173,7 +178,7 @@ function mountDiveMap(
     spiderfyOnMaxZoom: false,
     iconCreateFunction: (cluster) => clusterIcon(L, cluster.getChildCount()),
   });
-  const { readSea, setFlowArrows, redrawNames } = addMapLayers(L, map, {
+  const { readSea, setFlowArrows, setSeaHour, redrawNames } = addMapLayers(L, map, {
     shelter: { load: getShelter, shapes: getShelterShapes, point: getShelterPoint },
     flow: { load: loadFlowField, shapes: getFlowShapes },
     pinBoxes: () => drawnPinBoxes(map, pins),
@@ -229,6 +234,7 @@ function mountDiveMap(
     map,
     pins,
     setFlowArrows,
+    setSeaHour,
     redrawNames,
     destroy: () => {
       resize.disconnect();
@@ -440,6 +446,8 @@ const LeafletMap = dynamic(
     function MapCanvas({
       siteGlances,
       maldivesWall,
+      pickedHour,
+      nowWall,
       draft,
       adding,
       onPick,
@@ -461,6 +469,8 @@ const LeafletMap = dynamic(
       const pinsRef = useRef<MarkerClusterGroup | null>(null);
       const setFlowRef = useRef<((time: string, arrows: FlowArrows) => void) | null>(null);
       const flowHourRef = useRef<string | null>(null);
+      const setSeaHourRef = useRef<((picked: string | null, now: string) => void) | null>(null);
+      const seaHourSetRef = useRef(false);
       const redrawNamesRef = useRef<(() => void) | null>(null);
       const onViewRef = useRef(onView);
       const markersRef = useRef<Marker[]>([]);
@@ -510,6 +520,7 @@ const LeafletMap = dynamic(
         mapRef.current = mounted.map;
         pinsRef.current = mounted.pins;
         setFlowRef.current = mounted.setFlowArrows;
+        setSeaHourRef.current = mounted.setSeaHour;
         redrawNamesRef.current = mounted.redrawNames;
         setMapEpoch((epoch) => epoch + 1);
         return mounted.destroy;
@@ -552,6 +563,18 @@ const LeafletMap = dynamic(
         const timer = setTimeout(apply, FLOW_SETTLE_MS);
         return () => clearTimeout(timer);
       }, [siteGlances, maldivesWall, mapEpoch]);
+
+      // The sheltered water shows the pins' hour too, until its own legend is stepped to another.
+      useEffect(() => {
+        if (mapEpoch === 0) return;
+        const apply = () => {
+          seaHourSetRef.current = true;
+          setSeaHourRef.current?.(pickedHour, nearestHour(nowWall));
+        };
+        if (!seaHourSetRef.current) return apply();
+        const timer = setTimeout(apply, FLOW_SETTLE_MS);
+        return () => clearTimeout(timer);
+      }, [pickedHour, nowWall, mapEpoch]);
 
       useEffect(() => {
         const map = mapRef.current;
@@ -724,6 +747,8 @@ export function SiteMap({
           <LeafletMap
             siteGlances={siteGlances}
             maldivesWall={shownHour ?? maldivesWall}
+            pickedHour={shownHour}
+            nowWall={maldivesWall}
             draft={draft}
             adding={adding}
             onPick={setDraft}

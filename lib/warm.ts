@@ -1,9 +1,10 @@
 import { clearRingMemo } from "./atoll-ring";
 import { appSetting } from "./cloudflare";
 import { toMaldivesWall } from "./forecast";
-import { buildFlowField } from "./flow-field-cache";
-import { buildMapNowcasts } from "./nowcast-cache";
+import { buildFlowField, dropOldFlowFields } from "./flow-field-cache";
+import { buildMapNowcasts, dropOldNowcasts } from "./nowcast-cache";
 import { clearLagoonMemo } from "./load-site";
+import { limitOpenMeteoTime } from "./marine";
 import { checkModelRun } from "./model-runs";
 import { ready } from "./ready";
 import { rimForAtoll } from "./rim";
@@ -19,6 +20,12 @@ import { WARM_HEADER } from "./warm-path";
  * Maldives day instead (pointFetcher's isDue), however old.
  */
 export const WARM_REFRESH_MS = 4.5 * 60 * 60 * 1000;
+/**
+ * How long the map's loads, and then the offshore waves', may ask Open-Meteo: Cloudflare stops a run at 15 minutes, and
+ * one stopped before the map is saved leaves nothing. Past it the map is made from the series saved already.
+ */
+export const MAP_ASK_MS = 5 * 60 * 1000;
+export const OFFSHORE_ASK_MS = 3 * 60 * 1000;
 /** A run from this minute of the hour builds the next hour's map (the cron runs at :50); earlier, this hour's. */
 const NEXT_HOUR_FROM_MINUTE = 40;
 
@@ -30,6 +37,8 @@ export type WarmResult = {
   atolls: number;
   /** Atolls whose offshore waves or wind could not be loaded. */
   offshoreFailed: number;
+  /** Hours' maps and flow fields long past that were deleted. */
+  dropped: number;
   ms: number;
 };
 
@@ -43,6 +52,14 @@ export type WarmResult = {
  * run. Pages still refresh by themselves if a run is missed.
  */
 export async function warmCaches(now = Date.now()): Promise<WarmResult> {
+  try {
+    return await warm(now);
+  } finally {
+    limitOpenMeteoTime(null);
+  }
+}
+
+async function warm(now: number): Promise<WarmResult> {
   const started = Date.now();
   await ready();
   const sites = listMergedSites();
@@ -58,10 +75,13 @@ export async function warmCaches(now = Date.now()): Promise<WarmResult> {
   // Learn each marine model's newest run first, however slow its metadata is: a point load waits only briefly for it,
   // and past that refreshes by age, which here would fetch hundreds of series that hold the newest run already.
   await Promise.all([checkModelRun("meteofrance_currents"), checkModelRun("meteofrance_wave")]);
+  limitOpenMeteoTime(MAP_ASK_MS);
   const { saved } = await buildMapNowcasts(sites, atolls, target, options);
   // The flow animation's field for the same hour, from the series and lagoon openings the map build just loaded. A
   // failure here does not fail the run: the map builds its own field on the first visit.
   await buildFlowField(`${target.slice(0, 13)}:00`, options).catch((error: unknown) => console.warn("Flow field warm-up failed", error));
+  const dropped = (await dropOldNowcasts(now)) + (await dropOldFlowFields(now));
+  limitOpenMeteoTime(OFFSHORE_ASK_MS);
   // Waves only for atolls with a forecast: a flow-only outline (no sites) has no sea state to show.
   const waved = atolls.filter((atoll) => !atoll.flowOnly);
   const offshore = await Promise.all(waved.map((atoll) => loadOffshore(atoll, options).catch(() => null)));
@@ -75,6 +95,7 @@ export async function warmCaches(now = Date.now()): Promise<WarmResult> {
     sites: sites.length,
     atolls: waved.length,
     offshoreFailed,
+    dropped,
     ms: Date.now() - started,
   };
 }

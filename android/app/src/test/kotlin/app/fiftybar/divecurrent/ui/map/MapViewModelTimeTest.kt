@@ -37,6 +37,8 @@ class MapViewModelTimeTest {
   private val dao = FakeCacheDao()
   @Volatile private var weekUp = true
   @Volatile private var mapUp = true
+  /** With the map down too: a first launch with no signal at all. */
+  @Volatile private var sitesUp = true
   /** Holds the week's answer back until it is counted down. */
   @Volatile private var hold: CountDownLatch? = null
   @Volatile private var weekAsked = 0
@@ -58,7 +60,7 @@ class MapViewModelTimeTest {
         override fun dispatch(request: RecordedRequest): MockResponse {
           val body =
             when (request.path) {
-              "/api/v1/sites" -> """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
+              "/api/v1/sites" -> if (!mapUp && !sitesUp) return MockResponse().setResponseCode(503) else """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
               "/api/v1/nowcast" -> {
                 if (!mapUp) return MockResponse().setResponseCode(503)
                 """{"apiVersion":1,"modelVersion":"m","maldivesWall":"$mapWall","nowcasts":[{"siteId":"a","atollId":"x",
@@ -142,6 +144,34 @@ class MapViewModelTimeTest {
     assertEquals(220.0, map.state.value.bearing()!!, 0.0)
     map.pickHour("${today}T14:00")
     assertNull(map.state.value.time.shown)
+  }
+
+  @Test
+  fun `the minute check tries a failed first load again, but not every minute`() = main.test {
+    mapUp = false
+    sitesUp = false
+    var now = System.currentTimeMillis()
+    clock = { now }
+    val map = model()
+    map.until { !it.loading && it.error != null }
+    mapUp = true
+    map.refreshIfHourPassed(whileShown = true)
+    assertNull(map.until { !it.loading }.error)
+
+    // The next first launch: still nothing at the first check, so the one a minute later waits.
+    mapUp = false
+    dao.rows.clear()
+    val later = model()
+    later.until { !it.loading && it.error != null }
+    later.refreshIfHourPassed(whileShown = true)
+    later.until { !it.loading }
+    mapUp = true
+    now += 60_000
+    later.refreshIfHourPassed(whileShown = true)
+    assertTrue(!later.state.value.loading && later.state.value.error != null)
+    now += MapViewModel.RETRY_AFTER_ERROR_MS
+    later.refreshIfHourPassed(whileShown = true)
+    assertNull(later.until { !it.loading }.error)
   }
 
   private fun clockAt(wall: String) {
