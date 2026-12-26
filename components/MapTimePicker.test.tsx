@@ -49,6 +49,13 @@ describe("pickedHour", () => {
     expect(at(null)).toBeNull();
   });
 
+  it("drops a pick past the end of the week once the week has loaded, so the slider and the map both say now", () => {
+    const at = (length: number) => pickedHour("2026-12-27T06:00", "2026-12-25T12:00", "2026-12-25", length);
+    expect(at(0)).toBe("2026-12-27T06:00");
+    expect(at(55)).toBe("2026-12-27T06:00");
+    expect(at(54)).toBeNull();
+  });
+
   it("keeps today's hours just before midnight, when now is tomorrow's first", () => {
     expect(pickedHour("2026-12-25T23:00", "2026-12-26T00:00", "2026-12-25")).toBe("2026-12-25T23:00");
   });

@@ -29,9 +29,13 @@ export type MapTime = {
 const noSubscription = () => () => {};
 const nothingOnServer = () => null;
 
-/** The hour kept for the tab counts while its day has not passed: yesterday's pick does not greet a diver today. */
-export function pickedHour(kept: string | null, now: string, today: string): string | null {
-  return kept != null && kept !== now && kept.slice(0, 10) >= today ? kept : null;
+/**
+ * The hour kept for the tab counts while its day has not passed: yesterday's pick does not greet a diver today. Nor
+ * does one past the end of the week once that has loaded (`length` hours from the start of today; 0 until then).
+ */
+export function pickedHour(kept: string | null, now: string, today: string, length = 0): string | null {
+  if (kept == null || kept === now || kept.slice(0, 10) < today) return null;
+  return length > 0 && wallHoursBetween(`${today}T00:00`, kept) >= length ? null : kept;
 }
 
 /** `loadedWith`: the page's own forecasts, new each time the page loads its data again; the week is then loaded again too. */
@@ -41,9 +45,10 @@ export function useMapTime(maldivesWall: string, loadedWith: unknown): MapTime {
   // Kept for the tab, so the map comes back from a site page on the same hour. The server renders now.
   const saved = useSyncExternalStore(noSubscription, loadMapHour, nothingOnServer);
   const [edited, setEdited] = useState<string | null | undefined>(undefined);
-  const picked = pickedHour(edited === undefined ? saved : edited, now, today);
   const [open, setOpen] = useState(false);
   const [week, setWeek] = useState<ReadonlyMap<string, WeekSite> | null>(null);
+  const length = week ? weekLength(week.values(), today) : 0;
+  const picked = pickedHour(edited === undefined ? saved : edited, now, today, length);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const wanted = open || picked != null;
@@ -75,10 +80,8 @@ export function useMapTime(maldivesWall: string, loadedWith: unknown): MapTime {
     };
   }, [wanted, loadedWith, attempt]);
 
-  const length = week ? weekLength(week.values(), today) : 0;
-  const loaded = picked != null && wallHoursBetween(`${today}T00:00`, picked) < length;
   return {
-    shown: loaded ? picked : null,
+    shown: length > 0 ? picked : null,
     week,
     picked,
     now,
