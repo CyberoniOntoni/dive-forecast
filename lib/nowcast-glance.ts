@@ -90,7 +90,7 @@ export function nowcastGlance(name: string, nowcast: SiteNowcast | undefined, sh
 /** nowcastGlance for any one hour of a site: the map's current hour, or a forecast hour for the app API. */
 export function hourGlance(
   name: string,
-  hour: HourForecast,
+  hour: Pick<HourForecast, "direction" | "strength" | "confidence">,
   bearings: GlanceBearings,
   showStrength: boolean,
 ): NowcastGlance {

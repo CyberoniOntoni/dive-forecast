@@ -31,7 +31,7 @@ ${MAP_KEY_STYLE}
 .dive-atlas-legend-note{margin:0 0 4px;color:color-mix(in srgb, var(--foam) 75%, transparent)}
 .dive-atlas-legend ul{list-style:none;margin:0;padding:0}
 .dive-atlas-legend li{display:flex;align-items:center;gap:6px;margin:2px 0}
-.dive-flow-legend{max-width:220px}
+.dive-flow-legend{max-width:250px}
 .dive-flow-head{display:flex;align-items:center;gap:4px;width:100%;background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer;min-height:24px}
 .dive-flow-head:focus-visible{outline:2px solid var(--incoming);outline-offset:2px;border-radius:6px}
 .dive-flow-chevron{margin-left:auto;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-3px}

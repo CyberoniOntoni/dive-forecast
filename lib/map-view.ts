@@ -27,6 +27,7 @@ export type SavedMapView = { lat: number; lon: number; zoom: number };
 
 const VIEW_KEY = "dive-current:map-view";
 const SHEET_KEY = "dive-current:sheet-open";
+const HOUR_KEY = "dive-current:map-hour";
 
 type SessionLike = Pick<Storage, "getItem" | "setItem">;
 
@@ -118,6 +119,24 @@ export function saveSheetOpen(open: boolean, storage: SessionLike | undefined = 
     storage?.setItem(SHEET_KEY, open ? "true" : "false");
   } catch {
     // Blocked storage: the list starts closed next time.
+  }
+}
+
+/** The wall hour picked on the map, kept for the tab; null when it shows now (or storage fails). */
+export function loadMapHour(storage: SessionLike | undefined = tabStorage()): string | null {
+  try {
+    const hour = storage?.getItem(HOUR_KEY);
+    return hour && /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(hour) ? hour : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMapHour(hour: string | null, storage: SessionLike | undefined = tabStorage()): void {
+  try {
+    storage?.setItem(HOUR_KEY, hour ?? "");
+  } catch {
+    // Blocked storage: the map opens on now next time.
   }
 }
 

@@ -17,7 +17,7 @@ app and the site always show the same forecast. The forecast model is untouched.
   the endpoint's section says otherwise (a diver's own data and boat routes are never kept, atoll outlines a day). The app
   should keep the last body for each site (Room) and show it with its `fetchedAt` age when it is offline.
 - **Errors.** `{"error": {"code": "not_found" | "bad_request" | "unauthorized" | "forbidden" | "needs_nickname" |
-  "server_error", "message": "..."}}` with the matching HTTP status and `Cache-Control: no-store`. An app must treat an unknown code
+  "too_many" | "server_error", "message": "..."}}` with the matching HTTP status and `Cache-Control: no-store`. An app must treat an unknown code
   by its HTTP status. The message can be shown to the diver. A 500 never carries the internal
   error.
 - **Privacy.** No email or diver id is ever in a response. Sites added in the app show `userAdded: true`, not who added
@@ -554,7 +554,10 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   mapped. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
 - An outline whose series are not cached yet, or that failed to build, is left out and counted in `missing`: ask again after a while (the web
   waits 15 s). Such a field is sent `no-store`, and one asked for with no `time` is kept a minute; a whole field for
-  a given hour has the usual five minutes.
+  a given hour has five minutes, with no stale copy after that (`public, max-age=300`).
+- An hour nobody has opened lately is made from scratch, at most 20 a minute per visitor (IP address, an IPv6 one by its
+  /64; `FLOW_BUILDS` in `wrangler.jsonc`). Past that such an hour answers 429 `too_many` with `Retry-After: 15`; hours
+  already saved, the current one among them, always answer.
 
 ### `GET /api/v1/flow/shapes/{wayId}`
 

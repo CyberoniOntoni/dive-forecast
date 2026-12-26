@@ -1,8 +1,8 @@
 import { cacheGet, cachePut } from "./cache-bucket";
-import { inFlightPerRequest, runInBackground, workerEnv } from "./cloudflare";
+import { inFlightPerRequest, runInBackground, workerEnv, type WorkerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { flowField } from "./flow-field";
-import type { FlowFieldView } from "./flow-wire";
+import { FlowLimited, type FlowFieldView } from "./flow-wire";
 import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
 import { dataKey, learnNewestRun, seriesAsOf, seriesEpoch } from "./map-inputs";
 import { newSeriesReads, type FetchOptions } from "./marine";
@@ -53,7 +53,7 @@ export function flowHourInWindow(hour: string, nowMs: number = Date.now()): bool
  * once this isolate has learnt the newest run, and rebuilt only when it is still not current and R2 has nothing newer
  * and current. A current field read from R2 is copied to the data centre. The warm-up builds the coming hour's.
  */
-export async function mapFlowField(hour: string): Promise<FlowFieldView> {
+export async function mapFlowField(hour: string, visitor?: () => Promise<string | null>): Promise<FlowFieldView> {
   const env = workerEnv();
   if (!env) {
     const kept = nodeFields.get(hour);
@@ -80,6 +80,8 @@ export async function mapFlowField(hour: string): Promise<FlowFieldView> {
   const edge = parseSaved(edgeText);
   if (edge) {
     if (!isFresh(edge, hour) && claimCheck()) {
+      // Read before the answer goes out: the request's headers may be gone by the time the background asks.
+      const from = visitor?.().catch(() => null);
       runInBackground(
         (async () => {
           // A new isolate first learns the newest run: the copy may be current after all.
@@ -91,7 +93,7 @@ export async function mapFlowField(hour: string): Promise<FlowFieldView> {
           if (text && stored && stored.computedAt > edge.computedAt && isFresh(stored, hour)) {
             return edgeWrite(key, text, EDGE_SECONDS);
           }
-          await rebuild(hour);
+          if (await mayBuild(env, from, "remake")) await rebuild(hour);
         })(),
       );
     }
@@ -104,17 +106,36 @@ export async function mapFlowField(hour: string): Promise<FlowFieldView> {
     // land on top of the newer copy a rebuild has just written there.
     if (isFresh(stored, hour)) edgeWrite(key, text, EDGE_SECONDS);
     else if (claimCheck()) {
+      const from = visitor?.().catch(() => null);
       runInBackground(
         (async () => {
           await learnNewestRun();
           if (isFresh(stored, hour)) return edgeWrite(key, text, EDGE_SECONDS);
-          await rebuild(hour);
+          if (await mayBuild(env, from, "remake")) await rebuild(hour);
         })(),
       );
     }
     return stored.field;
   }
+  if (!(await mayBuild(env, visitor?.(), "new"))) throw new FlowLimited(`Too many new flow hours, ${hour} among them`);
   return rebuild(hour);
+}
+
+/**
+ * Whether this visitor may have one more hour made (wrangler.jsonc FLOW_BUILDS): one saved nowhere yet, or, on a count of
+ * its own, an old saved one made again behind the answer. A saved hour that is current never gets here, nor does the
+ * warm-up. A limiter that is missing or fails lets the build through.
+ */
+async function mayBuild(env: WorkerEnv, visitor: Promise<string | null> | undefined, kind: "new" | "remake"): Promise<boolean> {
+  const from = await visitor;
+  if (!env.FLOW_BUILDS || !from) return true;
+  const key = `${kind} ${from}`;
+  try {
+    return (await env.FLOW_BUILDS.limit({ key })).success;
+  } catch (error) {
+    console.warn("The flow limiter failed", error);
+    return true;
+  }
 }
 
 function rebuild(hour: string, options?: FetchOptions): Promise<FlowFieldView> {

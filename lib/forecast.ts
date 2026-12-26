@@ -686,19 +686,26 @@ function centeredTides(
   residual: readonly (number | null)[],
   flow: readonly (number | null)[],
 ): TideStats[] {
-  const bounds = seriesBounds(hours);
+  // Every hour looks at the whole series, so its times and slopes are worked out once: read again for each hour they
+  // were half the work of a map or flow build.
+  const times = wallTimes(hours);
+  const bounds = seriesBounds(times);
+  const tideSlopes = slopesOf(residual);
+  const flowSlopes = slopesOf(flow);
   return hours.map((_, index) => {
-    const tide = tideWindow(hours, residual, index, bounds);
-    return { range: tide.range, maxAbs: tideWindow(hours, flow, index, bounds).maxAbs, maxAbsTide: tide.maxAbs };
+    const tide = windowStats(times, residual, tideSlopes, index, bounds);
+    return { range: tide.range, maxAbs: windowStats(times, flow, flowSlopes, index, bounds).maxAbs, maxAbsTide: tide.maxAbs };
   });
 }
 
+const wallTimes = (hours: readonly MarineHour[]): number[] => hours.map((hour) => parseWall(hour.time));
+const slopesOf = (series: readonly (number | null)[]): (number | null)[] => series.map((_, index) => slopeFromResidual(series, index));
+
 /** The series' first and last times (ms on the wall clock), or null when no hour has one. */
-function seriesBounds(hours: readonly MarineHour[]): { first: number; last: number } | null {
+function seriesBounds(times: readonly number[]): { first: number; last: number } | null {
   let first = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
-  for (const hour of hours) {
-    const at = parseWall(hour.time);
+  for (const at of times) {
     if (Number.isNaN(at)) continue;
     first = Math.min(first, at);
     last = Math.max(last, at);
@@ -723,13 +730,20 @@ function envelopeFor(stats: TideStats, constriction: number): Strength | null {
  * tide reaches the series' first and last hours, and a window cut short there missed a high or low water (Malé, the
  * week's last 9 hours: 0.86 m against 1.01 m).
  */
-export function tideWindow(
-  hours: readonly MarineHour[],
+export function tideWindow(hours: readonly MarineHour[], residual: readonly (number | null)[], index: number): TideStats {
+  const times = wallTimes(hours);
+  return windowStats(times, residual, slopesOf(residual), index, seriesBounds(times));
+}
+
+/** tideWindow over a series' times and slopes, worked out once by the caller for all its hours. */
+function windowStats(
+  times: readonly number[],
   residual: readonly (number | null)[],
+  slopes: readonly (number | null)[],
   index: number,
-  bounds: { first: number; last: number } | null = seriesBounds(hours),
+  bounds: { first: number; last: number } | null,
 ): TideStats {
-  const own = parseWall(hours[index].time);
+  const own = times[index];
   if (Number.isNaN(own) || !bounds) return { range: null, maxAbs: null };
   const { first, last } = bounds;
   const half = MEAN_HALF_HOURS * HOUR_MS;
@@ -740,13 +754,13 @@ export function tideWindow(
   const levels: number[] = [];
   let maxAbs = -1;
   let slots = 0;
-  for (let other = 0; other < hours.length; other += 1) {
-    const at = parseWall(hours[other].time);
+  for (let other = 0; other < times.length; other += 1) {
+    const at = times[other];
     if (Number.isNaN(at) || Math.abs(at - center) > MEAN_HALF_HOURS * HOUR_MS) continue;
     slots += 1;
     const level = residual[other];
     if (level != null) levels.push(level);
-    const slope = slopeFromResidual(residual, other);
+    const slope = slopes[other];
     if (slope != null) maxAbs = Math.max(maxAbs, Math.abs(slope));
   }
   // W12: a 25-hour window needs 12 finite residuals. A short series keeps the 2-sample floor.

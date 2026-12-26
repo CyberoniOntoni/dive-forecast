@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SiteNowcast } from "./nowcast";
+import type { WeekSite } from "./nowcast-week";
 import type { Site } from "./types";
 import { FORECAST_MODEL_VERSION } from "./forecast";
 
@@ -44,6 +45,8 @@ const nowcastOf = (site: Site) => {
   const none = unavailable.has(site.id);
   return { siteId: site.id, unavailable: none, hour: none ? null : { time: walls.at(-1) } } as SiteNowcast;
 };
+// A site's week, marked with its input stamp, to tell which build it came from.
+const weekOf = (site: Site) => ({ siteId: site.id, from: "2026-10-30T00:00", codes: stamps.get(site.id) ?? "s0" }) as WeekSite;
 const nowcastSites = vi.fn(async (sites: readonly Site[]) => sites.map(nowcastOf));
 vi.mock("./nowcast", async (importOriginal) => ({
   nowcastHourWall: (await importOriginal<typeof import("./nowcast")>()).nowcastHourWall,
@@ -60,8 +63,8 @@ vi.mock("./nowcast", async (importOriginal) => ({
     made.push(inputs.filter(({ site }) => !kept.has(site.id)).map(({ site }) => site.id));
     return inputs.map(({ site }) => {
       const same = kept.get(site.id);
-      if (same) return { nowcast: same, reads: null };
-      return { nowcast: nowcastOf(site), reads: { oldest: fetchedAt.get(site.id) ?? Date.now(), incomplete: incomplete.has(site.id) } };
+      if (same) return { nowcast: same, week: null, reads: null };
+      return { nowcast: nowcastOf(site), week: weekOf(site), reads: { oldest: fetchedAt.get(site.id) ?? Date.now(), incomplete: incomplete.has(site.id) } };
     });
   },
 }));
@@ -86,11 +89,12 @@ vi.mock("./map-inputs", async (importOriginal) => ({
   },
 }));
 
-const { buildMapNowcasts, mapNowcasts } = await import("./nowcast-cache");
+const { buildMapNowcasts, mapNowcasts, mapWeek } = await import("./nowcast-cache");
 
 const sites = [{ id: "a" }, { id: "b" }] as Site[];
 const WALL = "2026-10-30T16:20";
 const KEY = `nowcast/2026-10-30T16-m${TAG}.json`;
+const WEEK_KEY = `nowcast-week/m${TAG}.json`;
 
 beforeEach(() => {
   objects.clear();
@@ -262,7 +266,7 @@ describe("mapNowcasts", () => {
       // A rebuild in this data centre saves the list in R2 and here.
       await buildMapNowcasts(sites, [], WALL);
       await Promise.all(background);
-      expect(entries.size).toBe(1);
+      expect([...entries.keys()].filter((url) => url.includes("/nowcast/"))).toHaveLength(1);
       r2Reads.length = 0;
       await mapNowcasts(sites, [], WALL);
       expect(r2Reads).toEqual([]);
@@ -392,6 +396,64 @@ describe("mapNowcasts", () => {
     await mapNowcasts(sites, [], WALL);
     await mapNowcasts(sites, [], WALL);
     expect(nowcastSites).toHaveBeenCalledTimes(2);
+    expect(objects.size).toBe(0);
+  });
+});
+
+describe("mapWeek", () => {
+  const codes = (weeks: readonly WeekSite[]) => weeks.map((week) => `${week.siteId}:${week.codes}`);
+
+  it("serves the weeks the map's build saved on the way, with no build of its own", async () => {
+    await buildMapNowcasts(sites, [], WALL);
+    expect(codes(await mapWeek(sites, [], WALL))).toEqual(["a:s0", "b:s0"]);
+    expect(made).toHaveLength(1);
+  });
+
+  it("builds and saves every site's week when there is none", async () => {
+    expect(codes(await mapWeek(sites, [], WALL))).toEqual(["a:s0", "b:s0"]);
+    await mapWeek(sites, [], WALL);
+    expect(made).toEqual([["a", "b"]]);
+    expect(objects.has(WEEK_KEY)).toBe(true);
+  });
+
+  it("puts only a changed site's new week over the saved ones", async () => {
+    vi.useFakeTimers({ now: at("2026-10-30T11:00:00") });
+    epoch = at("2026-10-30T10:50:00");
+    await mapNowcasts(sites, [], WALL);
+    vi.setSystemTime(at("2026-10-30T11:10:00"));
+    setStamp("b", "s1");
+    await mapNowcasts(sites, [], WALL);
+    await Promise.all(background);
+    expect(made).toEqual([["a", "b"], ["b"]]);
+    expect(codes(await mapWeek(sites, [], WALL))).toEqual(["a:s0", "b:s1"]);
+  });
+
+  it("adds a pin just made, and leaves out one taken down", async () => {
+    vi.useFakeTimers({ now: at("2026-10-30T11:00:00") });
+    epoch = at("2026-10-30T10:50:00");
+    await mapNowcasts(sites, [], WALL);
+    const withPin = [...sites, { id: "pin" } as Site];
+    await mapNowcasts(withPin, [], WALL);
+    expect(codes(await mapWeek(withPin, [], WALL))).toEqual(["a:s0", "b:s0", "pin:s0"]);
+    expect(codes(await mapWeek(sites, [], WALL))).toEqual(["a:s0", "b:s0"]);
+  });
+
+  it("does not mix a site's week into another deploy's", async () => {
+    vi.useFakeTimers({ now: at("2026-10-30T11:00:00") });
+    epoch = at("2026-10-30T10:50:00");
+    await mapNowcasts(sites, [], WALL);
+    const other = JSON.stringify({ dataKey: "d0", sites: [{ siteId: "a", codes: "old" }, { siteId: "b", codes: "old" }] });
+    objects.set(WEEK_KEY, other);
+    vi.setSystemTime(at("2026-10-30T11:10:00"));
+    setStamp("b", "s1");
+    await mapNowcasts(sites, [], WALL);
+    await Promise.all(background);
+    expect(objects.get(WEEK_KEY)).toBe(other);
+  });
+
+  it("computes the week on Node, where nothing is saved", async () => {
+    onWorker = false;
+    expect(codes(await mapWeek(sites, [], WALL))).toEqual(["a:s0", "b:s0"]);
     expect(objects.size).toBe(0);
   });
 });

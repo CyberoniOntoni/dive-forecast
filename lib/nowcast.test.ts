@@ -75,7 +75,7 @@ describe("nowcastsFor", () => {
     const other = { ...pin, id: "other" };
     const kept = { siteId: "pin", unavailable: false } as SiteNowcast;
     const [first, second] = await nowcastsFor(nowcastInputs([pin, other]), [], "2026-09-23T10:00", {}, new Map([["pin", kept]]));
-    expect(first).toEqual({ nowcast: kept, reads: null });
+    expect(first).toEqual({ nowcast: kept, week: null, reads: null });
     expect(first.nowcast).toBe(kept);
     expect(second.nowcast.siteId).toBe("other");
     expect(second.nowcast.unavailable).toBe(true);
