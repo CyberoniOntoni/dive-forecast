@@ -160,17 +160,20 @@ class OfflineAreas(
     read.await()
     // A background refresh queued behind a removal of the same atoll: the diver removed it, so it stays removed.
     if (quiet && atollId !in _areas.value) return
+    val shown = _errors.value[atollId]
     _errors.update { it - atollId }
     _saving.update { it + (atollId to 0f) }
     try {
-      val area = fetch(atollId, quiet)
+      // A background refresh says nothing of its own, but keeps a line already up true: gone once all is filled in.
+      val area = fetch(atollId, quiet = quiet && shown == null)
       update { it + (atollId to area) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       // Nothing came at all (no signal, mostly): tried again as soon as the map has signal.
       refreshedAt.remove(atollId)
-      if (!quiet) _errors.update { it + (atollId to (e.message ?: "Could not save this atoll.")) }
+      val line = if (quiet) shown else e.message ?: "Could not save this atoll."
+      if (line != null) _errors.update { it + (atollId to line) }
     } finally {
       _saving.update { it - atollId }
     }

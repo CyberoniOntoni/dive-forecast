@@ -2,6 +2,7 @@ package app.fiftybar.divecurrent.data
 
 import app.fiftybar.divecurrent.data.api.ApiBounds
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
+import app.fiftybar.divecurrent.domain.OfflineArea
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
@@ -318,15 +319,22 @@ class OfflineAreasTest {
 
   @Test
   fun `a first save that misses a site counts it, and is filled in soon`() = runBlocking {
+    var clock = 1_000_000_000L
     failing = "banana-reef"
-    val offline = areas()
+    val offline = OfflineAreas(repository, File(dir, "areas.json"), scope, null) { clock }
     offline.save("north-male")
     settled()
     assertEquals(1, offline.areas.value.getValue("north-male").missedSites)
     assertTrue(offline.errors.value.getValue("north-male").startsWith("1 of 2 new forecasts were not saved"))
-    failing = null
+    // The refresh that follows misses it too: the line stays up.
     offline.refreshStale()
     settled()
+    assertTrue(offline.errors.value.getValue("north-male").startsWith("1 of 2 new forecasts were not saved"))
+    failing = null
+    clock += OfflineArea.RETRY_AFTER_MS
+    offline.refreshStale()
+    settled()
+    assertTrue(offline.errors.value.isEmpty())
     assertEquals(0, offline.areas.value.getValue("north-male").missedSites)
     assertNotNull(dao.rows["forecast/banana-reef"])
   }
