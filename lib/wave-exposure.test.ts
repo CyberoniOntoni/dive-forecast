@@ -71,6 +71,10 @@ describe("siteExposure", () => {
     // Seaward of the gap nothing lies between the site and the outline.
     const seaward = { ...middle, lon: 73.595 };
     expect(east(seaward, [aside])).toBeGreaterThan(east(seaward, []));
+    // Nor beside it: the gap is 2 km north and a little ahead of a site already level with it.
+    const beside = { ...aside, lat: 4.018, lon: 73.593 };
+    const level = { ...middle, lon: 73.5915 };
+    expect(east(level, [beside])).toBeGreaterThan(east(level, []));
   });
 
   it("reads overlapping mouths by the one that lets in the most, in any order", () => {

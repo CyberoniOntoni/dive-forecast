@@ -168,7 +168,7 @@ export async function mapNowcasts(
 
 /**
  * Builds the map's nowcasts for the hour maldivesWall shows and, from the same loads, for the hour after it (the map
- * shows that one from half past), every site, and saves both lists in R2 and this data centre's copy
+ * shows that one from half past), every site, and saves both lists in R2, the first also to this data centre's copy
  * (for the warm-up that is the cron's data centre, not the visitors'; they copy it from R2). The warm-up passes its
  * own options. `saved` is false only when R2 refused the list (on Node, which only computes, it is true).
  */

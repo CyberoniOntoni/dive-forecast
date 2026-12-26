@@ -192,11 +192,14 @@ export function exposureAt(table: readonly number[], fromDeg: number): number {
 
 /**
  * Whether a ray that leaves by a walked gap's clear water on the outline also passes the gap itself, measured between
- * the reef inside (only such a gap has a rimWidthM). One that does not comes over the reef beside it. A site seaward of
- * the gap has nothing between it and the outline.
+ * the reef inside (only such a gap has a rimWidthM). One that does not comes over the reef beside it. A site on the
+ * outline's side of the gap, level with it or past it, does not look out through the gap, nor does a ray leading away
+ * from it.
  */
-function throughInner(direction: Vec, inner: Vec, opening: GapOpening): boolean {
-  if (opening.rimWidthM == null || inner[0] * direction[0] + inner[1] * direction[1] <= 0) return true;
+function throughInner(direction: Vec, at: Vec, inner: Vec, opening: GapOpening): boolean {
+  if (opening.rimWidthM == null) return true;
+  const seaward = inner[0] * (at[0] - inner[0]) + inner[1] * (at[1] - inner[1]) <= 0;
+  if (seaward || inner[0] * direction[0] + inner[1] * direction[1] <= 0) return true;
   return Math.abs(inner[0] * direction[1] - inner[1] * direction[0]) <= opening.widthM / 2000 + GAP_SLACK_KM;
 }
 
@@ -236,7 +239,7 @@ function traceRay(
       ({ at, inner, opening }) =>
         opening.wayId === wayId &&
         Math.hypot(at[0] - point[0], at[1] - point[1]) <= (opening.rimWidthM ?? opening.widthM) / 2000 + GAP_SLACK_KM &&
-        throughInner(direction, inner, opening),
+        throughInner(direction, at, inner, opening),
     );
     if (mouths.length === 0) {
       swell *= REEF_TRANSMISSION;
