@@ -111,7 +111,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
     // Covered, the map's search, chips and list are out of TalkBack's reach: only the screen on top is there.
     Box(if (backStack.lastOrNull() != MapKey) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
     MapScreen(
-      onOpenSite = { id -> push(SiteKey(id)) },
+      onOpenSite = { id, hour -> push(SiteKey(id, openAt = hour)) },
       onNavigateTo = { id, name, lat, lon -> push(NavigateKey(id, name, lat, lon)) },
       onAddSite = { lat, lon -> push(AddSiteKey(lat, lon)) },
       showSite = showOnMap,
@@ -148,6 +148,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
             SiteScreen(
               siteId = key.siteId,
               reportAt = key.reportAt,
+              openAt = key.openAt,
               onBack = leave,
               onSignIn = { push(SignInKey) },
               onNavigate = { site -> push(NavigateKey(site.id, site.name, site.lat, site.lon)) },

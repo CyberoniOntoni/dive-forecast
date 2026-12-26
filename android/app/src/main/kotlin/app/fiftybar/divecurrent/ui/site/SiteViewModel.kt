@@ -34,7 +34,7 @@ data class SiteUiState(
   val forecast: ApiForecast? = null,
   /** When the phone received the forecast, Unix ms. */
   val savedAt: Long? = null,
-  /** The hour on the slider. Opens on the current Maldives hour. */
+  /** The hour on the slider. Opens on the hour picked on the map, else the current Maldives hour. */
   val selected: Int = 0,
   val loading: Boolean = true,
   val error: String? = null,
@@ -70,6 +70,8 @@ class SiteViewModel(
   private val account: AccountRepository,
   /** A plan's dive time to start the report form on, "YYYY-MM-DDTHH:MM". */
   reportAt: String? = null,
+  /** The hour picked on the map the page was opened from, "YYYY-MM-DDTHH:00": the page starts on it. */
+  openAt: String? = null,
 ) : ViewModel() {
   private val _state =
     MutableStateFlow(SiteUiState(report = if (reportAt != null) ReportFormState(quickHours = null, otherWall = reportAt) else ReportFormState()))
@@ -81,8 +83,8 @@ class SiteViewModel(
   private var refreshJob: Job? = null
   /** When the page last asked for the forecast, Unix ms. */
   private var askedAt = 0L
-  /** The diver scrubbed to an hour of their own; until then the page keeps to now. */
-  private var hourPicked = false
+  /** The wall time of an hour the diver picked, here or on the map; null while the page keeps to now. */
+  private var picked: String? = openAt
 
   init {
     viewModelScope.launch {
@@ -90,7 +92,7 @@ class SiteViewModel(
       repository.cachedReports(siteId)?.let { cached ->
         _state.update { it.copy(reports = cached.value.reports, reportsSavedAt = cached.savedAt) }
       }
-      repository.cachedForecast(siteId)?.let { cached -> _state.update { show(it, cached, keepSelection = false) } }
+      repository.cachedForecast(siteId)?.let { cached -> _state.update { show(it, cached) } }
       refresh()
     }
     // An edit to this site's texts went live (a moderator's, SiteTextsScreen): read the site again. Other sites'
@@ -117,13 +119,20 @@ class SiteViewModel(
 
   fun select(index: Int) {
     // Back on now (the Today chip, or scrubbed there) is not an hour of their own.
-    hourPicked = index != MaldivesTime.currentIndex(_state.value.forecast?.hours?.map { it.time }.orEmpty())
+    val times = _state.value.forecast?.hours?.map { it.time }.orEmpty()
+    picked = if (index == MaldivesTime.currentIndex(times)) null else times.getOrNull(index)
     _state.update { it.copy(selected = index.coerceIn(0, (it.forecast?.hours?.lastIndex ?: 0).coerceAtLeast(0))) }
   }
 
   fun selectNow() {
-    hourPicked = false
-    _state.update { s -> s.copy(selected = MaldivesTime.currentIndex(s.forecast?.hours?.map { it.time }.orEmpty())) }
+    picked = null
+    _state.update { it.copy(selected = indexToShow(it.forecast)) }
+  }
+
+  /** The picked hour while the week holds it, else now. */
+  private fun indexToShow(forecast: ApiForecast?): Int {
+    val times = forecast?.hours?.map { it.time }.orEmpty()
+    return times.indexOf(picked).takeIf { it >= 0 } ?: MaldivesTime.currentIndex(times)
   }
 
   /**
@@ -152,7 +161,7 @@ class SiteViewModel(
    * the forecast is read again once the page has been open (or left behind) for an hour.
    */
   fun keepCurrent(nowMs: Long = System.currentTimeMillis()) {
-    if (!hourPicked) selectNow()
+    _state.update { it.copy(selected = indexToShow(it.forecast)) }
     if (askedAt == 0L || refreshJob?.isActive == true || _state.value.notFound) return
     if (abs(nowMs - askedAt) >= REFRESH_AFTER_MS) startRefresh()
   }
@@ -173,7 +182,7 @@ class SiteViewModel(
       }
       try {
         val loaded = forecastJob.await().getOrThrow()
-        _state.update { show(it, loaded, keepSelection = hourPicked) }
+        _state.update { show(it, loaded) }
       } catch (e: ApiException) {
         val notFound = e is ApiException.Server && e.code == "not_found"
         _state.update { it.copy(loading = false, error = e.message, notFound = notFound) }
@@ -232,18 +241,11 @@ class SiteViewModel(
   private fun editReport(change: (ReportFormState) -> ReportFormState) =
     _state.update { it.copy(report = change(it.report).copy(savedLine = null, savedPoints = null, error = null)) }
 
-  private fun show(current: SiteUiState, loaded: Loaded<ApiForecast>, keepSelection: Boolean): SiteUiState {
-    val hours = loaded.value.hours
-    val selected =
-      if (keepSelection && current.forecast != null) {
-        // Stay on the same wall time if it is still in the week, else go to now.
-        val time = current.forecast.hours.getOrNull(current.selected)?.time
-        hours.indexOfFirst { it.time == time }.takeIf { it >= 0 } ?: MaldivesTime.currentIndex(hours.map { it.time })
-      } else MaldivesTime.currentIndex(hours.map { it.time })
+  private fun show(current: SiteUiState, loaded: Loaded<ApiForecast>): SiteUiState {
     return current.copy(
       forecast = loaded.value,
       savedAt = loaded.savedAt,
-      selected = selected,
+      selected = indexToShow(loaded.value),
       loading = false,
       error = loaded.offlineError?.message,
       fromCache = loaded.fromCache,

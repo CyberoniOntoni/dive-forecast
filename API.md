@@ -190,6 +190,41 @@ showing a saved copy later must not present it as the current hour.
 This call never waits for a first ocean fetch. A site with no cached series comes back `unavailable` until the
 warm-up has fetched it.
 
+### `GET /api/v1/nowcast/week`
+
+Every site's hours for the app's map time picker: from a day or so back to the end of the forecast week. The same weeks
+the web's picker shows. Loaded only once the picker is used; the app keeps the last body for offline use.
+
+```json
+{
+  "apiVersion": 1,
+  "modelVersion": "tide+throughflow+head+alongreef+lagoon+strait/56",
+  "sites": [
+    {
+      "siteId": "banana-reef",
+      "stale": false,
+      "fetchedAt": 1798228264740,
+      "from": "2026-12-25T01:00",
+      "looks": [
+        {
+          "direction": "incoming", "strength": "mild", "confidence": "low",
+          "glance": {
+            "arrowBearing": 68, "way": "running E", "spokenWay": "running E", "wayToward": "running E",
+            "label": "mild", "tone": "along", "opacity": 0.42, "rank": 2, "estimatedHeading": true
+          }
+        }
+      ],
+      "hours": [0, 0, -1, 0]
+    }
+  ]
+}
+```
+
+- `hours` has one entry an hour from `from` (Maldives wall time): a place in that site's `looks`, or -1 where the hour
+  has no arrow. `looks` holds each different reading once, with its `glance` as in the forecast.
+- `from` is null and `hours` empty for a site with no forecast. Just after a deploy that can be every site: ask again.
+- `Cache-Control: public, max-age=60`, with no stale copy after that. A new report can take ten minutes to show here.
+
 ### `GET /api/v1/sites/{id}/reports`
 
 Divers' newest reports at the site (at most 10), as the site page lists them. The words are made on the server

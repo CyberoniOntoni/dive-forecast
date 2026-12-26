@@ -7,6 +7,8 @@ import app.fiftybar.divecurrent.data.api.ApiNowcast
 import app.fiftybar.divecurrent.data.api.ApiSite
 import app.fiftybar.divecurrent.data.api.ApiSiteNowcast
 import app.fiftybar.divecurrent.data.api.ApiSites
+import app.fiftybar.divecurrent.data.api.ApiNowcastWeek
+import app.fiftybar.divecurrent.domain.MapWeek
 import java.time.OffsetDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,5 +137,15 @@ class MapRowsTest {
     val row = MapViewModel.rows(sites, null, mapOf("a" to week), maldivesMs("2026-11-15T13:00")).single()
     assertNull(row.glance)
     assertFalse(row.fromSaved)
+  }
+
+  @Test
+  fun `a picked hour comes from a saved week only when there is no week of every site`() {
+    val row = MapViewModel.rowsAt(sites, null, mapOf("a" to week), "2026-11-15T10:00").single()
+    assertTrue(row.fromSaved)
+    assertEquals(220.0, row.glance!!.arrowBearing, 0.0)
+    // The server's week leaves the site out: its word, not the older saved one.
+    val served = MapWeek.of(ApiNowcastWeek(1, "m"))
+    assertNull(MapViewModel.rowsAt(sites, served, mapOf("a" to week), "2026-11-15T10:00").single().glance)
   }
 }

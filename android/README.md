@@ -23,6 +23,12 @@ What it does:
   name; `domain/SiteSearch.kt`) with the layers button, and under it a row of chips: the atoll (the web list's atoll
   picker, which also moves the map to that atoll), then how many sites run very strong, strong, mild and slack now
   (`domain/NowCounts.kt`; tap a count to show only those sites, on the map and the list). They sit over the map and the list.
+- **Time picker** (`ui/map/TimePicker.kt`, `domain/MapWeek.kt`): one row along the bottom of the map and the list says
+  which hour they show. A tap opens a button per day, today to the end of the forecast week, and an hour slider; Back
+  closes it, "Back to now" returns to the current hour. The arrows, the counts, the list and the current flow all show
+  the picked hour, and a site opened from there opens on it. The week is `GET /api/v1/nowcast/week`, fetched once the
+  picker is first opened (about 550 kB before compression) and kept for offline. A picked hour's flow is asked for once
+  the slider has rested 350 ms, two hours at a time at most, as on the web. The sheltered-water layer keeps its own hour.
 - **Now list**: the "List" button beside the layers button (dark glass like it, clear of the tab bar) swaps the map for
   the list of sites strongest first, as the web list does; the same button, now "Map", or Back swaps back. Searching
   opens the list. While loading the button shows a spinner, and an amber chip first in the chip row says when the data
@@ -202,7 +208,7 @@ the three again, or if a theme sets the short-edges cutout mode. It first runs o
 | `data/DataRepository.kt` | Network first, then the last copy |
 | `domain/Glance.kt` | Reads the server's `glance` (arrow heading, "incoming" / "running NE along the reef", tone, rank) |
 | `domain/MaldivesTime.kt` | Maldives wall-clock strings (UTC+5), never the phone's zone |
-| `ui/map/`, `domain/AtlasOverlay.kt`, `domain/CoordinateGrid.kt`, `domain/ShelterField.kt` | MapLibre map, now list, layers (Atlas, depth, grid, sheltered water) |
+| `ui/map/`, `domain/MapWeek.kt`, `domain/AtlasOverlay.kt`, `domain/CoordinateGrid.kt`, `domain/ShelterField.kt` | MapLibre map, time picker, now list, layers (Atlas, depth, grid, sheltered water) |
 | `ui/site/`, `domain/NewSite.kt` | Site page, day chart, report sheet, recent reports, reviews, adding a site |
 | `ui/account/` | Sign-in and account (About me, nickname, badges) |
 | `ui/scoreboard/` | Scoreboard and divers' public pages |

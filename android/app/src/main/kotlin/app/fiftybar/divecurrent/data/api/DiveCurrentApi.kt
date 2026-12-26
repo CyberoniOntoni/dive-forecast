@@ -51,6 +51,9 @@ val ApiJson = Json {
  * for offline use. Calls about one diver send the app's token as `Authorization: Bearer`; writes send JSON.
  */
 class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = defaultClient()) {
+  /** For the flow: an hour nobody has opened lately is made from scratch, which has taken 26 s. */
+  private val slowClient = client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+
   private val base: HttpUrl = baseUrl.trimEnd('/').toHttpUrl()
 
   /** A server path ("/site-photos/…") as a full URL, for Coil. */
@@ -65,6 +68,15 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
     get(listOf("api", "v1", "sites", siteId, "forecast"))
 
   suspend fun nowcast(): Pair<ApiNowcast, String> = get(listOf("api", "v1", "nowcast"))
+
+  /**
+   * Every site's hours for the map's time picker. A server just updated can have none yet: that is a failure to try
+   * again, not an empty week to keep over the phone's copy.
+   */
+  suspend fun nowcastWeek(): Pair<ApiNowcastWeek, String> =
+    get<ApiNowcastWeek>(listOf("api", "v1", "nowcast", "week")).also { (week) ->
+      if (week.sites.all { it.hours.isEmpty() }) throw ApiException.Server(503, "server_error", "The other hours are not ready yet.")
+    }
 
   /** With the diver's token the list also holds what only they may see (the store-review account's own reports). */
   suspend fun reports(siteId: String, token: String? = null): Pair<ApiRecentReports, String> =
@@ -228,7 +240,7 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
   /** The map's current flow at a Maldives wall hour (GET /api/v1/flow). */
   suspend fun flowField(time: String): ApiFlowField {
     val url = url(listOf("api", "v1", "flow")).newBuilder().addQueryParameter("time", time).build()
-    return decode(fetch(Request.Builder().url(url).get()))
+    return decode(fetch(Request.Builder().url(url).get(), slowClient))
   }
 
   /** An outline's flow walls, with the text they were read from, to keep a copy of (read once, as a broken body throws). */
@@ -281,11 +293,11 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
   private fun Request.Builder.withToken(token: String?): Request.Builder =
     apply { if (token != null) header("Authorization", "Bearer $token") }
 
-  private suspend fun fetch(builder: Request.Builder): String =
+  private suspend fun fetch(builder: Request.Builder, with: OkHttpClient = client): String =
     withContext(Dispatchers.IO) {
       val request = builder.header("Accept", "application/json").build()
       try {
-        client.newCall(request).execute().use { response ->
+        with.newCall(request).execute().use { response ->
           val body = response.body.string()
           if (response.isSuccessful) return@use body
           val detail = runCatching { ApiJson.decodeFromString<ApiErrorBody>(body).error }.getOrNull()

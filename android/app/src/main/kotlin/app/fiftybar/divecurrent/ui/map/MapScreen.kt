@@ -100,6 +100,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import app.fiftybar.divecurrent.ui.components.rememberOnline
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -108,6 +109,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -133,7 +135,8 @@ import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
-  onOpenSite: (String) -> Unit,
+  /** Opens a site's page, on the picked hour when the map shows one. */
+  onOpenSite: (id: String, hour: String?) -> Unit,
   onNavigateTo: (id: String, name: String, lat: Double, lon: Double) -> Unit,
   onAddSite: (lat: Double, lon: Double) -> Unit,
   // Sent from a site page to see where the site is: the map moves there and rings it, once.
@@ -220,6 +223,13 @@ fun MapScreen(
   // Map or list, one at a time, switched by the pill over the map: no sheet under the tab bar to compete with it.
   var listOpen by rememberSaveable { mutableStateOf(false) }
   BackHandler(enabled = listOpen && !covered) { listOpen = false }
+  val time = state.time
+  // After the list's, so it goes first: Back folds the open picker before it leaves the list or the app.
+  BackHandler(enabled = time.open && !covered) { viewModel.openPicker(false) }
+  val openSite: (String) -> Unit = { onOpenSite(it, time.shown) }
+  // The room the time row takes along the bottom edge: the list ends and the map's key stops above it.
+  var timeRoom by remember { mutableStateOf(TIME_ROW_ROOM) }
+  val density = LocalDensity.current
   // Kept out here: the list leaves composition while the map shows, and should come back where it was.
   val listState = rememberLazyListState()
   val colors = CurrentTheme.colors
@@ -251,8 +261,8 @@ fun MapScreen(
   LaunchedEffect(online) { if (online) viewModel.onNetworkBack() }
 
   // The flow follows the pins: the same hour, and each pin's arrow. None from an outdated copy or a saved week: the
-  // flow is the server's current hour.
-  val flowHour = remember(state.maldivesWall, state.outdatedWall) { state.maldivesWall?.takeIf { state.outdatedWall == null }?.let(MaldivesTime::nearestHourOf) }
+  // flow is the server's. A picked hour is asked for as it is.
+  val flowHour = remember(state.maldivesWall, state.outdatedWall, time.shown) { time.shown ?: state.maldivesWall?.takeIf { state.outdatedWall == null }?.let(MaldivesTime::nearestHourOf) }
   val flowArrows = remember(state.rows) { flowArrowsOf(state.rows) }
   LaunchedEffect(flowHour, flowArrows) { flow.setHour(flowHour, flowArrows) }
 
@@ -266,7 +276,7 @@ fun MapScreen(
   val counts = remember(inAtoll) { NowCounts.of(inAtoll.map { it.glance }) }
   // An outdated offline copy shows no arrows (but saved atolls' weeks do), so no strengths: a strength kept from before
   // must not hide every site.
-  val hasHour = state.outdatedWall == null || state.savedRows > 0
+  val hasHour = time.shown != null || state.outdatedWall == null || state.savedRows > 0
   val picked = strength.takeIf { hasHour }
   val shown = remember(inAtoll, picked) { inAtoll.filter { NowCounts.matches(it.glance, picked) } }
   // The map keeps every atoll's pins when one is picked, as the web map does: the pick narrows the list and frames the
@@ -357,7 +367,7 @@ fun MapScreen(
         rows = pinsShown,
         layers = layers,
         colors = colors,
-        onOpenSite = onOpenSite,
+        onOpenSite = openSite,
         modifier = Modifier.fillMaxSize(),
         // Only where a route can go: far outside the Maldives the server would refuse it.
         onLongPress = { lat, lon -> LatLon(lat, lon).takeIf(PointDestination::inRouteArea)?.let { pressed = it } },
@@ -387,7 +397,7 @@ fun MapScreen(
       )
       Column(
         // The key button, its panel when open, and the sheltered-water legend (also its hour picker) under the top bar.
-        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = TOP_BAR_ROOM - 8.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 300.dp).verticalScroll(rememberScrollState()),
+        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = TOP_BAR_ROOM - 8.dp, end = 12.dp, bottom = timeRoom).widthIn(max = 300.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
@@ -431,10 +441,11 @@ fun MapScreen(
             inAtoll = atollId.isNotEmpty(),
             strengthWord = picked?.let(::strengthWord),
           ),
-        onOpenSite = onOpenSite,
+        onOpenSite = openSite,
         onRefresh = viewModel::refresh,
         onAddSite = { addHint = true },
         listState = listState,
+        bottomRoom = timeRoom,
         modifier =
           Modifier.fillMaxSize()
             // The map is still under the list: touches on the list's empty parts must not pan it or long-press a
@@ -468,6 +479,27 @@ fun MapScreen(
       },
       layersMenu = { LayersMenu(expanded = layersOpen, layers = layers, onChoose = ::choose, onDismiss = { layersOpen = false }) },
       modifier = Modifier.align(Alignment.TopCenter),
+    )
+    // Over the map and the list alike: both show the hour it says.
+    TimePicker(
+      time = time,
+      nowLabel =
+        when {
+          state.outdatedWall != null && state.savedRows == 0 -> DataStatus.NoCurrentHour.words
+          else -> "Now · ${MaldivesTime.clock(state.maldivesWall?.takeIf { state.outdatedWall == null }?.let(MaldivesTime::nearestHourOf) ?: time.now)} Maldives"
+        },
+      flowLine =
+        flowState.wait?.takeIf { time.shown != null && layers.flow && !listShown }?.let { if (it == FlowWait.Loading) "Loading the flow…" else "Flow unavailable" },
+      reducedMotion = reducedMotion,
+      overList = listShown,
+      onOpen = viewModel::openPicker,
+      onPick = viewModel::pickHour,
+      onRetry = viewModel::retryWeek,
+      modifier =
+        Modifier.align(Alignment.BottomCenter)
+          .onSizeChanged { timeRoom = with(density) { it.height.toDp() } }
+          .padding(horizontal = 12.dp, vertical = 10.dp)
+          .widthIn(max = 520.dp),
     )
   }
   if (introOpen && !covered) {
@@ -579,6 +611,8 @@ private fun NowList(
   onRefresh: () -> Unit,
   onAddSite: () -> Unit,
   listState: LazyListState,
+  /** What the time row covers of the list's end. */
+  bottomRoom: Dp,
   modifier: Modifier = Modifier,
 ) {
   val colors = CurrentTheme.colors
@@ -591,15 +625,16 @@ private fun NowList(
           text =
             when {
               status == DataStatus.NoCurrentHour -> DataStatus.NoCurrentHour.words
-              state.maldivesWall != null -> "Now · ${MaldivesTime.label(state.maldivesWall)}"
-              else -> "Now"
+              // The time row says which hour.
+              state.time.shown != null -> "Currents"
+              else -> "Currents now"
             },
           style = MaterialTheme.typography.titleLarge,
         )
         val line =
           buildList {
             add(if (rows.size == total) "$total sites" else "${rows.size} of $total sites")
-            state.savedAt?.let { add("updated ${ageLabel(it)}") }
+            (if (state.time.shown != null) state.weekSavedAt else state.savedAt)?.let { add("updated ${ageLabel(it)}") }
             if (status == DataStatus.OfflineCopy) add(DataStatus.OfflineCopy.words.lowercase())
           }
         Text(line.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.mist)
@@ -615,7 +650,7 @@ private fun NowList(
     offlineLine?.let {
       Text(it, style = MaterialTheme.typography.bodySmall, color = colors.mist, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
     }
-    state.outdatedWall?.let {
+    state.outdatedWall?.takeIf { state.time.shown == null }?.let {
       Text(
         if (state.savedRows > 0)
           "No signal for the latest map (the last was for ${MaldivesTime.label(it)}). Saved atolls show this hour from their saved week; other sites need signal."
@@ -636,7 +671,7 @@ private fun NowList(
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
       )
     }
-    LazyColumn(Modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = bottomRoom + 8.dp)) {
       items(rows, key = { it.site.id }) { row ->
         NowRow(row, onClick = { onOpenSite(row.site.id) })
         HorizontalDivider(color = colors.line, modifier = Modifier.padding(start = 68.dp))
@@ -979,10 +1014,14 @@ private fun MapUiState.dataStatus(): DataStatus? =
     rows.isEmpty() && error != null -> DataStatus.CouldNotLoad
     // Arrows from saved weeks only show with no current map: none at all, or one for an earlier hour.
     savedRows > 0 -> DataStatus.SavedForecast
+    time.shown != null -> if (weekOffline) DataStatus.OfflineCopy else null
     outdatedWall != null -> DataStatus.NoCurrentHour
     fromCache && error != null -> DataStatus.OfflineCopy
     else -> null
   }
+
+/** Room the closed time row takes over the bottom edge, until it is measured. */
+private val TIME_ROW_ROOM = 72.dp
 
 /** Room the floating search pill and atoll chip take under the status bar. */
 private val TOP_BAR_ROOM = 128.dp

@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 /** The map with every site's current hour. */
 @Serializable data object MapKey : NavKey
 
-/** A site's forecast for the week. `reportAt`: a plan's dive time to start the report form on. */
-@Serializable data class SiteKey(val siteId: String, val reportAt: String? = null) : NavKey
+/** A site's forecast for the week. `reportAt`: a plan's dive time to start the report form on. `openAt`: the hour picked on the map. */
+@Serializable data class SiteKey(val siteId: String, val reportAt: String? = null, val openAt: String? = null) : NavKey
 
 /** Email-code sign-in; goes back once signed in. */
 @Serializable data object SignInKey : NavKey

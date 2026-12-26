@@ -161,6 +161,24 @@ data class ApiSiteNowcast(
   val fetchedAt: Long? = null,
 )
 
+/** Every site's hours for the map's time picker (GET /api/v1/nowcast/week). */
+@Serializable data class ApiNowcastWeek(val apiVersion: Int, val modelVersion: String, val sites: List<ApiSiteWeek> = emptyList())
+
+@Serializable
+data class ApiSiteWeek(
+  val siteId: String,
+  val stale: Boolean = false,
+  val fetchedAt: Long? = null,
+  /** The first hour's Maldives wall time; null when the site has no hours. */
+  val from: String? = null,
+  val looks: List<ApiWeekLook> = emptyList(),
+  /** A place in [looks] for each hour from [from] on; -1 where that hour has no arrow. */
+  val hours: List<Int> = emptyList(),
+)
+
+/** One way an hour can read at the site, as [ApiHour] without its time. */
+@Serializable data class ApiWeekLook(val direction: String, val strength: String, val confidence: String, val glance: ApiGlance? = null)
+
 @Serializable data class ApiErrorBody(val error: ApiErrorDetail)
 
 @Serializable

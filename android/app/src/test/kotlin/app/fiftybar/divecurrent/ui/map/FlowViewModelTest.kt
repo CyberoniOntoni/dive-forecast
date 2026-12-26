@@ -11,6 +11,7 @@ import app.fiftybar.divecurrent.domain.FlowVector
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -202,4 +203,80 @@ class FlowViewModelTest {
       assertNotSame(b, flow.raster("b"))
       assertTrue(flow.state.value.rasters.any { it.regional })
     }
+
+  /** A server that takes [TAKES_MS] an hour, however soon the map has moved on. */
+  private class SlowSource : FlowSource {
+    val asked = mutableListOf<String>()
+    var now = 0
+    var most = 0
+
+    override suspend fun flowField(time: String): ApiFlowField {
+      asked += time
+      now += 1
+      most = maxOf(most, now)
+      delay(TAKES_MS)
+      now -= 1
+      return ApiFlowField(time = time, atolls = emptyList(), missing = 0)
+    }
+
+    override suspend fun flowShapes(wayId: String) = ApiFlowShapes(wayId = wayId)
+  }
+
+  private fun TestScope.slow(source: SlowSource) =
+    FlowViewModel(source, dispatcher, clock = { testScheduler.currentTime + 1_000_000 }).apply {
+      setOn(true)
+      setHour(at(9), emptyMap())
+      onView(view)
+    }
+
+  private fun at(hour: Int) = "2026-11-30T%02d:00".format(hour)
+
+  @Test
+  fun `hours a slider passes are not asked for, only the one it stops on`() =
+    runTest(dispatcher) {
+      val source = SlowSource()
+      val flow = slow(source)
+      for (hour in 10..20) {
+        flow.setHour(at(hour), emptyMap())
+        advanceTimeBy(100)
+      }
+      assertEquals(FlowWait.Loading, flow.state.value.wait)
+      assertEquals(at(20), flow.state.value.time)
+      advanceTimeBy(FlowViewModel.SETTLE_MS)
+      assertEquals(listOf(at(9), at(20)), source.asked)
+    }
+
+  @Test
+  fun `at most two hours load at once, then the one in view`() =
+    runTest(dispatcher) {
+      val source = SlowSource()
+      val flow = slow(source)
+      for (hour in 10..14) {
+        flow.setHour(at(hour), emptyMap())
+        advanceTimeBy(FlowViewModel.SETTLE_MS + 50)
+      }
+      assertEquals(listOf(at(9), at(10)), source.asked)
+      advanceTimeBy(TAKES_MS)
+      runCurrent()
+      assertEquals(listOf(at(9), at(10), at(14)), source.asked)
+      assertEquals(2, source.most)
+    }
+
+  @Test
+  fun `an hour come back to while its flow is on the way waits for that one`() =
+    runTest(dispatcher) {
+      val source = SlowSource()
+      val flow = slow(source)
+      runCurrent()
+      flow.setHour(at(10), emptyMap())
+      flow.setHour(at(9), emptyMap())
+      advanceTimeBy(TAKES_MS + 1)
+      runCurrent()
+      assertEquals(listOf(at(9)), source.asked)
+      assertEquals(null, flow.state.value.wait)
+    }
+
+  private companion object {
+    const val TAKES_MS = 5_000L
+  }
 }

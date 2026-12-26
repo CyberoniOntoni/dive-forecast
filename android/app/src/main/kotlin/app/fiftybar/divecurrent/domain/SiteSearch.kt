@@ -4,16 +4,21 @@ import java.text.Normalizer
 
 /** The web site list's search and atoll filter (lib/site-search.ts). */
 object SiteSearch {
+  // Built once: the map matches every site again at each hour the time slider passes.
+  private val ACCENTS = Regex("[\\u0300-\\u036f]")
+  private val SEPARATORS = Regex("[^a-z0-9]+")
+
   /** Lower case, accents dropped, and anything but letters and digits as single spaces: "Fesdu Wreck" ≈ "fesdu-wreck". */
   fun normalize(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFD)
-      .replace(Regex("[\\u0300-\\u036f]"), "")
+      .replace(ACCENTS, "")
       .lowercase()
-      .replace(Regex("[^a-z0-9]+"), " ")
+      .replace(SEPARATORS, " ")
       .trim()
 
   /** Every word of the query starts a word in the site's name or its atoll's name, in any order. */
   fun matches(name: String, atollName: String?, query: String): Boolean {
+    if (query.isBlank()) return true
     val words = normalize(query).split(" ").filter { it.isNotEmpty() }
     if (words.isEmpty()) return true
     val haystack = " ${normalize(name)} ${normalize(atollName ?: "")} "

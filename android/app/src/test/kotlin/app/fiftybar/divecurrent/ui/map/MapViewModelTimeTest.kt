@@ -1,0 +1,115 @@
+package app.fiftybar.divecurrent.ui.map
+
+import app.fiftybar.divecurrent.data.DataRepository
+import app.fiftybar.divecurrent.data.FakeCacheDao
+import app.fiftybar.divecurrent.data.api.DiveCurrentApi
+import app.fiftybar.divecurrent.domain.MaldivesTime
+import app.fiftybar.divecurrent.domain.WallHours
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** The picked hour through the map's view model, from the server's answers to the rows. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MapViewModelTimeTest {
+  private val server = MockWebServer()
+  private val dao = FakeCacheDao()
+  @Volatile private var weekUp = true
+  @Volatile private var weekAsked = 0
+
+  private val today = MaldivesTime.nowWall().take(10)
+  private val tomorrow = WallHours.plus("${today}T00:00", 24)
+
+  private fun glance(way: String, bearing: Int) =
+    """{"arrowBearing":$bearing,"way":"$way","spokenWay":"$way","wayToward":"$way","label":"mild","tone":"$way","rank":2}"""
+
+  @Before
+  fun setUp() {
+    Dispatchers.setMain(Dispatchers.Unconfined)
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          val body =
+            when (request.path) {
+              "/api/v1/sites" -> """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
+              "/api/v1/nowcast" ->
+                """{"apiVersion":1,"modelVersion":"m","maldivesWall":"${MaldivesTime.nowWall()}","nowcasts":[{"siteId":"a","atollId":"x",
+                  "hour":{"time":"${MaldivesTime.nearestHour()}","direction":"incoming","strength":"mild","confidence":"low","glance":${glance("incoming", 40)}}}]}"""
+              "/api/v1/nowcast/week" -> {
+                weekAsked += 1
+                if (!weekUp) return MockResponse().setResponseCode(503)
+                """{"apiVersion":1,"modelVersion":"m","sites":[{"siteId":"a","from":"${today}T00:00","hours":[${List(72) { 0 }.joinToString()}],
+                  "looks":[{"direction":"outgoing","strength":"mild","confidence":"low","glance":${glance("outgoing", 220)}}]}]}"""
+              }
+              else -> return MockResponse().setResponseCode(404)
+            }
+          return MockResponse().setBody(body)
+        }
+      }
+    server.start()
+  }
+
+  @After
+  fun tearDown() {
+    server.shutdown()
+    Dispatchers.resetMain()
+  }
+
+  private fun model() = MapViewModel(DataRepository(DiveCurrentApi(server.url("/").toString()), dao))
+
+  private suspend fun MapViewModel.until(check: (MapUiState) -> Boolean) = withTimeout(10_000) { state.first(check) }
+
+  private fun MapUiState.bearing() = rows.single().glance?.arrowBearing
+
+  @Test
+  fun `loads the week only for the picker, and shows the picked hour until back to now`() = runBlocking {
+    val map = model()
+    map.until { !it.loading }
+    assertEquals(0, weekAsked)
+    map.openPicker(true)
+    map.until { it.time.length == 72 }
+    map.pickHour(tomorrow)
+    assertEquals(tomorrow, map.state.value.time.shown)
+    assertEquals(220.0, map.state.value.bearing()!!, 0.0)
+    map.pickHour(null)
+    assertNull(map.state.value.time.shown)
+    assertEquals(40.0, map.state.value.bearing()!!, 0.0)
+  }
+
+  @Test
+  fun `a failed week can be tried again, and offline the last copy serves`() = runBlocking {
+    weekUp = false
+    val map = model()
+    map.until { !it.loading }
+    map.openPicker(true)
+    map.until { it.time.failed }
+    weekUp = true
+    map.retryWeek()
+    assertFalse(map.until { it.time.length == 72 }.weekOffline)
+
+    // The next launch, with no answer for the week.
+    weekUp = false
+    val later = model()
+    later.until { !it.loading }
+    later.openPicker(true)
+    later.until { it.weekOffline }
+    later.pickHour(tomorrow)
+    assertEquals(220.0, later.state.value.bearing()!!, 0.0)
+    assertTrue(later.state.value.weekSavedAt != null)
+  }
+}
