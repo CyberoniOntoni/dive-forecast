@@ -731,14 +731,11 @@ export function inFlightKey(options: Pick<FetchOptions, "wait">, key: string): s
 export const REPORT_PAST_DAYS = 16;
 
 /**
- * Whether the hours hold any sea level and any current. An answer with times but nothing under them is a failed fetch:
- * kept, it would replace a good series for up to a day.
+ * Whether the hours hold any current. An answer with times but nothing under them is a failed fetch: kept, it would
+ * replace a good series for up to a day. A missing sea level alone is not: the tide is the harmonic one (tideSeries).
  */
 function hasMarineValues(hours: readonly MarineHour[]): boolean {
-  return (
-    hours.some((hour) => hour.seaLevelM != null) &&
-    hours.some((hour) => hour.currentVelocityMs != null && hour.currentDirectionDeg != null)
-  );
+  return hours.some((hour) => hour.currentVelocityMs != null && hour.currentDirectionDeg != null);
 }
 
 async function requestMarine(lat: number, lon: number, past = false): Promise<RequestedSeries<MarineHour> | null> {

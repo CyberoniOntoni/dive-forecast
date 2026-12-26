@@ -13,6 +13,10 @@ const MIN_RELIABLE = 30;
 
 function main(): void {
   const file = path.resolve(process.argv[2] ?? path.join("data", "store.json"));
+  if (!fs.existsSync(file)) {
+    console.error(`No ${file}. Write the live store there with npm run d1:export, or name another store file.`);
+    process.exit(1);
+  }
   const store = JSON.parse(fs.readFileSync(file, "utf8")) as { reports?: Report[]; users?: User[] };
   // The store-review account's reports are app reviewers trying the form, not dives (lib/review-account.ts).
   const reports = countedReports({ reports: Array.isArray(store.reports) ? store.reports : [], users: Array.isArray(store.users) ? store.users : [] });

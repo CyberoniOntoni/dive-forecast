@@ -362,10 +362,14 @@ describe("marine fetch", () => {
     const [lat, lon] = [1.0808, 73.0808];
     const time = [maldivesWall(Date.now())];
     try {
-      for (const body of [marineApiBody(time, [null], [0.1], [10]), marineApiBody(time, [0.4], [], [])]) {
+      for (const body of [marineApiBody(time, [null], [null], [null]), marineApiBody(time, [0.4], [], [])]) {
         vi.stubGlobal("fetch", async () => jsonResponse(body));
         await expect(fetchMarine(lat, lon)).resolves.toMatchObject({ ok: false });
       }
+      // Without a sea level the current still serves: the tide is worked out here.
+      vi.stubGlobal("fetch", async () => jsonResponse(marineApiBody(time, [null], [0.1], [10])));
+      await expect(fetchMarine(lat, lon)).resolves.toMatchObject({ ok: true });
+      forgetMarineCache(lat, lon);
       // Asked only for what is cached, a point with nothing asks for nothing.
       const asked = vi.fn();
       vi.stubGlobal("fetch", asked);

@@ -337,7 +337,7 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     requireTermsAccepted(readStore(), session.userId);
     requireSiteId(siteId);
     if (!findSite(siteId)) return { ok: false, error: "Unknown site." };
-    const id = await newPhotoId(siteId, session.userId, formData.get("key"));
+    const id = await newPhotoId(siteId, session.userId, formData.get("key"), "review");
     const sent = sentReviewPhotos(siteId, session.userId)?.find((photo) => photo.id === id);
     if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     const file = formData.get("photo");
@@ -415,7 +415,7 @@ export async function addReport(input: unknown): Promise<Report> {
   requireNotTooOld(time, zone, filedAt.getTime());
   const along = await reportAlongHeading(site);
   const direction = directionAlong(body.direction as Direction, body.heading, along);
-  requireNotDuplicate(readStore(), site.id, session.userId, time, direction, body.strength as Strength);
+  requireNotDuplicate(readStore(), site.id, session.userId, time, direction, body.strength as Strength, along);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -443,7 +443,7 @@ export async function addReport(input: unknown): Promise<Report> {
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
     // Again: a retry can come in while the first send is still reading the tide above.
-    requireNotDuplicate(store, site.id, session.userId, time, report.direction, report.strength);
+    requireNotDuplicate(store, site.id, session.userId, time, report.direction, report.strength, along);
     requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
     store.reports.push(report);
     return report;
@@ -784,6 +784,7 @@ function requireNotDuplicate(
   time: string,
   direction: Direction,
   strength: Strength,
+  along: number | null,
 ): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
   const repeat = countedReports(store).some(
@@ -791,7 +792,8 @@ function requireNotDuplicate(
       report.siteId === siteId &&
       report.userId === userId &&
       report.time === time &&
-      report.direction === direction &&
+      // The way it ran, as `along` has it: the first send may have been saved under the heading before it turned round.
+      directionAlong(report.direction, report.alongHeadingDeg, along) === direction &&
       report.strength === strength,
   );
   if (repeat) throw new Error(ALREADY_SAVED);

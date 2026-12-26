@@ -61,6 +61,10 @@ describe("routeCurrent", () => {
     expect(asked).toEqual([]);
     await routeCurrent([[4.17, 73.7], [4.17, 73.75]], [], NOW);
     await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    // The middle of One and a Half Degree Channel, 48 km from either atoll, is on the way between them.
+    asked.length = 0;
+    await routeCurrent([[1.36, 73.3], [1.36, 73.34]], [], NOW);
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
     vi.unstubAllGlobals();
   });
 

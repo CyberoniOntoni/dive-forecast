@@ -22,6 +22,7 @@ class AppClockTest {
   @After
   fun tearDown() {
     AppClock.serverSaid(phoneMs)
+    AppClock.keep = {}
     AppClock.phone = phone
     AppClock.steady = steady
   }
@@ -37,6 +38,23 @@ class AppClockTest {
     steadyMs += 3_600_000
     phoneMs = noon - 86_400_000
     assertEquals("2026-12-26T13:00", MaldivesTime.nearestHour())
+  }
+
+  @Test
+  fun `the app's next start goes on from what the last one kept, and a phone set right keeps nothing`() {
+    val kept = mutableListOf<Long?>()
+    AppClock.keep = { kept += it }
+    phoneMs = noon + 3_600_000
+    AppClock.serverSaid(noon)
+    AppClock.serverSaid(noon + 1_000)
+    assertEquals(listOf<Long?>(noon - steadyMs), kept)
+
+    AppClock.serverSaid(phoneMs)
+    assertEquals(listOf(noon - steadyMs, null), kept)
+    assertEquals(phoneMs, AppClock.now())
+    // Opened again without signal.
+    AppClock.restore(noon - steadyMs)
+    assertEquals(noon, AppClock.now())
   }
 
   @Test

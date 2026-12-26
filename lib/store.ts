@@ -519,11 +519,8 @@ export function plansForOwner(ownerId: string): DivePlan[] {
 }
 
 /**
- * Adds a new plan (its id made by newPlanId on the server), unless its owner already keeps `max`. A new plan whose id
- * is already taken is refused rather than replacing anything.
- */
-/**
- * Adds a new plan and says its id. The same diver's plan made with the same `sentKey` (one editor's, sent again after its
+ * Adds a new plan (its id made by newPlanId on the server), unless its owner already keeps `max`, and says its id. A new
+ * plan whose id is already taken is refused rather than replacing anything. The same diver's plan made with the same `sentKey` (one editor's, sent again after its
  * answer was lost) is changed instead; without a key (an older app), one that holds exactly the same is the first send.
  */
 export async function addPlanRecord(plan: DivePlan, max: number): Promise<{ id: string } | "full" | "taken"> {

@@ -233,6 +233,26 @@ describe("addSitePhoto", () => {
     expect(await readPhotoBytes(site.id, first.photo.id)).not.toBeNull();
   });
 
+  it("keeps a site's photo when the same picture is refused for, or taken off, the diver's review", async () => {
+    const site = await addSite({ name: "Twice Pictured Reef", lat: 4.2342, lon: 73.534 });
+    const key = crypto.randomUUID();
+    const send = () => {
+      const form = photoForm();
+      form.append("key", key);
+      return form;
+    };
+    const kept = await addSitePhoto(site.id, send());
+    if (!kept.ok) throw new Error(kept.error);
+    // Not rated yet: refused, and its file dropped again.
+    expect((await addReviewPhoto(site.id, send())).ok).toBe(false);
+    expect(await readPhotoBytes(site.id, kept.photo.id)).not.toBeNull();
+    await submitRating(site.id, 5);
+    const reviewed = await addReviewPhoto(site.id, send());
+    if (!reviewed.ok) throw new Error(reviewed.error);
+    await removeReviewPhoto(site.id, reviewed.photo.id);
+    expect(await readPhotoBytes(site.id, kept.photo.id)).not.toBeNull();
+  });
+
   it("keeps a photo's file when saving its record fails, since a retry may be about to use it", async () => {
     const site = await addSite({ name: "Shaky Reef", lat: 4.2342, lon: 73.534 });
     const key = crypto.randomUUID();
@@ -276,6 +296,13 @@ describe("addReport", () => {
     expect(await file("2026-09-27T08:00", (now + 170) % 360)).toBe("outgoing");
     expect(await file("2026-09-27T10:00", undefined)).toBe("incoming");
     expect(await file("2026-09-27T12:00", "north")).toBe("incoming");
+
+    // A first send whose answer was lost, saved before the heading turned: sent again, it is still the same report.
+    await mutateStore((store) => {
+      const saved = store.reports.find((report) => report.time === "2026-09-27T06:00")!;
+      saved.alongHeadingDeg = Math.round((now + 180) % 360);
+    });
+    await expect(file("2026-09-27T06:00", (now + 180) % 360)).rejects.toThrow("already saved");
   });
 
   it("rejects null with Error and not TypeError", async () => {

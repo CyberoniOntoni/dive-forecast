@@ -156,6 +156,8 @@ class PlanViewModel(
       legsFailed = current.legsFailed.filter { it in same }.toSet(),
       savedAt = loaded.savedAt,
       age = ageLabel(loaded.savedAt),
+      // The answer may have put the clock right.
+      today = MaldivesTime.nowWall().take(10),
       fromCache = loaded.fromCache,
       loading = false,
       error = loaded.offlineError?.message,
