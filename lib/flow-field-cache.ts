@@ -80,6 +80,8 @@ export async function mapFlowField(hour: string, visitor?: () => Promise<string 
   const edge = parseSaved(edgeText);
   if (edge) {
     if (!isFresh(edge, hour) && claimCheck()) {
+      // Read before the answer goes out: the request's headers may be gone by the time the background asks.
+      const from = visitor?.().catch(() => null);
       runInBackground(
         (async () => {
           // A new isolate first learns the newest run: the copy may be current after all.
@@ -91,7 +93,7 @@ export async function mapFlowField(hour: string, visitor?: () => Promise<string 
           if (text && stored && stored.computedAt > edge.computedAt && isFresh(stored, hour)) {
             return edgeWrite(key, text, EDGE_SECONDS);
           }
-          await rebuild(hour);
+          if (await mayBuild(env, from, "remake")) await rebuild(hour);
         })(),
       );
     }
@@ -104,28 +106,30 @@ export async function mapFlowField(hour: string, visitor?: () => Promise<string 
     // land on top of the newer copy a rebuild has just written there.
     if (isFresh(stored, hour)) edgeWrite(key, text, EDGE_SECONDS);
     else if (claimCheck()) {
+      const from = visitor?.().catch(() => null);
       runInBackground(
         (async () => {
           await learnNewestRun();
           if (isFresh(stored, hour)) return edgeWrite(key, text, EDGE_SECONDS);
-          await rebuild(hour);
+          if (await mayBuild(env, from, "remake")) await rebuild(hour);
         })(),
       );
     }
     return stored.field;
   }
-  if (visitor && !(await mayBuild(env, visitor))) throw new FlowLimited(`Too many new flow hours, ${hour} among them`);
+  if (!(await mayBuild(env, visitor?.(), "new"))) throw new FlowLimited(`Too many new flow hours, ${hour} among them`);
   return rebuild(hour);
 }
 
 /**
- * Whether this visitor may have one more hour made from scratch (wrangler.jsonc FLOW_BUILDS). An hour that is saved never
- * gets here, nor does the warm-up, so a map on now is not counted. A limiter that fails lets the build through.
+ * Whether this visitor may have one more hour made (wrangler.jsonc FLOW_BUILDS): one saved nowhere yet, or, on a count of
+ * its own, an old saved one made again behind the answer. A saved hour that is current never gets here, nor does the
+ * warm-up. A limiter that is missing or fails lets the build through.
  */
-async function mayBuild(env: WorkerEnv, visitor: () => Promise<string | null>): Promise<boolean> {
-  if (!env.FLOW_BUILDS) return true;
-  const key = await visitor();
-  if (!key) return true;
+async function mayBuild(env: WorkerEnv, visitor: Promise<string | null> | undefined, kind: "new" | "remake"): Promise<boolean> {
+  const from = await visitor;
+  if (!env.FLOW_BUILDS || !from) return true;
+  const key = `${kind} ${from}`;
   try {
     return (await env.FLOW_BUILDS.limit({ key })).success;
   } catch (error) {

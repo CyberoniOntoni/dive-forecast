@@ -337,6 +337,28 @@ describe("mapFlowField", () => {
     expect(flowField).toHaveBeenCalledTimes(1);
   });
 
+  it("holds back a visitor's remakes of old saved hours too, on a count of their own, and still serves the old ones", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-26T11:00:00Z") });
+    const counts = new Map<string, number>();
+    limiter = {
+      limit: async ({ key }) => {
+        const success = (counts.get(key) ?? 0) < 2;
+        if (success) counts.set(key, (counts.get(key) ?? 0) + 1);
+        return { success };
+      },
+    };
+    const visitor = async () => "203.0.113.5";
+    const hours = ["20", "21", "22", "23"].map((at) => `2026-11-26T${at}:00`);
+    for (const hour of hours) objects.set(`flowfield/${hour.slice(0, 13)}-m${TAG}.json`, saved(Date.now() - 3 * 60 * 60 * 1000, "old"));
+    for (const hour of hours) expect((await mapFlowField(hour, visitor)).atolls[0].wayId).toBe("old");
+    await Promise.all(background);
+    expect(flowField).toHaveBeenCalledTimes(2);
+    // Hours not saved yet have their full count left.
+    await mapFlowField("2026-11-27T05:00", visitor);
+    await mapFlowField("2026-11-27T06:00", visitor);
+    expect(flowField).toHaveBeenCalledTimes(4);
+  });
+
   it("lets a build through when the limiter fails, is not there, or the visitor has no address", async () => {
     await mapFlowField("2026-11-26T17:00", async () => "203.0.113.5");
     limiter = { limit: async () => Promise.reject(new Error("down")) };

@@ -34,7 +34,7 @@
   "ratelimits": [
     {
       // Current-flow hours made from scratch, per visitor (lib/flow-field-cache.ts): each costs seconds of CPU, and the
-      // address is public. An hour already saved never counts. Counted per Cloudflare location, about right, not exactly.
+      // address is public. Old saved hours made again have the same limit on a count of their own. Counted per Cloudflare location, about right, not exactly.
       "name": "FLOW_BUILDS",
       "namespace_id": "5001",
       "simple": { "limit": 20, "period": 60 }

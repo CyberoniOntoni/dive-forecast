@@ -185,7 +185,8 @@ thousand writes a day) stays inside its free allowance. D1 on Workers Paid inclu
 rows written a month and 5 GB stored; a request reads one row while nothing changed, and every store row after a write.
 
 Each current-flow hour opened for the first time costs a few seconds of CPU. One visitor can have 20 made a minute
-(`ratelimits` in `wrangler.jsonc`; counted per Cloudflare location, approximately); saved hours are not counted.
+(`ratelimits` in `wrangler.jsonc`; counted per Cloudflare location, approximately), and as many old saved ones made
+again; past that the old one is served as it is. Hours that are current are not counted.
 
 ## Moving reports back
 
