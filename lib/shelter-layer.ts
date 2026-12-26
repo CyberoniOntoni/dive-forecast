@@ -351,7 +351,10 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
     try {
       next = await source.load({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() }, layerHour(at) ?? undefined);
     } catch {
-      if (mine === request) setNote("Sea state is unavailable right now");
+      if (mine !== request) return;
+      setNote("Sea state is unavailable right now");
+      // It still shows the hour before: Now asks again.
+      showTime();
       return;
     }
     const withShapes = await Promise.all(

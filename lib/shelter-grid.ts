@@ -466,7 +466,9 @@ export async function shelterView(view: ShelterBox, time?: string): Promise<Shel
     const offshore = offshores.get(wayId);
     return offshore ? [{ wayId, offshore }] : [];
   });
-  const hours = [...new Set(ready.flatMap(({ offshore }) => offshore.sides.flatMap((side) => side.hours.map((hour) => hour.time))))]
+  const times = ready.flatMap(({ offshore }) => offshore.sides.flatMap((side) => side.hours.map((hour) => hour.time)));
+  // Now is always one of them, with waves or not, so the hours on either side can be stepped to.
+  const hours = [...new Set(times.length > 0 ? [...times, now] : [])]
     .filter((hour) => hour >= wall.slice(0, 10))
     .sort();
   const hour = time && hours.includes(time) ? time : now;

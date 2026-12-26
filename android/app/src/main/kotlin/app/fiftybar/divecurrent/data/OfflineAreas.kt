@@ -111,7 +111,8 @@ class OfflineAreas(
       try {
         update { it - atollId }
       } catch (_: IOException) {
-        // The list could not be written: the atoll stays on it, with its copies, rather than come back empty later.
+        // The atoll stays on the list with its forecasts, rather than come back empty after a restart.
+        _areas.update { it + (atollId to area.copy(imagery = false, imageryBytes = 0, bytes = (area.bytes - area.imageryBytes).coerceAtLeast(0))) }
         _errors.update { it + (atollId to NOT_REMOVED) }
         return@launch
       }

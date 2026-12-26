@@ -27,13 +27,13 @@ describe("waveHoursFromApi", () => {
     expect(hours?.[1].windWave?.heightM).toBe(0.5);
   });
 
-  it("leaves out an hour with no heights at all, but keeps a flat sea", () => {
+  it("leaves out an hour with no heights, or a height from nowhere, but keeps a flat sea", () => {
     const hours = waveHoursFromApi({
       hourly: {
-        time: ["2026-10-13T00:00", "2026-10-13T01:00", "2026-10-13T02:00"],
-        swell_wave_height: [0, null, 1],
-        swell_wave_direction: [null, null, 180],
-        wind_wave_height: [0, null, null],
+        time: ["2026-10-13T00:00", "2026-10-13T01:00", "2026-10-13T02:00", "2026-10-13T03:00"],
+        swell_wave_height: [0, null, 1, 2],
+        swell_wave_direction: [null, null, 180, null],
+        wind_wave_height: [0, null, null, 0],
       },
     });
     expect(hours?.map((hour) => hour.time)).toEqual(["2026-10-13T00:00", "2026-10-13T02:00"]);

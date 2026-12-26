@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FIELD_LAND, FIELD_NONE, FIELD_OTHER, FIELD_OUTSIDE, FIELD_UNKNOWN } from "./shelter-field";
 import type { Offshore } from "./sea-state";
 
 let made = 0;
@@ -50,6 +51,16 @@ describe("shelterView", () => {
     expect(now.hours.at(-1)).toBe("2026-12-27T23:00");
     expect((await shelterView(view, "2026-12-26T09:00")).time).toBe("2026-12-26T09:00");
     expect((await shelterView(view, "2027-01-20T09:00")).time).toBe("2026-12-26T15:00");
+  });
+
+  it("keeps now among the hours when the waves have a gap there, and reads it as unknown", async () => {
+    offshore = waves("gap", ["2026-12-26T15:00"]);
+    const now = await shelterView(view);
+    expect(now.time).toBe("2026-12-26T15:00");
+    expect(now.hours.slice(14, 17)).toEqual(["2026-12-26T14:00", "2026-12-26T15:00", "2026-12-26T16:00"]);
+    const water = now.atolls.flatMap(({ values }) => [...Buffer.from(values, "base64")]).filter((cell) => ![FIELD_LAND, FIELD_NONE, FIELD_OTHER].includes(cell));
+    expect(water.length).toBeGreaterThan(0);
+    expect(water.every((cell) => (cell & ~FIELD_OUTSIDE) === FIELD_UNKNOWN)).toBe(true);
   });
 
   it("works an atoll out once per hour and series", async () => {

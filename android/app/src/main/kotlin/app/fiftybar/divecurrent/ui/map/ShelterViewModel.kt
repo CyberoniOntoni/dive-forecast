@@ -154,6 +154,7 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
             repository.shelter(box.south, box.west, box.north, box.east, at.shown)
           } catch (_: ApiException) {
             _state.update { it.copy(loading = false, note = "Sea state is unavailable right now.") }
+            showIsNow()
             return@launch
           }
         val drawn = draw(body)

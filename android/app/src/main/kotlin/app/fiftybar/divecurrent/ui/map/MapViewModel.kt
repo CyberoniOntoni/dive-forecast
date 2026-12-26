@@ -229,9 +229,10 @@ class MapViewModel(
     showRows(nowMs)
     if (lastSites != null) _state.update { it.copy(outdatedWall = outdated(lastNowcast, nowMs)) }
     if (_state.value.loading) return
-    // No map at all yet: the very first load failed, and is tried again the same way.
-    val wall = _state.value.maldivesWall
-    if (if (wall == null) _state.value.error == null else !isEarlierHour(wall, nowMs)) return
+    // No map yet, or no sites to put on it: the very first load failed, and is tried again the same way.
+    val wall = _state.value.maldivesWall.takeIf { lastSites != null }
+    val due = if (wall == null) _state.value.error != null else isEarlierHour(wall, nowMs)
+    if (!due) return
     if (whileShown && _state.value.error != null && abs(nowMs - lastHourTry) < RETRY_AFTER_ERROR_MS) return
     lastHourTry = nowMs
     refresh()

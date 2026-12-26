@@ -39,6 +39,7 @@ class MapViewModelTimeTest {
   @Volatile private var mapUp = true
   /** With the map down too: a first launch with no signal at all. */
   @Volatile private var sitesUp = true
+  @Volatile private var sitesOnly = false
   /** Holds the week's answer back until it is counted down. */
   @Volatile private var hold: CountDownLatch? = null
   @Volatile private var weekAsked = 0
@@ -60,7 +61,7 @@ class MapViewModelTimeTest {
         override fun dispatch(request: RecordedRequest): MockResponse {
           val body =
             when (request.path) {
-              "/api/v1/sites" -> if (!mapUp && !sitesUp) return MockResponse().setResponseCode(503) else """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
+              "/api/v1/sites" -> if (!sitesUp && (!mapUp || sitesOnly)) return MockResponse().setResponseCode(503) else """{"apiVersion":1,"sites":[{"id":"a","name":"A","atollId":"x","lat":4,"lon":73}]}"""
               "/api/v1/nowcast" -> {
                 if (!mapUp) return MockResponse().setResponseCode(503)
                 """{"apiVersion":1,"modelVersion":"m","maldivesWall":"$mapWall","nowcasts":[{"siteId":"a","atollId":"x",
@@ -172,6 +173,17 @@ class MapViewModelTimeTest {
     now += MapViewModel.RETRY_AFTER_ERROR_MS
     later.refreshIfHourPassed(whileShown = true)
     assertNull(later.until { !it.loading }.error)
+  }
+
+  @Test
+  fun `the minute check tries again when only the sites failed on a first launch`() = main.test {
+    sitesUp = false
+    sitesOnly = true
+    val map = model()
+    map.until { !it.loading && it.error != null }
+    sitesUp = true
+    map.refreshIfHourPassed(whileShown = true)
+    assertEquals(1, map.until { !it.loading && it.error == null }.rows.size)
   }
 
   private fun clockAt(wall: String) {

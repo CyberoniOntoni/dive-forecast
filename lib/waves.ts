@@ -96,8 +96,12 @@ export function waveHoursFromApi(body: unknown): WaveHour[] | null {
     if (heightM == null || fromDeg == null) return null;
     return { heightM, fromDeg, periodS: asNumber(column(`${prefix}_period`)[index]) };
   };
-  const known = (index: number) =>
-    ["swell_wave", "secondary_swell_wave", "wind_wave"].some((prefix) => asNumber(column(`${prefix}_height`)[index]) != null);
+  const known = (index: number) => {
+    const prefixes = ["swell_wave", "secondary_swell_wave", "wind_wave"];
+    const height = (prefix: string) => asNumber(column(`${prefix}_height`)[index]);
+    // Nor is an hour known whose waves have a height but no direction: left out, they would read as a flatter sea.
+    return prefixes.some((prefix) => height(prefix) != null) && !prefixes.some((prefix) => (height(prefix) ?? 0) > 0 && asNumber(column(`${prefix}_direction`)[index]) == null);
+  };
   return hourly.time.flatMap((time, index) => (known(index) ? [{
     time: String(time),
     swell: component("swell_wave", index),
