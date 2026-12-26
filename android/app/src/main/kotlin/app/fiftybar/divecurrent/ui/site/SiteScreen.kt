@@ -287,6 +287,7 @@ fun SiteScreen(
         reportOpen = false
         // A thanks already read leaves the form fresh for the next dive.
         if (state.report.savedLine != null) viewModel.reportDone()
+        viewModel.reportClosed()
       }
       ReportSheet(
         state = state,

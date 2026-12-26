@@ -320,7 +320,8 @@ already deleted. The app asks the diver to confirm first.
 Signed in. `{"time": "2026-11-15T08:00", "direction": "incoming" | "outgoing", "strength": "slack" | "mild" |
 "strong" | "too_strong"}`: the dive's Maldives wall time and what the diver felt. At a wall, strait or lagoon site
 `incoming` means toward the forecast's `alongHeadingDeg`, as on the web form; send that number too (also in `reportWays.headingDeg`), as `"heading"`, so
-a report made from a page whose heading has since turned round is still saved the way the diver meant. Checked exactly as the web form
+a report made from a page whose heading has since turned round is still saved the way the diver meant. Send `"heading": null` when the page showed "Incoming" and "Outgoing" (its
+`reportWays.headingDeg` was null). Checked exactly as the web form
 (`addReport` in `lib/actions.ts`: not ahead of now, at most 14 days old, no duplicate), and saved with the prediction
 the site showed at that hour, so it counts for `npm run verify` like a web report. Answers 201
 

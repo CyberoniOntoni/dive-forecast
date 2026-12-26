@@ -314,6 +314,14 @@ describe("addReport", () => {
     expect(report).toMatchObject({ direction: "incoming", alongHeadingDeg: 180 });
   });
 
+  it("saves no heading for a form that showed in and out", async () => {
+    const catalog = readCatalog();
+    const wall = catalog.sites.find((site) => site.siteType === "outer-reef")!;
+    const report = await addReport({ siteId: wall.id, time: "2026-09-27T06:00", direction: "incoming", strength: "mild", heading: null });
+    expect(report.direction).toBe("incoming");
+    expect(report.alongHeadingDeg).toBeUndefined();
+  });
+
   it("rejects null with Error and not TypeError", async () => {
     const fromNull = await rejection(addReport(null));
     expect(fromNull).toBeInstanceOf(Error);

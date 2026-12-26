@@ -1,10 +1,10 @@
 "use client";
 
 import { TideLine } from "./TideLine";
-import { startTransition, useActionState, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { compassWord, onCompass, routeDirectionLegend, strengthLabel } from "@/lib/nowcast-glance";
+import { compassWord, onCompass, routeDirectionLegend, strengthLabel, turnedRound } from "@/lib/nowcast-glance";
 import { addReportAction, type ReportActionState } from "@/lib/actions";
 import { callError } from "@/lib/action-call";
 import { awardLine } from "@/lib/points-rules";
@@ -79,6 +79,17 @@ export function ReportForm({
     ? [compassWord(alongHeadingDeg), compassWord(alongHeadingDeg + 180)]
     : null;
   const formRef = useRef<HTMLFormElement>(null);
+  // "Running N" stays ticked when a refresh of the page brings the heading turned round, and "incoming" with it.
+  const headingBefore = useRef(alongHeadingDeg);
+  useEffect(() => {
+    const before = headingBefore.current;
+    headingBefore.current = alongHeadingDeg;
+    if (before == null || alongHeadingDeg == null || !turnedRound(before, alongHeadingDeg)) return;
+    const ticked = formRef.current?.querySelector<HTMLInputElement>('input[name="direction"]:checked')?.value;
+    if (!ticked) return;
+    const same = formRef.current?.querySelector<HTMLInputElement>(`input[name="direction"][value="${ticked === "incoming" ? "outgoing" : "incoming"}"]`);
+    if (same) same.checked = true;
+  }, [alongHeadingDeg]);
   const router = useRouter();
   const hourNow = useWallHour(zone, defaultTime ?? "", renderedWall);
   /** The hour the diver settled on: set when a quick choice or anything else in the form is touched, so the clock passing an hour never moves it. */
@@ -200,7 +211,7 @@ export function ReportForm({
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="text-sm font-medium text-foam">When were you in the water?</legend>
           <input type="hidden" name="time" value={time} />
-          {along ? <input type="hidden" name="heading" value={alongHeadingDeg ?? ""} /> : null}
+          <input type="hidden" name="heading" value={along ? (alongHeadingDeg ?? "") : ""} />
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {QUICK_HOURS.map((hours) => (
               <label key={hours} className={`${CHOICE} justify-center has-[:checked]:border-foam`}>

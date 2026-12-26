@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -242,7 +243,13 @@ private fun Form(state: SiteUiState, nickname: String, actions: ReportActions, o
 private fun TimeChips(form: ReportFormState, time: String?, quick: Int?, actions: ReportActions) {
   var pickDate by remember { mutableStateOf(false) }
   var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
-  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  // An hour that is none of the quick choices is named last, off the edge of a narrow phone: bring it in.
+  val scroll = rememberScrollState()
+  LaunchedEffect(quick == null) {
+    withFrameNanos {}
+    if (quick == null) scroll.scrollTo(scroll.maxValue)
+  }
+  Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     ReportTime.QUICK_HOURS.forEach { hours ->
       Pill(ReportTime.quickLabel(hours), selected = quick == hours) { actions.onQuick(hours) }
     }

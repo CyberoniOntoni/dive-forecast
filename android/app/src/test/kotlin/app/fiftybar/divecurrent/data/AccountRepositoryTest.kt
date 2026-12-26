@@ -1,6 +1,7 @@
 package app.fiftybar.divecurrent.data
 
 import app.fiftybar.divecurrent.data.api.ApiException
+import app.fiftybar.divecurrent.data.api.ApiReportWays
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.data.api.ReportRequest
 import app.fiftybar.divecurrent.data.session.Session
@@ -123,6 +124,12 @@ class AccountRepositoryTest {
     assertEquals("/api/v1/sites/banana-reef/reports", request.path)
     assertEquals("Bearer t.sig", request.getHeader("Authorization"))
     assertEquals("""{"time":"2026-11-15T08:00","direction":"outgoing","strength":"mild"}""", request.body.readUtf8())
+
+    // A form that said "Incoming" and "Outgoing" says so.
+    server.enqueue(reply(400, "{}"))
+    runCatching { account.fileReport("banana-reef", ReportRequest("2026-11-15T08:00", "outgoing", "mild", ApiReportWays("", "Incoming", "Outgoing").sentHeading)) }
+    assertEquals("""{"time":"2026-11-15T08:00","direction":"outgoing","strength":"mild","heading":null}""", server.takeRequest().body.readUtf8())
+    assertNull(ApiReportWays("", "Running N", "Running S").sentHeading)
   }
 
   @Test

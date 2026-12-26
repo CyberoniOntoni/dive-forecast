@@ -40,6 +40,7 @@ import {
   savePhotoBytes,
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
+import { turnedRound } from "./nowcast-glance";
 import { reportAwards } from "./points";
 import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
@@ -413,8 +414,9 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  // Without a forecast to work the heading out from, the one the form showed is what its words were for.
-  const along = (await reportAlongHeading(site)) ?? headingShown(body.heading);
+  // Without a forecast to work the heading out from, the one the form showed is what its words were for. A form that
+  // says it showed none (null: "Incoming" and "Outgoing", the forecast was down) meant in and out, not today's heading.
+  const along = body.heading === null ? null : ((await reportAlongHeading(site)) ?? headingShown(body.heading));
   const direction = directionAlong(body.direction as Direction, body.heading, along);
   const same: SentReport = {
     siteId: site.id,
@@ -467,12 +469,12 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
     const time = String(formData.get("time") ?? "").trim();
     const direction = String(formData.get("direction") ?? "");
     const strength = String(formData.get("strength") ?? "");
-    // The heading the form's compass words were for; empty on a channel's form.
-    const heading = String(formData.get("heading") ?? "").trim();
+    // The heading the form's compass words were for; empty when it said "Incoming" and "Outgoing".
+    const heading = formData.get("heading");
     const report = await addReport({
       siteId,
       time,
-      ...(heading ? { heading: Number(heading) } : {}),
+      ...(typeof heading === "string" ? { heading: heading.trim() ? Number(heading) : null } : {}),
       direction: direction as Direction,
       strength: strength as Strength,
     });
@@ -529,8 +531,7 @@ function headingShown(heading: unknown): number | null {
  */
 function directionAlong(sent: Direction, shown: unknown, now: number | null): Direction {
   if (now == null || typeof shown !== "number" || !Number.isFinite(shown)) return sent;
-  const turned = Math.abs((((shown - now) % 360) + 540) % 360 - 180);
-  if (turned <= 90) return sent;
+  if (!turnedRound(shown, now)) return sent;
   return sent === "incoming" ? "outgoing" : "incoming";
 }
 

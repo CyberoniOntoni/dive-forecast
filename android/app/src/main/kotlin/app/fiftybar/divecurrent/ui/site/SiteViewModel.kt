@@ -73,6 +73,8 @@ data class ReportFormState(
   val quickHours: Int? = 0,
   /** The hour [quickHours] was when the diver first touched the form or sent it; null on an untouched form, which keeps to now. */
   val settled: SettledHour? = null,
+  /** Sent, without an answer that it was saved: the form waits for another try. */
+  val tried: Boolean = false,
   val otherWall: String? = null,
   val direction: String? = null,
   val strength: Strength? = null,
@@ -232,16 +234,18 @@ class SiteViewModel(
 
   /** One tap: the current ran as the forecast said for [time], the hour the button named. */
   fun sendAsForecast(time: String) {
-    val hour = ReportTime.forecastAt(_state.value.forecast?.hours.orEmpty(), time) ?: return
-    send(hour.direction, Strength.of(hour.strength) ?: return, time)
+    // A settled hour can have moved since the button was drawn, with a clock just put right: its own forecast then.
+    val at = if (_state.value.report.settled != null) reportTime() ?: return else time
+    val hour = ReportTime.forecastAt(_state.value.forecast?.hours.orEmpty(), at) ?: return
+    send(hour.direction, Strength.of(hour.strength) ?: return, at)
   }
 
   private fun send(direction: String, strength: Strength, at: String? = null) {
     val form = _state.value.report.let { if (at != null && it.quickHours != null && it.settled == null) it.copy(settled = SettledHour(at)) else settled(it) }
     val time = reportTime(form) ?: return
-    val heading = _state.value.forecast?.reportWays?.headingDeg
+    val heading = _state.value.forecast?.reportWays?.sentHeading
     if (form.sending) return
-    _state.update { it.copy(report = form.copy(direction = direction, strength = strength, sending = true, error = null, savedLine = null)) }
+    _state.update { it.copy(report = form.copy(direction = direction, strength = strength, sending = true, tried = true, error = null, savedLine = null)) }
     viewModelScope.launch {
       try {
         val saved = account.fileReport(siteId, ReportRequest(time, direction, strength.wire, heading))
@@ -256,6 +260,9 @@ class SiteViewModel(
       }
     }
   }
+
+  /** The sheet was closed: a form never sent goes back to following the clock, for the next dive. One sent keeps its hour. */
+  fun reportClosed() = _state.update { if (it.report.tried) it else it.copy(report = it.report.copy(settled = null)) }
 
   /** The diver closed the thanks: the next report starts on a fresh form. */
   fun reportDone() = _state.update { it.copy(report = it.report.copy(savedLine = null, savedPoints = null, error = null)) }

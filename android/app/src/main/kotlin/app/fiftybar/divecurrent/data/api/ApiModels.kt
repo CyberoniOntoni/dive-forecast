@@ -1,6 +1,9 @@
 package app.fiftybar.divecurrent.data.api
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * The /api/v1 bodies (API.md in the web repo, shaped by lib/api-v1.ts). The JSON parser ignores unknown fields, so a
@@ -148,7 +151,11 @@ data class ApiReportWays(
   val outgoing: String,
   /** The heading "incoming" runs toward, on a wall or lagoon site; sent back with the report. Null at a channel. */
   val headingDeg: Double? = null,
-)
+) {
+  /** What a report says of it: the heading, null when the form said "Incoming" and "Outgoing", nothing when unknown (an older server or copy). */
+  val sentHeading: JsonElement?
+    get() = headingDeg?.let { JsonPrimitive(it) } ?: if (incoming == "Incoming") JsonNull else null
+}
 
 @Serializable
 data class ApiNowcast(
@@ -318,9 +325,9 @@ data class ApiAward(val points: Int, val reasons: List<String> = emptyList(), va
 
 /**
  * A report as the app files it: Maldives wall time, incoming | outgoing, and a Strength wire value. [heading] is the one
- * the form's words were for (ApiReportWays.headingDeg): the server's may have turned round since.
+ * the form's words were for (ApiReportWays.sentHeading): the server's may have turned round since.
  */
-@Serializable data class ReportRequest(val time: String, val direction: String, val strength: String, val heading: Double? = null)
+@Serializable data class ReportRequest(val time: String, val direction: String, val strength: String, val heading: JsonElement? = null)
 
 /** A write that answers with nothing more than its version. */
 @Serializable data class ApiOk(val apiVersion: Int)
