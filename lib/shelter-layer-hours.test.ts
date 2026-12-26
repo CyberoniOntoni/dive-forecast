@@ -33,8 +33,10 @@ function mount() {
   };
   const asked: (string | undefined)[] = [];
   let up = true;
+  let slowMs = 0;
   const load = async (_view: unknown, time?: string): Promise<ShelterFieldView> => {
     asked.push(time);
+    if (slowMs) await new Promise((resolve) => setTimeout(resolve, slowMs));
     if (!up) throw new Error("no signal");
     return { time: time!, hours: Array.from({ length: 24 }, (_, hour) => hourAt(hour)), atolls: [], stale: false };
   };
@@ -48,6 +50,7 @@ function mount() {
     tap: async (text: string) => (button(text).onclick!(), wait()),
     quick: (text: string) => button(text).onclick!(),
     wait,
+    slow: (ms: number) => (slowMs = ms),
     signal: (on: boolean) => (up = on),
     zoomTo: async (next: number) => ((zoom = next), heard.get("moveend resize")!(), wait()),
     nowOff: () => button("Now").disabled,
@@ -78,6 +81,19 @@ describe("the sheltered-water layer's hour", () => {
     await layer.tap("Now");
     expect(layer.shown()).toContain("15:00");
     expect(layer.nowOff()).toBe(true);
+  });
+
+  it("counts quick steps whose earlier hour answers in between", async () => {
+    const layer = mount();
+    await layer.setHour(null, hourAt(10));
+    layer.slow(300);
+    layer.quick("›");
+    await vi.advanceTimersByTimeAsync(380);
+    layer.quick("›");
+    await vi.advanceTimersByTimeAsync(60);
+    layer.quick("›");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(layer.shown()).toContain("13:00");
   });
 
   it("steps from the hour it shows after one that did not load, and offers now", async () => {

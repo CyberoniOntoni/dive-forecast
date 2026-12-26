@@ -403,6 +403,8 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
     const target = from < 0 ? undefined : hours[from + by];
     if (!target) return;
     at = stepTo(at, target);
+    // An hour still on the way is passed: its answer would take the next step back to it.
+    request += 1;
     loading = true;
     soon();
   };
