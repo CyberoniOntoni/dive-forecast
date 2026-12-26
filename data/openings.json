@@ -2,7 +2,7 @@
   "source": "Allen Coral Atlas reef crest, walked around each atoll by bearing from the rim centre",
   "minM": 100,
   "maxM": 3000,
-  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped, as is a crest-walk mouth holding a handTraced cut marked replacesMouth (the rest of that mouth is reef). trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), or with no way through the reef tops and islands from the sea to the lagoon (a break in the mapped crest over unbroken reef flat), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas, or an open channel the crest walk read as a reef-flat sill (that sill then goes under sillsReplaced, marked cutThrough, and the sea state still reads it); rimLat and rimLon are where it meets the outline (also on a walked gap lying so far inside the outline that its width does not reach it, with rimWidthM where the clear water on the outline is narrower than the gap); line is the middle of a cut the Atlas draws reef over, from the sea to the lagoon, for the boat route.",
+  "note": "Planform mouths between reef-crest shoulders. The outline only assigns crest to an atoll. reefFlatBridges marks a shallow sill and does not remove the mouth. The lagoon model does not read this file. A mouth has no depth and is not a channel section. fromTiles marks a mouth walked on the map's simplified reef-zone tiles instead of the GeoPackage (about 11 m simplification); rerun those outlines from the GeoPackage when it is available. fromOutline marks a gap walked along the outline (npm run outline-gaps), which a second reef behind it hid from the crest walk; its width is between the reef nearest the outline on either side, up to 5 km (the crest walk's maxM is 3 km). sillsReplaced holds crest-walk mouths that reef flat bridges, under half as wide as a walked gap beside them, and mouths cut beside an island (trimmedFrom) lying within a walked gap at least as wide, which that gap replaces. Where a crest-walk mouth and a walked gap overlap by over 0.3 km they are one opening: the narrower stands, and a crest-walk mouth it replaces is kept aside under overlapped, as is a crest-walk mouth holding a handTraced cut marked replacesMouth (the rest of that mouth is reef). trimmedFrom marks a crest-walk mouth cut to the open water beside an island on it (the crest walk sees no islands), with the mouth as found and its sites; onIslands holds the mouths with under minM open beside the islands, or what is open mostly reef top, dropped. offRim holds crest-walk mouths whose nearer end is over 1.5 km inside the outline, between lagoon reefs, dropped. onReefTop holds crest-walk mouths, neither a sill nor holding a catalog channel site, whose line lies mostly on a reef top (reef with no crest mapped), or with no way through the reef tops and islands from the sea to the lagoon (a break in the mapped crest over unbroken reef flat), dropped. handTraced marks a cut measured by hand on imagery (data/sources/hand-traced-gaps.json) that both walks miss: narrower than the outline walk sees, a sliver in the Atlas, or an open channel the crest walk read as a reef-flat sill (that sill then goes under sillsReplaced, marked cutThrough, and the sea state still reads it); rimLat and rimLon are where it meets the outline (also on a walked gap lying so far inside the outline that its width does not reach it, with rimWidthM, how wide the clear water on the outline is, never more than the gap); line is the middle of a cut the Atlas draws reef over, from the sea to the lagoon, for the boat route.",
   "openings": [
     {
       "atollIds": [
@@ -46,7 +46,8 @@
       "reefFlatBridges": false,
       "sites": [],
       "rimLat": -0.6723,
-      "rimLon": 73.20292
+      "rimLon": 73.20292,
+      "rimWidthM": 945
     },
     {
       "atollIds": [
@@ -456,7 +457,8 @@
         "alongM": 1445
       },
       "rimLat": 5.09358,
-      "rimLon": 73.07186
+      "rimLon": 73.07186,
+      "rimWidthM": 597
     },
     {
       "atollIds": [
@@ -550,7 +552,8 @@
       "reefFlatBridges": false,
       "sites": [],
       "rimLat": 4.55075,
-      "rimLon": 73.62557
+      "rimLon": 73.62557,
+      "rimWidthM": 1043
     },
     {
       "atollIds": [
@@ -1526,7 +1529,8 @@
         "muli-kandu-hakura-express"
       ],
       "rimLat": 2.93099,
-      "rimLon": 73.59162
+      "rimLon": 73.59162,
+      "rimWidthM": 1192
     },
     {
       "atollIds": [
@@ -2590,7 +2594,8 @@
       "sites": [],
       "fromTiles": true,
       "rimLat": 1.80921,
-      "rimLon": 73.43199
+      "rimLon": 73.43199,
+      "rimWidthM": 2229
     },
     {
       "atollIds": [
@@ -2925,7 +2930,8 @@
         "alongM": 864
       },
       "rimLat": 2.28254,
-      "rimLon": 72.92286
+      "rimLon": 72.92286,
+      "rimWidthM": 1677
     },
     {
       "atollIds": [
@@ -3637,7 +3643,8 @@
       "sites": [],
       "fromTiles": true,
       "rimLat": 3.72355,
-      "rimLon": 72.98012
+      "rimLon": 72.98012,
+      "rimWidthM": 847
     },
     {
       "atollIds": [

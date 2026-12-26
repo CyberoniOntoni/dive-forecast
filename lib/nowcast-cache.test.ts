@@ -236,9 +236,10 @@ describe("mapNowcasts", () => {
   it("remakes every site for a new hour or a deploy with new data files", async () => {
     epoch = Date.now() - 60 * 60 * 1000;
     await mapNowcasts(sites, [], WALL);
-    await mapNowcasts(sites, [], "2026-10-30T17:00");
+    // 17:00's list was saved with 16:00's; 18:00's was not.
+    await mapNowcasts(sites, [], "2026-10-30T18:00");
     data = "d2";
-    await mapNowcasts(sites, [], "2026-10-30T17:00");
+    await mapNowcasts(sites, [], "2026-10-30T18:00");
     await Promise.all(background);
     expect(made).toEqual([["a", "b"], ["a", "b"], ["a", "b"]]);
   });
@@ -268,8 +269,9 @@ describe("mapNowcasts", () => {
       // A rebuild in this data centre saves the list in R2 and here.
       await buildMapNowcasts(sites, [], WALL);
       await Promise.all(background);
-      // This hour's list and the next one's.
-      expect([...entries.keys()].filter((url) => url.includes("/nowcast/"))).toHaveLength(2);
+      // This hour's list only: the next one's, saved in R2 too, may be made again before its hour.
+      expect([...entries.keys()].filter((url) => url.includes("/nowcast/"))).toHaveLength(1);
+      expect([...objects.keys()].filter((key) => key.startsWith("nowcast/"))).toHaveLength(2);
       r2Reads.length = 0;
       await mapNowcasts(sites, [], WALL);
       expect(r2Reads).toEqual([]);
@@ -356,7 +358,8 @@ describe("mapNowcasts", () => {
     vi.setSystemTime(at("2026-10-30T11:30:00"));
     await mapNowcasts(sites, [], "2026-10-30T16:30");
     expect(background).toHaveLength(0);
-    // From 16:31 the map shows 17:00: the list saved at 16:10 shows 16:00, so even the first answer is made for 17:00.
+    // From 16:31 the map shows 17:00: with no list saved for it, even the first answer is made for 17:00.
+    objects.delete(`nowcast/2026-10-30T17-m${TAG}.json`);
     vi.setSystemTime(at("2026-10-30T11:31:00"));
     const first = await mapNowcasts(sites, [], "2026-10-30T16:31");
     expect(first.map((item) => item.hour?.time)).toEqual(["2026-10-30T17:00", "2026-10-30T17:00"]);
@@ -411,6 +414,14 @@ describe("mapNowcasts", () => {
     // 16:00's own warm-up did not run: the list for it is 70 minutes old when its hour starts.
     vi.setSystemTime(at("2026-11-01T11:00:00"));
     await mapNowcasts(sites, [], "2026-11-01T16:00");
+    expect(background).toHaveLength(1);
+  });
+
+  it("does not hold up the check of a list a visitor's build made at :48, which the warm-up at :50 made again", async () => {
+    vi.useFakeTimers({ now: at("2026-11-03T10:48:00") });
+    await mapNowcasts(sites, [], "2026-11-03T15:48");
+    vi.setSystemTime(at("2026-11-03T11:00:00"));
+    await mapNowcasts(sites, [], "2026-11-03T16:00");
     expect(background).toHaveLength(1);
   });
 

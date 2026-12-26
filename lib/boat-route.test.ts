@@ -389,7 +389,10 @@ describe("planRoute", () => {
     const cut = { ...inner, rim: { lat: 4.05, lon: 73.5 } };
     const route = planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [cut] });
     expect(route.routed).toBe(true);
-    expect(route.gaps).toEqual([cut]);
+    // The gap is given where the route crosses the outline, not at its middle inside, for the map to mark it there.
+    expect(route.gaps).toEqual([{ ...cut, lat: 4.05, lon: 73.5 }]);
+    const narrower = { ...inner, rim: { lat: 4.05, lon: 73.5, widthM: 150 } };
+    expect(planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [narrower] }).gaps).toMatchObject([{ lat: 4.05, lon: 73.5, widthM: 150 }]);
   });
 });
 

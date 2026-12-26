@@ -33,8 +33,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const MALDIVES_OFFSET_MS = 5 * HOUR_MS;
 /** How long a data centre keeps its copy of an hour's list: the hour, and a little over for clock skew. */
 const EDGE_SECONDS = 65 * 60;
-/** The same for the list saved an hour ahead: until the next warm-up makes it again. */
-const NEXT_EDGE_SECONDS = 2 * 60 * 60;
+/** A list built this long before its hour is the warm-up's (at :50), made for it from series just refreshed. */
+const WARM_AHEAD_MS = 10 * 60 * 1000;
 /** A data centre's copy that is not current is checked against R2 at most this often per isolate. */
 const CHECK_EVERY_MS = 60 * 1000;
 
@@ -244,8 +244,8 @@ async function saveNextHour(
   }
   const rows = inputs.flatMap(({ site }) => byId.get(site.id) ?? []);
   const text = JSON.stringify({ ...list, entries: rows.map(({ entry }) => entry), nowcasts: rows.map(({ nowcast }) => nowcast) } satisfies SavedNowcasts);
+  // Only in R2: a data centre's copy made now could hide a newer list another one saves before the hour turns.
   await save(env, key, text);
-  edgeWrite(key, text, NEXT_EDGE_SECONDS);
 }
 
 /**
@@ -311,10 +311,10 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
   const data = dataKey();
   const epoch = seriesEpoch(now);
   const hour = nowcastHourWall(maldivesWall);
-  // The warm-up builds an hour's list at :50 of the hour before: a timer counts from the hour's start. A list built
-  // earlier than that hour (the warm-up before saved it as the hour after) has a newer one in R2, so it is not held up.
+  // The warm-up builds an hour's list at :50 of the hour before: its timer counts from the hour's start. A list built
+  // earlier has a newer one in R2 since that warm-up, so its timer counts from when it was built.
   const start = hourStartMs(maldivesWall);
-  const recent = ({ builtAt }: SavedEntry) => now - (builtAt < start && start - builtAt <= HOUR_MS ? start : builtAt) <= RETRY_MS;
+  const recent = ({ builtAt }: SavedEntry) => now - (builtAt < start && start - builtAt <= WARM_AHEAD_MS ? start : builtAt) <= RETRY_MS;
   // Current while its inputs and the hour it shows are the same: until the next run or day when it read every point and the newest series;
   // otherwise for RETRY_MS, so what was missing or old joins once it is there.
   const isCurrent = (nowcast: SiteNowcast, entry: SavedEntry, input: NowcastInput) => {

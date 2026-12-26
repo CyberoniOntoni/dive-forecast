@@ -117,7 +117,7 @@ export type ReefOpening = {
    */
   rimLat?: number;
   rimLon?: number;
-  /** How wide the clear water is there, when that is narrower than the gap (a walked gap only). */
+  /** How wide the clear water is there, never more than the gap: on every walked gap met at the outline, never on a hand-traced cut. */
   rimWidthM?: number;
   /**
    * A hand-traced channel's own axis toward the lagoon, degrees, where the outline crosses its mouth at another angle

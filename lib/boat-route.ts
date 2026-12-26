@@ -1061,12 +1061,17 @@ function footOnLine(line: NonNullable<RouteGap["line"]>, [lat, lon]: [number, nu
   return best;
 }
 
-/** The gaps whose opened outline cells the path steps through, in order. */
+/** The gaps whose opened outline cells the path steps through, in order, each where the path crosses the outline. */
 function gapsOnPath(grid: Grid, path: readonly number[], gaps: readonly RouteGap[]): RouteGap[] {
   const used: RouteGap[] = [];
+  let last: RouteGap | undefined;
   for (const cell of path) {
     const gap = gaps[grid.gapOf[cell] - 1];
-    if (gap && used[used.length - 1] !== gap) used.push(gap);
+    if (!gap || gap === last) continue;
+    last = gap;
+    const [lat, lon] = cellLatLon(grid, cell);
+    const atRim = gap.rim && distanceKm({ lat, lon }, gap.rim) < distanceKm({ lat, lon }, gap);
+    used.push(gap.rim && atRim ? { ...gap, lat: gap.rim.lat, lon: gap.rim.lon, widthM: gap.rim.widthM ?? gap.widthM } : gap);
   }
   return used;
 }
