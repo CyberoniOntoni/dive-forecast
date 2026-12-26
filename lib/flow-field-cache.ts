@@ -3,6 +3,7 @@ import { inFlightPerRequest, runInBackground, workerEnv, type WorkerEnv } from "
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { flowField } from "./flow-field";
 import { FlowLimited, type FlowFieldView } from "./flow-wire";
+import { underLimit } from "./visitor-limit";
 import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
 import { dataKey, learnNewestRun, seriesAsOf, seriesEpoch } from "./map-inputs";
 import { newSeriesReads, type FetchOptions } from "./marine";
@@ -127,15 +128,7 @@ export async function mapFlowField(hour: string, visitor?: () => Promise<string 
  * warm-up. A limiter that is missing or fails lets the build through.
  */
 async function mayBuild(env: WorkerEnv, visitor: Promise<string | null> | undefined, kind: "new" | "remake"): Promise<boolean> {
-  const from = await visitor;
-  if (!env.FLOW_BUILDS || !from) return true;
-  const key = `${kind} ${from}`;
-  try {
-    return (await env.FLOW_BUILDS.limit({ key })).success;
-  } catch (error) {
-    console.warn("The flow limiter failed", error);
-    return true;
-  }
+  return underLimit(env.FLOW_BUILDS, await visitor, kind);
 }
 
 function rebuild(hour: string, options?: FetchOptions): Promise<FlowFieldView> {

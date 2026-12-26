@@ -190,5 +190,6 @@ again; past that the old one is served as it is. Hours that are current are not 
 
 ## Moving reports back
 
-Run `npm run d1:export` (wrangler signed in) and put the `data/store.json` it writes on the Docker host. D1 also keeps
+Run `npm run d1:export` (wrangler signed in) and put the `data/store.json` it writes on the Docker host. The file is not
+tracked by git since Dec 2026: on a host that pulled it before, copy it aside, pull, then put it back. D1 also keeps
 30 days of point-in-time restore (Time Travel: `npx wrangler d1 time-travel restore dive-forecast --timestamp=…`).

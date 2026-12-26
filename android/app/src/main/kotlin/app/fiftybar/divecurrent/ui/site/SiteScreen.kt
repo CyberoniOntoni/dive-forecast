@@ -108,6 +108,7 @@ import app.fiftybar.divecurrent.BuildConfig
 import app.fiftybar.divecurrent.data.api.ApiForecast
 import app.fiftybar.divecurrent.data.api.ApiHour
 import app.fiftybar.divecurrent.data.api.ApiSite
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.ageLabel
 import app.fiftybar.divecurrent.domain.glance
@@ -286,6 +287,7 @@ fun SiteScreen(
         reportOpen = false
         // A thanks already read leaves the form fresh for the next dive.
         if (state.report.savedLine != null) viewModel.reportDone()
+        viewModel.reportClosed()
       }
       ReportSheet(
         state = state,
@@ -494,7 +496,7 @@ private fun StatusLine(state: SiteUiState) {
   val colors = CurrentTheme.colors
   val parts =
     buildList {
-      state.forecast?.fetchedAt?.let { add("Ocean data from ${ageLabel(it)}") }
+      state.forecast?.fetchedAt?.let { add("Ocean data from ${ageLabel(it, AppClock.now())}") }
       if (state.forecast?.stale == true) add("server could not refresh it")
       if (state.fromCache) state.savedAt?.let { add("offline copy saved ${ageLabel(it)}") }
     }

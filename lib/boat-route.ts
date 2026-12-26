@@ -1,5 +1,5 @@
 import { distanceKm, polylineKm, type LatLon } from "./geometry";
-import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, ringBox, type RimRing, type RingBox } from "./rim";
+import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
 
 /**
  * Plans a boat route that keeps off the shapes it is given (lib/boat-route-data.ts loads them from data/): islands and
@@ -152,7 +152,9 @@ function canStep(grid: Grid, from: number, to: number): boolean {
 
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   let best: PathFound | null = null;
-  for (const { padKm } of ATTEMPTS) {
+  // An inland end has no way out by boat: said at once, not after searching all the water there is for it.
+  const attempts = isInland(from, from, to, shapes) || isInland(to, from, to, shapes) ? [] : ATTEMPTS;
+  for (const { padKm } of attempts) {
     // Only the path is kept, so one search's grid can be freed before the next, wider one is built (a worker has 128 MB).
     const found = searchWater(from, to, shapes, padKm, !best && padKm === ATTEMPTS[ATTEMPTS.length - 1].padKm);
     if (!found) continue;
@@ -164,6 +166,19 @@ export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRo
   if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef };
   return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm, crossesReef: false };
 }
+
+/**
+ * True for an end on an island with no water in the reach of an end ashore (wayToWater), so that no search finds it a way
+ * out. False near a traced cut, whose line opens water through land.
+ */
+function isInland(end: LatLon, from: LatLon, to: LatLon, shapes: RouteShapes): boolean {
+  const reachKm = Math.max(ASHORE_REACH_M / 1000, ...ATTEMPTS.map(({ padKm }) => gridSize(from, to, padKm).cellKm));
+  const island = (shapes.islands ?? []).find((ring) => pointInRing(end.lat, end.lon, ring));
+  if (!island || rimEdgeKm(end, island) <= reachKm) return false;
+  return !shapes.gaps.some(({ line }) => line && distanceKm(end, atLatLon(footOnLine(line, [end.lat, end.lon]).point)) <= 2 * reachKm);
+}
+
+const atLatLon = ([lat, lon]: readonly [number, number]): LatLon => ({ lat, lon });
 
 /** The length of the shortest line from one end to the other that leaves the water within padKm of the box round them. */
 function shortestOutsideKm(from: LatLon, to: LatLon, padKm: number): number {
@@ -257,7 +272,8 @@ function boxOf(ring: RimRing): RingBox {
   return box;
 }
 
-function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): Grid {
+/** The grid over the box round both ends and padKm more: its edges, and its cells, larger where they would be too many. */
+function gridSize(from: LatLon, to: LatLon, padKm: number) {
   const midLat = (from.lat + to.lat) / 2;
   const kmPerDegLon = KM_PER_DEG_LON * Math.cos((midLat * Math.PI) / 180);
   const south = Math.min(from.lat, to.lat) - padKm / KM_PER_DEG_LAT;
@@ -267,8 +283,11 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
   const spanX = (east - west) * kmPerDegLon;
   const spanY = (north - south) * KM_PER_DEG_LAT;
   const cellKm = Math.max(CELL_M / 1000, Math.sqrt((spanX * spanY) / MAX_CELLS));
-  const width = Math.ceil(spanX / cellKm);
-  const height = Math.ceil(spanY / cellKm);
+  return { south, north, west, east, kmPerDegLon, cellKm, width: Math.ceil(spanX / cellKm), height: Math.ceil(spanY / cellKm) };
+}
+
+function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number): Grid {
+  const { south, north, west, east, kmPerDegLon, cellKm, width, height } = gridSize(from, to, padKm);
   const grid: Grid = {
     south,
     west,

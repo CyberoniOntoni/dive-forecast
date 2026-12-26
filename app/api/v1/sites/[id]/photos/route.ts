@@ -1,5 +1,5 @@
 import { addSitePhoto, getSite } from "@/lib/actions";
-import { adderNicknames, apiError, apiHandler, apiJpegBody, apiNeedsToken, apiSiteSaved, atollNameOf, photoForm, wikiOf } from "@/lib/api-v1";
+import { adderNicknames, apiError, apiHandler, apiJpegBody, apiNeedsToken, apiSiteSaved, atollNameOf, PHOTO_KEY_HEADER, photoForm, wikiOf } from "@/lib/api-v1";
 import { ready } from "@/lib/ready";
 import { SIGN_IN_FIRST } from "@/lib/sign-in";
 import { MAX_PHOTO_BYTES } from "@/lib/site-photos-limits";
@@ -20,7 +20,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!site || site.hidden) return apiError(404, "not_found", "Unknown site.");
     const bytes = await apiJpegBody(request, MAX_PHOTO_BYTES);
     if (bytes instanceof Response) return bytes;
-    const result = await addSitePhoto(site.id, photoForm(bytes));
+    const result = await addSitePhoto(site.id, photoForm(bytes, request.headers.get(PHOTO_KEY_HEADER)));
     if (!result.ok) {
       if (result.error === SIGN_IN_FIRST) return apiError(401, "unauthorized", "Sign in again.");
       // A catalog site, or another diver's: not theirs to add to. Anything else (not a JPEG, full) is 400.

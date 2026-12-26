@@ -12,12 +12,15 @@ import app.fiftybar.divecurrent.data.api.ApiPlanDay
 import app.fiftybar.divecurrent.data.api.ApiPlanLeg
 import app.fiftybar.divecurrent.data.api.ApiPlanLegs
 import app.fiftybar.divecurrent.data.api.ApiPlanSummary
+import app.fiftybar.divecurrent.domain.MaldivesTime
+import app.fiftybar.divecurrent.domain.ageLabel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 data class PlanUiState(
   val plan: ApiPlan? = null,
@@ -34,6 +37,10 @@ data class PlanUiState(
   val totals: Map<Int, String> = emptyMap(),
   /** Days whose legs could not be loaded and have no copy. */
   val legsFailed: Set<Int> = emptySet(),
+  /** The Maldives date now, "YYYY-MM-DD", by which a day is today's or done: the plan may be a copy from days ago. */
+  val today: String = MaldivesTime.nowWall().take(10),
+  /** How long ago the phone received the plan, in words. */
+  val age: String? = null,
 )
 
 /** A plan as its web page shows it, kept on the phone for the boat, with each day's legs fetched after it. */
@@ -47,6 +54,8 @@ class PlanViewModel(
 
   // Before init, which starts the first load: an initializer after it would forget that load.
   private var load: Job? = null
+  /** When the plan was last asked for, Unix ms. */
+  private var askedAt = 0L
 
   init {
     viewModelScope.launch {
@@ -63,7 +72,18 @@ class PlanViewModel(
     shownBefore = true
   }
 
+  /**
+   * The plan is on screen, at once and each minute: today and the plan's age move on, and it is read again once it has
+   * been open (or left behind) for an hour, as the site page is.
+   */
+  fun keepCurrent(nowMs: Long = System.currentTimeMillis()) {
+    _state.update { it.copy(today = MaldivesTime.nowWall().take(10), age = it.savedAt?.let { at -> ageLabel(at, nowMs) }) }
+    if (askedAt == 0L || load?.isActive == true || _state.value.notFound) return
+    if (abs(nowMs - askedAt) >= REFRESH_AFTER_MS) refresh()
+  }
+
   fun refresh() {
+    askedAt = System.currentTimeMillis()
     // One at a time: an older read must not put its legs under a newer plan.
     load?.cancel()
     load = viewModelScope.launch {
@@ -103,6 +123,8 @@ class PlanViewModel(
   }
 
   companion object {
+    private const val REFRESH_AFTER_MS = 3_600_000L
+
     /**
      * The days (by index) of [next] whose legs from [before] still hold: the same dives at the same times and boat
      * speed. An edited day's old legs go at once; a day left with one dive gets no new ones to replace them.
@@ -133,6 +155,9 @@ class PlanViewModel(
       totals = current.totals.filterKeys { it in same },
       legsFailed = current.legsFailed.filter { it in same }.toSet(),
       savedAt = loaded.savedAt,
+      age = ageLabel(loaded.savedAt),
+      // The answer may have put the clock right.
+      today = MaldivesTime.nowWall().take(10),
       fromCache = loaded.fromCache,
       loading = false,
       error = loaded.offlineError?.message,

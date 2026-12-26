@@ -67,6 +67,7 @@ class NavigateViewModel(
   val state: StateFlow<NavState> = _state.asStateFlow()
   private var busy = false
   private var lastAskMs: Long? = null
+  private var asked = false
 
   /**
    * [takenAt] is when the phone took the fix, on the same clock (Location.elapsedRealtimeNanos): a last-known fix
@@ -97,7 +98,9 @@ class NavigateViewModel(
     if (!NavReadouts.shouldReroute(fix.point, _state.value.route, lastAskMs, busy, nowMs)) return
     busy = true
     lastAskMs = nowMs
-    val first = _state.value.route == null
+    val first = !asked
+    asked = true
+    val hadRoute = _state.value.route != null
     viewModelScope.launch {
       try {
         val route = repository.boatRoute(fix.lat, fix.lon, destinationId)
@@ -106,8 +109,9 @@ class NavigateViewModel(
         _state.update { it.copy(routeFailed = true, routeError = e.message) }
       } finally {
         busy = false
-        // The first answer, route or not, frames the boat and where it is heading.
-        if (first) frame()
+        // The first answer, route or not, frames the boat and where it is heading, and so does the first route. Not each
+        // failed try in between: the map is the skipper's to zoom.
+        if (first || (!hadRoute && _state.value.route != null)) frame()
       }
     }
   }

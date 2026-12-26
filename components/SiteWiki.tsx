@@ -30,6 +30,12 @@ const link = "font-medium text-foam underline decoration-incoming underline-offs
  */
 export function SiteWiki({ initial, siteName }: { initial: Wiki; siteName: string }) {
   const [wiki, setWiki] = useState(initial);
+  // The page was read again (a diver was blocked here): their notes go from the card too.
+  const [read, setRead] = useState(initial);
+  if (read !== initial) {
+    setRead(initial);
+    setWiki(initial);
+  }
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Record<WikiField, string>>(wiki.texts);
   const [based, setBased] = useState<Record<WikiField, string>>(wiki.texts);

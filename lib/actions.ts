@@ -3,7 +3,7 @@
 import { atollForPin } from "./bearing";
 import type { BoatTrip } from "./boat-route-data";
 import { boatRoute } from "./boat-route-data";
-import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_OUTSIDE } from "./boat-route-limits";
+import { ROUTE_BAD_DESTINATION, ROUTE_BAD_POSITION, ROUTE_LIMITED, ROUTE_OUTSIDE } from "./boat-route-limits";
 import { readPointDestination } from "./point-destination";
 import { FORECAST_NOTICE, parseWall, toMaldivesWall } from "./forecast";
 import { flowKey } from "./channels";
@@ -24,7 +24,8 @@ import { currentWallTime, timeZoneForSite, zoneLabel, type SiteTimeZone } from "
 import { blockedIds, requireTermsAccepted } from "./moderation";
 import { ready, readyWith } from "./ready";
 import { readLagoonReefs, readReefBanks, readRimReefs } from "./rim-reefs";
-import { runInBackground } from "./cloudflare";
+import { runInBackground, workerEnv } from "./cloudflare";
+import { underLimit } from "./visitor-limit";
 import { currentSession, requestIpGroup, requireSession } from "./auth";
 import { requireReviewText, requireSiteDetails, type SiteDetailsInput } from "./site-details";
 import {
@@ -39,6 +40,7 @@ import {
   savePhotoBytes,
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
+import { turnedRound } from "./nowcast-glance";
 import { reportAwards } from "./points";
 import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
@@ -336,7 +338,7 @@ export async function addReviewPhoto(siteId: string, formData: FormData): Promis
     requireTermsAccepted(readStore(), session.userId);
     requireSiteId(siteId);
     if (!findSite(siteId)) return { ok: false, error: "Unknown site." };
-    const id = await newPhotoId(siteId, session.userId, formData.get("key"));
+    const id = await newPhotoId(siteId, session.userId, formData.get("key"), "review");
     const sent = sentReviewPhotos(siteId, session.userId)?.find((photo) => photo.id === id);
     if (sent) return { ok: true, photo: sent, url: photoUrl(siteId, id) };
     const file = formData.get("photo");
@@ -412,7 +414,21 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  requireNotDuplicate(readStore(), site.id, session.userId, time, body.direction as Direction, body.strength as Strength);
+  // Without a forecast to work the heading out from, the one the form showed is what its words were for. A form that
+  // says it showed none (null: "Incoming" and "Outgoing", the forecast was down) meant in and out, not today's heading.
+  const along = body.heading === null ? null : ((await reportAlongHeading(site)) ?? headingShown(body.heading));
+  const direction = directionAlong(body.direction as Direction, body.heading, along);
+  const same: SentReport = {
+    siteId: site.id,
+    userId: session.userId,
+    time,
+    direction,
+    strength: body.strength as Strength,
+    along,
+    // Sent without the heading it was for (an app version that knows none): its words may be the first send's, not today's.
+    wordsOnly: headingShown(body.heading) == null,
+  };
+  requireNotDuplicate(readStore(), same);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
   const deadline = pastWindowDeadline();
   const { tide, past } = await reportTideAnyAge(site, time, deadline);
@@ -424,7 +440,7 @@ export async function addReport(input: unknown): Promise<Report> {
     id: crypto.randomUUID(),
     siteId: body.siteId as string,
     time,
-    direction: body.direction as Direction,
+    direction,
     strength: body.strength as Strength,
     slopeM: tide ? tide.slopeWindowM[REPORT_HOUR_INDEX] : null,
     filedAt: filedAt.toISOString(),
@@ -436,12 +452,11 @@ export async function addReport(input: unknown): Promise<Report> {
     if (tide.throughflowM != null) report.throughflowM = tide.throughflowM;
     if (tide.headWindowM != null) report.headWindowM = tide.headWindowM;
   }
-  const along = await reportAlongHeading(site);
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;
   return mutateStore((store) => {
     // Again: a retry can come in while the first send is still reading the tide above.
-    requireNotDuplicate(store, site.id, session.userId, time, report.direction, report.strength);
+    requireNotDuplicate(store, same);
     requireNotReportedAtFlowMate(store.reports, session.userId, site, time);
     store.reports.push(report);
     return report;
@@ -454,9 +469,12 @@ export async function addReportAction(siteId: string, formData: FormData): Promi
     const time = String(formData.get("time") ?? "").trim();
     const direction = String(formData.get("direction") ?? "");
     const strength = String(formData.get("strength") ?? "");
+    // The heading the form's compass words were for; empty when it said "Incoming" and "Outgoing".
+    const heading = formData.get("heading");
     const report = await addReport({
       siteId,
       time,
+      ...(typeof heading === "string" ? { heading: heading.trim() ? Number(heading) : null } : {}),
       direction: direction as Direction,
       strength: strength as Strength,
     });
@@ -500,6 +518,21 @@ async function reportAlongHeading(site: Site): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+function headingShown(heading: unknown): number | null {
+  return typeof heading === "number" && Number.isFinite(heading) ? ((heading % 360) + 360) % 360 : null;
+}
+
+/**
+ * The direction as the site's heading has it now. The form shows compass words ("Running N") for `shown`, the heading it
+ * had when the page loaded; a lagoon's main axis can have turned right round since, and "incoming" with it. Without a
+ * heading (a channel's in and out, or an app that sends none) the direction stands as sent.
+ */
+function directionAlong(sent: Direction, shown: unknown, now: number | null): Direction {
+  if (now == null || typeof shown !== "number" || !Number.isFinite(shown)) return sent;
+  if (!turnedRound(shown, now)) return sent;
+  return sent === "incoming" ? "outgoing" : "incoming";
 }
 
 async function reportTide(site: Site, time: string, options: FetchOptions = {}): Promise<ReportTide | null> {
@@ -685,9 +718,10 @@ function requireReportInput(input: unknown): {
   time: unknown;
   direction: unknown;
   strength: unknown;
+  heading?: unknown;
 } {
   if (input === null || typeof input !== "object") throw new Error("Report is required");
-  return input as { siteId: unknown; time: unknown; direction: unknown; strength: unknown };
+  return input as ReturnType<typeof requireReportInput>;
 }
 
 /** Control characters, and the bidi embeddings and overrides that make a name read backwards or hide a part of it. */
@@ -754,27 +788,24 @@ function requireNotAhead(time: string, zone: SiteTimeZone, nowMs: number): void 
 
 const ALREADY_SAVED = "This report is already saved.";
 
+type SentReport = Pick<Report, "siteId" | "time" | "direction" | "strength"> & { userId: string; along: number | null; wordsOnly: boolean };
+
 /**
  * The same diver sending the same report again: a double tap, or a retry, hours later in port, of one whose answer was
  * lost on the way back. Another diver's identical report is a second diver on the same dive, which is what the forecast
  * most wants to hear.
  */
-function requireNotDuplicate(
-  store: Parameters<typeof countedReports>[0],
-  siteId: string,
-  userId: string,
-  time: string,
-  direction: Direction,
-  strength: Strength,
-): void {
+function requireNotDuplicate(store: Parameters<typeof countedReports>[0], sent: SentReport): void {
   // The store-review account's reports never block a real one (lib/review-account.ts).
   const repeat = countedReports(store).some(
     (report) =>
-      report.siteId === siteId &&
-      report.userId === userId &&
-      report.time === time &&
-      report.direction === direction &&
-      report.strength === strength,
+      report.siteId === sent.siteId &&
+      report.userId === sent.userId &&
+      report.time === sent.time &&
+      // The way it ran, as `along` has it: the first send may have been saved under the heading before it turned round.
+      (directionAlong(report.direction, report.alongHeadingDeg, sent.along) === sent.direction ||
+        (sent.wordsOnly && report.direction === sent.direction)) &&
+      report.strength === sent.strength,
   );
   if (repeat) throw new Error(ALREADY_SAVED);
 }
@@ -929,5 +960,6 @@ export async function getBoatRoute(from: { lat: number; lon: number }, destinati
   if (typeof destinationId !== "string" || destinationId.length === 0) throw new Error(ROUTE_BAD_DESTINATION);
   const point = readPointDestination(destinationId);
   if (point && !inRouteBox(point)) throw new Error(ROUTE_BAD_DESTINATION);
+  if (!(await underLimit(workerEnv()?.BOAT_ROUTES, await requestIpGroup()))) throw new Error(ROUTE_LIMITED);
   return boatRoute({ lat, lon }, destinationId);
 }

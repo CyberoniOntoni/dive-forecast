@@ -1,6 +1,8 @@
 package app.fiftybar.divecurrent
 
 import android.app.Application
+import android.provider.Settings
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.data.AccountRepository
 import app.fiftybar.divecurrent.data.DataRepository
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
@@ -40,7 +42,8 @@ class DiveCurrentApp : Application() {
     // Map tiles a diver has looked at stay on the phone for the boat, up to this much; the oldest go first. Esri's and
     // OpenStreetMap's terms allow keeping what was viewed, not downloading an area ahead of time.
     OfflineManager.getInstance(this).setMaximumAmbientCacheSize(MAP_CACHE_BYTES, null)
-    val api = DiveCurrentApi(BuildConfig.API_BASE_URL)
+    keepClock()
+    val api = DiveCurrentApi(BuildConfig.API_BASE_URL, onServerTime = AppClock::serverSaid)
     repository = DataRepository(api, CacheDatabase.create(this).bodies())
     account = AccountRepository(api, SessionStore(PrefsSessionStorage(this)))
     // A region's zooms are the map's: its 256 px tiles are a zoom deeper, so the region starts a zoom early to take in
@@ -50,6 +53,17 @@ class DiveCurrentApp : Application() {
     offline.refreshStale()
     // Signed out, signed out everywhere, or the account deleted: the phone's plan copies were that diver's.
     appScope.launch { account.signedOutByDiver.collect { repository.dropPlanCopies() } }
+  }
+
+  /** The server's time as [AppClock] learned it, for the next start in the same boot of the phone. */
+  private fun keepClock() {
+    val prefs = getSharedPreferences("clock", MODE_PRIVATE)
+    val boot = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+    if (boot < 0) return
+    if (prefs.getInt("boot", -1) == boot && prefs.contains("ahead")) AppClock.restore(prefs.getLong("ahead", 0))
+    AppClock.keep = { ahead ->
+      prefs.edit().putInt("boot", boot).apply { if (ahead == null) remove("ahead") else putLong("ahead", ahead) }.apply()
+    }
   }
 
   private companion object {

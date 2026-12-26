@@ -45,10 +45,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,6 +74,7 @@ import app.fiftybar.divecurrent.ui.components.CurrentArrow
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import app.fiftybar.divecurrent.ui.theme.Eyebrow
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -83,7 +86,8 @@ internal class ReportActions(
   val onDirection: (String) -> Unit,
   val onStrength: (Strength) -> Unit,
   val onSend: () -> Unit,
-  val onAsForecast: () -> Unit,
+  /** With the hour its button named. */
+  val onAsForecast: (String) -> Unit,
   val onDone: () -> Unit,
 )
 
@@ -155,21 +159,30 @@ private fun Form(state: SiteUiState, nickname: String, actions: ReportActions, o
   val ways = state.forecast?.reportWays
   val incoming = ways?.incoming ?: "Incoming"
   val outgoing = ways?.outgoing ?: "Outgoing"
-  val time = actions.timeOf(form)
+  // The clock goes on while the sheet is open: an untouched form follows it, and a settled hour is named anew.
+  var tick by remember { mutableIntStateOf(0) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      delay(10_000)
+      tick += 1
+    }
+  }
+  val time = remember(form, tick) { actions.timeOf(form) }
+  val quick = remember(form, tick) { if (form.quickHours == null) null else time?.let { ReportTime.quickHoursOf(it) } }
   val shown = time?.let { ReportTime.forecastAt(hours, it) }
   val busy = form.sending
   Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Text("Maldives time · reporting as $nickname", style = MaterialTheme.typography.bodySmall, color = colors.mist)
 
     Text("WHEN WERE YOU IN THE WATER?", style = Eyebrow, color = colors.dim)
-    TimeChips(form, actions)
+    TimeChips(form, time, quick, actions)
 
     shown?.let { hour ->
       val label = asForecastLabel(hour, incoming, outgoing) ?: return@let
       // The hour's own glance colour from the server: red when very strong, foam along a reef, else in or out.
       val tone = glance(hour)?.let { colors.tone(it.tone) } ?: colors.foam
       Button(
-        onClick = actions.onAsForecast,
+        onClick = { actions.onAsForecast(hour.time) },
         enabled = !busy,
         shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(containerColor = tone, contentColor = colors.ink),
@@ -222,16 +235,25 @@ private fun Form(state: SiteUiState, nickname: String, actions: ReportActions, o
   }
 }
 
-/** This hour, 1 to 3 h ago, or a picked day and time (back 14 days). */
+/**
+ * This hour, 1 to 3 h ago, or a picked day and time (back 14 days). [quick] is the choice [time] is by now: an hour
+ * settled on an hour ago reads "1 h ago", and once past them all it is named.
+ */
 @Composable
-private fun TimeChips(form: ReportFormState, actions: ReportActions) {
+private fun TimeChips(form: ReportFormState, time: String?, quick: Int?, actions: ReportActions) {
   var pickDate by remember { mutableStateOf(false) }
   var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
-  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  // An hour that is none of the quick choices is named last, off the edge of a narrow phone: bring it in.
+  val scroll = rememberScrollState()
+  LaunchedEffect(quick == null) {
+    withFrameNanos {}
+    if (quick == null) scroll.scrollTo(scroll.maxValue)
+  }
+  Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     ReportTime.QUICK_HOURS.forEach { hours ->
-      Pill(ReportTime.quickLabel(hours), selected = form.quickHours == hours) { actions.onQuick(hours) }
+      Pill(ReportTime.quickLabel(hours), selected = quick == hours) { actions.onQuick(hours) }
     }
-    Pill(form.otherWall?.takeIf { form.quickHours == null }?.let(MaldivesTime::label) ?: "Other…", selected = form.quickHours == null) { pickDate = true }
+    Pill(time?.takeIf { quick == null }?.let(MaldivesTime::label) ?: "Other…", selected = quick == null) { pickDate = true }
   }
   if (pickDate) {
     ReportDateDialog(

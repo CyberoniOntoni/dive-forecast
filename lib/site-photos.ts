@@ -23,11 +23,12 @@ const PHOTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 /**
  * The id a sent photo gets. A picker names each photo with a random key and sends the same key on a retry, so the retry
  * gets the same id and is seen as already saved. Hashed with the site and the diver: a key can never point at a photo of
- * another diver. Random without a key (the Android app).
+ * another diver. A photo in the diver's review is not the same photo as one on the site they added, though the app names a
+ * photo by its bytes: each has its own file, so taking one down leaves the other. Random without a key (older apps).
  */
-export async function newPhotoId(siteId: string, userId: string, key: unknown): Promise<string> {
+export async function newPhotoId(siteId: string, userId: string, key: unknown, place: "site" | "review" = "site"): Promise<string> {
   if (!isRetryKey(key)) return crypto.randomUUID();
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${siteId}\n${userId}\n${key}`)));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${siteId}\n${userId}\n${key}${place === "review" ? "\nreview" : ""}`)));
   const hex = [...hash.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

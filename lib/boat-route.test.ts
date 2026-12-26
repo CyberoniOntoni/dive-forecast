@@ -394,6 +394,19 @@ describe("planRoute", () => {
     const narrower = { ...inner, rim: { lat: 4.05, lon: 73.5, widthM: 150 } };
     expect(planRoute(from, to, { ...NONE, rims: [ATOLL], gaps: [narrower] }).gaps).toMatchObject([{ lat: 4.05, lon: 73.5, widthM: 150 }]);
   });
+
+  it("says at once that a spot deep inside an island has no way by boat", () => {
+    // About 5 km across: its middle is far past the reach of an end ashore.
+    const island: RimRing = [[4.0, 73.4], [4.05, 73.4], [4.05, 73.45], [4.0, 73.45], [4.0, 73.4]];
+    const boat = { lat: 4.2, lon: 73.6 };
+    const shapes = { ...NONE, islands: [island] };
+    const started = performance.now();
+    const inland = planRoute(boat, { lat: 4.025, lon: 73.425 }, shapes);
+    expect(inland.routed).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+    // Just behind the beach still gets its way out.
+    expect(planRoute(boat, { lat: 4.025, lon: 73.4485 }, shapes).routed).toBe(true);
+  });
 });
 
 describe("forCellsOnLine", () => {

@@ -23,16 +23,19 @@ object ReportTime {
   fun quickLabel(hours: Int): String = if (hours == 0) "This hour" else "$hours h ago"
 
   /** The Maldives hour `hours` before the current one, "YYYY-MM-DDTHH:00". */
-  fun hoursAgo(hours: Int, nowMs: Long = System.currentTimeMillis()): String {
+  fun hoursAgo(hours: Int, nowMs: Long = AppClock.now()): String {
     val now = MaldivesTime.parse(MaldivesTime.nowHour(nowMs))!!
     return now.minusHours(hours.toLong()).format(WALL)
   }
+
+  /** Which one-tap choice [wall] is now, or null when it is none: an hour chosen earlier moves down them as the clock goes. */
+  fun quickHoursOf(wall: String, nowMs: Long = AppClock.now()): Int? = QUICK_HOURS.firstOrNull { hoursAgo(it, nowMs) == wall.take(16) }
 
   /** A picked date and time as a wall time. */
   fun wall(date: LocalDate, time: LocalTime): String = date.atTime(time.withSecond(0).withNano(0)).format(WALL)
 
   /** Today in the Maldives. */
-  fun today(nowMs: Long = System.currentTimeMillis()): LocalDate = MaldivesTime.parse(MaldivesTime.nowWall(nowMs))!!.toLocalDate()
+  fun today(nowMs: Long = AppClock.now()): LocalDate = MaldivesTime.parse(MaldivesTime.nowWall(nowMs))!!.toLocalDate()
 
   /** The forecast hour a dive time falls on exactly, for the one-tap "As forecast". Only whole hours match, as on the web. */
   fun forecastAt(hours: List<ApiHour>, wall: String): ApiHour? = hours.firstOrNull { it.time.take(16) == wall.take(16) }

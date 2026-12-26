@@ -53,6 +53,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import app.fiftybar.divecurrent.domain.AppClock
 import app.fiftybar.divecurrent.domain.SiteOutlook
 import app.fiftybar.divecurrent.ui.components.rememberOnline
 import app.fiftybar.divecurrent.ui.components.rememberReducedMotion
@@ -182,7 +183,7 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
   val readout =
     remember(state, target, lostS) {
       val ageMs = lostS?.times(1000) ?: 0L
-      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, System.currentTimeMillis(), ageMs, state.source.lostAfterMs)
+      NavReadouts.of(target, state.fixes, state.route, state.routeFailed, AppClock.now(), ageMs, state.source.lostAfterMs)
     }
   // By network the first fix can take as long as the gap between fixes.
   val firstFixLate by remember {

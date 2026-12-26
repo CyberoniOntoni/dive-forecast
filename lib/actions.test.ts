@@ -23,7 +23,7 @@ import { FORECAST_MODEL_VERSION } from "./forecast";
 import { marineCacheDir, seawardPoint } from "./marine";
 import { seawardKmFor } from "./seaward-floor";
 import { clearRingMemo, ringSamples } from "./atoll-ring";
-import { flowSite } from "./load-site";
+import { alongHeadingFor, flowSite } from "./load-site";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
 import { newPhotoId, readPhotoBytes } from "./site-photos";
@@ -56,12 +56,17 @@ async function signInAs(userId: string, nickname = userId) {
 }
 
 let testFile = "";
-let liveSnapshot = "";
+let liveSnapshot: string | null = null;
+
+/** The machine's own store, which no test may touch; null where there is none (it is not in the repo). */
+function liveStore(): string | null {
+  return fs.existsSync(LIVE_STORE) ? fs.readFileSync(LIVE_STORE, "utf8") : null;
+}
 
 beforeEach(async () => {
   // The day after the fixture reports' dives, so they are inside the reporting window (REPORT_MAX_AGE_DAYS).
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-28T00:00:00Z") });
-  liveSnapshot = fs.readFileSync(LIVE_STORE, "utf8");
+  liveSnapshot = liveStore();
   testFile = `.store-test-${crypto.randomUUID()}.json`;
   setStorePath(testFile);
   jar.clear();
@@ -78,7 +83,7 @@ afterEach(() => {
     }
   }
   setStorePath("store.json");
-  expect(fs.readFileSync(LIVE_STORE, "utf8")).toBe(liveSnapshot);
+  expect(liveStore()).toBe(liveSnapshot);
 });
 
 function addSiteUnknown(input: unknown) {
@@ -103,6 +108,22 @@ describe("addSite", () => {
     expect(fromNull).not.toBeInstanceOf(TypeError);
     expect(fromEmpty).toBeInstanceOf(Error);
     expect(fromEmpty).not.toBeInstanceOf(TypeError);
+  });
+
+  it("gives back the same diver's site sent again, and refuses it with other details", async () => {
+    const first = await addSite({ name: "Twice Reef", lat: 4.3, lon: 73.5, howToDive: "Drop north.", rating: 4 });
+    const again = await addSite({ name: "twice  reef ", lat: 4.30001, lon: 73.5, howToDive: "Drop north.", rating: 4 });
+    expect(again.id).toBe(first.id);
+    expect(readStore().sites).toHaveLength(1);
+    expect(await submitSite({ name: "Twice Reef", lat: 4.3, lon: 73.5, howToDive: "Drop south." })).toEqual({
+      ok: false,
+      error: "You already added Twice Reef here. Open its page to change it.",
+    });
+    // Another spot, or another diver, is another site.
+    await addSite({ name: "Twice Reef", lat: 4.32, lon: 73.5 });
+    await signInAs("diver-2");
+    await addSite({ name: "Twice Reef", lat: 4.3, lon: 73.5, howToDive: "Drop north." });
+    expect(readStore().sites).toHaveLength(3);
   });
 
   it("rejects a 5000-character name", async () => {
@@ -212,6 +233,26 @@ describe("addSitePhoto", () => {
     expect(await readPhotoBytes(site.id, first.photo.id)).not.toBeNull();
   });
 
+  it("keeps a site's photo when the same picture is refused for, or taken off, the diver's review", async () => {
+    const site = await addSite({ name: "Twice Pictured Reef", lat: 4.2342, lon: 73.534 });
+    const key = crypto.randomUUID();
+    const send = () => {
+      const form = photoForm();
+      form.append("key", key);
+      return form;
+    };
+    const kept = await addSitePhoto(site.id, send());
+    if (!kept.ok) throw new Error(kept.error);
+    // Not rated yet: refused, and its file dropped again.
+    expect((await addReviewPhoto(site.id, send())).ok).toBe(false);
+    expect(await readPhotoBytes(site.id, kept.photo.id)).not.toBeNull();
+    await submitRating(site.id, 5);
+    const reviewed = await addReviewPhoto(site.id, send());
+    if (!reviewed.ok) throw new Error(reviewed.error);
+    await removeReviewPhoto(site.id, reviewed.photo.id);
+    expect(await readPhotoBytes(site.id, kept.photo.id)).not.toBeNull();
+  });
+
   it("keeps a photo's file when saving its record fails, since a retry may be about to use it", async () => {
     const site = await addSite({ name: "Shaky Reef", lat: 4.2342, lon: 73.534 });
     const key = crypto.randomUUID();
@@ -243,6 +284,44 @@ describe("addSitePhoto", () => {
 });
 
 describe("addReport", () => {
+  it("saves the way the diver meant when the site's heading has turned round since the form loaded", async () => {
+    // A wall: its heading comes from the outline, so no forecast is needed.
+    const catalog = readCatalog();
+    const heading = (id: string) => alongHeadingFor(findSite(id)!, catalog.sites, catalog.atolls.find((atoll) => atoll.id === findSite(id)!.atollId));
+    const wall = catalog.sites.find((site) => site.siteType === "outer-reef" && heading(site.id) != null)!;
+    const now = heading(wall.id)!;
+    const file = (time: string, shown: unknown) =>
+      addReport({ siteId: wall.id, time, direction: "incoming", strength: "mild", heading: shown }).then((report) => report.direction);
+    expect(await file("2026-09-27T06:00", now)).toBe("incoming");
+    expect(await file("2026-09-27T08:00", (now + 170) % 360)).toBe("outgoing");
+    expect(await file("2026-09-27T10:00", undefined)).toBe("incoming");
+    expect(await file("2026-09-27T12:00", "north")).toBe("incoming");
+
+    // A first send whose answer was lost, saved before the heading turned: sent again, it is still the same report.
+    await mutateStore((store) => {
+      const saved = store.reports.find((report) => report.time === "2026-09-27T06:00")!;
+      saved.alongHeadingDeg = Math.round((now + 180) % 360);
+    });
+    await expect(file("2026-09-27T06:00", (now + 180) % 360)).rejects.toThrow("already saved");
+    // From an app version that sends no heading too.
+    await expect(file("2026-09-27T06:00", undefined)).rejects.toThrow("already saved");
+  });
+
+  it("keeps the heading the form showed when the forecast that gives it is down", async () => {
+    vi.stubGlobal("fetch", async () => new Response("down", { status: 503 }));
+    const lagoon = readCatalog().sites.find((site) => site.id === "banana-reef")!;
+    const report = await addReport({ siteId: lagoon.id, time: "2026-09-27T06:00", direction: "incoming", strength: "mild", heading: 180 });
+    expect(report).toMatchObject({ direction: "incoming", alongHeadingDeg: 180 });
+  });
+
+  it("saves no heading for a form that showed in and out", async () => {
+    const catalog = readCatalog();
+    const wall = catalog.sites.find((site) => site.siteType === "outer-reef")!;
+    const report = await addReport({ siteId: wall.id, time: "2026-09-27T06:00", direction: "incoming", strength: "mild", heading: null });
+    expect(report.direction).toBe("incoming");
+    expect(report.alongHeadingDeg).toBeUndefined();
+  });
+
   it("rejects null with Error and not TypeError", async () => {
     const fromNull = await rejection(addReport(null));
     expect(fromNull).toBeInstanceOf(Error);

@@ -240,3 +240,8 @@ export function passArrowBearing(
   // W5: wrap so 270 outgoing is 90, not 450.
   return ((inwardBearingDeg + 180) % 360 + 360) % 360;
 }
+
+/** Whether a site's heading has turned round between two readings, so "incoming" is the opposite way now. */
+export function turnedRound(before: number, now: number): boolean {
+  return Math.abs(((((before - now) % 360) + 540) % 360) - 180) > 90;
+}

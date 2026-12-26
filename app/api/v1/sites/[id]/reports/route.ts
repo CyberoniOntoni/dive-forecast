@@ -54,7 +54,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!site || site.hidden) return apiError(404, "not_found", "Unknown site.");
     let report;
     try {
-      report = await addReport({ siteId: site.id, time: body.time, direction: body.direction, strength: body.strength });
+      report = await addReport({ siteId: site.id, time: body.time, direction: body.direction, strength: body.strength, heading: body.heading });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Could not add that report.";
       if (message === SIGN_IN_FIRST) return apiError(401, "unauthorized", "Sign in again.");

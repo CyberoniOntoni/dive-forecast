@@ -47,6 +47,12 @@ export function SiteReviews({
   signedIn: boolean;
 }) {
   const [shown, setShown] = useState(initial);
+  // The page was read again (a diver was blocked here, a report was filed): what it holds now replaces the card's.
+  const [read, setRead] = useState(initial);
+  if (read !== initial) {
+    setRead(initial);
+    setShown(initial);
+  }
   const [draft, setDraft] = useState(initial.mine?.review ?? "");
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [progress, setProgress] = useState<string | null>(null);

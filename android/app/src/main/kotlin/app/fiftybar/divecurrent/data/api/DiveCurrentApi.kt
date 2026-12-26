@@ -4,6 +4,7 @@ import app.fiftybar.divecurrent.domain.AtlasIndex
 import app.fiftybar.divecurrent.domain.PlaceNamesFile
 import java.io.IOException
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,7 +51,12 @@ val ApiJson = Json {
  * Talks to /api/v1. Each read returns the decoded body and the raw JSON, so the repository can keep the exact text
  * for offline use. Calls about one diver send the app's token as `Authorization: Bearer`; writes send JSON.
  */
-class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = defaultClient()) {
+class DiveCurrentApi(
+  baseUrl: String,
+  private val client: OkHttpClient = defaultClient(),
+  /** Told the server's time, Unix ms, with each of its answers. */
+  private val onServerTime: (Long) -> Unit = {},
+) {
   /** For the flow: an hour nobody has opened lately is made from scratch, which has taken 26 s. */
   private val slowClient = client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
 
@@ -275,7 +281,7 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
 
   /** A photo upload: the JPEG itself as the body. */
   private suspend inline fun <reified T> postJpeg(segments: List<String>, jpeg: ByteArray, token: String): T =
-    decode(fetch(Request.Builder().url(url(segments)).post(jpeg.toRequestBody(JPEG)).withToken(token)))
+    decode(fetch(Request.Builder().url(url(segments)).post(jpeg.toRequestBody(JPEG)).header("X-Photo-Key", photoKey(jpeg)).withToken(token)))
 
   /** A write: POST or PUT with a JSON body, or DELETE without one. */
   private suspend inline fun <reified T> send(method: String, segments: List<String>, json: String?, token: String?): T =
@@ -298,6 +304,10 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
       val request = builder.header("Accept", "application/json").build()
       try {
         with.newCall(request).execute().use { response ->
+          // Before the body, which can take minutes on a boat; not from a copy kept on the way, whose Date is its own.
+          // Nor one that waited while the phone slept: its time is long past.
+          val prompt = response.receivedResponseAtMillis - response.sentRequestAtMillis in 0..PROMPT_MS
+          if (prompt && response.header("Age") == null) response.networkResponse?.headers?.getDate("Date")?.let { onServerTime(it.time) }
           val body = response.body.string()
           if (response.isSuccessful) return@use body
           val detail = runCatching { ApiJson.decodeFromString<ApiErrorBody>(body).error }.getOrNull()
@@ -315,7 +325,15 @@ class DiveCurrentApi(baseUrl: String, private val client: OkHttpClient = default
 
   companion object {
     private val JSON = "application/json".toMediaType()
+    /** The longest a request may have taken for the time in its answer to still be now, ms. */
+    private const val PROMPT_MS = 60_000L
     private val JPEG = "image/jpeg".toMediaType()
+
+    /**
+     * The photo's own key, read off its bytes: the server saves the same photo of one diver at one site once, so it can be
+     * sent again after an answer lost on the way.
+     */
+    fun photoKey(jpeg: ByteArray): String = UUID.nameUUIDFromBytes(jpeg).toString()
 
     fun defaultClient(): OkHttpClient =
       OkHttpClient.Builder()

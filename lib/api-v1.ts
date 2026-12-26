@@ -264,12 +264,18 @@ export type ApiForecast = {
  * What the two report choices say: "Incoming" / "Outgoing" at a channel, the compass points the axis runs to elsewhere
  * ("Running NE" / "Running SW"), with the question above them. A report still sends `incoming` or `outgoing`.
  */
-export type ApiReportWays = { legend: string; incoming: string; outgoing: string };
+export type ApiReportWays = {
+  legend: string;
+  incoming: string;
+  outgoing: string;
+  /** The heading "incoming" runs toward, for the app to send back with the report; null at a channel. */
+  headingDeg: number | null;
+};
 
 export function apiReportWays(route: ForecastRoute, alongHeadingDeg: number | null): ApiReportWays {
   const legend = routeDirectionLegend(route, alongHeadingDeg);
-  if (!onCompass(route, alongHeadingDeg)) return { legend, incoming: "Incoming", outgoing: "Outgoing" };
-  return { legend, incoming: `Running ${compassWord(alongHeadingDeg)}`, outgoing: `Running ${compassWord(alongHeadingDeg + 180)}` };
+  if (!onCompass(route, alongHeadingDeg)) return { legend, incoming: "Incoming", outgoing: "Outgoing", headingDeg: null };
+  return { legend, incoming: `Running ${compassWord(alongHeadingDeg)}`, outgoing: `Running ${compassWord(alongHeadingDeg + 180)}`, headingDeg: alongHeadingDeg };
 }
 
 export type ApiErrorCode =
@@ -579,9 +585,13 @@ export async function apiJpegBody(request: Request, max: number): Promise<Uint8A
   return bytes;
 }
 
-/** A photo as the server actions take it: form field "photo". */
-export function photoForm(bytes: Uint8Array<ArrayBuffer>): FormData {
+/** A photo upload's own key, a random UUID the app keeps for a picked photo: sent again, it is the same photo (newPhotoId). */
+export const PHOTO_KEY_HEADER = "X-Photo-Key";
+
+/** A photo as the server actions take it: form field "photo", and "key" when the app sent one. */
+export function photoForm(bytes: Uint8Array<ArrayBuffer>, key: string | null = null): FormData {
   const form = new FormData();
+  if (key) form.set("key", key);
   form.set("photo", new Blob([bytes], { type: "image/jpeg" }), "photo.jpg");
   return form;
 }

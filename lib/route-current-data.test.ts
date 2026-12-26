@@ -48,6 +48,30 @@ describe("samplePoints", () => {
 });
 
 describe("routeCurrent", () => {
+  it("asks Open-Meteo only for sea near an atoll, however far the route goes", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      // Not the model's newest run, which is asked for on its own.
+      if (url.includes("latitude=")) asked.push(url);
+      return new Response("down", { status: 503 });
+    });
+    // 76.5°E is some 300 km off the atolls; 4.17°N, 73.7°E a few km off North Malé.
+    await routeCurrent([[2, 76.5], [6, 76.5]], [], NOW);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toEqual([]);
+    await routeCurrent([[4.17, 73.7], [4.17, 73.75]], [], NOW);
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    // Off Hanimaadhoo, whose atoll has an outline for the flow layer only.
+    asked.length = 0;
+    await routeCurrent([[6.78, 73.25], [6.93, 73.25]], [], NOW);
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    // The middle of One and a Half Degree Channel, 48 km from either atoll, is on the way between them.
+    asked.length = 0;
+    await routeCurrent([[1.36, 73.3], [1.36, 73.34]], [], NOW);
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    vi.unstubAllGlobals();
+  });
+
   it("reads the ocean model's current out at sea from the cached series", async () => {
     const hours = [-2, 0, 1, 20].map((offset) => ({
       time: wall(offset),

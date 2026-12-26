@@ -170,11 +170,11 @@ describe("on a Cloudflare worker", () => {
       createdAt: "2026-11-15T00:00:00.000Z",
       updatedAt: "2026-11-15T00:00:00.000Z",
     };
-    expect(await store.addPlanRecord(plan, 5)).toBe("saved");
+    expect(await store.addPlanRecord(plan, 5)).toEqual({ id: plan.id });
     expect(await store.addPlanRecord({ ...plan, ownerId: "u2", title: "Taken" }, 5)).toBe("taken");
     expect(await store.updatePlanRecord({ ...plan, ownerId: "u2", title: "Taken" })).toBe("not-yours");
     expect(await store.updatePlanRecord({ ...plan, id: "ZzZzZzZzZzZzZzZz" })).toBe("missing");
-    expect(await store.addPlanRecord({ ...plan, id: "YyYyYyYyYyYyYyYy" }, 1)).toBe("full");
+    expect(await store.addPlanRecord({ ...plan, id: "YyYyYyYyYyYyYyYy", title: "Another" }, 1)).toBe("full");
     expect(await store.deletePlanRecord(plan.id, "u2")).toBe(false);
 
     vi.resetModules();
@@ -299,7 +299,7 @@ describe("on a Cloudflare worker", () => {
         return store.addPlanRecord(plan(id), 1);
       }),
     );
-    expect(results.sort()).toEqual(["full", "saved"]);
+    expect(results.filter((result) => result === "full")).toHaveLength(1);
     newRequest(env);
     await store.refreshStore();
     expect(store.plansForOwner("u1")).toHaveLength(1);

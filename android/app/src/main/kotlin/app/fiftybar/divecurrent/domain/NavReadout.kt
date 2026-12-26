@@ -72,7 +72,7 @@ object NavReadouts {
    * @param fixes the latest GPS fixes, oldest first.
    * @param route the last route from the server, or null while the first is on its way.
    * @param routeFailed the last request for a route failed (or the destination is unknown).
-   * @param nowMs the phone's clock, for the arrival time.
+   * @param nowMs now, for the arrival time and the forecast hours (AppClock).
    * @param fixAgeMs how long since the phone took the last fix (elapsed realtime, not the fix's GPS time).
    */
   fun of(
@@ -86,7 +86,7 @@ object NavReadouts {
   ): NavReadout? {
     val boat = fixes.lastOrNull() ?: return null
     val lost = fixAgeMs > lostAfterMs
-    val live = of(destination, fixes, route, routeFailed, nowMs, boat, lost)
+    val live = of(destination, fixes, route, routeFailed, nowMs, nowMs - fixAgeMs, boat, lost)
     if (!lost) return live
     // The last fix is old: only what holds without knowing where the boat is now stays (distance from the last fix,
     // the route's warnings); speed, steer, arrival, the note's steer, course and current, and the timed very-strong
@@ -110,6 +110,8 @@ object NavReadouts {
     route: ApiBoatRoute?,
     routeFailed: Boolean,
     nowMs: Long,
+    /** When the boat was at its last fix, by the same clock as the forecast: a network fix has the phone's own time in it. */
+    fixMs: Long,
     boat: Fix,
     lost: Boolean = false,
   ): NavReadout {
@@ -119,7 +121,7 @@ object NavReadouts {
     val remainingKm = along?.remainingKm ?: BoatNav.distanceKm(boat.point, destination)
     // How far along the route the boat is, and the forecast current there now.
     val routeKm = if (route != null && along != null) max(0.0, route.lengthKm - along.remainingKm) else 0.0
-    val here = route?.current?.let { RouteCurrents.currentAt(it, routeKm, boat.timeMs) }
+    val here = route?.current?.let { RouteCurrents.currentAt(it, routeKm, fixMs) }
     val stopped = motion != null && motion.knots < BoatNav.UNDERWAY_KNOTS
     val throughWater = if (motion != null && !stopped) RouteCurrents.waterKnots(motion.knots, motion.courseDeg, here?.current) else null
     val track = BoatNav.bearingDeg(boat.point, along?.next ?: destination)
@@ -127,7 +129,7 @@ object NavReadouts {
     val steer = crabbed?.headingDeg ?: track
 
     fun timeAt(knots: Double): RouteTime? =
-      if (points != null && along != null) RouteCurrents.routeTime(points, routeKm, route.current, knots, boat.timeMs) else null
+      if (points != null && along != null) RouteCurrents.routeTime(points, routeKm, route.current, knots, fixMs) else null
 
     val timed = throughWater?.let(::timeAt)
     val eta =

@@ -16,6 +16,8 @@ export type WorkerEnv = {
   EMAIL?: SendEmail;
   /** How many flow hours a visitor may have made from scratch in a minute (lib/flow-field-cache.ts). Absent: no limit. */
   FLOW_BUILDS?: RateLimiter;
+  /** How many boat routes a visitor may ask for in a minute (lib/visitor-limit.ts). Absent: no limit. */
+  BOAT_ROUTES?: RateLimiter;
 };
 
 /** The subset of Cloudflare's rate limiting binding this app uses: counts one for the key, unless it is at the limit. */

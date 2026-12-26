@@ -59,6 +59,11 @@ export function isPlanId(id: unknown): id is string {
   return typeof id === "string" && PLAN_ID.test(id);
 }
 
+/** An editor's own key for the new plan it sends: a random UUID. Anything else counts as none. */
+export function isPlanSentKey(key: unknown): key is string {
+  return typeof key === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key);
+}
+
 /** A site as the editor's picker lists it. `channel`: it reads incoming and outgoing, so the guide can say which way. */
 export type PickerSite = { id: string; name: string; atoll: string | null; channel: boolean };
 

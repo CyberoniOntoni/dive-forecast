@@ -29,6 +29,6 @@ export async function POST(request: Request) {
     if (denied) return denied;
     const body = await apiJsonBody(request);
     if (body instanceof Response) return body;
-    return apiPlanSaved(await savePlan(null, planInputFromApi(body)), true);
+    return apiPlanSaved(await savePlan(null, planInputFromApi(body), body.key), true);
   });
 }

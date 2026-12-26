@@ -70,6 +70,8 @@ export function PlanEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // One per editor, so Save sent twice makes one plan (lib/plan-actions.ts savePlan).
+  const [sentKey] = useState(() => crypto.randomUUID());
   const byId = useMemo(() => new Map(sites.map((site) => [site.id, site])), [sites]);
 
   const changeDay = (dayKey: string, change: (day: DraftDay) => DraftDay) =>
@@ -114,7 +116,7 @@ export function PlanEditor({
     }
     setSaving(true);
     try {
-      const result = await savePlan(plan?.id ?? null, input);
+      const result = await savePlan(plan?.id ?? null, input, sentKey);
       if (!result.ok) {
         setError(result.error);
         return;

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class PlanEditUiState(
   /** Null until the saved plan (or the site list for a new one) has loaded. */
@@ -54,6 +55,10 @@ class PlanEditViewModel(
 ) : ViewModel() {
   private val _state = MutableStateFlow(PlanEditUiState())
   val state: StateFlow<PlanEditUiState> = _state.asStateFlow()
+
+  /** The new plan's own key: Save tapped again after an answer lost on the way is the same plan. */
+  private val sentKey = if (planId == null) UUID.randomUUID().toString() else null
+  private var sentBefore = false
 
   init {
     load()
@@ -112,7 +117,8 @@ class PlanEditViewModel(
     _state.update { it.copy(saving = true, error = null) }
     viewModelScope.launch {
       try {
-        if (planId == null) {
+        // Not once it has been sent: that send may have been saved, and be the plan that filled the list.
+        if (planId == null && !sentBefore) {
           // The plan count from opening the editor, or asked again now if that failed; the server checks anyway.
           val count = state.planCount ?: runCatching { account.myPlans()?.plans?.size }.getOrNull()
           val listFullProblem = count?.let { PlanDraft.listFull(it, state.limits) }
@@ -121,7 +127,8 @@ class PlanEditViewModel(
             return@launch
           }
         }
-        val id = account.savePlan(planId, draft.body { known[it]?.channel == true })
+        sentBefore = true
+        val id = account.savePlan(planId, draft.body { known[it]?.channel == true }.copy(key = sentKey))
         _state.update { it.copy(saving = false, savedId = id, original = draft) }
       } catch (_: SignedOutException) {
         _state.update { it.copy(saving = false, signedOut = true, error = "Sign in again, then save. Your changes stay here.") }

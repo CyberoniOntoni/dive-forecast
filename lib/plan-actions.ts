@@ -6,6 +6,7 @@ import { planLeg } from "./boat-route-data";
 import {
   diveCount,
   isPlanId,
+  isPlanSentKey,
   newPlanId,
   planDateSpan,
   PLAN_GONE,
@@ -69,9 +70,10 @@ export type SavePlanResult = { ok: true; id: string } | { ok: false; error: stri
 
 /**
  * Saves the editor's plan: a new one when `id` is null, else the diver's own plan with that id. The reason comes back
- * as a value, because a production build hides a thrown action's message.
+ * as a value, because a production build hides a thrown action's message. A new plan's `sentKey` is one per editor: sent
+ * again, after an answer lost on the way or a second tap, it is the same plan.
  */
-export async function savePlan(id: string | null, input: unknown): Promise<SavePlanResult> {
+export async function savePlan(id: string | null, input: unknown, sentKey?: unknown): Promise<SavePlanResult> {
   try {
     await ready();
     const session = await requireSession();
@@ -83,13 +85,13 @@ export async function savePlan(id: string | null, input: unknown): Promise<SaveP
     const now = new Date().toISOString();
     if (id === null) {
       // A new plan always gets its id here, never from the caller, so a link cannot be picked in advance.
-      const plan: DivePlan = { id: newPlanId(), ownerId: session.userId, ...body, createdAt: now, updatedAt: now };
+      const plan: DivePlan = { id: newPlanId(), ownerId: session.userId, ...body, createdAt: now, updatedAt: now, ...(isPlanSentKey(sentKey) ? { sentKey } : {}) };
       const added = await addPlanRecord(plan, PLANS_PER_DIVER_MAX);
       if (added === "full") {
         return { ok: false, error: plansFullMessage(PLANS_PER_DIVER_MAX) };
       }
       if (added === "taken") return { ok: false, error: "Could not save the plan. Try again." };
-      return { ok: true, id: plan.id };
+      return { ok: true, id: added.id };
     }
     const plan: DivePlan = { id, ownerId: session.userId, ...body, createdAt: now, updatedAt: now };
     const updated = await updatePlanRecord(plan);
