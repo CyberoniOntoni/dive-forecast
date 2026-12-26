@@ -8,6 +8,8 @@ import app.fiftybar.divecurrent.data.api.ApiSite
 import app.fiftybar.divecurrent.data.api.ApiSiteNowcast
 import app.fiftybar.divecurrent.data.api.ApiSites
 import app.fiftybar.divecurrent.data.api.ApiNowcastWeek
+import app.fiftybar.divecurrent.data.api.ApiSiteWeek
+import app.fiftybar.divecurrent.data.api.ApiWeekLook
 import app.fiftybar.divecurrent.domain.MapWeek
 import java.time.OffsetDateTime
 import org.junit.Assert.assertEquals
@@ -140,12 +142,27 @@ class MapRowsTest {
   }
 
   @Test
-  fun `a picked hour comes from a saved week only when there is no week of every site`() {
+  fun `each site takes the newer of the week and its own saved one, now and at a picked hour`() {
     val row = MapViewModel.rowsAt(sites, null, mapOf("a" to week), "2026-11-15T10:00").single()
     assertTrue(row.fromSaved)
     assertEquals(220.0, row.glance!!.arrowBearing, 0.0)
-    // The server's week leaves the site out: its word, not the older saved one.
-    val served = MapWeek.of(ApiNowcastWeek(1, "m"))
-    assertNull(MapViewModel.rowsAt(sites, served, mapOf("a" to week), "2026-11-15T10:00").single().glance)
+    // A week that leaves the site out has no say on it.
+    assertEquals(220.0, MapViewModel.rowsAt(sites, MapWeek.of(ApiNowcastWeek(1, "m")), mapOf("a" to week), "2026-11-15T10:00").single().glance!!.arrowBearing, 0.0)
+
+    // The picker's week, fetched at 1000, from 10:00: an arrow to 300, then none.
+    val look = ApiWeekLook("incoming", "mild", "low", nowcast.nowcasts.single().hour!!.glance!!.copy(arrowBearing = 300.0))
+    val all = MapWeek.of(ApiNowcastWeek(1, "m", listOf(ApiSiteWeek("a", fetchedAt = 1000, from = "2026-11-15T10:00", looks = listOf(look), hours = listOf(0, -1)))))
+    val now = maldivesMs("2026-11-15T10:05")
+    for ((fetchedAt, bearing) in listOf(999L to 300.0, 1000L to 300.0, 1001L to 220.0)) {
+      val own = mapOf("a" to week.copy(fetchedAt = fetchedAt))
+      val picked = MapViewModel.rowsAt(sites, all, own, "2026-11-15T10:00").single()
+      val shownNow = MapViewModel.rows(sites, nowcast, own, now, all).single()
+      assertEquals(bearing, picked.glance!!.arrowBearing, 0.0)
+      assertEquals(bearing, shownNow.glance!!.arrowBearing, 0.0)
+      assertEquals(bearing == 300.0, picked.fromWeek && shownNow.fromWeek)
+      assertTrue(shownNow.fromSaved)
+    }
+    // An hour only the older one reaches.
+    assertEquals(40.0, MapViewModel.rowsAt(sites, all, mapOf("a" to week.copy(fetchedAt = 1)), "2026-11-15T09:00").single().glance!!.arrowBearing, 0.0)
   }
 }

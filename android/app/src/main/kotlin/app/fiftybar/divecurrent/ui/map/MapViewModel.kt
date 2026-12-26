@@ -36,8 +36,9 @@ import kotlinx.coroutines.withContext
 /**
  * One pin and list row: the site and how the hour shown reads, now or a picked one. [fromSaved] is set when the hour comes from the
  * week on this phone, the picker's or the saved atoll's (no current map from the server), not from the nowcast.
+ * [fromWeek] is set when it comes from the picker's week.
  */
-data class SiteRow(val site: ApiSite, val glance: Glance?, val stale: Boolean, val fromSaved: Boolean = false)
+data class SiteRow(val site: ApiSite, val glance: Glance?, val stale: Boolean, val fromSaved: Boolean = false, val fromWeek: Boolean = false)
 
 data class MapUiState(
   val rows: List<SiteRow> = emptyList(),
@@ -56,8 +57,8 @@ data class MapUiState(
   val outdatedWall: String? = null,
   /** How many rows draw this hour from a week on this phone, because the server's map for it is missing or old. */
   val savedRows: Int = 0,
-  /** Those come from the time picker's week, which has every site, not from the saved atolls'. */
-  val nowFromWeek: Boolean = false,
+  /** Some rows come from the time picker's week, so its age is theirs. */
+  val weekInUse: Boolean = false,
   /** The hour the rows are for, and what the time picker offers. */
   val time: MapTime = MapTime(),
   /** When the phone received the week a picked hour comes from, Unix ms. */
@@ -128,9 +129,11 @@ class MapViewModel(
     val timed = withTime(current, nowcast, nowMs)
     val whole = usableWeek(timed.time.today, timed.time.now)
     val shown = timed.time.shown
-    val rows = if (shown != null) rowsAt(sites, whole, saved, shown) else rows(sites, nowcast, saved, nowMs, whole)
-    val savedRows = rows.count { it.fromSaved }
-    return timed.copy(rows = rows, savedRows = savedRows, nowFromWeek = shown == null && whole != null && savedRows > 0)
+    // A week from the server as new as the map is its word on every site; an older one gives way to a saved atoll's newer.
+    val fresh = whole != null && !current.weekOffline && weekAfter == mapLoads && nowcast != null && outdated(nowcast, nowMs) == null
+    val own = if (fresh) emptyMap() else saved
+    val rows = if (shown != null) rowsAt(sites, whole, own, shown) else rows(sites, nowcast, own, nowMs, whole)
+    return timed.copy(rows = rows, savedRows = rows.count { it.fromSaved }, weekInUse = rows.any { it.fromWeek })
   }
 
   /** The week while it still has hours past [now]; an older copy gives way to the saved atolls' weeks. */
@@ -330,7 +333,7 @@ class MapViewModel(
     /**
      * Strongest first, as the web list sorts, then by name. A nowcast for an earlier hour gives every row no glance,
      * so an offline copy never draws last hour's water as now's. With no current nowcast (none, or one for an earlier
-     * hour), a site takes this hour from the time picker's [week], or without one from its atoll's saved week in [saved].
+     * hour), a site takes this hour from a week on this phone ([onPhone]).
      */
     fun rows(
       sites: ApiSites,
@@ -339,7 +342,8 @@ class MapViewModel(
       nowMs: Long = System.currentTimeMillis(),
       week: MapWeek? = null,
     ): List<SiteRow> {
-      val hourNow = WallHours.of(MaldivesTime.nearestHour(nowMs))
+      val hourNow = MaldivesTime.nearestHour(nowMs)
+      val at = WallHours.of(hourNow)
       val current = nowcast?.takeIf { outdated(it, nowMs) == null }
       val byId = current?.nowcasts?.associateBy { it.siteId }.orEmpty()
       return sites.sites
@@ -349,29 +353,32 @@ class MapViewModel(
           // The saved week only stands in when the server's map is missing or for an earlier hour: a current map that
           // leaves a site out (no data for it this hour) is the server's word.
           if (g != null || current != null) return@map SiteRow(site, g, stale = n?.stale == true)
-          if (week != null) return@map week.glance(site.id, hourNow).let { SiteRow(site, it, stale = week.stale(site.id), fromSaved = it != null) }
-          val own = saved[site.id]
-          val fromOwn = glance(OfflineArea.hourNow(own, nowMs))
-          if (fromOwn != null) SiteRow(site, fromOwn, stale = own?.stale == true, fromSaved = true)
-          else SiteRow(site, null, stale = n?.stale == true)
+          onPhone(site, week, saved[site.id], hourNow, at).let { it.copy(fromSaved = it.glance != null) }
+        }
+        .sortedWith(STRONGEST_FIRST)
+    }
+
+    /** [rows] for a picked wall [hour], from the time picker's [week] and the saved atolls' own ([onPhone]). */
+    fun rowsAt(sites: ApiSites, week: MapWeek?, saved: Map<String, ApiForecast>, hour: String): List<SiteRow> {
+      val at = WallHours.of(hour)
+      return sites.sites
+        .map { site ->
+          onPhone(site, week, saved[site.id], hour, at)
         }
         .sortedWith(STRONGEST_FIRST)
     }
 
     /**
-     * [rows] for a picked wall [hour], from every site's [week]. Without one (never loaded, or all past) a saved atoll's
-     * own week stands in; a week that leaves a site or an hour out is the server's word.
+     * The site at the wall [hour] ([at] in [WallHours]) from the newer of the picker's [week] and its atoll's saved
+     * [own] that reach it: the two are fetched at different times, and either can be days older.
      */
-    fun rowsAt(sites: ApiSites, week: MapWeek?, saved: Map<String, ApiForecast>, hour: String): List<SiteRow> {
-      val at = WallHours.of(hour)
-      return sites.sites
-        .map { site ->
-          if (week != null) return@map SiteRow(site, week.glance(site.id, at), stale = week.stale(site.id))
-          val own = saved[site.id]?.takeIf { !it.unavailable }
-          val g = glance(own?.hours?.firstOrNull { it.time.take(13) == hour.take(13) })
-          SiteRow(site, g, stale = g != null && own?.stale == true, fromSaved = g != null)
-        }
-        .sortedWith(STRONGEST_FIRST)
+    private fun onPhone(site: ApiSite, week: MapWeek?, own: ApiForecast?, hour: String, at: Int?): SiteRow {
+      val inWeek = week?.covers(site.id, at) == true
+      val ownHour = own?.takeIf { !it.unavailable }?.hours?.firstOrNull { it.time.take(13) == hour.take(13) }
+      val ownNewer = ownHour != null && (!inWeek || (own.fetchedAt ?: 0) > (week?.fetchedAt(site.id) ?: 0))
+      if (week != null && inWeek && !ownNewer) return SiteRow(site, week.glance(site.id, at), stale = week.stale(site.id), fromWeek = true)
+      val g = glance(ownHour)
+      return SiteRow(site, g, stale = g != null && own?.stale == true, fromSaved = g != null)
     }
 
     private val STRONGEST_FIRST = compareBy<SiteRow> { glanceRank(it.glance) }.thenBy { it.site.name.lowercase() }

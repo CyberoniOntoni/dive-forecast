@@ -21,7 +21,7 @@ object WallHours {
 
 /** Every site's hours for the map's time picker, read once from GET /api/v1/nowcast/week. */
 class MapWeek private constructor(private val sites: Map<String, SiteWeek>) {
-  private class SiteWeek(val from: Int, val stale: Boolean, val looks: List<Glance?>, val hours: List<Int>)
+  private class SiteWeek(val from: Int, val stale: Boolean, val fetchedAt: Long?, val looks: List<Glance?>, val hours: List<Int>)
 
   /** How the site reads at [hour] ([WallHours.of]); null when it has no forecast then. */
   fun glance(siteId: String, hour: Int?): Glance? {
@@ -30,6 +30,12 @@ class MapWeek private constructor(private val sites: Map<String, SiteWeek>) {
   }
 
   fun glance(siteId: String, wall: String): Glance? = glance(siteId, WallHours.of(wall))
+
+  /** Whether the week reaches [hour] at the site, with an arrow or with word that there is none. */
+  fun covers(siteId: String, hour: Int?): Boolean = sites[siteId]?.let { hour != null && hour - it.from in it.hours.indices } == true
+
+  /** When the site's ocean data was fetched, Unix ms: which of two weeks is the newer. */
+  fun fetchedAt(siteId: String): Long? = sites[siteId]?.fetchedAt
 
   fun stale(siteId: String): Boolean = sites[siteId]?.stale == true
 
@@ -44,7 +50,7 @@ class MapWeek private constructor(private val sites: Map<String, SiteWeek>) {
             val wall = site.from ?: return@mapNotNull null
             val from = WallHours.of(wall) ?: return@mapNotNull null
             val looks = site.looks.map { glance(ApiHour(wall, it.direction, it.strength, it.confidence, glance = it.glance)) }
-            site.siteId to SiteWeek(from, site.stale, looks, site.hours)
+            site.siteId to SiteWeek(from, site.stale, site.fetchedAt, looks, site.hours)
           }
           .toMap()
       )

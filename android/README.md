@@ -103,8 +103,8 @@ What it does:
   without signal: every site's page, week of forecast and recent reports, and the Atlas tiles over the atoll's outline
   box (`bounds` in `GET /api/v1/sites`). The list of saved atolls is `offline-areas.json` in the app's files; a saved
   atoll older than 6 h is saved again when the app has signal. With no current map from the server, the map takes
-  this hour from the time picker's week once the picker has been opened, or without one, for a saved atoll's sites, from
-  their saved week (marked "saved").
+  this hour from a week on the phone (marked "saved"): the time picker's, once the picker has been opened, or a saved
+  atoll's own, whichever has the site's newer data. A picked hour without signal goes by the same rule.
 - **Map tiles offline**: MapLibre keeps up to 512 MB of the tiles a diver has looked at. Areas of Esri imagery or
   OpenStreetMap are never downloaded ahead of time: Esri's World Imagery terms and the OSM tile policy forbid it.
   Instead, saving an atoll also downloads our own Sentinel-2 imagery over its box (zoom 8 to 14, about 10 m a pixel;

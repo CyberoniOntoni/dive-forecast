@@ -2,12 +2,19 @@ package app.fiftybar.divecurrent.ui.map
 
 import app.fiftybar.divecurrent.data.DataRepository
 import app.fiftybar.divecurrent.data.FakeCacheDao
+import app.fiftybar.divecurrent.data.OfflineAreas
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
+import app.fiftybar.divecurrent.data.db.CachedBody
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.WallHours
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -64,7 +71,7 @@ class MapViewModelTimeTest {
                 weekAsked += 1
                 hold?.await(10, TimeUnit.SECONDS)
                 if (!weekUp) return MockResponse().setResponseCode(503)
-                """{"apiVersion":1,"modelVersion":"m","sites":[{"siteId":"a","from":"${today}T00:00","hours":[${List(72) { 0 }.joinToString()}],
+                """{"apiVersion":1,"modelVersion":"m","sites":[{"siteId":"a","fetchedAt":1000,"from":"${today}T00:00","hours":[${List(72) { 0 }.joinToString()}],
                   "looks":[{"direction":"outgoing","strength":"mild","confidence":"low","glance":${glance("outgoing", 220)}}]}]}"""
               }
               else -> return MockResponse().setResponseCode(404)
@@ -162,13 +169,13 @@ class MapViewModelTimeTest {
       val s = map.state.value
       assertEquals("${today}T15:00", s.time.now)
       assertEquals(220.0, s.bearing()!!, 0.0)
-      assertTrue(s.rows.single().fromSaved && s.nowFromWeek)
+      assertTrue(s.rows.single().fromSaved && s.weekInUse)
     }
     assertSaved()
     map.until { !it.loading && !it.time.updating }
     // Away from the hour and back to it.
     map.pickHour("${today}T16:00")
-    assertFalse(map.state.value.nowFromWeek)
+    assertFalse(map.state.value.rows.single().fromSaved)
     map.pickHour("${today}T15:00")
     assertSaved()
 
@@ -176,7 +183,41 @@ class MapViewModelTimeTest {
     mapWall = "${today}T15:12"
     map.refresh()
     map.until { !it.loading && it.bearing() == 40.0 }
-    assertFalse(map.state.value.rows.single().fromSaved || map.state.value.nowFromWeek)
+    assertFalse(map.state.value.rows.single().fromSaved || map.state.value.weekInUse)
+  }
+
+  @Test
+  fun `without signal a saved atoll newer than the week shows, now and at a picked hour`() = runBlocking {
+    val dir = Files.createTempDirectory("areas").toFile()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    try {
+      File(dir, "areas.json").writeText("""[{"atollId":"x","name":"X","savedAt":${System.currentTimeMillis()},"siteIds":["a"],"keys":[]}]""")
+      val hours = List(72) { """{"time":"${WallHours.plus("${today}T00:00", it)}","direction":"incoming","strength":"mild","confidence":"low","glance":${glance("incoming", 300)}}""" }
+      dao.put(CachedBody(DataRepository.Keys.forecast("a"), """{"apiVersion":1,"modelVersion":"m","siteId":"a","fetchedAt":2000,"hours":$hours}""", 1))
+      mapWall = "${today}T14:05"
+      clockAt("${today}T14:10")
+      val repository = DataRepository(DiveCurrentApi(server.url("/").toString()), dao)
+      val map = MapViewModel(repository, OfflineAreas(repository, File(dir, "areas.json"), scope), clock = { clock() })
+      map.until { !it.loading }
+      map.openPicker(true)
+      map.until { it.time.length == 72 && !it.time.updating && !it.time.partial }
+      // The server's week is as new as the map: its word.
+      map.pickHour(tomorrow)
+      assertEquals(220.0, map.state.value.bearing()!!, 0.0)
+
+      mapUp = false
+      weekUp = false
+      clockAt("${today}T15:10")
+      map.refreshIfHourPassed()
+      map.until { !it.loading && !it.time.updating }
+      assertEquals(300.0, map.state.value.bearing()!!, 0.0)
+      map.pickHour(null)
+      assertEquals(300.0, map.state.value.bearing()!!, 0.0)
+      assertTrue(map.state.value.savedRows == 1 && !map.state.value.weekInUse)
+    } finally {
+      scope.cancel()
+      dir.deleteRecursively()
+    }
   }
 
   @Test

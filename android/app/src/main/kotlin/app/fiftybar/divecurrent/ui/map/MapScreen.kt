@@ -642,7 +642,7 @@ private fun NowList(
         val line =
           buildList {
             add(if (rows.size == total) "$total sites" else "${rows.size} of $total sites")
-            (if (state.time.shown != null || state.nowFromWeek) state.weekSavedAt else state.savedAt)?.let { add("updated ${ageLabel(it)}") }
+            (if (state.weekInUse) state.weekSavedAt else state.savedAt.takeIf { state.time.shown == null })?.let { add("updated ${ageLabel(it)}") }
             if (status == DataStatus.OfflineCopy) add(DataStatus.OfflineCopy.words.lowercase())
           }
         Text(line.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.mist)
@@ -660,7 +660,7 @@ private fun NowList(
     }
     state.outdatedWall?.takeIf { state.time.shown == null }?.let {
       Text(
-        if (state.nowFromWeek) "No signal for the latest map (the last was for ${MaldivesTime.label(it)}). This hour comes from the week saved on this phone."
+        if (state.weekInUse) "No signal for the latest map (the last was for ${MaldivesTime.label(it)}). This hour comes from the forecast saved on this phone."
         else if (state.savedRows > 0)
           "No signal for the latest map (the last was for ${MaldivesTime.label(it)}). Saved atolls show this hour from their saved week; other sites need signal."
         else "The last map saved was for ${MaldivesTime.label(it)}. Open a site for its saved week, or refresh when online.",
