@@ -303,6 +303,15 @@ describe("addReport", () => {
       saved.alongHeadingDeg = Math.round((now + 180) % 360);
     });
     await expect(file("2026-09-27T06:00", (now + 180) % 360)).rejects.toThrow("already saved");
+    // From an app version that sends no heading too.
+    await expect(file("2026-09-27T06:00", undefined)).rejects.toThrow("already saved");
+  });
+
+  it("keeps the heading the form showed when the forecast that gives it is down", async () => {
+    vi.stubGlobal("fetch", async () => new Response("down", { status: 503 }));
+    const lagoon = readCatalog().sites.find((site) => site.id === "banana-reef")!;
+    const report = await addReport({ siteId: lagoon.id, time: "2026-09-27T06:00", direction: "incoming", strength: "mild", heading: 180 });
+    expect(report).toMatchObject({ direction: "incoming", alongHeadingDeg: 180 });
   });
 
   it("rejects null with Error and not TypeError", async () => {

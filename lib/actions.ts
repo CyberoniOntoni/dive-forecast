@@ -413,7 +413,8 @@ export async function addReport(input: unknown): Promise<Report> {
   const filedAt = new Date();
   requireNotAhead(time, zone, filedAt.getTime());
   requireNotTooOld(time, zone, filedAt.getTime());
-  const along = await reportAlongHeading(site);
+  // Without a forecast to work the heading out from, the one the form showed is what its words were for.
+  const along = (await reportAlongHeading(site)) ?? headingShown(body.heading);
   const direction = directionAlong(body.direction as Direction, body.heading, along);
   const same: SentReport = {
     siteId: site.id,
@@ -423,7 +424,7 @@ export async function addReport(input: unknown): Promise<Report> {
     strength: body.strength as Strength,
     along,
     // Sent without the heading it was for (an app version that knows none): its words may be the first send's, not today's.
-    wordsOnly: typeof body.heading !== "number",
+    wordsOnly: headingShown(body.heading) == null,
   };
   requireNotDuplicate(readStore(), same);
   requireNotReportedAtFlowMate(readStore().reports, session.userId, site, time);
@@ -515,6 +516,10 @@ async function reportAlongHeading(site: Site): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+function headingShown(heading: unknown): number | null {
+  return typeof heading === "number" && Number.isFinite(heading) ? ((heading % 360) + 360) % 360 : null;
 }
 
 /**

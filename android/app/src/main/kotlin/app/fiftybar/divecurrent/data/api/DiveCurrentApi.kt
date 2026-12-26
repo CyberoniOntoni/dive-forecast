@@ -305,7 +305,9 @@ class DiveCurrentApi(
       try {
         with.newCall(request).execute().use { response ->
           // Before the body, which can take minutes on a boat; not from a copy kept on the way, whose Date is its own.
-          if (response.header("Age") == null) response.networkResponse?.headers?.getDate("Date")?.let { onServerTime(it.time) }
+          // Nor one that waited while the phone slept: its time is long past.
+          val prompt = response.receivedResponseAtMillis - response.sentRequestAtMillis in 0..PROMPT_MS
+          if (prompt && response.header("Age") == null) response.networkResponse?.headers?.getDate("Date")?.let { onServerTime(it.time) }
           val body = response.body.string()
           if (response.isSuccessful) return@use body
           val detail = runCatching { ApiJson.decodeFromString<ApiErrorBody>(body).error }.getOrNull()
@@ -323,6 +325,8 @@ class DiveCurrentApi(
 
   companion object {
     private val JSON = "application/json".toMediaType()
+    /** The longest a request may have taken for the time in its answer to still be now, ms. */
+    private const val PROMPT_MS = 60_000L
     private val JPEG = "image/jpeg".toMediaType()
 
     /**

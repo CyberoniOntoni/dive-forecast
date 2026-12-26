@@ -237,7 +237,7 @@ class SiteViewModel(
   }
 
   private fun send(direction: String, strength: Strength, at: String? = null) {
-    val form = _state.value.report.let { if (at != null && it.quickHours != null) it.copy(settled = SettledHour(at)) else settled(it) }
+    val form = _state.value.report.let { if (at != null && it.quickHours != null && it.settled == null) it.copy(settled = SettledHour(at)) else settled(it) }
     val time = reportTime(form) ?: return
     val heading = _state.value.forecast?.reportWays?.headingDeg
     if (form.sending) return

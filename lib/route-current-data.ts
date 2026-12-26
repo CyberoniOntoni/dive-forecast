@@ -26,7 +26,7 @@ const MIN_STEP_KM = 0.25;
 /** The ocean current is read on a grid this many degrees apart: about the ocean model's own 1/12° cells. */
 const OCEAN_GRID_DEG = 1 / 12;
 /**
- * Only sea points this near an atoll outline are asked of Open-Meteo, km: at most some 1,500, whatever routes are asked for,
+ * Only sea points this near an atoll outline are asked of Open-Meteo, km: under 2,000, whatever routes are asked for,
  * and with them every crossing between atolls (the widest, One and a Half Degree Channel, is 48 km from both at its middle).
  * A route anywhere in the sea around could else name thousands, and use up the day's requests. Farther out the current
  * is shown where it is cached already.
