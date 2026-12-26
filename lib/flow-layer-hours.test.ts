@@ -5,9 +5,10 @@ import type { FlowFieldView } from "./flow-wire";
 /** Just enough of Leaflet and the page for the layer to load fields and write its legend. */
 function mount(load: (time: string) => Promise<FlowFieldView>) {
   let looks = 0;
+  let wiped = 0;
   const made: { cls: string; textContent: string }[] = [];
   const element = (cls = "") => {
-    const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: () => null };
+    const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: () => ({ clearRect: () => (wiped += 1) }) };
     made.push(item);
     return item;
   };
@@ -39,6 +40,8 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
   return {
     /** How often the layer set the flow up for the view: each time starts the particles over. */
     looks: () => looks,
+    /** How often the drawing was wiped. */
+    wiped: () => wiped,
     pick: (time: string) => flow.setArrows(time, new Map()),
     hour: () => made.find((item) => item.cls === "dive-flow-time")?.textContent,
   };
@@ -127,6 +130,15 @@ describe("the flow layer's hour", () => {
       answers.get("2026-12-26T18:00")?.(field("2026-12-26T18:00"));
       await settle();
     }
+  });
+
+  it("wipes the last hour's flow at once: with reduced motion its lines stand still, and would stay under the new pins", async () => {
+    const { pick, wiped } = mount((time) => (time === "2026-12-26T07:00" ? Promise.resolve(field(time)) : new Promise(() => {})));
+    pick("2026-12-26T07:00");
+    await settle();
+    const before = wiped();
+    pick("2026-12-26T12:00");
+    expect(wiped()).toBeGreaterThan(before);
   });
 
   it("says an hour whose flow did not load is unavailable", async () => {

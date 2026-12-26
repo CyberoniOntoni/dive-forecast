@@ -623,6 +623,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       field = null;
       failed = false;
       showTime();
+      clear();
     }
     if (changedTime || changedArrows) {
       rasters = new Map();
