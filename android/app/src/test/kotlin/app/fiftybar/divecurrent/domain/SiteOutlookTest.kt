@@ -34,6 +34,10 @@ class SiteOutlookTest {
     assertEquals(TideTrend.Falling, SiteOutlook.trend(day, 7))
     assertEquals(TideTrend.Rising, SiteOutlook.trend(day, 0))
     assertEquals(TideTrend.Rising, SiteOutlook.trend(day, 14))
+    // At a turn, the way it goes from there, as the turn named beside it: falling from the high, rising from the low.
+    assertEquals(TideTrend.Falling, SiteOutlook.trend(day, 5))
+    assertEquals(TideTrend.Rising, SiteOutlook.trend(day, 12))
+    assertEquals(TideTrend.Rising, SiteOutlook.trend(day, day.lastIndex))
     assertNull(SiteOutlook.trend(listOf(0.1), 0))
   }
 

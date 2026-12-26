@@ -10,8 +10,10 @@ import app.fiftybar.divecurrent.domain.OfflineArea
 import app.fiftybar.divecurrent.domain.SavedArea
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -125,12 +127,24 @@ class OfflineAreas(
 
   private fun lockFor(atollId: String): Mutex = synchronized(locks) { locks.getOrPut(atollId) { Mutex() } }
 
-  /** Saves again every atoll saved longer ago than [OfflineArea.REFRESH_AFTER_MS]: on start, and when the map has signal. */
+  /** When each atoll was last refreshed in the background, so one that stays part done is not fetched on every look. */
+  private val refreshedAt = ConcurrentHashMap<String, Long>()
+
+  /**
+   * Saves again every atoll whose oldest forecast is from longer ago than [OfflineArea.REFRESH_AFTER_MS], or that has
+   * none for a site: on start, and when the map has signal. At most once in [OfflineArea.RETRY_AFTER_MS] each.
+   */
   fun refreshStale() {
     scope.launch {
       read.await()
-      val cutoff = now() - OfflineArea.REFRESH_AFTER_MS
-      _areas.value.values.filter { it.savedAt < cutoff }.forEach { save(it.atollId, quiet = true) }
+      val at = now()
+      _areas.value.values
+        .filter { it.savedAt < at - OfflineArea.REFRESH_AFTER_MS || it.missedSites > 0 }
+        .filter { area -> refreshedAt[area.atollId].let { it == null || at - it !in 0 until OfflineArea.RETRY_AFTER_MS } }
+        .forEach {
+          refreshedAt[it.atollId] = at
+          save(it.atollId, quiet = true)
+        }
     }
   }
 
@@ -154,6 +168,8 @@ class OfflineAreas(
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      // Nothing came at all (no signal, mostly): tried again as soon as the map has signal.
+      refreshedAt.remove(atollId)
       if (!quiet) _errors.update { it + (atollId to (e.message ?: "Could not save this atoll.")) }
     } finally {
       _saving.update { it - atollId }
@@ -186,7 +202,10 @@ class OfflineAreas(
     val namesMissing = namesOnServer && !repository.hasCopy(Keys.PLACE_NAMES)
     val total = sites.size + atlas.size
     val done = AtomicInteger(0)
+    // Sites with no fresh forecast, and those of them with no older copy either.
+    val stale = AtomicInteger(0)
     val missed = AtomicInteger(0)
+    val oldest = AtomicLong(Long.MAX_VALUE)
     val full = AtomicBoolean(false)
     val missedTiles = AtomicInteger(0)
     // With imagery to fetch after, the forecasts and reef shapes are the first part of the bar.
@@ -200,7 +219,11 @@ class OfflineAreas(
             gate.withPermit {
               // Old (no signal) or not kept (phone storage full): either way no fresh copy for the boat.
               val forecast = tryOrNull { repository.forecast(site.id) }
-              if (forecast == null || forecast.fromCache || !forecast.kept) missed.incrementAndGet()
+              if (forecast == null || forecast.fromCache || !forecast.kept) {
+                stale.incrementAndGet()
+                val copy = repository.cachedForecast(site.id)
+                if (copy == null) missed.incrementAndGet() else oldest.updateAndGet { minOf(it, copy.savedAt) }
+              }
               if (forecast?.kept == false) full.set(true)
               // The page and its reports are worth having but not worth failing the save for.
               tryOrNull { repository.site(site.id) }
@@ -226,9 +249,10 @@ class OfflineAreas(
         }
       (siteJobs + tileJobs).awaitAll()
     }
-    if (sites.isNotEmpty() && missed.get() == sites.size) throw IOException(if (full.get()) NO_ROOM else NO_SIGNAL)
+    if (sites.isNotEmpty() && stale.get() == sites.size) throw IOException(if (full.get()) NO_ROOM else NO_SIGNAL)
     val notSaved =
       listOfNotNull(
+        "${stale.get()} of ${sites.size} new forecasts".takeIf { stale.get() > 0 },
         "${missedTiles.get()} of ${atlas.size} reef map tiles".takeIf { missedTiles.get() > 0 },
         "the map's place names".takeIf { namesMissing },
       )
@@ -259,7 +283,8 @@ class OfflineAreas(
     return SavedArea(
       atollId = atollId,
       name = atoll?.name ?: sites.firstOrNull()?.atollName ?: atollId,
-      savedAt = now(),
+      // As old as its oldest forecast: a site that kept an older copy is not said to be fresh, and is tried again soon.
+      savedAt = minOf(now(), oldest.get()),
       siteIds = sites.map { it.id },
       keys = keys,
       missedSites = missed.get(),

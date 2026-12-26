@@ -6,12 +6,14 @@ import {
   dayLabel,
   diveHour,
   isPlanId,
+  nextDiveTime,
   newPlanId,
   planDateSpan,
   requirePlanInput,
   stopOutlook,
   type SiteHours,
 } from "./dive-plan";
+import { betterText } from "./plan-words";
 import type { HourForecast, SeaStateHour, Strength } from "./types";
 
 const known = (id: string) => ["kandooma-thila", "cocoa-corner", "banana-reef"].includes(id);
@@ -123,7 +125,7 @@ describe("stopOutlook", () => {
   ];
 
   it("reads the dive hour with no warning on a good slot", () => {
-    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "08:00" }, "2026-11-20");
+    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "08:00" }, "2026-11-20T00:00");
     expect(outlook.status).toBe("forecast");
     if (outlook.status !== "forecast") return;
     expect(outlook.hour.time).toBe("2026-11-20T08:00");
@@ -132,7 +134,7 @@ describe("stopOutlook", () => {
   });
 
   it("warns when the hour after the dive turns very strong, and offers the earlier window", () => {
-    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "10:00" }, "2026-11-20");
+    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "10:00" }, "2026-11-20T00:00");
     if (outlook.status !== "forecast") throw new Error(outlook.status);
     expect(outlook.warnings).toEqual([{ kind: "very-strong", time: "2026-11-20T11:00" }]);
     // 10:00 itself is out (11:00 is very strong); 14:00–17:00 outgoing mild is later; the morning run scores the same
@@ -141,7 +143,7 @@ describe("stopOutlook", () => {
   });
 
   it("warns on the wrong way at a channel, and finds the window running the wanted way", () => {
-    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "15:00", want: "incoming" }, "2026-11-20");
+    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "15:00", want: "incoming" }, "2026-11-20T00:00");
     if (outlook.status !== "forecast") throw new Error(outlook.status);
     expect(outlook.warnings).toEqual([{ kind: "wrong-way", want: "incoming", direction: "outgoing" }]);
     expect(outlook.better).toMatchObject({ from: "2026-11-20T06:00", to: "2026-11-20T09:00" });
@@ -149,7 +151,7 @@ describe("stopOutlook", () => {
 
   it("ignores the wanted way away from a channel", () => {
     const wall: SiteHours = { route: "along-reef", hours, sea: null, unavailable: false };
-    const outlook = stopOutlook(wall, "2026-11-20", { time: "15:00", want: "incoming" }, "2026-11-20");
+    const outlook = stopOutlook(wall, "2026-11-20", { time: "15:00", want: "incoming" }, "2026-11-20T00:00");
     if (outlook.status !== "forecast") throw new Error(outlook.status);
     expect(outlook.warnings).toEqual([]);
   });
@@ -166,18 +168,43 @@ describe("stopOutlook", () => {
         againstCurrent: false,
       },
     ];
-    const outlook = stopOutlook(channel(hours, sea), "2026-11-21", { time: "09:00" }, "2026-11-20");
+    const outlook = stopOutlook(channel(hours, sea), "2026-11-21", { time: "09:00" }, "2026-11-20T00:00");
     if (outlook.status !== "forecast") throw new Error(outlook.status);
     expect(outlook.warnings).toEqual([{ kind: "rough", band: "rough" }]);
   });
 
+  it("offers no hour that has already gone by", () => {
+    const at = (nowWall: string, time = "15:00") => {
+      const outlook = stopOutlook(channel(hours), "2026-11-20", { time, want: "incoming" }, nowWall);
+      if (outlook.status !== "forecast") throw new Error(outlook.status);
+      expect(outlook.warnings).toHaveLength(1);
+      return outlook;
+    };
+    expect(at("2026-11-20T07:20")).toMatchObject({ ahead: "rest", better: { from: "2026-11-20T08:00", to: "2026-11-20T09:00" } });
+    // The incoming morning is over: nothing better is left, and it says so of today.
+    const noon = at("2026-11-20T12:00");
+    expect(noon).toMatchObject({ ahead: "rest", better: null });
+    expect(betterText(noon, null)).toBe("No better daylight hour left today.");
+    // The day before, the whole day is open.
+    expect(at("2026-11-19T20:00")).toMatchObject({ ahead: "day", better: { from: "2026-11-20T06:00", to: "2026-11-20T09:00" } });
+  });
+
+  it("offers nothing better once the dive has started, though later hours would be", () => {
+    // Running very strong from 11:00; from 14:00 the current is mild.
+    const outlook = stopOutlook(channel(hours), "2026-11-20", { time: "11:00" }, "2026-11-20T11:00");
+    if (outlook.status !== "forecast") throw new Error(outlook.status);
+    expect(outlook.warnings).toHaveLength(1);
+    expect(outlook).toMatchObject({ ahead: "none", better: null });
+    expect(betterText(outlook, null)).toBeNull();
+  });
+
   it("says when the dive is past or beyond the forecast, or the site has none", () => {
-    expect(stopOutlook(channel(hours), "2026-11-19", { time: "09:00" }, "2026-11-20").status).toBe("past");
-    expect(stopOutlook(channel(hours), "2026-11-25", { time: "09:00" }, "2026-11-20")).toEqual({
+    expect(stopOutlook(channel(hours), "2026-11-19", { time: "09:00" }, "2026-11-20T00:00").status).toBe("past");
+    expect(stopOutlook(channel(hours), "2026-11-25", { time: "09:00" }, "2026-11-20T00:00")).toEqual({
       status: "beyond",
       opensOn: "2026-11-24",
     });
-    expect(stopOutlook({ ...channel(hours), unavailable: true }, "2026-11-20", { time: "09:00" }, "2026-11-20").status).toBe("unavailable");
+    expect(stopOutlook({ ...channel(hours), unavailable: true }, "2026-11-20", { time: "09:00" }, "2026-11-20T00:00").status).toBe("unavailable");
   });
 });
 
@@ -195,15 +222,21 @@ describe("beyondOpensOn", () => {
   });
 });
 
+describe("nextDiveTime", () => {
+  it("is the next usual time, then an hour after the latest, never the next day", () => {
+    expect(["", "07:00", "19:30", "21:00", "22:30", "23:30"].map(nextDiveTime)).toEqual(["07:00", "10:30", "21:00", "22:00", "23:30", "23:30"]);
+  });
+});
+
 describe("bestWindow", () => {
   it("is null when every daylight hour has a warning", () => {
     const hours = day("2026-11-20", () => ["incoming", "too_strong"]);
-    expect(bestWindow(channel(hours), "2026-11-20", undefined)).toBeNull();
+    expect(bestWindow(channel(hours), "2026-11-20", undefined, "2026-11-20T00:00")).toBeNull();
   });
 
   it("prefers a mild hour over a strong or slack one", () => {
     const hours = day("2026-11-20", (h) => (h === 12 ? ["incoming", "mild"] : h < 12 ? ["incoming", "slack"] : ["outgoing", "strong"]));
-    const window = bestWindow(channel(hours), "2026-11-20", undefined);
+    const window = bestWindow(channel(hours), "2026-11-20", undefined, "2026-11-20T00:00");
     expect(window?.best.time).toBe("2026-11-20T12:00");
     expect(window).toMatchObject({ from: "2026-11-20T06:00", to: "2026-11-20T17:00" });
   });

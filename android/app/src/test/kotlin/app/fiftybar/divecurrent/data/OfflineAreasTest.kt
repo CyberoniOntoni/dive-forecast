@@ -32,6 +32,8 @@ class OfflineAreasTest {
   private lateinit var repository: DataRepository
   private var online = true
   @Volatile private var namesFile = true
+  /** A site whose forecast the server fails to give. */
+  @Volatile private var failing: String? = null
   private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
 
   @Before
@@ -42,6 +44,7 @@ class OfflineAreasTest {
           val path = request.path ?: ""
           asked += path
           if (!online) return MockResponse().setResponseCode(503)
+          if (failing != null && path == "/api/v1/sites/$failing/forecast") return MockResponse().setResponseCode(503)
           val body =
             when {
               path == "/api/v1/sites" -> SITES
@@ -257,6 +260,75 @@ class OfflineAreasTest {
     val error = withTimeout(10_000) { offline.errors.first { it.isNotEmpty() } }.getValue("north-male")
     assertTrue(error, error.startsWith("No signal"))
     assertTrue(offline.areas.value.isEmpty())
+  }
+
+  /** Waits for every job there is, and those they start: a refresh starts a save and ends. */
+  private suspend fun settled() =
+    withTimeout(10_000) {
+      while (true) (scope.coroutineContext.job.children.firstOrNull() ?: break).join()
+    }
+
+  @Test
+  fun `a refresh that misses a site keeps its older copy's age, and is tried again`() = runBlocking {
+    var clock = 1_000_000_000L
+    val hour = 3_600_000L
+    repository = DataRepository(DiveCurrentApi(server.url("/").toString()), dao) { clock }
+    val offline = OfflineAreas(repository, File(dir, "areas.json"), scope, null) { clock }
+    offline.save("north-male")
+    settled()
+    val first = clock
+    clock += 7 * hour
+    failing = "banana-reef"
+    offline.refreshStale()
+    settled()
+    val part = offline.areas.value.getValue("north-male")
+    // The site still has its older week: it is not missing, and the atoll is as old as that week.
+    assertEquals(0, part.missedSites)
+    assertEquals(first, part.savedAt)
+    assertTrue(offline.errors.value.isEmpty())
+    // Not on every look at the map, but well before the next six hours.
+    failing = null
+    clock += 60_000L
+    offline.refreshStale()
+    settled()
+    assertEquals(first, offline.areas.value.getValue("north-male").savedAt)
+    clock += hour
+    offline.refreshStale()
+    settled()
+    assertEquals(clock, offline.areas.value.getValue("north-male").savedAt)
+  }
+
+  @Test
+  fun `a refresh with no signal is tried again as soon as there is some`() = runBlocking {
+    var clock = 1_000_000_000L
+    repository = DataRepository(DiveCurrentApi(server.url("/").toString()), dao) { clock }
+    val offline = OfflineAreas(repository, File(dir, "areas.json"), scope, null) { clock }
+    offline.save("north-male")
+    settled()
+    clock += 7 * 3_600_000L
+    online = false
+    offline.refreshStale()
+    settled()
+    online = true
+    clock += 60_000L
+    offline.refreshStale()
+    settled()
+    assertEquals(clock, offline.areas.value.getValue("north-male").savedAt)
+  }
+
+  @Test
+  fun `a first save that misses a site counts it, and is filled in soon`() = runBlocking {
+    failing = "banana-reef"
+    val offline = areas()
+    offline.save("north-male")
+    settled()
+    assertEquals(1, offline.areas.value.getValue("north-male").missedSites)
+    assertTrue(offline.errors.value.getValue("north-male").startsWith("1 of 2 new forecasts were not saved"))
+    failing = null
+    offline.refreshStale()
+    settled()
+    assertEquals(0, offline.areas.value.getValue("north-male").missedSites)
+    assertNotNull(dao.rows["forecast/banana-reef"])
   }
 
   @Test

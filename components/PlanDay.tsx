@@ -228,6 +228,7 @@ function Outlook({ stop }: { stop: PlanStopView }) {
   const { hour, sea, warnings } = outlook;
   const strong = hour.strength === "too_strong";
   const color = stopColor(stop);
+  const better = betterText(outlook, stop.betterWay);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -266,7 +267,7 @@ function Outlook({ stop }: { stop: PlanStopView }) {
               {warningText(warning, hour.time)}
             </p>
           ))}
-          <p className="pl-6 text-sm text-foam/85">{betterText(outlook, stop.betterWay)}</p>
+          {better ? <p className="pl-6 text-sm text-foam/85">{better}</p> : null}
         </div>
       ) : null}
     </div>

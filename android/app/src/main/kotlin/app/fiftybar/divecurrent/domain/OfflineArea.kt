@@ -15,11 +15,11 @@ import kotlinx.serialization.Serializable
 data class SavedArea(
   val atollId: String,
   val name: String,
-  /** When the last save finished, Unix ms. */
+  /** When the last save finished, or when the oldest forecast it left in place was fetched, Unix ms. */
   val savedAt: Long,
   val siteIds: List<String>,
   val keys: List<String>,
-  /** Sites whose forecast could not be fetched on the last save: they keep an older copy, or none. */
+  /** Sites with no forecast on the phone, as the last save could not fetch one. */
   val missedSites: Int = 0,
   /** About what it takes on the phone, bytes, imagery included. */
   val bytes: Long = 0,
@@ -41,6 +41,9 @@ object OfflineArea {
 
   /** A saved atoll older than this is fetched again when the app has signal. */
   const val REFRESH_AFTER_MS = 6 * 3_600_000L
+
+  /** The shortest time between two such tries, for an atoll some of whose sites keep failing. */
+  const val RETRY_AFTER_MS = 30 * 60_000L
 
   /** The box to save: the atoll's outline, or its sites when the server has none, padded either way. Null with neither. */
   fun box(bounds: ApiBounds?, sites: List<ApiSite>): ApiBounds? {

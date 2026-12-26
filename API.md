@@ -246,8 +246,9 @@ the server turns down is read as none. The store-review account's reports are ne
 }
 ```
 
-`forecast` is what the site showed at that hour (null for a report that saved none); `match` is `match`, `close` or
-`miss`. `by` is a nickname, null for a report from before sign-in. 404 for an unknown or hidden site.
+`forecast` is what the site showed at that hour (null for a report that saved none); `match` is `match`, `close` (right
+way, strength off), `strength` (strength off, with one of the two slack and so no way to compare) or `miss`. An app shows
+no verdict for a value it does not know. `by` is a nickname, null for a report from before sign-in. 404 for an unknown or hidden site.
 
 ## Sign-in and writes
 
@@ -412,7 +413,8 @@ The boat legs between day `day`'s dives (0-based), at the plan's boat speed with
 them: `{"apiVersion": 1, "planId", "dayIndex", "total": "4.2 nm by boat · about 35 min at 8 kn", "legs": [{"from": 0, "text": "2.1 nm · about 20 min at 8 kn",
 "leaveBy": "Leave by 10:35", "tight": false, "tightNote": null, "note": null, "lengthKm", "minutes", "routed",
 "points": [[lat, lon], …]}]}`. `from` counts the day's dives as the plan body lists them. Each day is a separate call,
-since routing takes about a tenth of a second per leg. `total` is the plan page's day line (null with no legs); the app
+since a leg takes about a tenth of a second inside an atoll and seconds between two. 429 `too_many` with `Retry-After`
+for more than 60 days not worked out yet a minute from one visitor. `total` is the plan page's day line (null with no legs); the app
 draws `points` on the day's map, dashed where `routed` is false. 404 for an unknown plan or day.
 
 ## Boat navigation
