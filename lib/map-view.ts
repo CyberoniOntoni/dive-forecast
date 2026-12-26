@@ -125,11 +125,26 @@ export function saveSheetOpen(open: boolean, storage: SessionLike | undefined = 
 /** The wall hour picked on the map, kept for the tab; null when it shows now (or storage fails). */
 export function loadMapHour(storage: SessionLike | undefined = tabStorage()): string | null {
   try {
-    const hour = storage?.getItem(HOUR_KEY);
-    return hour && /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(hour) ? hour : null;
+    const kept = storage?.getItem(HOUR_KEY);
+    return kept && /^\d{4}-\d{2}-\d{2}T\d{2}:00(\|\d{4}-\d{2}-\d{2}T\d{2}:00)?$/.test(kept) ? kept : null;
   } catch {
     return null;
   }
+}
+
+/** A picked hour with what now was when it was picked, as loadMapHour and saveMapHour keep it. */
+export function pickOf(hour: string, now: string): string {
+  return `${hour}|${now}`;
+}
+
+/**
+ * The hour of a pick (pickOf), or null once it is over: an hour picked ahead is now when the clock reaches it, and the
+ * map stays on now from then on. One picked when it had already passed stays picked.
+ */
+export function stillPicked(kept: string | null, now: string): string | null {
+  if (kept == null) return null;
+  const [hour, at = ""] = kept.split("|");
+  return hour === now || (at < hour && hour < now) ? null : hour;
 }
 
 export function saveMapHour(hour: string | null, storage: SessionLike | undefined = tabStorage()): void {

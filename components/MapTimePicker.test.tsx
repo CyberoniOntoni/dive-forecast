@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { pickOf } from "@/lib/map-view";
 import { MapTimePicker, pickedHour } from "./MapTimePicker";
 
 const time = {
@@ -41,7 +42,8 @@ describe("MapTimePicker", () => {
 
 describe("pickedHour", () => {
   it("drops a pick from an earlier day, and one that is now", () => {
-    const at = (kept: string | null) => pickedHour(kept, "2026-12-25T12:00", "2026-12-25");
+    const now = "2026-12-25T12:00";
+    const at = (kept: string | null) => pickedHour(kept && pickOf(kept, now), now, "2026-12-25");
     expect(at("2026-12-25T07:00")).toBe("2026-12-25T07:00");
     expect(at("2026-12-26T07:00")).toBe("2026-12-26T07:00");
     expect(at("2026-12-24T23:00")).toBeNull();
@@ -56,7 +58,17 @@ describe("pickedHour", () => {
     expect(at(54)).toBeNull();
   });
 
+  it("lets an hour picked ahead go for good once the clock reaches it", () => {
+    const kept = pickOf("2026-12-25T15:00", "2026-12-25T13:00");
+    const at = (now: string) => pickedHour(kept, `2026-12-25T${now}`, "2026-12-25");
+    expect(at("14:00")).toBe("2026-12-25T15:00");
+    expect(at("15:00")).toBeNull();
+    expect(at("16:00")).toBeNull();
+    // Nor does the hour a tab kept from before it was saved with its pick.
+    expect(pickedHour("2026-12-25T15:00", "2026-12-25T16:00", "2026-12-25")).toBeNull();
+  });
+
   it("keeps today's hours just before midnight, when now is tomorrow's first", () => {
-    expect(pickedHour("2026-12-25T23:00", "2026-12-26T00:00", "2026-12-25")).toBe("2026-12-25T23:00");
+    expect(pickedHour(pickOf("2026-12-25T23:00", "2026-12-26T00:00"), "2026-12-26T00:00", "2026-12-25")).toBe("2026-12-25T23:00");
   });
 });

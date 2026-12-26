@@ -82,7 +82,7 @@ class DiverViewModel(private val nickname: String, private val account: AccountR
     viewModelScope.launch {
       try {
         val diver = account.diver(name)
-        _state.update { it.copy(diver = diver, loading = false) }
+        _state.update { it.copy(diver = diver, loading = false, error = null) }
       } catch (e: ApiException) {
         val gone = e is ApiException.Server && e.code == "not_found"
         _state.update { it.copy(loading = false, error = if (gone) "No diver goes by $name now." else e.message) }

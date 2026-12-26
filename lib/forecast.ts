@@ -279,7 +279,12 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
   const tau = input.headTauHours ?? ATOLL_HEAD_TAU_HOURS;
   // With the head switched off (an infinite or no tau, as headSeries takes it) nothing is missing.
-  const unknownHead = tau > 0 && Number.isFinite(tau) ? headUnknownTimes(hours, feedTide, input.ringLevel) : new Set<string>();
+  const unknownHead =
+    !(tau > 0) || !Number.isFinite(tau)
+      ? new Set<string>()
+      : input.headMissing
+        ? new Set(hours.map((hour) => hour.time))
+        : headUnknownTimes(hours, feedTide, input.ringLevel);
   const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));

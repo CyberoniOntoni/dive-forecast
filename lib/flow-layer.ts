@@ -340,8 +340,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       clear();
       return setNote("Zoom in on an atoll to see it");
     }
-    if (!ensureField() || !field) return;
-    setNote(field.atolls.length === 0 ? "The flow for this hour is still loading. Move the map in a moment." : FLOW_NOTE);
+    const settled = ensureField();
+    // A field in hand goes on moving while a newer one is on the way, or did not come.
+    if (!field) return;
+    if (settled) setNote(field.atolls.length === 0 ? "The flow for this hour is still loading. Move the map in a moment." : FLOW_NOTE);
     refreshActive();
     queueVisible();
     start();

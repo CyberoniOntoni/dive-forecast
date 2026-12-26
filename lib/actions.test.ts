@@ -829,6 +829,15 @@ describe("addReport guards", () => {
     await expect(addReport({ ...dive, siteId: "kondey-kandu" })).rejects.toThrow("You already reported this dive at Coral Garden.");
   });
 
+  it("refuses a report a moderator hid when it is sent again", async () => {
+    const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
+    await addReport(report);
+    await mutateStore((store) => {
+      store.reports[0].hiddenAt = "2026-09-27T12:00:00Z";
+    });
+    await expect(addReport(report)).rejects.toThrow("already saved");
+  });
+
   it("takes the same report sent again hours later as a retry of one already saved", async () => {
     const report = { siteId: "banana-reef", time: "2026-09-27T09:00", direction: "outgoing", strength: "mild" };
     await addReport(report);
@@ -870,6 +879,19 @@ describe("limits on public and gated actions", () => {
     });
     vi.setSystemTime(new Date("2026-09-29T00:00:01Z"));
     await expect(addSite({ name: "Reef 11", lat: 4.25, lon: 73.534 })).resolves.toBeTruthy();
+  });
+
+  it("lets a diver file up to 40 reports a day, by when they were filed", async () => {
+    const filedAt = new Date().toISOString();
+    await mutateStore((store) => {
+      for (let index = 0; index < 40; index += 1) {
+        store.reports.push({ id: `r${index}`, siteId: "banana-reef", time: "2026-09-20T08:00", direction: "incoming", strength: "mild", userId: readStore().users[0].id, filedAt });
+      }
+    });
+    const report = { siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" };
+    await expect(addReport(report)).rejects.toThrow("40 reports a day");
+    vi.setSystemTime(new Date("2026-09-29T00:00:01Z"));
+    await expect(addReport(report)).resolves.toBeTruthy();
   });
 
   it("leaves a site the owner hid out of every list", async () => {

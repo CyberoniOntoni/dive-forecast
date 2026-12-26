@@ -527,6 +527,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
     const ask = () =>
       withRequestSlot(async (): Promise<Cached<T> | null> => {
         const fetchedAt = Date.now();
+        if (fetchedAt >= requestSlots().until) return null;
         const fetched = await source.request(lat, lon);
         if (!fetched || fetched.hours.length === 0) return null;
         return { fetchedAt, hours: fetched.hours, cell: fetched.cell, cellCheckedAt: fetchedAt };
@@ -650,7 +651,15 @@ export async function fetchOpenMeteoJson(url: string, label: string): Promise<un
  * The request slots. Per request on a worker, so each request there has its own MAX_REQUESTS: a request may only wait
  * on its own fetches.
  */
-const requestSlots = perRequest(() => ({ active: 0, waiting: [] as (() => void)[] }));
+const requestSlots = perRequest(() => ({ active: 0, waiting: [] as (() => void)[], until: Number.POSITIVE_INFINITY }));
+
+/**
+ * Stops asking Open-Meteo in this request after `ms`: a load past that uses what is cached, or goes without. For the
+ * hourly warm-up, which has a set time to finish in however slow Open-Meteo is. Null lifts it.
+ */
+export function limitOpenMeteoTime(ms: number | null): void {
+  requestSlots().until = ms == null ? Number.POSITIVE_INFINITY : Date.now() + ms;
+}
 
 /** Runs an Open-Meteo request once one of the MAX_REQUESTS slots is free. Shared by every pointFetcher. */
 async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {

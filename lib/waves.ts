@@ -76,10 +76,13 @@ async function requestWaves(lat: number, lon: number): Promise<RequestedSeries<W
   const body = await fetchOpenMeteoJson(`${WAVE_ENDPOINT}?${params.toString()}`, "Wave");
   const hours = body == null ? null : waveHoursFromApi(body);
   // No cell: eight wave points spread round each outline rarely share one, so grouping them would save little.
-  return hours && { hours };
+  return hours && hours.length > 0 ? { hours } : null;
 }
 
-/** Open-Meteo's hourly wave columns as hours, or null when the body is an error or has no time column. */
+/**
+ * Open-Meteo's hourly wave columns as hours, or null when the body is an error or has no time column. An hour with no
+ * height at all is left out: the model has no answer for it, which is not a flat sea.
+ */
 export function waveHoursFromApi(body: unknown): WaveHour[] | null {
   if (!body || typeof body !== "object") return null;
   const record = body as { error?: boolean; hourly?: Record<string, unknown> };
@@ -93,12 +96,18 @@ export function waveHoursFromApi(body: unknown): WaveHour[] | null {
     if (heightM == null || fromDeg == null) return null;
     return { heightM, fromDeg, periodS: asNumber(column(`${prefix}_period`)[index]) };
   };
-  return hourly.time.map((time, index) => ({
+  const known = (index: number) => {
+    const prefixes = ["swell_wave", "secondary_swell_wave", "wind_wave"];
+    const height = (prefix: string) => asNumber(column(`${prefix}_height`)[index]);
+    // Nor is an hour known whose waves have a height but no direction: left out, they would read as a flatter sea.
+    return prefixes.some((prefix) => height(prefix) != null) && !prefixes.some((prefix) => (height(prefix) ?? 0) > 0 && asNumber(column(`${prefix}_direction`)[index]) == null);
+  };
+  return hourly.time.flatMap((time, index) => (known(index) ? [{
     time: String(time),
     swell: component("swell_wave", index),
     secondarySwell: component("secondary_swell_wave", index),
     windWave: component("wind_wave", index),
-  }));
+  }] : []));
 }
 
 function asNumber(value: unknown): number | null {

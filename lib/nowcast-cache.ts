@@ -1,4 +1,4 @@
-import { cacheGet, cachePut } from "./cache-bucket";
+import { cacheGet, cachePut, dropOldHours } from "./cache-bucket";
 import { runInBackground, workerEnv, type WorkerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
@@ -392,3 +392,6 @@ async function save(env: WorkerEnv, key: string, text: string): Promise<boolean>
     return false;
   }
 }
+
+/** Deletes the saved hours long past (the hourly warm-up). */
+export const dropOldNowcasts = (now?: number): Promise<number> => dropOldHours(KEY_PREFIX, now);

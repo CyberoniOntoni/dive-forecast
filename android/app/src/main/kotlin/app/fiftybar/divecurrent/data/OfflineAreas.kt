@@ -107,8 +107,16 @@ class OfflineAreas(
         // Left on the phone; no map draws it once the atoll is gone.
       }
       val area = _areas.value[atollId] ?: return@launch
-      repository.deleteCopies(OfflineArea.keysToDrop(area, _areas.value.values))
-      update { it - atollId }
+      val copies = OfflineArea.keysToDrop(area, _areas.value.values)
+      try {
+        update { it - atollId }
+      } catch (_: IOException) {
+        // The atoll stays on the list with its forecasts, rather than come back empty after a restart.
+        _areas.update { it + (atollId to area.copy(imagery = false, imageryBytes = 0, bytes = (area.bytes - area.imageryBytes).coerceAtLeast(0))) }
+        _errors.update { it + (atollId to NOT_REMOVED) }
+        return@launch
+      }
+      repository.deleteCopies(copies)
       _errors.update { it - atollId }
     } }
   }
@@ -303,6 +311,7 @@ class OfflineAreas(
     const val PARALLEL = 4
     /** The share of the progress bar for the forecasts and reef shapes; the imagery takes the rest. */
     const val DATA_SHARE = 0.3f
+    const val NOT_REMOVED = "The phone's storage is full, so this atoll could not be removed: free some space, then try again."
     const val NO_SIGNAL = "No signal: save this atoll when you are online."
     const val NO_ROOM = "The phone could not store the forecasts (is its storage full?): free some space, then save this atoll again."
     val LIST = ListSerializer(SavedArea.serializer())

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
  * does: change it with any change to what is collected, sent or kept (lib/types.ts User, Report, Rating, Site,
  * DivePlan, PendingLogin; lib/accounts.ts deleteAccountRecords; lib/email.ts; the map layers' tile hosts).
  */
-const UPDATED = "14 December 2026";
+const UPDATED = "26 December 2026";
 /** Where privacy questions and deletion requests go. */
 const PRIVACY_EMAIL = "privacy@50bar.app";
 /** Help with the website or the app. */
@@ -98,6 +98,11 @@ export default function PrivacyPage() {
             waiting for review, or not accepted, are shown only to you and the moderators.
           </li>
           <li>
+            <strong className="text-foam">Requests to move a pin</strong> (&ldquo;Wrong pin?&rdquo;): the site, where you say it is, and
+            your note on how you know. Only you and the moderators see the request, with your nickname; once a moderator
+            approves it, the pin moves for everyone and we keep the request as the record of why.
+          </li>
+          <li>
             <strong className="text-foam">Reports of content and blocks</strong>: when you report a review, site or diver, we keep
             what you reported, the reason and your note for our moderators, who see your nickname. Divers you block are kept on your
             account. Neither is shown to anyone else.
@@ -161,8 +166,8 @@ export default function PrivacyPage() {
         <p>
           Reviews, photos, sites, site texts and profiles must follow our <Link href="/terms">content rules</Link>. Moderators read reported
           content and may remove it. If a diver is banned for breaking the rules, we keep their account&rsquo;s email and the
-          reports about them, so they cannot sign up again. Their reviews, photos, sites and About me are removed, their site
-          edits waiting for review are rejected, their approved site text still showing is taken back, and their nickname is replaced; their dive reports stay, and so do their dive plans until the account is deleted.
+          reports about them, so they cannot sign up again. Their reviews, photos, sites and About me are removed, their dive plans are deleted, their site
+          edits and pin requests waiting for review are rejected, their approved site text still showing is taken back, and their nickname is replaced; their dive reports stay.
         </p>
       </Section>
 
@@ -185,13 +190,14 @@ export default function PrivacyPage() {
         <p>
           <strong className="text-foam">Deleted:</strong> your email, nickname and About me, your pending sign-in
           codes, your dive plans, your ratings and reviews, every photo you uploaded, the reports you filed and those about
-          your content (except reports on your approved site edits, below), your site edits waiting for review or not accepted, and the divers you blocked.
+          your content (except reports on your approved site edits, below), your site edits and pin requests waiting for review or not accepted, and the divers you blocked.
         </p>
         <p>
           <strong className="text-foam">Kept without your name:</strong> your dive reports, which keep teaching the
           forecast, dive sites you added with their notes, so other divers&rsquo; reports and reviews there keep their place, and
           site edits a moderator approved, which are part of the site&rsquo;s text (no longer credited, your note to the moderators
-          gone), with any reports about them, so moderators can still act on them. Nothing
+          gone), with any reports about them, so moderators can still act on them, and pin
+          requests a moderator approved, without your note. Nothing
           left on them leads back to you, and they no longer count on the scoreboard. Cloudflare keeps a
           30-day restore history of the database, so deleted data can stay in that history until it is 30 days old.
         </p>

@@ -27,6 +27,7 @@ export function AddSiteForm({
   const [howToDive, setHowToDive] = useState("");
   const [rating, setRating] = useState<number | null>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   // Added, but some photos did not go up: the form stays open to say so.
   const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
@@ -48,6 +49,8 @@ export function AddSiteForm({
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Enter in a field sends the form past the button.
+    if (preparing) return;
     if (!point) {
       setError(pinCopy);
       return;
@@ -225,14 +228,14 @@ export function AddSiteForm({
           labelledBy="site-rating-label"
         />
       </div>
-      <PhotoPicker photos={photos} onChange={setPhotos} max={MAX_PHOTOS_PER_SITE} disabled={pending} />
+      <PhotoPicker photos={photos} onChange={setPhotos} max={MAX_PHOTOS_PER_SITE} disabled={pending} onBusy={setPreparing} />
       {error ? <p className="text-sm text-outgoing">{error}</p> : null}
       <button
         type="submit"
-        disabled={pending || !point || name.trim().length === 0}
+        disabled={pending || preparing || !point || name.trim().length === 0}
         className="button-primary"
       >
-        {pending ? (progress ?? "Adding…") : "Add site"}
+        {pending ? (progress ?? "Adding…") : preparing ? "Preparing photos…" : "Add site"}
       </button>
       <p className="text-xs leading-5 text-foam/70">Everything but the name is optional. The pin&apos;s position picks the forecast; near the atoll rim, where it could be a channel or a wall, the kind you pick decides.</p>
     </form>

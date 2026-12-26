@@ -32,9 +32,12 @@ function fakeBucket(): FakeBucket {
       objects.set(key, { text: typeof value === "string" ? value : new TextDecoder().decode(value) });
       return {};
     },
-    async delete(key) {
-      objects.delete(key);
+    async delete(keys) {
+      for (const key of [keys].flat()) objects.delete(key);
       return {};
+    },
+    async list({ prefix }) {
+      return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).sort().slice(0, 1000).map((key) => ({ key })) };
     },
   };
 }
@@ -192,20 +195,44 @@ describe("on a Cloudflare worker", () => {
     const env = { ASSETS: fakeAssets({}), DATA: fakeBucket(), DB: fakeD1() };
     const store = await import("./store");
     newRequest(env);
-    await store.addReport(report("a"));
-    await store.saveRating({ siteId: "banana-reef", score: 3, updatedAt: "2026-10-30T00:00:00Z", userId: "u1" });
+    const rating = (userId: string) => store.saveRating({ siteId: "banana-reef", score: 3, updatedAt: "2026-10-30T00:00:00Z", userId });
+    await rating("u1");
+    await rating("u2");
 
-    // This isolate read the store, then another wrote a report before this one's batch ran.
+    // This isolate read the store, then another wrote a rating before this one's batch ran.
     const before = await loadD1Store(env.DB);
-    await store.addReport(report("b"));
+    await rating("u3");
     const after = structuredClone(before);
-    after.ratings[0].score = 5;
-    after.reports = [];
+    after.ratings = [{ ...after.ratings[0], score: 5 }];
     await env.DB.batch(storeChanges(env.DB, before, after));
 
     const saved = await loadD1Store(env.DB);
-    expect(saved.reports.map((item) => item.id)).toEqual(["b"]);
-    expect(saved.ratings.map((item) => item.score)).toEqual([5]);
+    expect(saved.ratings.map((item) => [item.userId, item.score])).toEqual([["u1", 5], ["u3", 3]]);
+  });
+
+  it("reads again before adding a report when another isolate has just added one", async () => {
+    const { storeChanges, loadD1Store } = await import("./store-d1");
+    const env = { ASSETS: fakeAssets({}), DATA: fakeBucket(), DB: fakeD1() };
+    const store = await import("./store");
+    newRequest(env);
+    await store.addReport(report("a"));
+    const before = await loadD1Store(env.DB);
+    await store.addReport(report("b"));
+    const after = { ...before, reports: [...before.reports, report("c")] };
+    await expect(env.DB.batch(storeChanges(env.DB, before, after))).rejects.toThrow();
+    expect((await loadD1Store(env.DB)).reports.map((item) => item.id)).toEqual(["a", "b"]);
+  });
+
+  it("deletes saved hours long past, and nothing else", async () => {
+    const { dropOldHours } = await import("./cache-bucket");
+    const CACHE = fakeBucket();
+    newRequest({ ASSETS: fakeAssets({}), DATA: fakeBucket(), CACHE, DB: fakeD1() });
+    const kept = ["nowcast/2026-12-24T18-m56.json", "nowcast/2026-12-27T00-m56.json", "nowcast/notes.txt", "nowcast-week/m56.json", "flowfield/2026-01-01T00-m56.json", "marine-cache/a.json"];
+    const old = ["nowcast/2026-10-01T05.json", "nowcast/2026-12-24T16-m56.json"];
+    for (const key of [...kept, ...old]) await CACHE.put(key, "{}");
+    // 17:00 on the 24th in the Maldives is 48 hours back.
+    expect(await dropOldHours("nowcast/", Date.parse("2026-12-26T12:00:00Z"))).toBe(2);
+    expect([...CACHE.objects.keys()].sort()).toEqual([...kept].sort());
   });
 
   it("keeps a changed record in its place and drops a removed one", async () => {

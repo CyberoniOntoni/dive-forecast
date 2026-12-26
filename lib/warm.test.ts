@@ -7,6 +7,7 @@ vi.mock("./nowcast-cache", () => ({
     built.push({ wall, options });
     return { nowcasts: [], saved };
   },
+  dropOldNowcasts: async () => 3,
 }));
 const flowBuilt: { hour: string; options: unknown }[] = [];
 vi.mock("./flow-field-cache", () => ({
@@ -14,6 +15,7 @@ vi.mock("./flow-field-cache", () => ({
     flowBuilt.push({ hour, options });
     return { field: { time: hour, atolls: [] }, saved: true };
   },
+  dropOldFlowFields: async () => 2,
 }));
 const offshore: unknown[] = [];
 vi.mock("./sea-state", () => ({
@@ -23,16 +25,23 @@ vi.mock("./sea-state", () => ({
   },
 }));
 
+const limits: (number | null)[] = [];
+vi.mock("./marine", async (actual) => ({
+  ...(await actual<typeof import("./marine")>()),
+  limitOpenMeteoTime: (ms: number | null) => limits.push(ms),
+}));
+
 const runChecks: string[] = [];
 vi.mock("./model-runs", () => ({
   checkModelRun: async (model: string) => (runChecks.push(model), null),
 }));
 
-const { isWarmRequest, warmCaches, WARM_REFRESH_MS } = await import("./warm");
+const { isWarmRequest, warmCaches, MAP_ASK_MS, OFFSHORE_ASK_MS, WARM_REFRESH_MS } = await import("./warm");
 const { WARM_HEADER, isWarmPath } = await import("./warm-path");
 
 afterEach(() => {
   built.length = 0;
+  limits.length = 0;
   flowBuilt.length = 0;
   offshore.length = 0;
   vi.unstubAllEnvs();
@@ -49,6 +58,10 @@ describe("warmCaches", () => {
     // Every atoll with an outline lost its waves, and the run says so.
     expect(result.offshoreFailed).toBe(offshore.length);
     expect(result.saved).toBe(true);
+    expect(result.dropped).toBe(5);
+    // Each part has its own time to ask in, well inside Cloudflare's 15 minutes, and pages after the run have no limit.
+    expect(limits).toEqual([MAP_ASK_MS, OFFSHORE_ASK_MS, null]);
+    expect(MAP_ASK_MS + OFFSHORE_ASK_MS).toBeLessThanOrEqual(10 * 60 * 1000);
   });
 
   it("reports a map list R2 refused", async () => {

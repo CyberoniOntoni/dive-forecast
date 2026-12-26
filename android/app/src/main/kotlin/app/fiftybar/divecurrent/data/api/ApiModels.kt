@@ -551,7 +551,7 @@ data class ApiShelter(
   val apiVersion: Int = 1,
   /** The hour shown, a Maldives wall hour. */
   val time: String,
-  /** The hours that can be picked, from the current one. */
+  /** The hours that can be picked, from the start of today. */
   val hours: List<String> = emptyList(),
   val stale: Boolean = false,
   val atolls: List<ApiShelterAtoll> = emptyList(),

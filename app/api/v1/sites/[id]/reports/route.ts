@@ -13,6 +13,7 @@ import { bearerToken, currentSession } from "@/lib/auth";
 import { routeFor } from "@/lib/load-site";
 import { reportAwards } from "@/lib/points";
 import { ready } from "@/lib/ready";
+import { isReportRepeat } from "@/lib/report-repeat";
 import { SIGN_IN_FIRST } from "@/lib/sign-in";
 import { countedReports, readCatalog, readStore, reportPlaceOf } from "@/lib/store";
 
@@ -53,15 +54,22 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const site = await getSite(id);
     if (!site || site.hidden) return apiError(404, "not_found", "Unknown site.");
     let report;
+    let status = 201;
     try {
       report = await addReport({ siteId: site.id, time: body.time, direction: body.direction, strength: body.strength, heading: body.heading });
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Could not add that report.";
-      if (message === SIGN_IN_FIRST) return apiError(401, "unauthorized", "Sign in again.");
-      // The checks in addReport throw words meant for the diver, as the web form shows them.
-      return apiError(400, "bad_request", message);
+      // Sent again after its answer was lost on the way back: it is saved, which is what the diver needs to hear.
+      if (isReportRepeat(caught)) {
+        report = caught.report;
+        status = 200;
+      } else {
+        const message = caught instanceof Error ? caught.message : "Could not add that report.";
+        if (message === SIGN_IN_FIRST) return apiError(401, "unauthorized", "Sign in again.");
+        // The checks in addReport throw words meant for the diver, as the web form shows them.
+        return apiError(400, "bad_request", message);
+      }
     }
     const award = reportAwards(countedReports(readStore()), reportPlaceOf()).get(report.id) ?? null;
-    return apiJson(apiReportSaved(report, award), { status: 201, cacheControl: API_NO_STORE });
+    return apiJson(apiReportSaved(report, award), { status, cacheControl: API_NO_STORE });
   });
 }

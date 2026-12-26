@@ -6,6 +6,7 @@ import { FlowLimited, type FlowFieldView } from "./flow-wire";
 function mount(load: (time: string) => Promise<FlowFieldView>) {
   let looks = 0;
   let wiped = 0;
+  const heard = new Map<string, () => void>();
   const made: { cls: string; textContent: string }[] = [];
   const element = (cls = "") => {
     const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: () => ({ clearRect: () => (wiped += 1) }) };
@@ -33,13 +34,17 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
       return { getSouth: () => 4, getNorth: () => 5, getWest: () => 73, getEast: () => 74 };
     },
     containerPointToLayerPoint: () => ({ x: 0, y: 0 }),
-    on() {},
+    on: (name: string, call: () => void) => heard.set(name, call),
   };
   const flow = flowLayer(L as never, map as never, { load, shapes: async () => null });
   (flow.layer as unknown as { onAdd: () => void }).onAdd();
   return {
     /** How often the layer set the flow up for the view: each time starts the particles over. */
     looks: () => looks,
+    zoom: () => {
+      heard.get("zoomstart")?.();
+      heard.get("zoomend")?.();
+    },
     /** How often the drawing was wiped. */
     wiped: () => wiped,
     pick: (time: string) => flow.setArrows(time, new Map()),
@@ -85,6 +90,36 @@ describe("the flow layer's hour", () => {
     answers.get("2026-12-26T10:00")?.(field("2026-12-26T10:00"));
     await settle();
     expect(hour()).toBe("Sat 10:00");
+  });
+
+  it("goes on drawing the flow it has when the map zooms while a newer one is on the way, or did not come", async () => {
+    vi.useFakeTimers();
+    try {
+      let answer: (value: FlowFieldView) => void = () => {};
+      let fail: (error: Error) => void = () => {};
+      let asked = 0;
+      const { pick, looks, zoom } = mount(() => {
+        asked += 1;
+        return new Promise((resolve, reject) => ([answer, fail] = [resolve, reject]));
+      });
+      const hour = "2026-12-26T07:00";
+      pick(hour);
+      answer({ ...field(hour), atolls: [{ wayId: "1", ocean: [], channels: [], walls: [] } as never] });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+      zoom();
+      expect(asked).toBe(2);
+      let before = looks();
+      zoom();
+      expect(looks()).toBeGreaterThan(before);
+      fail(new Error("no signal"));
+      await vi.advanceTimersByTimeAsync(0);
+      before = looks();
+      zoom();
+      expect(looks()).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the flow on the map running when an hour since left answers", async () => {

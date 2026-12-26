@@ -179,6 +179,9 @@ describe("forecastHours", () => {
     expect(confidenceAt(target, ringLevel)).toBe("low");
     // The hour after has both levels, so it keeps its confidence.
     expect(confidenceAt("2026-07-21T13:00", ringLevel)).toBe(confidenceAt("2026-07-21T13:00"));
+    // No ring level at all where there should be one is no surer than a gap in it.
+    const none = forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, headMissing: true });
+    expect(none.every((hour) => hour.confidence === "low")).toBe(true);
     // With the head switched off, nothing is missing.
     const headOff = forecastHours({ hours, inwardBearingDeg: 90, reports, allowHighConfidence: true, ringLevel, headTauHours: Infinity });
     expect(headOff.find((hour) => hour.time === target)?.confidence).toBe("high");

@@ -55,6 +55,7 @@ export function SiteReviews({
   }
   const [draft, setDraft] = useState(initial.mine?.review ?? "");
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -207,10 +208,11 @@ export function SiteReviews({
                   max={Math.max(room, photos.length)}
                   disabled={pending}
                   label={mine.photos.length ? "Add more photos" : "Add your photos"}
+                  onBusy={setPreparing}
                 />
               ) : null}
               {photos.length > 0 ? (
-                <button type="button" onClick={sendPhotos} disabled={pending} className={`${primaryButton} sm:self-start`}>
+                <button type="button" onClick={sendPhotos} disabled={pending || preparing} className={`${primaryButton} sm:self-start`}>
                   {pending && progress ? progress : photos.length === 1 ? "Save photo" : `Save ${photos.length} photos`}
                 </button>
               ) : null}

@@ -1,6 +1,6 @@
 import { getShelter } from "@/lib/actions";
 import { apiError, apiHandler, apiJson, apiShelter } from "@/lib/api-v1";
-import { SHELTER_MAX_VIEW_DEG, WALL_HOUR } from "@/lib/shelter-limits";
+import { SHELTER_MAX_VIEW_DEG, WALL_HOUR, isShelterLimited, SHELTER_RETRY_SECONDS } from "@/lib/shelter-limits";
 
 /**
  * The sheltered-water layer for a map view (`south`, `west`, `north`, `east` in degrees), at `time` (a Maldives wall
@@ -25,6 +25,13 @@ export async function GET(request: Request) {
     }
     const time = params.get("time") ?? undefined;
     if (time !== undefined && !WALL_HOUR.test(time)) return apiError(400, "bad_request", "Give the hour as time=YYYY-MM-DDTHH:00.");
-    return apiJson(apiShelter(await getShelter({ south, west, north, east }, time)));
+    try {
+      return apiJson(apiShelter(await getShelter({ south, west, north, east }, time)));
+    } catch (error) {
+      if (!isShelterLimited(error)) throw error;
+      const busy = apiError(429, "too_many", error.message);
+      busy.headers.set("Retry-After", String(SHELTER_RETRY_SECONDS));
+      return busy;
+    }
   });
 }

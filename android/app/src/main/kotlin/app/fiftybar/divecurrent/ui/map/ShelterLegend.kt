@@ -56,7 +56,7 @@ fun ShelterLegend(
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Surface waves", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        TextButton(onClick = onNow, enabled = at > 0) { Text("Now") }
+        TextButton(onClick = onNow, enabled = !state.isNow) { Text("Now") }
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onStep(-1) }, enabled = at > 0, modifier = Modifier.size(44.dp).semantics { contentDescription = "Earlier hour" }) {

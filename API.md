@@ -322,7 +322,7 @@ Signed in. `{"time": "2026-11-15T08:00", "direction": "incoming" | "outgoing", "
 `incoming` means toward the forecast's `alongHeadingDeg`, as on the web form; send that number too (also in `reportWays.headingDeg`), as `"heading"`, so
 a report made from a page whose heading has since turned round is still saved the way the diver meant. Send `"heading": null` when the page showed "Incoming" and "Outgoing" (its
 `reportWays.headingDeg` was null). Checked exactly as the web form
-(`addReport` in `lib/actions.ts`: not ahead of now, at most 14 days old, no duplicate), and saved with the prediction
+(`addReport` in `lib/actions.ts`: not ahead of now, at most 14 days old, at most 40 a day), and saved with the prediction
 the site showed at that hour, so it counts for `npm run verify` like a web report. Answers 201
 
 ```json
@@ -334,7 +334,7 @@ the site showed at that hour, so it counts for `npm run verify` like a web repor
 ```
 
 `award` is what the report earned (`lib/points.ts`); `uncounted` says why it earned nothing (`daily-limit`,
-`same-dive`). A report moves the next hours of the forecast, so refetch the forecast without the HTTP cache after
+`same-dive`). A report sent again after its answer was lost answers 200 with the one already saved. A report moves the next hours of the forecast, so refetch the forecast without the HTTP cache after
 one. 400 with the form's own words for a report it refuses, 404 for an unknown site.
 
 ## Dive plans
@@ -512,7 +512,7 @@ height at one hour, as the web map draws it (`getShelter`, `lib/shelter-grid.ts`
 ```
 
 - `time` is the hour shown: the one asked for when it is in `hours`, else the current hour. `hours` are the hours that
-  can be picked, from the current one for up to three days. `stale` is true when some waves come from an old series.
+  can be picked, from the start of today to the end of the waves; the current hour is the nearest one, as on the pins. `stale` is true when some waves come from an old series.
 - Each entry of `atolls` is one atoll's grid: `rows` × `columns` cells of `stepDeg` degrees from the south-west corner
   (`south`, `west`), row 0 the southernmost. `layer` is `coarse` (500 m cells, always) or `fine` (125 m cells near the
   islands, only for a view of 0.6° or less each way, and cut to it). An atoll whose waves are not loaded yet is left out
@@ -527,7 +527,8 @@ height at one hour, as the web map draws it (`getShelter`, `lib/shelter-grid.ts`
 - `scale` is the colour scale: blend between `stops` by felt height, anything over `maxM` takes the last; `ticks` name
   points on the legend; draw the shading at `opacity`.
 - 400 `bad_request` for a missing or upside-down view, one over 10° either way ("Zoom in on an atoll to see it."), or
-  a malformed `time`. The web map asks from zoom 8 (MapLibre zoom 7).
+  a malformed `time`. The web map asks from zoom 8 (MapLibre zoom 7). 429 `too_many` with `Retry-After` for a visitor who
+  asks very often in a minute (`SHELTER_VIEWS` in `wrangler.jsonc`), here and, counted apart, at `/shelter/point`.
 
 ### `GET /api/v1/shelter/shapes/{wayId}`
 

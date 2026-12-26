@@ -18,6 +18,8 @@ export type WorkerEnv = {
   FLOW_BUILDS?: RateLimiter;
   /** How many boat routes a visitor may ask for in a minute (lib/visitor-limit.ts). Absent: no limit. */
   BOAT_ROUTES?: RateLimiter;
+  /** How many views and taps of the sheltered-water layer a visitor may ask for in a minute, each. Absent: no limit. */
+  SHELTER_VIEWS?: RateLimiter;
 };
 
 /** The subset of Cloudflare's rate limiting binding this app uses: counts one for the key, unless it is at the limit. */
@@ -53,7 +55,9 @@ export type R2Bucket = {
     value: string | Uint8Array,
     options?: { httpMetadata?: { contentType?: string } },
   ) => Promise<unknown>;
-  delete: (key: string) => Promise<unknown>;
+  delete: (keys: string | string[]) => Promise<unknown>;
+  /** Up to 1,000 keys, in order. */
+  list: (options: { prefix: string }) => Promise<{ objects: { key: string }[] }>;
 };
 
 export type R2ObjectBody = { text: () => Promise<string>; arrayBuffer: () => Promise<ArrayBuffer> };

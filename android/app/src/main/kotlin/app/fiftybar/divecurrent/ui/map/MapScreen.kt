@@ -265,6 +265,8 @@ fun MapScreen(
   val flowHour = remember(state.maldivesWall, state.outdatedWall, time.shown) { time.shown ?: state.maldivesWall?.takeIf { state.outdatedWall == null }?.let(MaldivesTime::nearestHourOf) }
   val flowArrows = remember(state.rows) { flowArrowsOf(state.rows) }
   LaunchedEffect(flowHour, flowArrows) { flow.setHour(flowHour, flowArrows) }
+  // The sheltered water goes with the same hour, until its own legend is stepped to another.
+  LaunchedEffect(time.shown, time.now) { if (time.now.isNotEmpty()) shelter.setHour(time.shown, time.now) }
 
   // A strength picked from the counts narrows the list and the pins to sites running that strength now.
   var strength by rememberSaveable { mutableStateOf<Strength?>(null) }

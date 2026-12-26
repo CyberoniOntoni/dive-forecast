@@ -1,5 +1,6 @@
 import zlib from "zlib";
 import { toMaldivesWall } from "./forecast";
+import { nearestHour } from "./site-time";
 import { readIslands } from "./islands";
 import { readSeaOpenings } from "./openings";
 import {
@@ -396,12 +397,10 @@ export type ShelterAtoll = {
   /** Base64, one byte per cell as lib/shelter-field.ts sets out. */
   values: string;
 };
-/** The hour shown, the hours that can be picked (from now, as far as the waves go), and the atolls in view. */
+/** The hour shown, the hours that can be picked (from the start of today, as far as the waves go), and the atolls in view. */
 export type ShelterView = { time: string; hours: string[]; atolls: ShelterAtoll[]; stale: boolean };
 export type ShelterBox = { south: number; west: number; north: number; east: number };
 
-/** Hours the layer offers: from the current one, three days on. */
-const SHELTER_HOURS = 72;
 /** The fine cells are sent only for a view this small (degrees across): zoom 12 on a laptop, 11 on a phone. */
 const SHELTER_FINE_VIEW_DEG = 0.6;
 /** The shading fades out over the cell past the band's edge; a tap anywhere it shows still reads. */
@@ -425,13 +424,33 @@ async function offshoreFor(atoll: Atoll): Promise<Offshore | null> {
   return offshore && offshore.sides.length > 0 ? offshore : null;
 }
 
+/** The 500 m fields made last, newest last: every view of an atoll draws the same one, and each takes a while to make. */
+const madeFields = new Map<string, ShelterField | null>();
+const FIELDS_KEPT = 120;
+
+/** An atoll's whole coarse field for an hour (shelterField), kept while it and its neighbours have the same series. */
+function coarseField(wayId: string, offshore: Offshore, hour: string, offshores: ReadonlyMap<string, Offshore>): ShelterField | null {
+  const make = () => shelterField(wayId, offshore, hour, "coarse", undefined, offshores);
+  if (offshore.key == null) return make();
+  const beside = Object.keys(readShelterGrid().atolls[wayId]?.coarse.blend ?? {}).map((id) => `${id} ${offshores.get(id)?.key ?? ""}`);
+  const key = [wayId, hour, offshore.key, ...beside].join("|");
+  const kept = madeFields.get(key);
+  const field = kept !== undefined ? kept : make();
+  madeFields.delete(key);
+  madeFields.set(key, field);
+  if (madeFields.size > FIELDS_KEPT) madeFields.delete(madeFields.keys().next().value as string);
+  return field;
+}
+
 /**
  * Felt height over the atolls in view and the sea round them, at `time` (a Maldives wall hour) or the current hour,
  * with the 125 m cells near islands once the view is small enough. An atoll whose offshore waves are not loaded yet is
  * left out, and its fetch runs in the background for the next view.
  */
 export async function shelterView(view: ShelterBox, time?: string): Promise<ShelterView> {
-  const now = `${toMaldivesWall(new Date().toISOString()).slice(0, 13)}:00`;
+  // Now as the pins have it: the nearest hour.
+  const wall = toMaldivesWall(new Date().toISOString());
+  const now = nearestHour(wall);
   const grid = readShelterGrid();
   const band = SHELTER_BAND_KM / KM_PER_DEG_LAT;
   const atolls = gridAtolls();
@@ -447,16 +466,17 @@ export async function shelterView(view: ShelterBox, time?: string): Promise<Shel
     const offshore = offshores.get(wayId);
     return offshore ? [{ wayId, offshore }] : [];
   });
-  const hours = [...new Set(ready.flatMap(({ offshore }) => offshore.sides.flatMap((side) => side.hours.map((hour) => hour.time))))]
-    .filter((hour) => hour >= now)
-    .sort()
-    .slice(0, SHELTER_HOURS);
+  const times = ready.flatMap(({ offshore }) => offshore.sides.flatMap((side) => side.hours.map((hour) => hour.time)));
+  // Now is always one of them, with waves or not, so the hours on either side can be stepped to.
+  const hours = [...new Set(times.length > 0 ? [...times, now] : [])]
+    .filter((hour) => hour >= wall.slice(0, 10))
+    .sort();
   const hour = time && hours.includes(time) ? time : now;
   const detail = view.north - view.south <= SHELTER_FINE_VIEW_DEG && view.east - view.west <= SHELTER_FINE_VIEW_DEG;
   const fields: ShelterAtoll[] = [];
   for (const { wayId, offshore } of ready) {
     for (const layer of detail ? (["coarse", "fine"] as const) : (["coarse"] as const)) {
-      const field = shelterField(wayId, offshore, hour, layer, layer === "fine" ? view : undefined, offshores);
+      const field = layer === "fine" ? shelterField(wayId, offshore, hour, layer, view, offshores) : coarseField(wayId, offshore, hour, offshores);
       if (!field) continue;
       const { values, ...shape } = field;
       fields.push({ wayId, layer, ...shape, values: Buffer.from(values).toString("base64") });

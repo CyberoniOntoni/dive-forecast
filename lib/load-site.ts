@@ -279,6 +279,12 @@ async function lagoonLoad(
   return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg };
 }
 
+/** Whether a head across the atoll drives the site at all: a channel in an atoll of its own. */
+function hasHead(route: ForecastRoute, atoll: Atoll | undefined): atoll is Atoll {
+  // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level.
+  return atoll != null && !atoll.flowOnly && route === "channel";
+}
+
 /**
  * The atoll's ring level on the channel route, so the head across the atoll drives it. None on any other route (a
  * wall, a strait, or a lagoon site even when it falls back to channel hours): no channel joins ocean and lagoon there.
@@ -288,8 +294,7 @@ async function ringLevelFor(
   atoll: Atoll | undefined,
   options: FetchOptions = {},
 ): Promise<RingLevel[] | undefined> {
-  // A flow-only outline's ring spans several natural atolls: its mean is no lagoon level.
-  if (!atoll || atoll.flowOnly || route !== "channel") return undefined;
+  if (!hasHead(route, atoll)) return undefined;
   const level = await atollRingLevel(atoll, options);
   return level.length > 0 ? level : undefined;
 }
@@ -450,11 +455,13 @@ export async function loadSite(
   }
   // A channel, or a lagoon site whose atoll has no outline or ring yet. Inside the lagoon it is never that sure.
   const allowHigh = replayAllowsHigh() && route.route !== "lagoon";
+  const ringLevel = marine.noHead ? undefined : await ringLevelFor(route.route, atoll, options);
   const hours = forecastHours({
     hours: marine.hours,
     inwardBearingDeg: marine.bearing,
     reports: axisReportsOnBearing(reports, marine.bearing),
-    ringLevel: marine.noHead ? undefined : await ringLevelFor(route.route, atoll, options),
+    ringLevel,
+    headMissing: ringLevel == null && hasHead(route.route, atoll) && rimForAtoll(atoll) != null,
     ...sectionInput(flow),
     ...(allowHigh ? {} : { allowHighConfidence: false }),
   });
