@@ -387,6 +387,33 @@ describe("mapNowcasts", () => {
     expect(walls.at(-1)).toBe("2026-11-01T17:00");
   });
 
+  it("puts a site made again for a report, or a new pin, into the next hour's saved list too", async () => {
+    vi.useFakeTimers({ now: at("2026-11-01T10:50:00") });
+    epoch = at("2026-11-01T10:20:00");
+    await buildMapNowcasts(sites, [], "2026-11-01T16:00");
+    setStamp("b", "s1");
+    const withPin = [...sites, { id: "pin" } as Site];
+    vi.setSystemTime(at("2026-11-01T11:10:00"));
+    await mapNowcasts(withPin, [], "2026-11-01T16:10");
+    await Promise.all(background);
+    expect(made).toEqual([["a", "b"], ["b", "pin"]]);
+    background.length = 0;
+    vi.setSystemTime(at("2026-11-01T11:31:00"));
+    const late = await mapNowcasts(withPin, [], "2026-11-01T16:31");
+    expect(late.map((item) => `${item.siteId} ${item.hour?.time}`)).toEqual(["a 2026-11-01T17:00", "b 2026-11-01T17:00", "pin 2026-11-01T17:00"]);
+    expect(made).toHaveLength(2);
+    expect(background).toHaveLength(0);
+  });
+
+  it("checks a list saved two hours ahead at once, not 5 minutes into its hour, when it cannot tell it is current", async () => {
+    vi.useFakeTimers({ now: at("2026-11-01T09:50:00") });
+    await buildMapNowcasts(sites, [], "2026-11-01T15:00");
+    // 16:00's own warm-up did not run: the list for it is 70 minutes old when its hour starts.
+    vi.setSystemTime(at("2026-11-01T11:00:00"));
+    await mapNowcasts(sites, [], "2026-11-01T16:00");
+    expect(background).toHaveLength(1);
+  });
+
   it("does not serve a list whose sites show another hour, whatever key it is under", async () => {
     epoch = Date.now() - 60 * 60 * 1000;
     const entry = { stamp: "s0", hour: "2026-10-30T15:00", builtAt: Date.now(), seriesAsOf: Date.now() };

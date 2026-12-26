@@ -9,6 +9,7 @@ import {
   nowcastInputs,
   nowcastSites,
   nowcastsFor,
+  type MadeNowcast,
   type NowcastInput,
   type SiteNowcast,
 } from "./nowcast";
@@ -179,13 +180,13 @@ export async function buildMapNowcasts(
 ): Promise<{ nowcasts: SiteNowcast[]; saved: boolean }> {
   const env = workerEnv();
   if (!env) return { nowcasts: await nowcastSites(sites, atolls, maldivesWall, options), saved: true };
-  const shown = nowcastHourWall(maldivesWall);
-  return saveNowcasts(env, hourKey(shown), nowcastInputs(sites), atolls, maldivesWall, new Map(), options, hourAfter(shown));
+  return saveNowcasts(env, hourKey(nowcastHourWall(maldivesWall)), nowcastInputs(sites), atolls, maldivesWall, new Map(), options);
 }
 
 /**
- * Makes the nowcasts not kept, and saves the list. The map rebuilds with { wait: false }. `nextHour` also saves that
- * hour's list from the same loads; only for a build of every site, as a kept site has no load.
+ * Makes the nowcasts not kept, and saves the list. The map rebuilds with { wait: false }. The sites made are also saved
+ * for the hour after it, from the same loads: a report or pin that changes this hour's list is in that one too when the
+ * map turns to it, and any build of every site readies the next hour.
  */
 async function saveNowcasts(
   env: WorkerEnv,
@@ -195,10 +196,10 @@ async function saveNowcasts(
   maldivesWall: string,
   kept: ReadonlyMap<string, KeptNowcast>,
   options: FetchOptions = { wait: false },
-  nextHour?: string,
 ): Promise<{ nowcasts: SiteNowcast[]; weeks: WeekSite[]; saved: boolean }> {
   const builtAt = Date.now();
   const hour = nowcastHourWall(maldivesWall);
+  const nextHour = hourAfter(hour);
   const keptNowcasts = new Map([...kept].map(([id, { nowcast }]) => [id, nowcast]));
   const made = await nowcastsFor(inputs, atolls, hour, options, keptNowcasts, nextHour);
   const nowcasts = made.map(({ nowcast }) => nowcast);
@@ -208,17 +209,43 @@ async function saveNowcasts(
   const list: SavedNowcasts = { computedAt: Date.now(), dataKey: dataKey(), entries, nowcasts };
   const text = JSON.stringify(list);
   const weeks = made.flatMap(({ week }) => (week ? [week] : []));
-  const next = nextHour ? made.flatMap(({ next: nowcast }) => (nowcast ? [nowcast] : [])) : [];
-  const saveNext = async () => {
-    if (!nextHour || next.length !== inputs.length) return;
-    const later = entries.map((entry) => ({ ...entry, hour: nextHour }));
-    const nextText = JSON.stringify({ ...list, entries: later, nowcasts: next } satisfies SavedNowcasts);
-    await save(env, hourKey(nextHour), nextText);
-    edgeWrite(hourKey(nextHour), nextText, NEXT_EDGE_SECONDS);
-  };
-  const [saved] = await Promise.all([save(env, key, text), saveNext(), saveWeeks(env, inputs, weeks)]);
+  const [saved] = await Promise.all([save(env, key, text), saveNextHour(env, nextHour, inputs, list, made), saveWeeks(env, inputs, weeks)]);
   edgeWrite(key, text, EDGE_SECONDS);
   return { nowcasts, weeks, saved };
+}
+
+/**
+ * Saves the sites just made for the hour after `list`'s, over that hour's saved list where some sites were kept: a kept
+ * site has no load to take that hour from. With no such list from this deploy there is nothing to add them to, and the
+ * hour's list is made when it is next asked for.
+ */
+async function saveNextHour(
+  env: WorkerEnv,
+  nextHour: string,
+  inputs: readonly NowcastInput[],
+  list: SavedNowcasts,
+  made: readonly MadeNowcast[],
+): Promise<void> {
+  const key = hourKey(nextHour);
+  const byId = new Map<string, { nowcast: SiteNowcast; entry: SavedEntry }>();
+  made.forEach(({ next }, at) => {
+    const entry = list.entries?.[at];
+    if (next && entry) byId.set(next.siteId, { nowcast: next, entry: { ...entry, hour: nextHour } });
+  });
+  if (byId.size === 0) return;
+  if (byId.size < inputs.length) {
+    const stored = (await read(env, key))?.saved;
+    if (stored?.dataKey !== list.dataKey || !stored?.entries) return;
+    stored.nowcasts.forEach((nowcast, at) => {
+      const entry = stored.entries![at];
+      const mine = byId.get(nowcast.siteId);
+      if (entry.hour === nextHour && (!mine || entry.builtAt > mine.entry.builtAt)) byId.set(nowcast.siteId, { nowcast, entry });
+    });
+  }
+  const rows = inputs.flatMap(({ site }) => byId.get(site.id) ?? []);
+  const text = JSON.stringify({ ...list, entries: rows.map(({ entry }) => entry), nowcasts: rows.map(({ nowcast }) => nowcast) } satisfies SavedNowcasts);
+  await save(env, key, text);
+  edgeWrite(key, text, NEXT_EDGE_SECONDS);
 }
 
 /**
@@ -284,8 +311,10 @@ function planner(inputs: readonly NowcastInput[], maldivesWall: string): (saved:
   const data = dataKey();
   const epoch = seriesEpoch(now);
   const hour = nowcastHourWall(maldivesWall);
-  // The warm-up builds an hour's list at :50 of the hour before: a timer counts from the hour's start.
-  const recent = (entry: SavedEntry) => now - Math.max(entry.builtAt, hourStartMs(maldivesWall)) <= RETRY_MS;
+  // The warm-up builds an hour's list at :50 of the hour before: a timer counts from the hour's start. A list built
+  // earlier than that hour (the warm-up before saved it as the hour after) has a newer one in R2, so it is not held up.
+  const start = hourStartMs(maldivesWall);
+  const recent = ({ builtAt }: SavedEntry) => now - (builtAt < start && start - builtAt <= HOUR_MS ? start : builtAt) <= RETRY_MS;
   // Current while its inputs and the hour it shows are the same: until the next run or day when it read every point and the newest series;
   // otherwise for RETRY_MS, so what was missing or old joins once it is there.
   const isCurrent = (nowcast: SiteNowcast, entry: SavedEntry, input: NowcastInput) => {
