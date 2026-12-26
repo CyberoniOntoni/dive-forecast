@@ -39,6 +39,14 @@ class LayerHourTest {
   }
 
   @Test
+  fun `stays on the hour stepped to when the map's own hour becomes now`() {
+    val picked = LayerHour().follow(null, one).follow(two, one)
+    assertEquals(four, picked.step(four).follow(null, two).shown)
+    // Not stepped, it is now with the map.
+    assertEquals(three, picked.follow(null, three).shown)
+  }
+
+  @Test
   fun `keeps an hour already past that was stepped back to, and Now over the map's hour`() {
     assertEquals(one, LayerHour().follow(null, three).step(one).follow(null, four).shown)
     assertEquals(two, LayerHour().follow(four, one).toNow().follow(four, two).shown)

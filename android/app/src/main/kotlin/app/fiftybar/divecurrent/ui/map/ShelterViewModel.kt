@@ -82,8 +82,10 @@ class ShelterViewModel(private val repository: DataRepository) : ViewModel() {
   /** The hour picked for the map (null for now), and the hour that is now: the layer goes with them. */
   fun setHour(picked: String?, now: String) {
     val before = at.shown
+    // Asked for again too when it did not load before and is now picked for the map.
+    val missed = picked != at.map && load?.isActive != true && _state.value.time.let { it != null && it != before }
     at = at.follow(picked, now)
-    if (!on || at.shown == before) return showIsNow()
+    if (!on || (at.shown == before && !missed)) return showIsNow()
     closeReadout()
     // A slider on the move passes many hours: only the one it stops on is asked for.
     refresh(DEBOUNCE_MS)

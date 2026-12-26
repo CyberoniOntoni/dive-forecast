@@ -215,6 +215,8 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
   let view: ShelterFieldView | null = null;
   let at = LAYER_NOW;
   let request = 0;
+  /** An hour or view was asked for and has not come or failed yet. */
+  let loading = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const shapes = new Map<string, Promise<ShelterShapes | null>>();
 
@@ -336,6 +338,9 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
     if (!map.hasLayer(layer)) return;
     if (!source) return setNote("Not available here");
     if (map.getZoom() < MIN_ZOOM) {
+      // A load on the way would shade the map again from out here.
+      request += 1;
+      loading = false;
       drawn = [];
       draw();
       // Another hour is due by now: the one last loaded no longer says which.
@@ -346,12 +351,14 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
     // No hour yet (it comes after the layer is added): setHour asks.
     if (at.now == null) return;
     const mine = ++request;
+    loading = true;
     const bounds = map.getBounds();
     let next: ShelterFieldView;
     try {
       next = await source.load({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() }, layerHour(at) ?? undefined);
     } catch {
       if (mine !== request) return;
+      loading = false;
       setNote("Sea state is unavailable right now");
       // It still shows the hour before: Now asks again.
       showTime();
@@ -366,6 +373,7 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
       })),
     );
     if (mine !== request || !map.hasLayer(layer)) return;
+    loading = false;
     view = next;
     drawn = withShapes;
     draw();
@@ -390,18 +398,21 @@ export function shelterLayer(L: LeafletLib, map: LeafletMap, source: ShelterSour
   const step = (by: number) => {
     const hours = view?.hours ?? [];
     // From the hour already asked for while it loads, so quick taps each count.
-    const asked = hours.indexOf(layerHour(at) ?? "");
+    const asked = loading ? hours.indexOf(layerHour(at) ?? "") : -1;
     const from = asked >= 0 ? asked : view ? hours.indexOf(view.time) : -1;
     const target = from < 0 ? undefined : hours[from + by];
     if (!target) return;
     at = stepTo(at, target);
+    loading = true;
     soon();
   };
 
   const setHour = (picked: string | null, now: string) => {
     const before = layerHour(at);
+    const missed = picked !== at.map && !loading && view != null && view.time !== before;
     at = followMap(at, picked, now);
-    if (layerHour(at) !== before) void refresh();
+    // Asked for again too when it did not load before and is now picked for the map.
+    if (layerHour(at) !== before || missed) void refresh();
     else showTime();
   };
 

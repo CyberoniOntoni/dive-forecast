@@ -28,6 +28,13 @@ describe("a layer's hour", () => {
     expect(layerHour(followMap(stepTo(followMap(LAYER_NOW, null, one), two), null, four))).toBe(four);
   });
 
+  it("stays on the hour stepped to when the map's own hour becomes now", () => {
+    const at = stepTo(followMap(followMap(LAYER_NOW, null, one), two, one), four);
+    expect(layerHour(followMap(at, null, two))).toBe(four);
+    // Not stepped, it is now with the map.
+    expect(layerHour(followMap(followMap(followMap(LAYER_NOW, null, one), two, one), null, three))).toBe(three);
+  });
+
   it("keeps an hour already past that was stepped back to, and Now over the map's hour", () => {
     const past = stepTo(followMap(LAYER_NOW, null, three), one);
     expect(layerHour(followMap(past, null, four))).toBe(one);

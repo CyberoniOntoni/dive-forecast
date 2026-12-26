@@ -15,9 +15,11 @@ data class LayerHour(val map: String? = null, val now: String? = null, private v
 
   /** The map's hour or the clock moved on. A stepped hour that the clock has reached is now from then on. */
   fun follow(nextMap: String?, nextNow: String): LayerHour {
-    if (nextMap != map) return LayerHour(nextMap, nextNow)
+    // The map's hour going because the clock reached it is no pick: a stepped hour stays.
+    val passed = nextMap == null && map != null && now != null && map > now && map <= nextNow
+    if (nextMap != map && !passed) return LayerHour(nextMap, nextNow)
     val reached = own != null && own <= nextNow && (now == null || own > now)
-    return copy(now = nextNow, own = own.takeUnless { reached }, ownNow = ownNow || reached)
+    return copy(map = nextMap, now = nextNow, own = own.takeUnless { reached }, ownNow = ownNow || reached)
   }
 
   /** The layer's own step to an hour. */

@@ -15,7 +15,9 @@ export function layerHour({ own, map, now }: LayerHour): string | null {
 
 /** The map's hour or the clock moved on. A stepped hour that the clock has reached is now from then on. */
 export function followMap(at: LayerHour, map: string | null, now: string): LayerHour {
-  if (map !== at.map) return { own: null, map, now };
+  // The map's hour going because the clock reached it is no pick: a stepped hour stays.
+  const passed = map == null && at.map != null && at.now != null && at.map > at.now && at.map <= now;
+  if (map !== at.map && !passed) return { own: null, map, now };
   const reached = at.own != null && at.own !== NOW && at.own <= now && (at.now == null || at.own > at.now);
   return { own: reached ? NOW : at.own, map, now };
 }
