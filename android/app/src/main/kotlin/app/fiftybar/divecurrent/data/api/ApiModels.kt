@@ -452,7 +452,8 @@ data class ApiEditablePlan(
 @Serializable
 data class PlanBody(val title: String, val notes: String?, val boatSpeedKn: Double, val days: List<PlanDayBody>)
 
-@Serializable data class PlanDayBody(val date: String, val stops: List<PlanStopBody> = emptyList())
+/** `stops` has no default: ApiJson leaves a default out of what it sends, and the server needs the list on a day with no dives. */
+@Serializable data class PlanDayBody(val date: String, val stops: List<PlanStopBody>)
 
 /** `want`: "incoming" or "outgoing", only at a channel. */
 @Serializable

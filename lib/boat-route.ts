@@ -15,8 +15,8 @@ import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, ringBox, typ
 export type RouteGap = LatLon & {
   widthM: number;
   shallow: boolean;
-  /** Where the gap meets its outline, when its middle lies off it (a hand-traced cut). Opened as well as the middle. */
-  rim?: LatLon;
+  /** Where the gap meets its outline, when its middle lies off it, and how wide it is there if narrower. Opened as well as the middle. */
+  rim?: LatLon & { widthM?: number };
   /**
    * The middle of a narrow cut, from the open sea to the lagoon, traced on imagery that shows it clear all the way. A
    * boat goes along it whatever the reef and island shapes say, and the route is drawn on the line itself. Joining or
@@ -304,7 +304,7 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     // A reef-flat sill is shallow reef, not a channel: a boat is never sent over it.
     if (gap.shallow) return;
     openGap(grid, gap, gap.widthM, index);
-    if (gap.rim) openGap(grid, gap.rim, gap.widthM, index);
+    if (gap.rim) openGap(grid, gap.rim, gap.rim.widthM ?? gap.widthM, index);
     if (gap.line) openCut(grid, gap.line, gap.widthM, index, [from, to], shapes.blockers, islands);
   });
   addMargins(grid);

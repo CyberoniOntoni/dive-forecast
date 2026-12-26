@@ -51,6 +51,15 @@ describe("siteExposure", () => {
     expect(exposureAt(siteExposure(middle, [OWN], [{ ...cut, rimLat: 4.0, rimLon: 73.6 }]).swell, 90)).toBeGreaterThan(closed);
   });
 
+  it("opens a gap that lies inside the outline only as far as the clear water on it", () => {
+    const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    const deep = { lat: 4.0, lon: 73.585, widthM: 3000, wayId: "own", rimLat: 4.012, rimLon: 73.6 };
+    const closed = exposureAt(siteExposure(middle, [OWN], []).swell, 90);
+    expect(exposureAt(siteExposure(middle, [OWN], [deep]).swell, 90)).toBeGreaterThan(closed);
+    // 200 m of clear water 1.3 km north of the ray due east: that ray still meets reef.
+    expect(siteExposure(middle, [OWN], [{ ...deep, rimWidthM: 200 }]).rayWind[90 / STEP_DEG]).toBe(siteExposure(middle, [OWN], []).rayWind[90 / STEP_DEG]);
+  });
+
   it("reads overlapping mouths by the one that lets in the most, in any order", () => {
     const middle = { lat: 4.0, lon: 73.55, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
     const sill = { ...EAST_GAP, widthM: 400, reefFlatBridges: true };

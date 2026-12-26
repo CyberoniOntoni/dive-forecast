@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignInForm } from "@/components/SignInForm";
 import { currentSession } from "@/lib/auth";
+import { ready } from "@/lib/ready";
 import { localPath } from "@/lib/sign-in";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,9 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const next = localPath(params.next);
+  // With the store loaded, so a cookie from before "Sign out everywhere" or of a deleted account counts as signed out:
+  // the page in `next` sends it here, and counted as signed in it would be sent straight back.
+  await ready();
   if (await currentSession()) redirect(next);
 
   return (

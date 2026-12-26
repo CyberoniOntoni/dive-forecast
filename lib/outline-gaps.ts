@@ -418,3 +418,101 @@ export function opensThrough(mouth: { lat: number; lon: number; widthM: number }
   }
   return false;
 }
+
+/** An outline runs a little off the reef it is drawn round: a point of it is reef when reef lies straight across it within this, km. */
+const RIM_ACROSS_KM = 0.35;
+/** A stretch of outline shorter than this between reefs is no mouth, km. */
+const RIM_MOUTH_MIN_KM = 0.1;
+/** `rimMouth` looks this much further along the outline than its nearest point to the gap, km. */
+const RIM_REACH_KM = 1;
+
+/**
+ * Where a gap whose middle lies inside its outline meets that outline: the clear stretch of outline nearest to the middle
+ * by water, round every reef top and island in `solid`, and the point on it nearest the gap that leaves half the mouth
+ * clear either side. `widthM` is the gap's own width or the stretch's, the narrower. The outline's nearest point as the crow flies is often on
+ * the reef beside the channel. Null when no water reaches the outline near the gap.
+ */
+export function rimMouth(gap: { lat: number; lon: number; widthM: number }, ring: readonly LatLon[], solid: ReefIndex): { lat: number; lon: number; widthM: number } | null {
+  const kmLon = solid.kmLonPerDeg;
+  const from = (at: LatLon) => solid.km(gap.lat, gap.lon, at[0], at[1]);
+  const points: LatLon[] = [];
+  for (let index = 0; index + 1 < ring.length; index += 1) {
+    const [a, b] = [ring[index], ring[index + 1]];
+    const steps = Math.max(1, Math.ceil(solid.km(a[0], a[1], b[0], b[1]) / STEP_KM));
+    for (let step = 0; step < steps; step += 1) points.push([a[0] + ((b[0] - a[0]) * step) / steps, a[1] + ((b[1] - a[1]) * step) / steps]);
+  }
+  const reachKm = Math.min(...points.map(from)) + RIM_REACH_KM;
+  const open = points.map((at, index) => {
+    if (from(at) > reachKm) return false;
+    // Across the outline here: its direction from 100 m either side, so a corner does not turn it.
+    const [before, after] = [points.at(index - 4)!, points[(index + 4) % points.length]];
+    const [ex, ny] = [(after[1] - before[1]) * kmLon, (after[0] - before[0]) * 110.57];
+    const length = Math.hypot(ex, ny) || 1;
+    for (let t = -RIM_ACROSS_KM; t <= RIM_ACROSS_KM + 1e-9; t += STEP_KM) {
+      if (solid.within(at[0] + ((ex / length) * t) / 110.57, at[1] - ((ny / length) * t) / kmLon, STEP_KM / 2)) return false;
+    }
+    return true;
+  });
+  const start = open.indexOf(false);
+  if (start < 0) return null;
+  const runs: LatLon[][] = [];
+  let run: LatLon[] = [];
+  for (let step = 1; step <= points.length; step += 1) {
+    const index = (start + step) % points.length;
+    if (open[index]) run.push(points[index]);
+    else {
+      if ((run.length - 1) * STEP_KM >= RIM_MOUTH_MIN_KM) runs.push(run);
+      run = [];
+    }
+  }
+  if (runs.length === 0) return null;
+  const waterKm = waterFrom(gap, reachKm + STEP_KM * 2, solid);
+  let best: { run: LatLon[]; km: number } | null = null;
+  for (const each of runs) {
+    const km = Math.min(...each.map(([lat, lon]) => waterKm((lon - gap.lon) * kmLon, (lat - gap.lat) * 110.57)));
+    if (Number.isFinite(km) && (best == null || km < best.km)) best = { run: each, km };
+  }
+  if (!best) return null;
+  const mouth = best.run;
+  const ends = [mouth[0], mouth[mouth.length - 1]];
+  const widthKm = Math.min(gap.widthM / 1000, solid.km(ends[0][0], ends[0][1], ends[1][0], ends[1][1]));
+  const half = Math.min(Math.floor((mouth.length - 1) / 2), Math.ceil(widthKm / 2 / STEP_KM));
+  const middle = mouth.slice(half, mouth.length - half).reduce((near, at) => (from(at) < from(near) ? at : near));
+  return { lat: middle[0], lon: middle[1], widthM: widthKm * 1000 };
+}
+
+/** The way by water from a point to any place within `reachKm` of it, km, on a STEP_KM grid; places are x east and y north of it, km. */
+function waterFrom(at: { lat: number; lon: number }, reachKm: number, solid: ReefIndex): (x: number, y: number) => number {
+  const half = Math.ceil(reachKm / STEP_KM);
+  const size = 2 * half + 1;
+  const km = new Float64Array(size * size).fill(Infinity);
+  const wet = (col: number, row: number) =>
+    !solid.within(at.lat + ((row - half) * STEP_KM) / 110.57, at.lon + ((col - half) * STEP_KM) / solid.kmLonPerDeg, STEP_KM / 2);
+  // Steps of one length and one diagonal: each round takes the places reached in order of distance, by STEP_KM / 2 bands.
+  const bands: number[][] = [[half * size + half]];
+  km[half * size + half] = 0;
+  const known = new Map<number, boolean>();
+  for (let band = 0; band < bands.length; band += 1) {
+    for (const key of bands[band] ?? []) {
+      if (Math.floor((km[key] * 2) / STEP_KM + 1e-6) !== band) continue;
+      const [col, row] = [key % size, Math.floor(key / size)];
+      for (let dc = -1; dc <= 1; dc += 1) {
+        for (let dr = -1; dr <= 1; dr += 1) {
+          const [c, r] = [col + dc, row + dr];
+          if ((dc === 0 && dr === 0) || c < 0 || r < 0 || c >= size || r >= size) continue;
+          const next = r * size + c;
+          const far = km[key] + STEP_KM * Math.hypot(dc, dr);
+          if (far >= km[next] - 1e-9) continue;
+          if (!known.has(next)) known.set(next, wet(c, r));
+          if (!known.get(next)) continue;
+          km[next] = far;
+          (bands[Math.floor((far * 2) / STEP_KM + 1e-6)] ??= []).push(next);
+        }
+      }
+    }
+  }
+  return (x, y) => {
+    const [col, row] = [Math.round(x / STEP_KM) + half, Math.round(y / STEP_KM) + half];
+    return col < 0 || row < 0 || col >= size || row >= size ? Infinity : km[row * size + col];
+  };
+}

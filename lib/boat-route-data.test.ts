@@ -4,9 +4,21 @@ import { planLeg } from "./boat-route-data";
 import { distanceKm } from "./geometry";
 import { readIslands } from "./islands";
 import { readOpenings } from "./openings";
-import { pointInRing, ringBox } from "./rim";
+import { allRims, nearestRimPoint, pointInRing, ringBox } from "./rim";
 import { readRouteReefs } from "./rim-reefs";
 import { readCatalog } from "./store";
+
+/** Gaps measured inside the lagoon, behind another gap's mouth. */
+const SHORT = [
+  "0.64874,73.149",
+  "2.88932,73.38486",
+  "2.96392,73.38816",
+  "3.27351,72.98284",
+  "3.57826,73.33181",
+  "3.85339,72.95014",
+  "5.11116,73.07084",
+  "5.46891,73.37698",
+];
 
 describe("boat route on the real reefs", () => {
   it("crosses a narrow traced cut and a pass between dive sites without going over mapped reef", () => {
@@ -40,6 +52,26 @@ describe("boat route on the real reefs", () => {
       // About 20 m a step: a clipped corner of a 50 m cell, not a crossing.
       expect(reefSteps).toBeLessThanOrEqual(3);
     }
+  });
+
+  it("takes the pass in front of it where the gap was measured well inside the outline", () => {
+    const sites = readCatalog().sites;
+    const named = (name: string) => sites.find((item) => item.name === name)!;
+    for (const [from, to, km] of [
+      ["Peak", "Madi Thila", 5.5],
+      ["Kanandhou Kaleyge Galha", "Villingili Coral Garden", 3],
+    ] as const) {
+      const route = planLeg(named(from), named(to), sites);
+      expect(route).toMatchObject({ routed: true, crossesReef: false });
+      expect(route.lengthKm).toBeLessThan(km);
+    }
+  });
+
+  it("has every open gap reach its outline, or lie behind one that does", () => {
+    const open = readOpenings().filter((opening) => allRims().has(opening.wayId) && !opening.reefFlatBridges);
+    const short = open.filter((opening) => opening.rimLat == null && distanceKm(opening, nearestRimPoint(opening, allRims().get(opening.wayId)!)) * 1000 > opening.widthM / 2);
+    // The way in to each of these is another gap's mouth, by eye on imagery (Dec 2026).
+    expect(short.map(({ lat, lon }) => `${lat},${lon}`).sort()).toEqual(SHORT);
   });
 
   it("goes through every cut with a traced line, both ways", () => {

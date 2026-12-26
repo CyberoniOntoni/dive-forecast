@@ -1,11 +1,14 @@
 package app.fiftybar.divecurrent.domain
 
 import app.fiftybar.divecurrent.data.api.ApiEditablePlan
+import app.fiftybar.divecurrent.data.api.ApiJson
 import app.fiftybar.divecurrent.data.api.ApiPlanLimits
+import app.fiftybar.divecurrent.data.api.PlanBody
 import app.fiftybar.divecurrent.data.api.PlanDayBody
 import app.fiftybar.divecurrent.data.api.PlanStopBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlanDraftTest {
@@ -50,6 +53,13 @@ class PlanDraftTest {
       body.days.single().stops,
     )
     assertEquals(8.0, body.boatSpeedKn, 0.0)
+  }
+
+  @Test
+  fun `sends a day with no dives with its empty list`() {
+    val body = PlanDraft.new("2026-11-17", limits).withTitle("Rest day").body { false }
+    val sent = ApiJson.encodeToString(PlanBody.serializer(), body)
+    assertTrue(sent, sent.contains(""""days":[{"date":"2026-11-17","stops":[]}]"""))
   }
 
   @Test

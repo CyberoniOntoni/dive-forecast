@@ -255,6 +255,19 @@ describe("API v1 plans", () => {
       expect(list.limits.daysMax).toBe(16);
     });
 
+    it("saves a day with no dives, also from the app that leaves its empty list out", async () => {
+      const token = await signInApp("a@example.com", "Ann");
+      const days = [{ date: "2026-10-03" }, { date: "2026-10-04", stops: [] }];
+      const response = await createPlan(call("/api/v1/plans", { token, body: { ...body, days } }));
+      expect(response.status).toBe(201);
+      const { id } = await response.json();
+      const editable = await (await getEditable(call(`/api/v1/plans/${id}/edit`, { token }), planParams(id))).json();
+      expect(editable.days).toEqual([
+        { date: "2026-10-03", stops: [] },
+        { date: "2026-10-04", stops: [] },
+      ]);
+    });
+
     it("needs the app's token and JSON, and answers in the editor's words", async () => {
       const token = await signInApp("a@example.com", "Ann");
       expect((await createPlan(call("/api/v1/plans", { body }))).status).toBe(401);

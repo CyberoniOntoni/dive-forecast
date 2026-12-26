@@ -224,7 +224,7 @@ function traceRay(
     // Only a mouth in the outline this crossing is on: a neighbouring atoll's gap nearby is not a way through this reef.
     const mouths = gaps.filter(
       ({ at, opening }) =>
-        opening.wayId === wayId && Math.hypot(at[0] - point[0], at[1] - point[1]) <= opening.widthM / 2000 + GAP_SLACK_KM,
+        opening.wayId === wayId && Math.hypot(at[0] - point[0], at[1] - point[1]) <= (opening.rimWidthM ?? opening.widthM) / 2000 + GAP_SLACK_KM,
     );
     if (mouths.length === 0) {
       swell *= REEF_TRANSMISSION;

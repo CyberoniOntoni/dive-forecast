@@ -60,12 +60,12 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
       rims: [...allRims().values()],
       reefs: readRouteReefs().map((rings) => rings.map(decodeRing)),
       // Only the gaps of the outlines the route reads: a flow-only outline's gaps open nothing here.
-      gaps: readOpenings().filter((opening) => allRims().has(opening.wayId)).map(({ lat, lon, widthM, reefFlatBridges, rimLat, rimLon, line }) => ({
+      gaps: readOpenings().filter((opening) => allRims().has(opening.wayId)).map(({ lat, lon, widthM, reefFlatBridges, rimLat, rimLon, rimWidthM, line }) => ({
         lat,
         lon,
         widthM,
         shallow: reefFlatBridges === true,
-        ...(rimLat != null && rimLon != null ? { rim: { lat: rimLat, lon: rimLon } } : {}),
+        ...(rimLat != null && rimLon != null ? { rim: { lat: rimLat, lon: rimLon, widthM: rimWidthM ?? widthM } } : {}),
         ...(line ? { line } : {}),
       })),
     };
