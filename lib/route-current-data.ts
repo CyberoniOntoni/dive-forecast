@@ -4,7 +4,7 @@ import { distanceKm, type LatLon } from "./geometry";
 import { loadSite } from "./load-site";
 import { fetchMarine } from "./marine";
 import { routeArrowBearing } from "./nowcast-glance";
-import { allRims, boxesOverlap, KM_PER_DEG_LAT, padBox, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
+import { allRims, boxesOverlap, flowLayerRims, KM_PER_DEG_LAT, padBox, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
 import { currentVector, STRENGTH_KNOTS, type RouteCurrent, type RouteCurrentHour, type RouteCurrentSource } from "./route-current";
 import { MALDIVES_TIME } from "./site-time";
 import { forecastReportsForFlow, readCatalog } from "./store";
@@ -26,7 +26,7 @@ const MIN_STEP_KM = 0.25;
 /** The ocean current is read on a grid this many degrees apart: about the ocean model's own 1/12° cells. */
 const OCEAN_GRID_DEG = 1 / 12;
 /**
- * Only sea points this near an atoll outline are asked of Open-Meteo, km: at most some 1,300, whatever routes are asked for,
+ * Only sea points this near an atoll outline are asked of Open-Meteo, km: at most some 1,500, whatever routes are asked for,
  * and with them every crossing between atolls (the widest, One and a Half Degree Channel, is 48 km from both at its middle).
  * A route anywhere in the sea around could else name thousands, and use up the day's requests. Farther out the current
  * is shown where it is cached already.
@@ -52,7 +52,9 @@ export async function routeCurrent(points: Points, sites: readonly Site[], nowMs
   const sources: RouteCurrentSource[] = [];
   const indexOf = new Map<string, number>();
   const ocean = new Map<string, Promise<RouteCurrentSource | null>>();
-  const rims = rimBoxes();
+  const rims = rimBoxes(allRims());
+  // The northern atolls have an outline for the flow layer only.
+  const coasts = rimBoxes(flowLayerRims());
   const picks = samples.points.map((point) => {
     let best: SiteCurrent | null = null;
     let bestKm = Infinity;
@@ -67,7 +69,7 @@ export async function routeCurrent(points: Points, sites: readonly Site[], nowMs
     if (insideAnyRim(point, rims)) return null;
     const node = oceanNode(point);
     const key = `sea:${node.lat.toFixed(4)}_${node.lon.toFixed(4)}`;
-    if (!ocean.has(key)) ocean.set(key, oceanSource(node, window, nearAnyRim(node, rims)));
+    if (!ocean.has(key)) ocean.set(key, oceanSource(node, window, nearAnyRim(node, coasts)));
     return { key, source: ocean.get(key) as Promise<RouteCurrentSource | null> };
   });
 
@@ -173,8 +175,8 @@ function oceanNode(point: LatLon): LatLon {
   return { lat: snap(point.lat), lon: snap(point.lon) };
 }
 
-function rimBoxes(): { ring: RimRing; box: RingBox }[] {
-  return [...allRims().values()].map((ring) => ({ ring, box: ringBox(ring) }));
+function rimBoxes(rings: ReadonlyMap<string, RimRing>): { ring: RimRing; box: RingBox }[] {
+  return [...rings.values()].map((ring) => ({ ring, box: ringBox(ring) }));
 }
 
 function insideAnyRim(point: LatLon, rims: readonly { ring: RimRing; box: RingBox }[]): boolean {

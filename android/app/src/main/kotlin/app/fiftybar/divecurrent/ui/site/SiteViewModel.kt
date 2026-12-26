@@ -50,16 +50,29 @@ data class SiteUiState(
 )
 
 /**
+ * A one-tap hour held still: [wall], "YYYY-MM-DDTHH:00", so the clock passing an hour, or a send tried again later in port,
+ * never moves the dive. [atMs] was now by the app's clock, [steadyMs] by the one nothing moves.
+ */
+data class SettledHour(val wall: String, val atMs: Long = AppClock.now(), val steadyMs: Long = AppClock.steady()) {
+  /** The hour, moved with the clock if that turned out to be wrong when it was settled (a phone on another time). */
+  fun wall(quickHours: Int): String {
+    val then = AppClock.now() - (AppClock.steady() - steadyMs)
+    return if (abs(then - atMs) < CLOCK_MOVED_MS) wall else ReportTime.hoursAgo(quickHours, then)
+  }
+
+  private companion object {
+    const val CLOCK_MOVED_MS = 60_000L
+  }
+}
+
+/**
  * The report form. [quickHours] is one of ReportTime.QUICK_HOURS, or null for a picked [otherWall]. A sent report
  * leaves [savedLine] (what it earned) and keeps the button off until something changes, so one dive is not sent twice.
  */
 data class ReportFormState(
   val quickHours: Int? = 0,
-  /**
-   * The hour [quickHours] was when the diver first touched the form or sent it, "YYYY-MM-DDTHH:00": the clock passing an
-   * hour, or a send tried again later in port, never moves the dive. Null on an untouched form, which keeps to now.
-   */
-  val settledWall: String? = null,
+  /** The hour [quickHours] was when the diver first touched the form or sent it; null on an untouched form, which keeps to now. */
+  val settled: SettledHour? = null,
   val otherWall: String? = null,
   val direction: String? = null,
   val strength: Strength? = null,
@@ -196,20 +209,20 @@ class SiteViewModel(
     }.also { refreshJob = it }
   }
 
-  fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours, settledWall = ReportTime.hoursAgo(hours)) }
+  fun reportQuick(hours: Int) = editReport { it.copy(quickHours = hours, settled = SettledHour(ReportTime.hoursAgo(hours))) }
 
-  fun reportOther(wall: String) = editReport { it.copy(quickHours = null, settledWall = null, otherWall = wall) }
+  fun reportOther(wall: String) = editReport { it.copy(quickHours = null, settled = null, otherWall = wall) }
 
   fun reportDirection(direction: String) = editReport { settled(it).copy(direction = direction) }
 
   fun reportStrength(strength: Strength) = editReport { settled(it).copy(strength = strength) }
 
   private fun settled(form: ReportFormState): ReportFormState =
-    if (form.quickHours == null || form.settledWall != null) form else form.copy(settledWall = ReportTime.hoursAgo(form.quickHours))
+    if (form.quickHours == null || form.settled != null) form else form.copy(settled = SettledHour(ReportTime.hoursAgo(form.quickHours)))
 
   /** The dive time picked on the form, Maldives wall clock. */
-  fun reportTime(form: ReportFormState = _state.value.report, nowMs: Long = AppClock.now()): String? =
-    form.quickHours?.let { form.settledWall ?: ReportTime.hoursAgo(it, nowMs) } ?: form.otherWall
+  fun reportTime(form: ReportFormState = _state.value.report): String? =
+    form.quickHours?.let { form.settled?.wall(it) ?: ReportTime.hoursAgo(it) } ?: form.otherWall
 
   /** Sends what is ticked on the form. */
   fun sendReport() {
@@ -224,7 +237,7 @@ class SiteViewModel(
   }
 
   private fun send(direction: String, strength: Strength, at: String? = null) {
-    val form = _state.value.report.let { if (at != null && it.quickHours != null) it.copy(settledWall = at) else settled(it) }
+    val form = _state.value.report.let { if (at != null && it.quickHours != null) it.copy(settled = SettledHour(at)) else settled(it) }
     val time = reportTime(form) ?: return
     val heading = _state.value.forecast?.reportWays?.headingDeg
     if (form.sending) return

@@ -7,6 +7,7 @@ import app.fiftybar.divecurrent.data.api.DiveCurrentApi
 import app.fiftybar.divecurrent.data.db.CachedBody
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.WallHours
+import app.fiftybar.divecurrent.ui.MainThread
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -15,11 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -34,8 +31,8 @@ import org.junit.Before
 import org.junit.Test
 
 /** The picked hour through the map's view model, from the server's answers to the rows. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class MapViewModelTimeTest {
+  private lateinit var main: MainThread
   private val server = MockWebServer()
   private val dao = FakeCacheDao()
   @Volatile private var weekUp = true
@@ -55,7 +52,7 @@ class MapViewModelTimeTest {
 
   @Before
   fun setUp() {
-    Dispatchers.setMain(Dispatchers.Unconfined)
+    main = MainThread()
     server.dispatcher =
       object : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse {
@@ -84,18 +81,18 @@ class MapViewModelTimeTest {
 
   @After
   fun tearDown() {
+    main.close()
     server.shutdown()
-    Dispatchers.resetMain()
   }
 
-  private fun model() = MapViewModel(DataRepository(DiveCurrentApi(server.url("/").toString()), dao), clock = { clock() })
+  private fun model() = main.open(MapViewModel(DataRepository(DiveCurrentApi(server.url("/").toString()), dao), clock = { clock() }))
 
   private suspend fun MapViewModel.until(check: (MapUiState) -> Boolean) = withTimeout(10_000) { state.first(check) }
 
   private fun MapUiState.bearing() = rows.single().glance?.arrowBearing
 
   @Test
-  fun `loads the week only for the picker, and shows the picked hour until back to now`() = runBlocking {
+  fun `loads the week only for the picker, and shows the picked hour until back to now`() = main.test {
     val map = model()
     map.until { !it.loading }
     assertEquals(0, weekAsked)
@@ -110,7 +107,7 @@ class MapViewModelTimeTest {
   }
 
   @Test
-  fun `a failed week can be tried again, and offline the last copy serves`() = runBlocking {
+  fun `a failed week can be tried again, and offline the last copy serves`() = main.test {
     weekUp = false
     val map = model()
     map.until { !it.loading }
@@ -132,7 +129,7 @@ class MapViewModelTimeTest {
   }
 
   @Test
-  fun `now is the hour of the map on screen, so from half past the next hour can be picked`() = runBlocking {
+  fun `now is the hour of the map on screen, so from half past the next hour can be picked`() = main.test {
     mapWall = "${today}T14:05"
     clock = { MaldivesTime.parse("${today}T14:40")!!.toInstant(MaldivesTime.OFFSET).toEpochMilli() }
     val map = model()
@@ -152,7 +149,7 @@ class MapViewModelTimeTest {
   }
 
   @Test
-  fun `without a current map the week on the phone shows the current hour, marked as saved, until the map is back`() = runBlocking {
+  fun `without a current map the week on the phone shows the current hour, marked as saved, until the map is back`() = main.test {
     mapWall = "${today}T14:05"
     clockAt("${today}T14:40")
     val map = model()
@@ -187,7 +184,7 @@ class MapViewModelTimeTest {
   }
 
   @Test
-  fun `without signal a saved atoll newer than the week shows, now and at a picked hour`() = runBlocking {
+  fun `without signal a saved atoll newer than the week shows, now and at a picked hour`() = main.test {
     val dir = Files.createTempDirectory("areas").toFile()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     try {
@@ -197,7 +194,7 @@ class MapViewModelTimeTest {
       mapWall = "${today}T14:05"
       clockAt("${today}T14:10")
       val repository = DataRepository(DiveCurrentApi(server.url("/").toString()), dao)
-      val map = MapViewModel(repository, OfflineAreas(repository, File(dir, "areas.json"), scope), clock = { clock() })
+      val map = main.open(MapViewModel(repository, OfflineAreas(repository, File(dir, "areas.json"), scope), clock = { clock() }))
       map.until { !it.loading }
       map.openPicker(true)
       map.until { it.time.length == 72 && !it.time.updating && !it.time.partial }
@@ -221,7 +218,7 @@ class MapViewModelTimeTest {
   }
 
   @Test
-  fun `a week the map loads again by itself reads as updating until it is in`() = runBlocking {
+  fun `a week the map loads again by itself reads as updating until it is in`() = main.test {
     val map = model()
     map.until { !it.loading }
     map.openPicker(true)
@@ -239,7 +236,7 @@ class MapViewModelTimeTest {
   }
 
   @Test
-  fun `opening the picker loads the week again only once the map's own data is newer`() = runBlocking {
+  fun `opening the picker loads the week again only once the map's own data is newer`() = main.test {
     val map = model()
     map.until { !it.loading }
     map.openPicker(true)
