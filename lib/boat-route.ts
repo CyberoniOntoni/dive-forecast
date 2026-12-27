@@ -84,6 +84,8 @@ const LAND_CROSSED_M = 25;
 const SHORE_ROUND_M = 50;
 /** An end ashore may walk twice its distance to the nearest shore and this much more to its water, metres. */
 const ASHORE_SLACK_M = 50;
+/** Shores no further apart than this in their distance from an end ashore are as near: its GPS cannot tell which side the boat is on, metres. */
+const SAME_SIDE_M = 10;
 /** How far off the shore nearest to it an end ashore is taken as afloat, metres. */
 const OFF_SHORE_M = 3;
 /** Step at which land under the line is checked against the traced cuts, metres. */
@@ -172,8 +174,8 @@ function canStep(grid: Grid, from: number, to: number): boolean {
 /**
  * The route from one end to the other. Where it crosses land and an end is ashore, the grid may only have picked the wrong
  * side of the land to walk to: it is planned again from the water nearest that end, and kept so when that crosses none, and no reef the first did not.
- * Over such reef the first route stays; the water nearest the end is then no closed harbour, so a short walk from the end
- * to the water on another side is no land crossed either.
+ * Over such reef the first route stays; the water nearest the end is then no closed harbour, so a walk from the end to the
+ * water on another side about as near is no land crossed either.
  */
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   const route = planBetween(from, to, shapes);
@@ -405,7 +407,7 @@ function nearestWater(end: readonly [number, number], islands: readonly RimRing[
 /**
  * True when a route's line crosses land, each stretch on its own, islands that touch as one: 25 m of it, or less that has
  * no short way round by water. Not land drawn over a traced cut, which imagery shows clear, nor the walk of an end ashore
- * to the water on its own side (a quay, or a GPS fix a little ashore), or with `anySide` to any water that near.
+ * to the water on its own side (a quay, or a GPS fix a little ashore), or with `anySide` to other water about as near.
  */
 function crossesLand(points: readonly [number, number][], shapes: RouteShapes, anySide = false): boolean {
   const islands = shapes.islands ?? [];
@@ -437,7 +439,9 @@ function crossesLand(points: readonly [number, number][], shapes: RouteShapes, a
     if (!startsAshore && !endsAshore) return metres >= LAND_CROSSED_M || !waterRound(before, after, islands);
     const water = nearestWater(startsAshore ? points[0] : points.at(-1)!, islands);
     if (!water) return metres >= LAND_CROSSED_M;
-    return metres > 2 * water.metres + ASHORE_SLACK_M || (!anySide && !waterRound(water.at, startsAshore ? after : before, islands));
+    if (metres > 2 * water.metres + ASHORE_SLACK_M) return true;
+    if (anySide && metres <= water.metres + SAME_SIDE_M) return false;
+    return !waterRound(water.at, startsAshore ? after : before, islands);
   });
 }
 

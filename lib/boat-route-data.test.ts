@@ -80,6 +80,11 @@ describe("boat route on the real reefs", () => {
     // The lagoon of the reclaimed island at 4.18, 73.46 has a mouth the land outlines do not show.
     expect(planLeg({ lat: 4.18202, lon: 73.46097 }, site, sites)).toMatchObject({ routed: true, crossesLand: true });
     expect(planLeg({ lat: 4.18202, lon: 73.44 }, site, sites)).toMatchObject({ routed: true, crossesLand: false });
+    // Ashore on narrow islands whose nearest water lies behind reef: over the island to the far shore is land crossed, and
+    // so near the middle that the far shore is hardly further it is not.
+    const named = (id: string) => sites.find((item) => item.id === id)!;
+    expect(planLeg({ lat: 4.274757, lon: 73.456 }, named("baros-thila"), sites)).toMatchObject({ crossesReef: false, crossesLand: true });
+    expect(planLeg({ lat: 3.10525, lon: 73.57023 }, named("medhu-faru-kandu"), sites)).toMatchObject({ crossesReef: false, crossesLand: false });
   });
 
   it("goes through every cut with a traced line, both ways", () => {

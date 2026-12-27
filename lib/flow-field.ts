@@ -5,7 +5,7 @@ import { lagoonSources, loadSite } from "./load-site";
 import type { FetchOptions } from "./marine";
 import { flowLayerRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
 import { crossesRim, flowsAlongReef } from "./site-type";
-import { forecastReportsForFlows, listMergedSites, readCatalog } from "./store";
+import { forecastReportsForFlows, listedSites, readCatalog } from "./store";
 import { gapFlows, reefFlows } from "./flow-gaps";
 import { readIslands } from "./islands";
 import { encodeVectors, KNOTS_PER_MS, lagoonKnots, type FlowAtoll, type FlowFieldView } from "./flow-wire";
@@ -217,11 +217,12 @@ export async function flowField(time: string, options: FetchOptions = { wait: fa
  * The field with the pins divers added in the app joined to the reef gaps they are in (FlowGap.siteIds), where a report
  * teaches that gap's forecast: the map then runs the gap by the pin's arrow, which has the reports, as it does at a
  * catalog site. The field itself is built without reports and saved for the hour, so they are joined as it is served. A
- * pin with no report changes nothing: a gap with no taught forecast keeps its own.
+ * pin with no report changes nothing: a gap with no taught forecast keeps its own. The field is one for all, so a pin
+ * only the store-review account sees listed is not joined.
  */
 export function withReportedPins(field: FlowFieldView): FlowFieldView {
   const { sites } = readCatalog();
-  const added = listMergedSites().filter((site) => site.sourceUrl === "user");
+  const added = listedSites(null).filter((site) => site.sourceUrl === "user");
   const reports = forecastReportsForFlows(added, sites);
   const byChannel = new Map<string, string[]>();
   added.forEach((site, index) => {
