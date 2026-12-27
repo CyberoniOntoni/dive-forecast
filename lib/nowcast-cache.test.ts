@@ -72,7 +72,8 @@ vi.mock("./nowcast", async (importOriginal) => ({
 }));
 // The store snapshot the inputs are read from: a new report makes a new snapshot (setStamp).
 let snapshot = {};
-vi.mock("./store", () => ({ readStore: () => snapshot }));
+let merged: Site[] = [];
+vi.mock("./store", () => ({ readStore: () => snapshot, listMergedSites: () => merged }));
 const setStamp = (siteId: string, stamp: string) => {
   stamps.set(siteId, stamp);
   snapshot = {};
@@ -91,7 +92,7 @@ vi.mock("./map-inputs", async (importOriginal) => ({
   },
 }));
 
-const { buildMapNowcasts, mapNowcasts, mapWeek } = await import("./nowcast-cache");
+const { buildMapNowcasts, listedNowcasts, listedWeek, mapNowcasts, mapWeek } = await import("./nowcast-cache");
 
 const sites = [{ id: "a" }, { id: "b" }] as Site[];
 const WALL = "2026-10-30T16:20";
@@ -123,6 +124,16 @@ afterEach(() => {
 const at = (utc: string) => Date.parse(`${utc}Z`);
 
 describe("mapNowcasts", () => {
+  it("saves every site's list whoever asks, and gives each diver the sites they see listed", async () => {
+    merged = sites;
+    const [a] = sites;
+    expect((await listedNowcasts([a], [], WALL)).map((item) => item.siteId)).toEqual(["a"]);
+    expect((await listedWeek([a], [], WALL)).map((item) => item.siteId)).toEqual(["a"]);
+    expect((await listedNowcasts(sites, [], WALL)).map((item) => item.siteId)).toEqual(["a", "b"]);
+    expect((await listedWeek(sites, [], WALL)).map((item) => item.siteId)).toEqual(["a", "b"]);
+    expect(made).toEqual([["a", "b"]]);
+  });
+
   it("serves a saved list for the same hour and sites without remaking it", async () => {
     await mapNowcasts(sites, [], WALL);
     expect(made).toEqual([["a", "b"]]);

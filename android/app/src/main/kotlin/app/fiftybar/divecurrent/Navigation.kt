@@ -246,6 +246,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
               onOpenSite = { id -> push(SiteKey(id)) },
               onReport = { id, time -> push(SiteKey(id, reportAt = time)) },
               onEdit = { push(PlanEditKey(key.planId)) },
+              onSignIn = { push(SignInKey) },
             )
           }
           entry<PlanEditKey> { key ->

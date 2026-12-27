@@ -145,6 +145,13 @@ class RouteCurrentTest {
     assertEquals("No way round the mapped reef found; the line is straight to the destination.", straight.trouble)
     val overReef = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true), routeFailed = false, nowMs = t0)!!
     assertEquals("The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel.", overReef.trouble)
+    // The server sets both over land, for older apps.
+    val overLand = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true, crossesLand = true), routeFailed = false, nowMs = t0)!!
+    assertTrue(overLand.trouble!!.contains("The route crosses land on the map"))
+    val overBoth = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true, crossesLand = true, crossesMappedReef = true), routeFailed = false, nowMs = t0)!!
+    assertEquals("${overLand.trouble} It also crosses mapped reef or shallows.", overBoth.trouble)
+    val overLandOffline = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true, crossesLand = true), routeFailed = true, nowMs = t0)!!
+    assertEquals("Could not update the route; showing the last one. ${overLand.trouble}", overLandOffline.trouble)
     assertNull(NavReadouts.of(target, emptyList(), null, routeFailed = false, nowMs = t0))
   }
 

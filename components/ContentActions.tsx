@@ -13,13 +13,14 @@ const LINK =
   "min-h-11 text-xs text-foam/65 underline decoration-foam/30 underline-offset-4 hover:text-foam focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming disabled:opacity-50";
 
 /**
- * Report (and, for another diver, Block) under a review, a site added in the app or a diver's page: what Google Play
+ * Report (and, for another diver, Block) under a review, a site added in the app, a dive plan or a diver's page: what Google Play
  * asks of apps with content from users (lib/moderation.ts). Signed out, Report leads to sign-in.
  */
 export function ContentActions({
   kind,
   siteId,
   userId,
+  planId,
   nickname,
   signedIn,
   returnTo,
@@ -32,6 +33,8 @@ export function ContentActions({
   siteId?: string;
   /** Whose content it is. */
   userId?: string;
+  /** On a dive plan (the server finds whose it is). */
+  planId?: string;
   nickname?: string;
   signedIn: boolean;
   /** Where sign-in comes back to. */
@@ -45,7 +48,6 @@ export function ContentActions({
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
-  const what = kind === "review" ? "review" : kind === "site" ? "site" : kind === "text" ? "text" : "diver";
 
   if (!signedIn) {
     return (
@@ -59,7 +61,7 @@ export function ContentActions({
     event.preventDefault();
     if (!reason) return;
     startTransition(async () => {
-      const result = await answered(reportContent({ kind, siteId, userId, field, reason, note }));
+      const result = await answered(reportContent({ kind, siteId, userId, planId, field, reason, note }));
       if (!result.ok) {
         setMessage({ text: result.error ?? "Could not send the report.", error: true });
         return;
@@ -104,7 +106,7 @@ export function ContentActions({
           className="flex min-w-0 flex-col gap-2 rounded-xl border border-foam/15 p-3"
         >
           <label className="flex min-w-0 flex-col gap-1 text-sm text-foam">
-            What is wrong with this {what}?
+            What is wrong with this {kind}?
             <select
               required
               value={reason}

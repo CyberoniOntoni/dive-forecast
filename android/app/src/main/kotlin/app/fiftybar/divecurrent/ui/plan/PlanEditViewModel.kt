@@ -109,8 +109,10 @@ class PlanEditViewModel(
     val state = _state.value
     val draft = state.draft ?: return
     if (state.saving) return
-    val known = state.sites.associateBy { it.id }
-    draft.problem(state.limits) { it in known }?.let { problem ->
+    // A site the plan already held can be off this diver's list and still be planned; the server knows.
+    val known = state.sites.mapTo(mutableSetOf()) { it.id }
+    state.original?.days?.forEach { day -> day.stops.mapTo(known) { it.siteId } }
+    draft.problem(state.limits) { it.isNotBlank() && it in known }?.let { problem ->
       _state.update { it.copy(error = problem) }
       return
     }
@@ -128,7 +130,8 @@ class PlanEditViewModel(
           }
         }
         sentBefore = true
-        val id = account.savePlan(planId, draft.body { known[it]?.channel == true }.copy(key = sentKey))
+        // A site off the list keeps the way wanted there: only a channel had one to pick.
+        val id = account.savePlan(planId, draft.body { state.site(it)?.channel ?: true }.copy(key = sentKey))
         _state.update { it.copy(saving = false, savedId = id, original = draft) }
       } catch (_: SignedOutException) {
         _state.update { it.copy(saving = false, signedOut = true, error = "Sign in again, then save. Your changes stay here.") }

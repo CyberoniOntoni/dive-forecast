@@ -21,7 +21,7 @@ import { nearestForecastHour } from "@/lib/nowcast";
 import { atollNamesById } from "@/lib/site-labels";
 import { siteFactsLine, siteKindLabel } from "@/lib/site-facts";
 import { currentWallHour, MALDIVES_TIME, timeZoneForSite } from "@/lib/site-time";
-import { readCatalog } from "@/lib/store";
+import { holdsReviewerSites, readCatalog } from "@/lib/store";
 import { UNSEEDED_ATOLL_ID, type HourForecast, type Site } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +35,8 @@ export async function generateMetadata({
   const site = await getSite(id);
   return {
     title: site ? `${site.name} · 50Bar` : "Site not found · 50Bar",
+    // The store-review account's sites are on nobody else's map, so not in a search engine either.
+    ...(site && holdsReviewerSites([site]) ? { robots: { index: false, follow: false } } : {}),
   };
 }
 

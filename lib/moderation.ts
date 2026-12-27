@@ -42,6 +42,7 @@ export const REMOVE_LABELS: Record<FlagKind, string> = {
   site: "Hide site",
   diver: "Reset profile",
   text: "Take back their text",
+  plan: "Delete plan",
 };
 
 export function hasAcceptedTerms(user: Pick<User, "acceptedTermsAt"> | null | undefined): boolean {
@@ -55,7 +56,7 @@ export function requireTermsAccepted(store: StoreData, userId: string): void {
 }
 
 /** `field`: on a report of a site's texts, the one reported (its writer is filled in from the store). */
-export type FlagInput = { kind: FlagKind; siteId?: string; userId?: string; field?: WikiField; reason: FlagReason; note?: string };
+export type FlagInput = { kind: FlagKind; siteId?: string; userId?: string; planId?: string; field?: WikiField; reason: FlagReason; note?: string };
 
 /** Reads a report from a request: a known kind and reason, the ids it needs, a note of at most FLAG_NOTE_MAX. */
 export function readFlagInput(input: unknown): FlagInput {
@@ -67,6 +68,12 @@ export function readFlagInput(input: unknown): FlagInput {
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
   const note = text(record.note);
   if (note && note.length > FLAG_NOTE_MAX) throw new Error(`Keep the note to ${FLAG_NOTE_MAX} characters.`);
+  if (kind === "plan") {
+    // Whose plan it is comes from the store (addFlag).
+    const planId = text(record.planId);
+    if (!planId) throw new Error("Say which plan.");
+    return { kind, reason, planId, ...(note ? { note } : {}) };
+  }
   const siteId = text(record.siteId);
   const userId = text(record.userId);
   if (kind !== "diver" && !siteId) throw new Error("Say which site.");
@@ -76,6 +83,11 @@ export function readFlagInput(input: unknown): FlagInput {
   // A field that is not one of ours must not fall back to the newest revision's diver: that may be someone else.
   if (kind === "text" && record.field != null && !field) throw new Error("Say which text.");
   return { kind, reason, ...(siteId ? { siteId } : {}), ...(userId ? { userId } : {}), ...(field ? { field } : {}), ...(note ? { note } : {}) };
+}
+
+/** What a report is about, as one string: reports with the same key are on the same content. */
+export function contentKey({ kind, siteId, userId, planId }: ModeratedContent): string {
+  return [kind, siteId ?? "", userId ?? "", planId ?? ""].join("|");
 }
 
 /**
@@ -110,13 +122,17 @@ export function addFlag(
         : standingEdits(store, (edit) => edit.siteId === input.siteId).at(-1);
     if (!source) return { result: "missing" };
     owner = source.userId;
+  } else if (input.kind === "plan") {
+    const plan = store.plans.find((item) => item.id === input.planId);
+    if (!plan) return { result: "missing" };
+    owner = plan.ownerId;
   } else {
     if (!store.users.some((user) => user.id === input.userId && !user.bannedAt)) return { result: "missing" };
     owner = input.userId;
   }
   if (owner && owner === reporterId) return { result: "own" };
   const same = (flag: ContentFlag) =>
-    flag.reporterId === reporterId && !flag.resolvedAt && flag.kind === input.kind && flag.siteId === input.siteId && flag.userId === owner;
+    flag.reporterId === reporterId && !flag.resolvedAt && contentKey(flag) === contentKey({ kind: input.kind, siteId: input.siteId, userId: owner, planId: input.planId });
   if (store.flags.some(same)) return { result: "duplicate" };
   const since = nowMs - 24 * 60 * 60 * 1000;
   const today = store.flags.filter((flag) => flag.reporterId === reporterId && Date.parse(flag.createdAt) > since);
@@ -127,6 +143,7 @@ export function addFlag(
     kind: input.kind,
     ...(input.siteId && input.kind !== "diver" ? { siteId: input.siteId } : {}),
     ...(owner ? { userId: owner } : {}),
+    ...(input.planId ? { planId: input.planId } : {}),
     reason: input.reason,
     ...(input.note ? { note: input.note } : {}),
     createdAt: new Date(nowMs).toISOString(),
@@ -253,11 +270,12 @@ export function laterOverTheirs(store: StoreData, userId: string, siteId: string
 }
 
 /** Takes down what a report is about. Returns the photos to delete. */
-export function removeFlagged(store: StoreData, flag: Pick<ContentFlag, "kind" | "siteId" | "userId">, nowIso: string): StoredPhoto[] {
+export function removeFlagged(store: StoreData, flag: ModeratedContent, nowIso: string): StoredPhoto[] {
   if (flag.kind === "review" && flag.siteId && flag.userId) return removeReview(store, flag.siteId, flag.userId, nowIso);
   if (flag.kind === "site" && flag.siteId) return removeSite(store, flag.siteId);
   if (flag.kind === "diver" && flag.userId) resetProfile(store, flag.userId);
   if (flag.kind === "text" && flag.siteId && flag.userId) takeBackTexts(store, flag.userId, flag.siteId, nowIso);
+  if (flag.kind === "plan" && flag.planId) store.plans = store.plans.filter((plan) => plan.id !== flag.planId);
   return [];
 }
 
@@ -318,7 +336,7 @@ export function banRefusal(store: StoreData, userId: string | undefined, moderat
 }
 
 /** The content a report, or a moderator acting from the activity feed, names. */
-export type ModeratedContent = Pick<ContentFlag, "kind" | "siteId" | "userId">;
+export type ModeratedContent = Pick<ContentFlag, "kind" | "siteId" | "userId" | "planId">;
 
 /**
  * A moderator's Remove or Ban on some content, with or without a report: bans its diver (banRefusal first, and throws
@@ -369,10 +387,10 @@ export function hideReportsBy(store: StoreData, userId: string, nowIso: string):
 }
 
 /** Closes every open report on the same content as `flag` with this resolution. */
-export function resolveFlags(store: StoreData, flag: Pick<ContentFlag, "kind" | "siteId" | "userId">, resolution: NonNullable<ContentFlag["resolution"]>, nowIso: string): void {
+export function resolveFlags(store: StoreData, flag: ModeratedContent, resolution: NonNullable<ContentFlag["resolution"]>, nowIso: string): void {
   for (const item of store.flags) {
     if (item.resolvedAt) continue;
-    const sameContent = item.kind === flag.kind && item.siteId === flag.siteId && item.userId === flag.userId;
+    const sameContent = contentKey(item) === contentKey(flag);
     const sameDiver = resolution === "banned" && item.userId === flag.userId;
     if (sameContent || sameDiver) {
       item.resolvedAt = nowIso;

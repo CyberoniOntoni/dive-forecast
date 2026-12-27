@@ -148,6 +148,78 @@ describe("planRoute", () => {
     expect(crosses(route.points, island)).toBe(false);
   });
 
+  it("says when its line crosses land, but not for the land an end stands on", () => {
+    // Water 440 m across, closed by a wall of land 33 m wide on its east side.
+    const land: RimRing = [
+      [4.0, 73.4], [4.01, 73.4], [4.01, 73.4073], [4.0, 73.4073], [4.0, 73.403], [4.003, 73.403], [4.003, 73.407], [4.007, 73.407],
+      [4.007, 73.403], [4.0, 73.403], [4.0, 73.4],
+    ];
+    const site = { lat: 4.005, lon: 73.43 };
+    const shut = planRoute({ lat: 4.005, lon: 73.405 }, site, { ...NONE, islands: [land] });
+    expect(shut).toMatchObject({ routed: true, crossesReef: false, crossesLand: true });
+    // On the wall itself: only the walk to the water beside it.
+    const quay = planRoute({ lat: 4.005, lon: 73.40715 }, site, { ...NONE, islands: [land] });
+    expect(quay).toMatchObject({ routed: true, crossesLand: false });
+    // Afloat, a metre off the wall: the line's first step is already on it.
+    expect(planRoute({ lat: 4.005, lon: 73.40699 }, site, { ...NONE, islands: [land] })).toMatchObject({ routed: true, crossesLand: true });
+    // A wall 5 m thick is still a wall; the line over it from water to water, or from a berth against it.
+    const thin = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.407045 : lon]);
+    for (const lon of [73.405, 73.40699]) expect(planRoute({ lat: 4.005, lon }, site, { ...NONE, islands: [thin] })).toMatchObject({ routed: true, crossesLand: true });
+    // The same berth with the fix 2 m onto a wall 55 m wide.
+    const wall = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.4075 : lon]);
+    expect(planRoute({ lat: 4.005, lon: 73.40702 }, site, { ...NONE, islands: [wall] })).toMatchObject({ routed: true, crossesLand: true });
+    // A wall 333 m wide with the fix 3 m into it from the closed water: the line goes over the rest of it.
+    const wide = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.41 : lon]);
+    const ashore = { lat: 4.005, lon: 73.40703 };
+    expect(planRoute(ashore, site, { ...NONE, islands: [wide] })).toMatchObject({ routed: true, crossesLand: true });
+    expect(planRoute(site, ashore, { ...NONE, islands: [wide] })).toMatchObject({ routed: true, crossesLand: true });
+    expect(planRoute({ lat: 4.005, lon: 73.409 }, site, { ...NONE, islands: [land] }).crossesLand).toBe(false);
+  });
+
+  it("does not take the walk from a beach for land on the way, nor a corner of shore it clips", () => {
+    // 21 m from the west beach and 290 m from the east one, where the site is; the way round is by the open sea.
+    const island = box(4.0, 73.41, 4.006, 73.4128);
+    const beach = { lat: 4.003, lon: 73.41019 };
+    const route = planRoute(beach, { lat: 4.003, lon: 73.43 }, { ...NONE, islands: [island] });
+    expect(route).toMatchObject({ routed: true, crossesLand: false });
+    expect(route.points[0]).toEqual([beach.lat, beach.lon]);
+    expect(crosses(route.points.slice(1), island)).toBe(false);
+  });
+
+  it("takes the short walk over a narrow island to the side with clear water, but not out of a closed harbour", () => {
+    // 50 m wide; the end is 23 m from the west shore and 27 m from the east one, where the site is.
+    const island = box(4.0, 73.41, 4.006, 73.41045);
+    const beach = { lat: 4.003, lon: 73.41021 };
+    const site = { lat: 4.003, lon: 73.43 };
+    const reef = [box(3.98, 73.4, 4.03, 73.4095)];
+    const ring = [box(3.999, 73.4095, 4.0, 73.4104), box(4.006, 73.4095, 4.007, 73.4104)];
+    expect(planRoute(beach, site, { ...NONE, islands: [island], reefs: [[reef[0]], ...ring.map((part) => [part])] })).toMatchObject({ routed: true, crossesReef: false, crossesLand: false });
+    const harbour = [island, box(3.999, 73.409, 4.0, 73.41045), box(4.006, 73.409, 4.007, 73.41045), box(3.999, 73.4085, 4.007, 73.409)];
+    expect(planRoute(beach, site, { ...NONE, islands: harbour })).toMatchObject({ routed: true, crossesLand: true });
+  });
+
+  it("takes islands drawn against each other as one piece of land", () => {
+    // 200 m of land in two outlines that touch, or overlap; the end is 10 m from the joint and 20 m from the sea.
+    const site = { lat: 4.001, lon: 73.43 };
+    const end = { lat: 4.00109, lon: 73.41182 };
+    for (const south of [4.001, 4.0009]) {
+      const islands = [box(4.0, 73.41, 4.001, 73.412), box(south, 73.41, 4.002, 73.412)];
+      expect(planRoute(end, site, { ...NONE, islands })).toMatchObject({ routed: true, crossesLand: false });
+    }
+  });
+
+  it("warns over a small island that closes a harbour mouth between its walls, not over one with open water beside it", () => {
+    // Two walls 60 m apart shut in by land to the west; a strip 20 m thick, its own outline, fills the mouth or only part of it.
+    const walls = [box(4.0, 73.4, 4.005, 73.407), box(4.00554, 73.4, 4.01, 73.407), box(4.0, 73.4, 4.01, 73.4055)];
+    const boat = { lat: 4.00527, lon: 73.4062 };
+    const site = { lat: 4.00527, lon: 73.43 };
+    const strip = (south: number, north: number) => [...walls, box(south, 73.4068, north, 73.40698)];
+    for (const islands of [strip(4.005, 4.00554), strip(4.00503, 4.00551), strip(4.0049, 4.0056)]) {
+      expect(planRoute(boat, site, { ...NONE, islands })).toMatchObject({ routed: true, crossesLand: true });
+    }
+    expect(planRoute(boat, site, { ...NONE, islands: strip(4.00515, 4.00535) })).toMatchObject({ routed: true, crossesLand: false });
+  });
+
   it("leaves a long harbour by its mouth when the mouth is narrower than the grid and far from the boat", () => {
     // Land on every side of water 3 km by 330 m, but for a 40 m mouth in the north side, 2.2 km from the boat.
     const mouth = 73.427;

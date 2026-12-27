@@ -1,7 +1,7 @@
 import { listSites } from "@/lib/actions";
-import { apiHandler, apiJson, apiNowcast } from "@/lib/api-v1";
+import { apiHandler, apiJson, apiNowcast, siteListCache } from "@/lib/api-v1";
 import { toMaldivesWall } from "@/lib/forecast";
-import { mapNowcasts } from "@/lib/nowcast-cache";
+import { listedNowcasts } from "@/lib/nowcast-cache";
 import { readCatalog } from "@/lib/store";
 
 /**
@@ -12,7 +12,7 @@ export async function GET() {
   return apiHandler(async () => {
     const sites = await listSites();
     const maldivesWall = toMaldivesWall(new Date().toISOString());
-    const nowcasts = await mapNowcasts(sites, readCatalog().atolls, maldivesWall);
-    return apiJson(apiNowcast(nowcasts, maldivesWall));
+    const nowcasts = await listedNowcasts(sites, readCatalog().atolls, maldivesWall);
+    return apiJson(apiNowcast(nowcasts, maldivesWall), { cacheControl: siteListCache(sites) });
   });
 }

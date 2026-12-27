@@ -20,9 +20,11 @@ import app.fiftybar.divecurrent.data.api.ApiShelterPoint
 import app.fiftybar.divecurrent.data.api.ApiShelterShapes
 import app.fiftybar.divecurrent.data.api.ApiSites
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
+import app.fiftybar.divecurrent.data.api.SiteListAnswer
 import app.fiftybar.divecurrent.data.db.CachedBody
 import app.fiftybar.divecurrent.data.db.CachedBodyDao
 import android.database.sqlite.SQLiteException
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +54,8 @@ data class Loaded<T>(val value: T, val savedAt: Long, val offlineError: ApiExcep
 class DataRepository(
   private val api: DiveCurrentApi,
   private val cache: CachedBodyDao,
+  /** The signed-in diver's token, sent with the lists of sites: some hold pins only that diver sees. */
+  private val token: () -> String? = { null },
   private val now: () -> Long = System::currentTimeMillis,
 ) {
   private val _sitesChanged = MutableStateFlow(0)
@@ -72,12 +76,12 @@ class DataRepository(
     _sitesChanged.update { it + 1 }
   }
 
-  suspend fun sites(): Loaded<ApiSites> = load(Keys.SITES, ApiSites.serializer()) { api.sites().second }
+  suspend fun sites(): Loaded<ApiSites> = loadList(Keys.SITES, ApiSites.serializer()) { api.sites(it) }
 
-  suspend fun nowcast(): Loaded<ApiNowcast> = load("nowcast", ApiNowcast.serializer()) { api.nowcast().second }
+  suspend fun nowcast(): Loaded<ApiNowcast> = loadList(Keys.NOWCAST, ApiNowcast.serializer()) { api.nowcast(it) }
 
   /** Every site's hours for the map's time picker; the last copy serves offline, for as many of its hours as are left. */
-  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = load(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek().second }
+  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = loadList(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek(it) }
 
   suspend fun cachedNowcastWeek(): Loaded<ApiNowcastWeek>? = cached(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer(), null)
 
@@ -134,7 +138,7 @@ class DataRepository(
     load("plan/$id/legs/$dayIndex", ApiPlanLegs.serializer()) { api.planLegs(id, dayIndex).second }
 
   /** The plan editor's site list, kept like every other read so the editor opens on the last copy when the server is slow. */
-  suspend fun planSites(): Loaded<ApiPlanSites> = load("plan-sites", ApiPlanSites.serializer()) { api.planSites().second }
+  suspend fun planSites(): Loaded<ApiPlanSites> = loadList(Keys.PLAN_SITES, ApiPlanSites.serializer()) { api.planSites(it) }
 
   /** A boat route, always from the server: it is about where the boat is now. */
   suspend fun boatRoute(fromLat: Double, fromLon: Double, to: String): ApiBoatRoute = api.boatRoute(fromLat, fromLon, to)
@@ -216,7 +220,7 @@ class DataRepository(
   /** The phone's copy only, for showing something while the first fetch runs. */
   suspend fun cachedSites(): Loaded<ApiSites>? = cached(Keys.SITES, ApiSites.serializer(), null)
 
-  suspend fun cachedNowcast(): Loaded<ApiNowcast>? = cached("nowcast", ApiNowcast.serializer(), null)
+  suspend fun cachedNowcast(): Loaded<ApiNowcast>? = cached(Keys.NOWCAST, ApiNowcast.serializer(), null)
 
   /** This site's own copy, else its row in the copy of the whole list. */
   suspend fun cachedSite(siteId: String): ApiSite? =
@@ -231,6 +235,24 @@ class DataRepository(
   /** Network first, then the last copy, as [load], for a body kept as plain text. */
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
     fetchOrCopy(key, fetch) { error -> copyOf(key)?.json ?: throw error }
+
+  /**
+   * A list of sites as the diver signed in now sees it. One asked for before a sign-in or sign-out that lands after it is
+   * asked for again, and one with pins only this diver sees is kept under a key of its own, so the next diver never gets it.
+   */
+  private suspend fun <T> loadList(key: String, serializer: KSerializer<T>, fetch: suspend (token: String?) -> SiteListAnswer<T>): Loaded<T> {
+    var ownKey: String? = null
+    return load(key, serializer, store = { body -> keep(ownKey?.let { body.copy(key = it) } ?: body) }) {
+      var asked = token()
+      var answer = fetch(asked)
+      while (asked != token()) {
+        asked = token()
+        answer = fetch(asked)
+      }
+      ownKey = asked?.takeIf { !answer.shared }?.let { ownKey(key, it) }
+      answer.text
+    }
+  }
 
   private suspend fun <T> load(
     key: String,
@@ -293,7 +315,8 @@ class DataRepository(
     }
 
   private suspend fun <T> cached(key: String, serializer: KSerializer<T>, error: ApiException?): Loaded<T>? {
-    val body = copyOf(key) ?: return null
+    val own = if (key in LIST_KEYS) token()?.let { copyOf(ownKey(key, it)) } else null
+    val body = listOfNotNull(own, copyOf(key)).maxByOrNull { it.savedAt } ?: return null
     val value =
       try {
         ApiJson.decodeFromString(serializer, body.json)
@@ -305,11 +328,27 @@ class DataRepository(
     return Loaded(value, body.savedAt, error)
   }
 
+  /** Where a list only the diver with this token may see is kept: by a digest, so the token itself is not. */
+  private fun ownKey(key: String, token: String) = "$OWN_PREFIX${UUID.nameUUIDFromBytes(token.toByteArray())}/$key"
+
+  /** Another diver, or none, is signed in: the lists kept for the last one alone go. */
+  suspend fun dropOwnLists() {
+    try {
+      cache.deletePrefix(OWN_PREFIX)
+    } catch (_: SQLiteException) {
+      // Left; without that sign-in's token nothing reads them.
+    }
+  }
+
   /** The phone's copy keys, one per endpoint; an offline area lists the ones it saved. */
   object Keys {
     const val SITES = "sites"
 
+    const val NOWCAST = "nowcast"
+
     const val NOWCAST_WEEK = "nowcast-week"
+
+    const val PLAN_SITES = "plan-sites"
 
     fun site(id: String) = "site/$id"
 
@@ -326,6 +365,11 @@ class DataRepository(
   }
 
   companion object {
+    private const val OWN_PREFIX = "own/"
+
+    /** The lists of sites, the only bodies that may be one diver's own ([loadList]). */
+    private val LIST_KEYS = setOf(Keys.SITES, Keys.NOWCAST, Keys.NOWCAST_WEEK, Keys.PLAN_SITES)
+
     /** As long as the server says the shapes keep (Cache-Control max-age, a day), so a redrawn outline reaches the phone as soon. */
     const val FLOW_SHAPES_FRESH_MS = 24 * 3_600_000L
 

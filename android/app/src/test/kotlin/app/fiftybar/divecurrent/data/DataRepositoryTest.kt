@@ -49,6 +49,57 @@ class DataRepositoryTest {
   }
 
   @Test
+  fun `asks for the site lists as the signed-in diver, and reads one site without saying who asks`() = runTest {
+    var token: String? = "t.sig"
+    val signedIn = DataRepository(DiveCurrentApi(server.url("/").toString()), dao, token = { token })
+    val lists = listOf<suspend () -> Any>(signedIn::sites, signedIn::nowcast, signedIn::nowcastWeek, signedIn::planSites)
+    suspend fun sent(call: suspend () -> Any): String? {
+      server.enqueue(reply(503, "down"))
+      runCatching { call() }
+      return server.takeRequest().getHeader("Authorization")
+    }
+    for (list in lists) assertEquals("Bearer t.sig", sent(list))
+    assertNull(sent { signedIn.site("a") })
+    token = null
+    for (list in lists) assertNull(sent(list))
+  }
+
+  @Test
+  fun `keeps a private list for its diver alone, and asks again when the diver changed meanwhile`() = runTest {
+    var token: String? = "t.sig"
+    val signedIn = DataRepository(DiveCurrentApi(server.url("/").toString()), dao, token = { token })
+    server.enqueue(reply(200, NOWCAST))
+    signedIn.nowcast()
+    val shared = dao.rows.getValue("nowcast").json
+    val own = NOWCAST.replace("banana-reef", "own-reef")
+    server.enqueue(reply(200, own).setHeader("Cache-Control", "private, no-store"))
+    val seen = signedIn.nowcast()
+    assertEquals("own-reef", seen.value.nowcasts.single().siteId)
+    assertTrue(seen.kept)
+    assertEquals(shared, dao.rows.getValue("nowcast").json)
+    suspend fun offline() = signedIn.cachedNowcast()?.value?.nowcasts?.single()?.siteId
+    assertEquals("own-reef", offline())
+    token = "other.sig"
+    assertEquals("banana-reef", offline())
+    token = "t.sig"
+    signedIn.dropOwnLists()
+    assertEquals("banana-reef", offline())
+    assertTrue(dao.rows.keys.none { "t.sig" in it })
+    repeat(2) { server.takeRequest() }
+
+    // Signed out while the answer was on its way.
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          if (request.getHeader("Authorization") == null) return reply(200, NOWCAST)
+          token = null
+          return reply(200, own).setHeader("Cache-Control", "private, no-store")
+        }
+      }
+    assertEquals("banana-reef", signedIn.nowcast().value.nowcasts.single().siteId)
+  }
+
+  @Test
   fun `keeps only the shared reports answer, never the signed-in one`() = runTest {
     val shared = """{"apiVersion":1,"siteId":"kuda","reports":[]}"""
     server.enqueue(reply(200, shared))

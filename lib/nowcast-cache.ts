@@ -14,7 +14,7 @@ import {
   type SiteNowcast,
 } from "./nowcast";
 import type { WeekSite } from "./nowcast-week";
-import { readStore } from "./store";
+import { listMergedSites, readStore } from "./store";
 import type { Atoll, Site, StoreData } from "./types";
 
 /**
@@ -164,6 +164,21 @@ export async function mapNowcasts(
   // newer of the two copies.
   const lacking = stored && (!edge || stored.saved.computedAt >= edge.saved.computedAt) ? stored : edge;
   return rebuild(lacking ? (await settled())(lacking.saved) : null);
+}
+
+/**
+ * The map's nowcasts of the sites this diver sees listed (listSites). Every site's are asked for, as the warm-up does, so
+ * the saved list is one for all: made for one diver's sites alone it would drop another's own pins from it.
+ */
+export async function listedNowcasts(listed: readonly Site[], atolls: readonly Atoll[], maldivesWall: string): Promise<SiteNowcast[]> {
+  const ids = new Set(listed.map((site) => site.id));
+  return (await mapNowcasts(listMergedSites(), atolls, maldivesWall)).filter(({ siteId }) => ids.has(siteId));
+}
+
+/** The week of the sites this diver sees listed, as listedNowcasts. */
+export async function listedWeek(listed: readonly Site[], atolls: readonly Atoll[], maldivesWall: string): Promise<WeekSite[]> {
+  const ids = new Set(listed.map((site) => site.id));
+  return (await mapWeek(listMergedSites(), atolls, maldivesWall)).filter(({ siteId }) => ids.has(siteId));
 }
 
 /**

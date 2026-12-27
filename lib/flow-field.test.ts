@@ -7,7 +7,7 @@ import { atollRoles, lagoonFlowGrid, lagoonGrid, oceanPoints, openSeaLand, withR
 import { decodeVectors, type FlowFieldView } from "./flow-wire";
 import { lagoonSink, lagoonSinkCells, sinkAt, type LagoonSource } from "./lagoon-flow";
 import { flowLayerRims, pointInRing, type RimRing } from "./rim";
-import { addReport, addUserSite, setStoreDir } from "./store";
+import { addReport, addUserSite, setStoreDir, mutateStore } from "./store";
 import type { Atoll, MarineHour, Site } from "./types";
 
 const RIM: RimRing = [
@@ -148,6 +148,12 @@ describe("withReportedPins", () => {
       expect(withReportedPins(field)).toBe(field);
       await addReport({ id: "r", siteId: "app-pin", time: "2026-12-10T10:00", direction: "outgoing", strength: "strong" });
       expect(withReportedPins(field).atolls[0].gaps!.map((item) => item.siteIds)).toEqual([["own", "app-pin"], ["own"]]);
+      // A pin of the store-review account, listed only for it, joins no one's gap.
+      await mutateStore((data) => {
+        data.users.push({ id: "rev", email: "review@example.com", nickname: "Reviewer", createdAt: "", storeReview: true });
+        data.sites.find((site) => site.id === "app-pin")!.addedBy = "rev";
+      });
+      expect(withReportedPins(field)).toBe(field);
     } finally {
       setStoreDir(null);
       fs.rmSync(dir, { recursive: true, force: true });

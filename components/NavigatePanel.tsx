@@ -7,12 +7,16 @@ import { DOCKED_PANEL_CLASS, GRAB_HANDLE_CLASS } from "@/components/map-panel";
 import { SEARCH_FIELD_CLASS, SiteName } from "@/components/site-ui";
 import { formatNm } from "@/lib/boat-nav";
 import { pointDestinationName, readPointDestination } from "@/lib/point-destination";
+import { getSite } from "@/lib/actions";
 import type { LatLon } from "@/lib/geometry";
 import { destinationList, navigateHref, readNavigate, saveNavSite, showOnMapPage } from "@/lib/navigate-tab";
 import type { Site } from "@/lib/types";
 
 /** Phone: docked under the map, at most a bit over half the screen. Wide window: the column the site list uses. */
 const PANEL_CLASS = `${DOCKED_PANEL_CLASS} max-h-[60dvh] bg-glass px-4 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_-12px_rgba(0,0,0,0.6)] backdrop-blur-md lg:pt-4`;
+
+/** How long until a site that could not be asked for is asked for again. */
+const ASK_AGAIN_MS = 10_000;
 
 /**
  * The Navigate tab's state, from the address: the map with "?navigate", and "?navigate=<site id>" once a destination
@@ -30,24 +34,50 @@ export function useNavigateTab(sites: readonly Site[]): {
 } {
   const params = useSearchParams();
   const { navigating, siteId } = readNavigate(params);
+  /** A site opened by its link that is not on this diver's map, and what asking for it by its id gave. */
+  const [unlisted, setUnlisted] = useState<NavSite | null>(null);
   const site = useMemo<NavSite | null>(() => {
     if (!navigating) return null;
+    if (unlisted && unlisted.id === siteId) return unlisted;
     const found = sites.find((item) => item.id === siteId);
     if (found) return { id: found.id, name: found.name, lat: found.lat, lon: found.lon };
     const point = siteId ? readPointDestination(siteId) : null;
     return point && siteId ? { id: siteId, name: pointDestinationName(point), ...point } : null;
-  }, [sites, navigating, siteId]);
+  }, [sites, navigating, siteId, unlisted]);
 
   const [trip, setTrip] = useState<NavSite | null>(null);
   if (navigating && site?.id !== trip?.id) setTrip(site);
 
   // A destination that is gone (a removed site, an old link) is forgotten, so the Navigate tab stops coming back to it.
   useEffect(() => {
-    if (site) saveNavSite(site.id);
-    else if (siteId) {
-      saveNavSite(null);
-      showOnMapPage(navigateHref(null), true);
+    if (site) {
+      saveNavSite(site.id);
+      return;
     }
+    if (!siteId) return;
+    let left = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      getSite(siteId).then(
+        (found) => {
+          if (left) return;
+          if (found) {
+            setUnlisted({ id: found.id, name: found.name, lat: found.lat, lon: found.lon });
+            return;
+          }
+          saveNavSite(null);
+          showOnMapPage(navigateHref(null), true);
+        },
+        // No signal says nothing about the site: ask again, with the destination list showing meanwhile.
+        () => {
+          if (!left) again = setTimeout(ask, ASK_AGAIN_MS);
+        },
+      );
+    void ask();
+    return () => {
+      left = true;
+      clearTimeout(again);
+    };
   }, [site, siteId]);
 
   return {

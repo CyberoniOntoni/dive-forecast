@@ -16,6 +16,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /** A failed call. [message] is safe to show: either the server's own error text or a plain one of ours. */
 sealed class ApiException(message: String) : Exception(message) {
@@ -47,6 +48,9 @@ val ApiJson = Json {
   coerceInputValues = true
 }
 
+/** A list of sites as asked for by one diver. [shared] is false when the server marks it private: it holds pins only that diver sees. */
+class SiteListAnswer<T>(val value: T, val text: String, val shared: Boolean)
+
 /**
  * Talks to /api/v1. Each read returns the decoded body and the raw JSON, so the repository can keep the exact text
  * for offline use. Calls about one diver send the app's token as `Authorization: Bearer`; writes send JSON.
@@ -66,22 +70,23 @@ class DiveCurrentApi(
   fun absolute(path: String): String =
     if (path.startsWith("http://") || path.startsWith("https://")) path else base.resolve(path)?.toString() ?: path
 
-  suspend fun sites(): Pair<ApiSites, String> = get(listOf("api", "v1", "sites"))
+  /** With a token the site lists also hold what only that diver sees (the store-review account's own pins). */
+  suspend fun sites(token: String? = null): SiteListAnswer<ApiSites> = getList(listOf("api", "v1", "sites"), token)
 
   suspend fun site(id: String): Pair<ApiSite, String> = get(listOf("api", "v1", "sites", id))
 
   suspend fun forecast(siteId: String): Pair<ApiForecast, String> =
     get(listOf("api", "v1", "sites", siteId, "forecast"))
 
-  suspend fun nowcast(): Pair<ApiNowcast, String> = get(listOf("api", "v1", "nowcast"))
+  suspend fun nowcast(token: String? = null): SiteListAnswer<ApiNowcast> = getList(listOf("api", "v1", "nowcast"), token)
 
   /**
    * Every site's hours for the map's time picker. A server just updated can have none yet: that is a failure to try
    * again, not an empty week to keep over the phone's copy.
    */
-  suspend fun nowcastWeek(): Pair<ApiNowcastWeek, String> =
-    get<ApiNowcastWeek>(listOf("api", "v1", "nowcast", "week")).also { (week) ->
-      if (week.sites.all { it.hours.isEmpty() }) throw ApiException.Server(503, "server_error", "The other hours are not ready yet.")
+  suspend fun nowcastWeek(token: String? = null): SiteListAnswer<ApiNowcastWeek> =
+    getList<ApiNowcastWeek>(listOf("api", "v1", "nowcast", "week"), token).also { answer ->
+      if (answer.value.sites.all { it.hours.isEmpty() }) throw ApiException.Server(503, "server_error", "The other hours are not ready yet.")
     }
 
   /** With the diver's token the list also holds what only they may see (the store-review account's own reports). */
@@ -97,7 +102,7 @@ class DiveCurrentApi(
   suspend fun myPlans(token: String): ApiPlanSummaries = get<ApiPlanSummaries>(listOf("api", "v1", "plans"), token).first
 
   /** Every site the plan editor can pick. */
-  suspend fun planSites(): Pair<ApiPlanSites, String> = get(listOf("api", "v1", "plan-sites"))
+  suspend fun planSites(token: String? = null): SiteListAnswer<ApiPlanSites> = getList(listOf("api", "v1", "plan-sites"), token)
 
   /** The diver's own plan for the editor. */
   suspend fun editablePlan(token: String, id: String): ApiEditablePlan =
@@ -276,6 +281,12 @@ class DiveCurrentApi(
     return decode<T>(text) to text
   }
 
+  private suspend inline fun <reified T> getList(segments: List<String>, token: String?): SiteListAnswer<T> {
+    var shared = true
+    val text = fetch(Request.Builder().url(url(segments)).get().withToken(token), onAnswer = { shared = !it.cacheControl.noStore })
+    return SiteListAnswer(decode<T>(text), text, shared)
+  }
+
   private suspend inline fun <reified T> post(segments: List<String>, json: String, token: String?): T =
     send("POST", segments, json, token)
 
@@ -299,7 +310,7 @@ class DiveCurrentApi(
   private fun Request.Builder.withToken(token: String?): Request.Builder =
     apply { if (token != null) header("Authorization", "Bearer $token") }
 
-  private suspend fun fetch(builder: Request.Builder, with: OkHttpClient = client): String =
+  private suspend fun fetch(builder: Request.Builder, with: OkHttpClient = client, onAnswer: (Response) -> Unit = {}): String =
     withContext(Dispatchers.IO) {
       val request = builder.header("Accept", "application/json").build()
       try {
@@ -309,6 +320,7 @@ class DiveCurrentApi(
           val prompt = response.receivedResponseAtMillis - response.sentRequestAtMillis in 0..PROMPT_MS
           if (prompt && response.header("Age") == null) response.networkResponse?.headers?.getDate("Date")?.let { onServerTime(it.time) }
           val body = response.body.string()
+          onAnswer(response)
           if (response.isSuccessful) return@use body
           val detail = runCatching { ApiJson.decodeFromString<ApiErrorBody>(body).error }.getOrNull()
           throw ApiException.Server(

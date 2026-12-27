@@ -158,6 +158,32 @@ export function listMergedSites(): Site[] {
   return edited.size === 0 ? all : all.map((site) => (edited.has(site.id) ? withWikiTexts(site, store.siteEdits) : site));
 }
 
+/**
+ * The sites as `viewerId` sees them listed (the map, the app's lists, the plan editor's picker): listMergedSites without
+ * the ones the store-review account added, which only it sees. A page or a forecast asked for by the site's own id still
+ * opens (findSite): the app reads one without saying who is asking.
+ */
+export function listedSites(viewerId: string | null): Site[] {
+  const reviewers = storeReviewIds(readStore().users);
+  const sites = listMergedSites();
+  return reviewers.size === 0 ? sites : sites.filter((site) => !hiddenReviewerContent(site.addedBy, reviewers, viewerId));
+}
+
+/** The sites a diver can plan a dive at: the ones they see listed and, on a plan they already have, any it holds that still exist. */
+export function plannableSites(viewerId: string, plan: DivePlan | null): Site[] {
+  const listed = listedSites(viewerId);
+  if (!plan) return listed;
+  const has = new Set(listed.map((site) => site.id));
+  const planned = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.siteId)));
+  return [...listed, ...listMergedSites().filter((site) => planned.has(site.id) && !has.has(site.id))];
+}
+
+/** Whether any of these sites was added by the store-review account: a list holding one is that account's own, not to be cached. */
+export function holdsReviewerSites(sites: readonly Pick<Site, "addedBy">[]): boolean {
+  const reviewers = storeReviewIds(readStore().users);
+  return reviewers.size > 0 && sites.some((site) => site.addedBy != null && reviewers.has(site.addedBy));
+}
+
 /** A site's record as stored, before any diver's approved edit is laid over it: an added pin's, or the catalog's. */
 export function siteRecord(store: StoreData, siteId: string): Site | null {
   // The catalog first, as listMergedSites: a published site wins over a store copy with the same id.

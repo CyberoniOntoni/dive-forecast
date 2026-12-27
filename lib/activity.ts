@@ -1,11 +1,11 @@
 import { moveSummary } from "./pin-moves";
 import { countedReports } from "./accounts";
 import { parseWall } from "./forecast";
-import { banRefusal, FLAG_REASON_LABELS, liveSources } from "./moderation";
+import { banRefusal, contentKey, FLAG_REASON_LABELS, liveSources, type ModeratedContent } from "./moderation";
 import { strengthLabel } from "./nowcast-glance";
 import { photoUrl } from "./site-photos-limits";
 import { WIKI_LABELS } from "./site-wiki-limits";
-import type { ContentFlag, FlagKind, Report, StoreData, User, WikiField } from "./types";
+import type { ContentFlag, DivePlan, FlagKind, Report, StoreData, User, WikiField } from "./types";
 
 /**
  * Everything divers did lately, newest first, for moderators at /moderation: dive reports, ratings and reviews with
@@ -42,7 +42,7 @@ export type ActivityDiver = {
 };
 
 /** What a moderator can take down from the feed, in the shape of a content report (ContentFlag). */
-export type ActivityTarget = { kind: FlagKind; siteId?: string; userId?: string };
+export type ActivityTarget = ModeratedContent;
 
 export type ActivityItem = {
   key: string;
@@ -63,7 +63,7 @@ export type ActivityItem = {
   removable: ActivityTarget | null;
   /**
    * What "Ban diver" sends, when it is offered for whoever did it (banRefusal: never oneself or the store-review
-   * account); null otherwise. Apart from `removable`, so a dive report, a plan or a hidden site can still ban its diver.
+   * account); null otherwise. Apart from `removable`, so a dive report or a hidden site can still ban its diver.
    */
   banTarget: ActivityTarget | null;
   /** Who to name when `diver` is null: a rating from before sign-in, or an account since deleted. */
@@ -128,7 +128,7 @@ export function recentActivity(
     return siteCache.get(id)!;
   };
   const openFlags = (target: ActivityTarget) =>
-    store.flags.filter((flag) => !flag.resolvedAt && flag.kind === target.kind && flag.siteId === target.siteId && flag.userId === target.userId).length;
+    store.flags.filter((flag) => !flag.resolvedAt && contentKey(flag) === contentKey(target)).length;
   const items: ActivityItem[] = [];
   // Content reports name their reporter as the diver; banning is for whose content it is, so they get no Ban.
   // `subject` is what content reports on this item would name; it counts open ones even when nothing is left to remove.
@@ -295,9 +295,7 @@ export function recentActivity(
     for (const plan of store.plans) {
       if (!recent(plan.updatedAt)) continue;
       const dives = plan.days.reduce((sum, day) => sum + day.stops.length, 0);
-      // The plan's notes and each dive's note: all shown on the public share page.
-      const stopNotes = plan.days.flatMap((day) => day.stops.flatMap((stop) => (stop.note ? [`${day.date} ${stop.time}: ${stop.note}`] : [])));
-      const planText = [plan.notes, ...stopNotes].filter(Boolean).join("\n");
+      const subject: ActivityTarget = { kind: "plan", planId: plan.id, userId: plan.ownerId };
       const edited = plan.updatedAt !== plan.createdAt;
       push({
         key: `plan:${plan.id}`,
@@ -306,11 +304,11 @@ export function recentActivity(
         diver: diver(plan.ownerId),
         site: null,
         summary: `Dive plan ${edited ? "edited" : "made"}: “${plan.title}”, ${plural(plan.days.length, "day")}, ${plural(dives, "dive")}`,
-        text: planText || null,
+        text: planNotes(plan),
         photos: [],
         href: `/plans/${plan.id}`,
-        removable: null,
-      }, plan.ownerId);
+        removable: subject,
+      }, plan.ownerId, subject);
     }
   }
 
@@ -333,7 +331,7 @@ export function recentActivity(
   }
 
   if (wanted.has("flag")) {
-    const what: Record<FlagKind, string> = { review: "a review", site: "an added site", diver: "a diver's profile", text: "a site's text" };
+    const what: Record<FlagKind, string> = { review: "a review", site: "an added site", diver: "a diver's profile", text: "a site's text", plan: "a dive plan" };
     for (const flag of store.flags as ContentFlag[]) {
       if (!recent(flag.createdAt)) continue;
       const owner = diver(flag.userId);
@@ -343,7 +341,7 @@ export function recentActivity(
         kind: "flag",
         at: flag.createdAt,
         diver: diver(flag.reporterId),
-        site: flag.kind === "diver" ? null : site(flag.siteId),
+        site: site(flag.siteId),
         summary: `Reported ${what[flag.kind]}${owner ? ` by ${owner.nickname}` : ""}: ${FLAG_REASON_LABELS[flag.reason]} (${status})`,
         text: flag.note ?? null,
         photos: [],
@@ -354,6 +352,12 @@ export function recentActivity(
   }
 
   return items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
+}
+
+/** The plan's notes and each dive's note, a line each: all shown on its public share page. Null when it has none. */
+export function planNotes(plan: DivePlan): string | null {
+  const stopNotes = plan.days.flatMap((day) => day.stops.flatMap((stop) => (stop.note ? [`${day.date} ${stop.time}: ${stop.note}`] : [])));
+  return [plan.notes, ...stopNotes].filter(Boolean).join("\n") || null;
 }
 
 /** Counts of recent activity by kind, for the filter tabs. */

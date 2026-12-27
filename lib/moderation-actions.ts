@@ -1,12 +1,13 @@
 "use server";
 
-import { ACTIVITY_FILTERS, ACTIVITY_PAGE_SIZE, activityCounts, readActivityFilter, recentActivity, type ActivityFilter, type ActivityItem, type ActivityKind } from "./activity";
+import { ACTIVITY_FILTERS, ACTIVITY_PAGE_SIZE, activityCounts, planNotes, readActivityFilter, recentActivity, type ActivityFilter, type ActivityItem, type ActivityKind } from "./activity";
 import { appSetting, runInBackground } from "./cloudflare";
 import { appUrl, requireSession } from "./auth";
 import { sendNotice } from "./email";
 import {
   addFlag,
   banRefusal,
+  contentKey,
   FLAG_REASON_LABELS,
   hideReportsBy,
   laterOverTheirs,
@@ -54,7 +55,8 @@ export async function acceptTerms(): Promise<ModerationResult> {
 }
 
 /**
- * Reports a review (with its photos), a site added in the app, or a diver's nickname and About me. Moderators get an
+ * Reports a review (with its photos), a site added in the app, a site's text, a diver's nickname and About me, or a dive
+ * plan. Moderators get an
  * email. Saying the same thing twice is not an error: the first report still stands.
  */
 export async function reportContent(input: unknown): Promise<ModerationResult> {
@@ -80,7 +82,7 @@ async function notifyModerators(flag: ContentFlag): Promise<void> {
     .filter(Boolean);
   if (to.length === 0) return;
   const base = (await appUrl()) ?? "https://50bar.app";
-  const what = { review: "a review", site: "a site added in the app", diver: "a diver's profile", text: "a site's text" }[flag.kind];
+  const what = { review: "a review", site: "a site added in the app", diver: "a diver's profile", text: "a site's text", plan: "a dive plan" }[flag.kind];
   const text = [
     `A diver reported ${what}: ${FLAG_REASON_LABELS[flag.reason]}.`,
     flag.note ? `Their note: ${flag.note}` : null,
@@ -133,6 +135,8 @@ export type FlagView = {
   review: { score: number; text: string | null } | null;
   /** On a report of a site's texts: the live fields that diver wrote. */
   texts: { label: string; text: string }[];
+  /** On a report of a dive plan: the plan as it is now, its notes and each dive's; null once it is deleted. */
+  plan: { id: string; title: string; notes: string | null } | null;
   /** On a report of a site's texts: later revisions by other divers over theirs, which Remove leaves standing. */
   laterEdits: number;
   photos: string[];
@@ -162,7 +166,8 @@ export async function listOpenFlags(): Promise<FlagView[] | null> {
   const seen = new Set<string>();
   const views: FlagView[] = [];
   for (const flag of open) {
-    const key = `${flag.kind}|${flag.siteId ?? ""}|${flag.userId ?? ""}`;
+    const key = contentKey(flag);
+    const plan = flag.planId ? store.plans.find((item) => item.id === flag.planId) : undefined;
     if (seen.has(key)) continue;
     seen.add(key);
     const user = store.users.find((item) => item.id === flag.userId);
@@ -189,9 +194,10 @@ export async function listOpenFlags(): Promise<FlagView[] | null> {
       site: site ? { id: site.id, name: site.name, howToDive: site.howToDive ?? null, hidden: Boolean(site.hidden) } : null,
       review: rating ? { score: rating.score, text: rating.review ?? null } : null,
       texts: flag.kind === "text" && flag.siteId ? authoredTexts(store, flag.siteId, flag.userId) : [],
+      plan: plan ? { id: plan.id, title: plan.title, notes: planNotes(plan) } : null,
       laterEdits: flag.kind === "text" && flag.siteId && flag.userId ? laterOverTheirs(store, flag.userId, flag.siteId) : 0,
       photos,
-      alsoReported: open.filter((item) => `${item.kind}|${item.siteId ?? ""}|${item.userId ?? ""}` === key).length - 1,
+      alsoReported: open.filter((item) => contentKey(item) === key).length - 1,
       canBan: banRefusal(store, flag.userId, moderator, appSetting("MODERATOR_EMAILS")) == null,
     });
   }
@@ -251,8 +257,8 @@ export async function listRecentActivity(filter: ActivityFilter = "all", page: n
 }
 
 /**
- * A moderator acts on something in the activity feed without a content report: "remove" takes a review, an added site
- * or a profile's text down; "ban" bans whoever posted it (and removes all they posted). Open reports on it close too.
+ * A moderator acts on something in the activity feed without a content report: "remove" takes a review, an added site,
+ * a profile's text or a dive plan down; "ban" bans whoever posted it (and removes all they posted). Open reports on it close too.
  */
 export async function moderateContent(target: unknown, action: unknown): Promise<ModerationResult> {
   await ready();
@@ -265,8 +271,10 @@ export async function moderateContent(target: unknown, action: unknown): Promise
     const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
     const siteId = text(record.siteId);
     const userId = text(record.userId);
-    if (!kind || (kind !== "diver" && !siteId) || (kind !== "site" && !userId)) return { ok: false, error: "Unknown content." };
-    const content = { kind, ...(siteId && kind !== "diver" ? { siteId } : {}), ...(userId ? { userId } : {}) };
+    const planId = kind === "plan" ? text(record.planId) : undefined;
+    const needsSite = kind !== "diver" && kind !== "plan";
+    if (!kind || (needsSite && !siteId) || (kind !== "site" && !userId) || (kind === "plan" && !planId)) return { ok: false, error: "Unknown content." };
+    const content = { kind, ...(siteId && needsSite ? { siteId } : {}), ...(userId ? { userId } : {}), ...(planId ? { planId } : {}) };
     const photos = await mutateStore((store): StoredPhoto[] => moderate(store, content, action, moderator, Date.now(), appSetting("MODERATOR_EMAILS")));
     await Promise.all(photos.map(({ siteId: site, photo }) => deletePhotoBytes(site, photo.id).catch(() => undefined)));
     return { ok: true, error: null };

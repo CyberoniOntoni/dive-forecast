@@ -8,6 +8,7 @@ import { getPlanForEdit } from "@/lib/plan-actions";
 import { pickerSites } from "@/lib/plan-picker";
 import { ready } from "@/lib/ready";
 import { signInHref } from "@/lib/sign-in";
+import { plannableSites } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
         <p className="eyebrow">Dive plans</p>
         <h1 className="text-2xl font-semibold tracking-tight text-foam">Edit {plan.title}</h1>
       </header>
-      <PlanEditor sites={pickerSites()} plan={plan} today={toMaldivesWall(new Date().toISOString()).slice(0, 10)} />
+      <PlanEditor sites={pickerSites(plannableSites(session.userId, plan))} plan={plan} today={toMaldivesWall(new Date().toISOString()).slice(0, 10)} />
     </main>
   );
 }

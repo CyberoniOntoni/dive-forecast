@@ -511,8 +511,12 @@ data class ApiBoatRoute(
   val lengthKm: Double = 0.0,
   val directKm: Double = 0.0,
   val routed: Boolean = false,
-  /** The map shows no clear way, so the route crosses lagoon reef or shallows. */
+  /** The map shows no clear way, so the route crosses lagoon reef or shallows, or land ([crossesLand]). */
   val crossesReef: Boolean = false,
+  /** The line crosses land: a harbour or lagoon whose mouth the map does not show. False from an older server. */
+  val crossesLand: Boolean = false,
+  /** Mapped reef or shallows on the way, said beside [crossesLand]. False from an older server. */
+  val crossesMappedReef: Boolean = false,
   val gaps: List<ApiRouteGap> = emptyList(),
   val current: ApiRouteCurrent? = null,
 )
@@ -790,7 +794,15 @@ data class ApiDiver(
 
 /** POST /api/v1/flags: a report of objectionable content (API.md § Content rules, reports and blocking). */
 @Serializable
-data class FlagBody(val kind: String, val siteId: String? = null, val nickname: String? = null, val field: String? = null, val reason: String, val note: String? = null)
+data class FlagBody(
+  val kind: String,
+  val siteId: String? = null,
+  val nickname: String? = null,
+  val field: String? = null,
+  val planId: String? = null,
+  val reason: String,
+  val note: String? = null,
+)
 
 @Serializable data class ApiFlagSent(val apiVersion: Int = 1, val sent: Boolean = true)
 

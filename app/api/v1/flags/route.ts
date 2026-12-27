@@ -6,9 +6,9 @@ import { SIGN_IN_FIRST } from "@/lib/sign-in";
 import { readStore } from "@/lib/store";
 
 /**
- * Reports objectionable content to the moderators: `{"kind": "review" | "site" | "diver" | "text", "siteId"?,
- * "nickname"?, "reason", "note"?}`. A review is its site and its author's nickname, a site (or its texts written by
- * divers) is its id, a diver their nickname.
+ * Reports objectionable content to the moderators: `{"kind": "review" | "site" | "diver" | "text" | "plan", "siteId"?,
+ * "nickname"?, "planId"?, "reason", "note"?}`. A review is its site and its author's nickname, a site (or its texts written by
+ * divers) is its id, a diver their nickname, a dive plan its id.
  * Answers 201 (a repeat of an open report also counts as sent). API.md § POST /api/v1/flags.
  */
 export async function POST(request: Request) {
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       if (!user) return apiError(404, "not_found", "No diver by that nickname.");
       userId = user.id;
     }
-    const result = await reportContent({ kind: body.kind, siteId: body.siteId, userId, field: body.field, reason: body.reason, note: body.note });
+    const result = await reportContent({ kind: body.kind, siteId: body.siteId, userId, planId: body.planId, field: body.field, reason: body.reason, note: body.note });
     if (!result.ok) {
       if (result.error === SIGN_IN_FIRST) return apiError(401, "unauthorized", "Sign in again.");
       return apiError(400, "bad_request", result.error ?? "Could not send the report.");

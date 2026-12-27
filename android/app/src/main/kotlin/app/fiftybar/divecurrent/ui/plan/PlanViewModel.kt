@@ -12,6 +12,7 @@ import app.fiftybar.divecurrent.data.api.ApiPlanDay
 import app.fiftybar.divecurrent.data.api.ApiPlanLeg
 import app.fiftybar.divecurrent.data.api.ApiPlanLegs
 import app.fiftybar.divecurrent.data.api.ApiPlanSummary
+import app.fiftybar.divecurrent.data.api.FlagBody
 import app.fiftybar.divecurrent.domain.MaldivesTime
 import app.fiftybar.divecurrent.domain.ageLabel
 import kotlinx.coroutines.Job
@@ -41,6 +42,9 @@ data class PlanUiState(
   val today: String = MaldivesTime.nowWall().take(10),
   /** How long ago the phone received the plan, in words. */
   val age: String? = null,
+  /** What came of reporting the plan: "Thanks. A moderator will look at it.", or [reportFailed]. */
+  val reportNote: String? = null,
+  val reportFailed: Boolean = false,
 )
 
 /** A plan as its web page shows it, kept on the phone for the boat, with each day's legs fetched after it. */
@@ -97,6 +101,29 @@ class PlanViewModel(
         _state.update { it.copy(loading = false, error = e.message, notFound = notFound) }
       }
     }
+  }
+
+  val signedIn: Boolean
+    get() = account.sessions.current() != null
+
+  private var reporting: Job? = null
+
+  /** Reports the plan (its title and notes) to the moderators. One at a time, so a second tap sends nothing twice. */
+  fun report(reason: String, note: String) {
+    if (reporting?.isActive == true) return
+    fun say(text: String?, failed: Boolean = false) = _state.update { it.copy(reportNote = text, reportFailed = failed) }
+    reporting =
+      viewModelScope.launch {
+        say(null)
+        try {
+          account.report(FlagBody("plan", planId = planId, reason = reason, note = note.ifBlank { null }))
+          say("Thanks. A moderator will look at it.")
+        } catch (_: SignedOutException) {
+          say("Sign in again first.", failed = true)
+        } catch (e: ApiException) {
+          say(e.message, failed = true)
+        }
+      }
   }
 
   private suspend fun loadLegs(plan: ApiPlan, planIsFresh: Boolean) {

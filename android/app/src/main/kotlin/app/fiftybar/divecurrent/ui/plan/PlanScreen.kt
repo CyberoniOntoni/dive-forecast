@@ -71,7 +71,9 @@ import app.fiftybar.divecurrent.data.api.ApiPlanLeg
 import app.fiftybar.divecurrent.data.api.ApiPlanStop
 import app.fiftybar.divecurrent.ui.appAccount
 import app.fiftybar.divecurrent.ui.appRepository
+import app.fiftybar.divecurrent.ui.components.ContentActions
 import app.fiftybar.divecurrent.ui.components.CurrentArrow
+import app.fiftybar.divecurrent.ui.components.ReportDialog
 import app.fiftybar.divecurrent.ui.theme.CurrentColors
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import kotlinx.coroutines.delay
@@ -90,6 +92,7 @@ fun PlanScreen(
   onOpenSite: (siteId: String) -> Unit,
   onReport: (siteId: String, time: String) -> Unit,
   onEdit: () -> Unit,
+  onSignIn: () -> Unit,
 ) {
   val repository = appRepository()
   val account = appAccount()
@@ -113,6 +116,7 @@ fun PlanScreen(
   }
   val context = LocalContext.current
   val plan = state.plan
+  var reporting by rememberSaveable { mutableStateOf(false) }
   val webUrl = "${BuildConfig.WEB_URL}/plans/$planId"
 
   Scaffold(
@@ -169,8 +173,28 @@ fun PlanScreen(
             onReport = onReport,
           )
         }
+        // Anyone else's plan: its title and notes are that diver's words.
+        if (!isMine(plan, session?.nickname)) {
+          item {
+            ContentActions(onReport = { if (viewModel.signedIn) reporting = true else onSignIn() }, onBlock = null)
+            state.reportNote?.let {
+              Text(it, style = MaterialTheme.typography.bodyMedium, color = if (state.reportFailed) colors.stop else colors.incoming)
+            }
+          }
+        }
       }
     }
+  }
+
+  if (reporting) {
+    ReportDialog(
+      what = "plan",
+      onDismiss = { reporting = false },
+      onSend = { reason, note ->
+        reporting = false
+        viewModel.report(reason, note)
+      },
+    )
   }
 }
 

@@ -363,13 +363,13 @@ export type User = {
 
 export const FLAG_REASONS = ["sexual", "violence", "hate", "spam", "privacy", "illegal", "other"] as const;
 export type FlagReason = (typeof FLAG_REASONS)[number];
-export const FLAG_KINDS = ["review", "site", "diver", "text"] as const;
+export const FLAG_KINDS = ["review", "site", "diver", "text", "plan"] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
 /**
  * A diver's report of something objectionable (Google Play's user-generated content rules): a review with its
- * photos, a site added in the app with its notes and photos, or a diver's nickname and About me. Moderators act on it
- * at /moderation.
+ * photos, a site added in the app with its notes and photos, a site's texts, a diver's nickname and About me, or a dive
+ * plan with its notes. Moderators act on it at /moderation.
  */
 export type ContentFlag = {
   id: string;
@@ -378,8 +378,10 @@ export type ContentFlag = {
   kind: FlagKind;
   /** The review's or the site's site. */
   siteId?: string;
-  /** Whose content it is (User.id): the review's author, the site's adder, the diver. */
+  /** Whose content it is (User.id): the review's author, the site's adder, the diver, the plan's owner. */
   userId?: string;
+  /** The dive plan, on a report of one. */
+  planId?: string;
   reason: FlagReason;
   /** The reporter's words, plain text. */
   note?: string;
