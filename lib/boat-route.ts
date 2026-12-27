@@ -284,13 +284,13 @@ function landCrossedM(points: readonly [number, number][], shapes: RouteShapes):
   points.slice(1).forEach((to, index) => {
     const from = points[index];
     const leg = { south: Math.min(from[0], to[0]), north: Math.max(from[0], to[0]), west: Math.min(from[1], to[1]), east: Math.max(from[1], to[1]) };
-    const near = (shapes.islands ?? []).filter((ring) => boxesOverlap(boxOf(ring), leg));
+    const near = (shapes.islands ?? []).map((ring) => ({ ring, box: boxOf(ring) })).filter(({ box }) => boxesOverlap(box, leg));
     const metres = distanceKm(atLatLon(from), atLatLon(to)) * 1000;
     const steps = near.length === 0 ? 1 : Math.max(1, Math.ceil(metres / LINE_STEP_M));
     for (let step = 0; step < steps; step += 1) {
       const share = (step + 0.5) / steps;
       const at: [number, number] = [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
-      const onLand = near.some((ring) => pointInRing(at[0], at[1], ring)) && !inCut(at);
+      const onLand = near.some(({ ring, box }) => at[0] >= box.south && at[0] <= box.north && at[1] >= box.west && at[1] <= box.east && pointInRing(at[0], at[1], ring)) && !inCut(at);
       const run = runs.at(-1);
       if (run?.onLand === onLand) run.metres += metres / steps;
       else runs.push({ onLand, metres: metres / steps });

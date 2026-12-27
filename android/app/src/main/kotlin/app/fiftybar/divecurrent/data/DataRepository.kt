@@ -20,6 +20,7 @@ import app.fiftybar.divecurrent.data.api.ApiShelterPoint
 import app.fiftybar.divecurrent.data.api.ApiShelterShapes
 import app.fiftybar.divecurrent.data.api.ApiSites
 import app.fiftybar.divecurrent.data.api.DiveCurrentApi
+import app.fiftybar.divecurrent.data.api.SiteListAnswer
 import app.fiftybar.divecurrent.data.db.CachedBody
 import app.fiftybar.divecurrent.data.db.CachedBodyDao
 import android.database.sqlite.SQLiteException
@@ -52,9 +53,9 @@ data class Loaded<T>(val value: T, val savedAt: Long, val offlineError: ApiExcep
 class DataRepository(
   private val api: DiveCurrentApi,
   private val cache: CachedBodyDao,
-  private val now: () -> Long = System::currentTimeMillis,
   /** The signed-in diver's token, sent with the lists of sites: some hold pins only that diver sees. */
   private val token: () -> String? = { null },
+  private val now: () -> Long = System::currentTimeMillis,
 ) {
   private val _sitesChanged = MutableStateFlow(0)
   private val _siteVersions = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -74,12 +75,12 @@ class DataRepository(
     _sitesChanged.update { it + 1 }
   }
 
-  suspend fun sites(): Loaded<ApiSites> = load(Keys.SITES, ApiSites.serializer()) { api.sites(token()).second }
+  suspend fun sites(): Loaded<ApiSites> = loadList(Keys.SITES, ApiSites.serializer()) { api.sites(it) }
 
-  suspend fun nowcast(): Loaded<ApiNowcast> = load("nowcast", ApiNowcast.serializer()) { api.nowcast(token()).second }
+  suspend fun nowcast(): Loaded<ApiNowcast> = loadList("nowcast", ApiNowcast.serializer()) { api.nowcast(it) }
 
   /** Every site's hours for the map's time picker; the last copy serves offline, for as many of its hours as are left. */
-  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = load(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek(token()).second }
+  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = loadList(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek(it) }
 
   suspend fun cachedNowcastWeek(): Loaded<ApiNowcastWeek>? = cached(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer(), null)
 
@@ -136,7 +137,7 @@ class DataRepository(
     load("plan/$id/legs/$dayIndex", ApiPlanLegs.serializer()) { api.planLegs(id, dayIndex).second }
 
   /** The plan editor's site list, kept like every other read so the editor opens on the last copy when the server is slow. */
-  suspend fun planSites(): Loaded<ApiPlanSites> = load("plan-sites", ApiPlanSites.serializer()) { api.planSites(token()).second }
+  suspend fun planSites(): Loaded<ApiPlanSites> = loadList("plan-sites", ApiPlanSites.serializer()) { api.planSites(it) }
 
   /** A boat route, always from the server: it is about where the boat is now. */
   suspend fun boatRoute(fromLat: Double, fromLon: Double, to: String): ApiBoatRoute = api.boatRoute(fromLat, fromLon, to)
@@ -233,6 +234,24 @@ class DataRepository(
   /** Network first, then the last copy, as [load], for a body kept as plain text. */
   private suspend fun loadText(key: String, fetch: suspend () -> String): String =
     fetchOrCopy(key, fetch) { error -> copyOf(key)?.json ?: throw error }
+
+  /**
+   * A list of sites as the diver signed in now sees it. One asked for before a sign-in or sign-out that lands after it is
+   * asked for again, and one with pins only this diver sees is shown but not kept, so the next diver never gets it.
+   */
+  private suspend fun <T> loadList(key: String, serializer: KSerializer<T>, fetch: suspend (token: String?) -> SiteListAnswer<T>): Loaded<T> {
+    var shared = true
+    return load(key, serializer, store = { body -> !shared || keep(body) }) {
+      var asked = token()
+      var answer = fetch(asked)
+      while (asked != token()) {
+        asked = token()
+        answer = fetch(asked)
+      }
+      shared = answer.shared
+      answer.text
+    }
+  }
 
   private suspend fun <T> load(
     key: String,

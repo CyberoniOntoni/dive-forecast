@@ -65,6 +65,33 @@ class DataRepositoryTest {
   }
 
   @Test
+  fun `keeps no list the server marks private, and asks again when the diver changed meanwhile`() = runTest {
+    var token: String? = "t.sig"
+    val signedIn = DataRepository(DiveCurrentApi(server.url("/").toString()), dao, token = { token })
+    server.enqueue(reply(200, NOWCAST))
+    signedIn.nowcast()
+    val shared = dao.rows.getValue("nowcast").json
+    val own = NOWCAST.replace("banana-reef", "own-reef")
+    server.enqueue(reply(200, own).setHeader("Cache-Control", "private, no-store"))
+    val seen = signedIn.nowcast()
+    assertEquals("own-reef", seen.value.nowcasts.single().siteId)
+    assertTrue(seen.kept)
+    assertEquals(shared, dao.rows.getValue("nowcast").json)
+    repeat(2) { server.takeRequest() }
+
+    // Signed out while the answer was on its way.
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          if (request.getHeader("Authorization") == null) return reply(200, NOWCAST)
+          token = null
+          return reply(200, own).setHeader("Cache-Control", "private, no-store")
+        }
+      }
+    assertEquals("banana-reef", signedIn.nowcast().value.nowcasts.single().siteId)
+  }
+
+  @Test
   fun `keeps only the shared reports answer, never the signed-in one`() = runTest {
     val shared = """{"apiVersion":1,"siteId":"kuda","reports":[]}"""
     server.enqueue(reply(200, shared))
