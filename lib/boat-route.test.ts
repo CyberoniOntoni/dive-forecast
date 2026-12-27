@@ -162,6 +162,9 @@ describe("planRoute", () => {
     expect(quay).toMatchObject({ routed: true, crossesLand: false });
     // Afloat, a metre off the wall: the line's first step is already on it.
     expect(planRoute({ lat: 4.005, lon: 73.40699 }, site, { ...NONE, islands: [land] })).toMatchObject({ routed: true, crossesLand: true });
+    // A wall 5 m thick is still a wall; the line over it from water to water, or from a berth against it.
+    const thin = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.407045 : lon]);
+    for (const lon of [73.405, 73.40699]) expect(planRoute({ lat: 4.005, lon }, site, { ...NONE, islands: [thin] })).toMatchObject({ routed: true, crossesLand: true });
     // The same berth with the fix 2 m onto a wall 55 m wide.
     const wall = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.4075 : lon]);
     expect(planRoute({ lat: 4.005, lon: 73.40702 }, site, { ...NONE, islands: [wall] })).toMatchObject({ routed: true, crossesLand: true });
@@ -171,6 +174,16 @@ describe("planRoute", () => {
     expect(planRoute(ashore, site, { ...NONE, islands: [wide] })).toMatchObject({ routed: true, crossesLand: true });
     expect(planRoute(site, ashore, { ...NONE, islands: [wide] })).toMatchObject({ routed: true, crossesLand: true });
     expect(planRoute({ lat: 4.005, lon: 73.409 }, site, { ...NONE, islands: [land] }).crossesLand).toBe(false);
+  });
+
+  it("does not take the walk from a beach for land on the way, nor a corner of shore it clips", () => {
+    // 21 m from the west beach and 290 m from the east one, where the site is; the way round is by the open sea.
+    const island = box(4.0, 73.41, 4.006, 73.4128);
+    const beach = { lat: 4.003, lon: 73.41019 };
+    const route = planRoute(beach, { lat: 4.003, lon: 73.43 }, { ...NONE, islands: [island] });
+    expect(route).toMatchObject({ routed: true, crossesLand: false });
+    expect(route.points[0]).toEqual([beach.lat, beach.lon]);
+    expect(crosses(route.points.slice(1), island)).toBe(false);
   });
 
   it("leaves a long harbour by its mouth when the mouth is narrower than the grid and far from the boat", () => {

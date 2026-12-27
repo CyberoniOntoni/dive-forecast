@@ -5,7 +5,7 @@ import type { HourForecast } from "@/lib/types";
 let weeks: WeekSite[] | Error = [];
 vi.mock("@/lib/actions", () => ({ listSites: async () => [] }));
 vi.mock("@/lib/nowcast-cache", () => ({
-  mapWeek: async () => {
+  listedWeek: async () => {
     if (weeks instanceof Error) throw weeks;
     return weeks;
   },

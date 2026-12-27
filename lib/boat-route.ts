@@ -75,16 +75,18 @@ const REEF_COST = 60;
 const SAND_SHARE = 1 / 2;
 /** This much reef on a path counts as crossing it; less is a clipped corner. */
 const REEF_CROSSED_M = 25;
-/** This much land under a route's line counts as crossing it; less is a shore corner clipped, within the map's own error. */
-const LAND_CROSSED_M = 10;
+/** This much land in one stretch under a route's line counts as crossing it; less may be a shore corner clipped. */
+const LAND_CROSSED_M = 25;
 /**
- * An end ashore may go this many times its distance to the nearest shore over land, and this many metres more: the line
- * leaves at a slant, and a fix is a few metres out. More is land the line crosses: a fix just ashore must not hide the wall
- * or strip behind it.
+ * And so does a stretch of any length when the way round it by the shore is this much longer than the line: a harbour wall,
+ * a spit. Round a clipped corner the shore is hardly longer than the line.
  */
-const ASHORE_SLANT = 2;
-const ASHORE_SLACK_M = 10;
-/** Step at which the line drawn is checked for land, metres. */
+const SHORE_ROUND_M = 50;
+/** An end ashore may walk twice its distance to the nearest shore and this much more to its water, metres. */
+const ASHORE_SLACK_M = 50;
+/** How far off the shore nearest to it an end ashore is taken as afloat, metres. */
+const OFF_SHORE_M = 3;
+/** Step at which land under the line is checked against the traced cuts, metres. */
 const LINE_STEP_M = 5;
 /** A point farther than this from a cut's first point is not in it, degrees (about 5 km; the traced cuts are under 2 km). */
 const CUT_NEAR_DEG = 0.05;
@@ -165,7 +167,23 @@ function canStep(grid: Grid, from: number, to: number): boolean {
   return !((a | b) & WAY_LAND) || (a & b & (FROM_WAY | TO_WAY | CUT_WAY)) !== 0;
 }
 
+/**
+ * The route from one end to the other. Where it crosses land and an end is ashore, the grid may only have picked the wrong
+ * side of the land to walk to: it is planned again from the water nearest that end, and kept so when that crosses none, and no reef the first did not.
+ */
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
+  const route = planBetween(from, to, shapes);
+  if (!route.crossesLand) return route;
+  const islands = shapes.islands ?? [];
+  const [start, goal] = [offShore(from, islands), offShore(to, islands)];
+  if (start === from && goal === to) return route;
+  const afloat = planBetween(start, goal, shapes);
+  if (!afloat.routed || afloat.crossesLand || (afloat.crossesReef && !route.crossesReef)) return route;
+  const points = [...(start === from ? [] : [[from.lat, from.lon] as [number, number]]), ...afloat.points, ...(goal === to ? [] : [[to.lat, to.lon] as [number, number]])];
+  return { ...afloat, points, lengthKm: polylineKm(points), directKm: route.directKm };
+}
+
+function planBetween(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   let best: PathFound | null = null;
   // An inland end has no way out by boat: said at once, not after searching all the water there is for it.
   const attempts = isInland(from, from, to, shapes) || isInland(to, from, to, shapes) ? [] : ATTEMPTS;
@@ -178,7 +196,7 @@ export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRo
     if (found.reefM < REEF_CROSSED_M || found.costKm <= shortestOutsideKm(from, to, padKm)) break;
   }
   const directKm = distanceKm(from, to);
-  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef, crossesLand: landCrossedM(best.points, shapes) >= LAND_CROSSED_M };
+  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef, crossesLand: crossesLand(best.points, shapes) };
   return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm, crossesReef: false, crossesLand: false };
 }
 
@@ -276,43 +294,123 @@ function reefBeside(width: number, reef: Float32Array, from: number, to: number)
   return Math.SQRT2 * Math.max(reef[to], (reef[from + dx] + reef[from + dy * width]) / 2);
 }
 
+type Flat = [number, number];
+/** Metres east and north of `origin`. */
+function flatFrom([lat0, lon0]: readonly [number, number]): (at: readonly [number, number]) => Flat {
+  const perLon = KM_PER_DEG_LON * 1000 * Math.cos((lat0 * Math.PI) / 180);
+  return ([lat, lon]) => [(lon - lon0) * perLon, (lat - lat0) * KM_PER_DEG_LAT * 1000];
+}
+
+/** How far along a ring's shore each of its corners is, metres; the last is its whole length. */
+function shoreLengths(ring: RimRing): number[] {
+  const flat = ring.map(flatFrom(ring[0]));
+  const lengths = [0];
+  for (let index = 1; index < flat.length; index += 1) {
+    lengths.push(lengths[index - 1] + Math.hypot(flat[index][0] - flat[index - 1][0], flat[index][1] - flat[index - 1][1]));
+  }
+  return lengths;
+}
+
+/** The point of a ring's shore nearest `at`: where it is, how far, and how far along the shore, metres. */
+function nearestShore(ring: RimRing, at: [number, number]): { point: [number, number]; metres: number; along: number } {
+  const flatten = flatFrom(at);
+  let nearest = { point: at, metres: Infinity, along: 0 };
+  let along = 0;
+  for (let index = 0; index + 1 < ring.length; index += 1) {
+    const [x1, y1] = flatten(ring[index]);
+    const [x2, y2] = flatten(ring[index + 1]);
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const share = length === 0 ? 0 : Math.min(1, Math.max(0, -(x1 * (x2 - x1) + y1 * (y2 - y1)) / length ** 2));
+    const metres = Math.hypot(x1 + (x2 - x1) * share, y1 + (y2 - y1) * share);
+    if (metres < nearest.metres) {
+      const point: [number, number] = [ring[index][0] + (ring[index + 1][0] - ring[index][0]) * share, ring[index][1] + (ring[index + 1][1] - ring[index][1]) * share];
+      nearest = { point, metres, along: along + length * share };
+    }
+    along += length;
+  }
+  return nearest;
+}
+
+/** Where the route's line meets a ring's shore: metres along the line and along the shore, and the place. */
+type ShoreMeet = { line: number; shore: number; at: [number, number] };
+
 /**
- * Metres of land under a route's line. Not the way an end ashore has to its nearest shore (a quay, or a GPS fix a little
- * ashore), nor land drawn over a traced cut, which imagery shows clear.
+ * True when a route's line crosses land, each stretch on its own: 25 m of it, or less that has no short way round by the
+ * shore. Not land drawn over a traced cut, which imagery shows clear, nor the walk of an end ashore to the water on its own
+ * side (a quay, or a GPS fix a little ashore).
  */
-function landCrossedM(points: readonly [number, number][], shapes: RouteShapes): number {
+function crossesLand(points: readonly [number, number][], shapes: RouteShapes): boolean {
   const cuts = shapes.gaps.filter((gap) => gap.line);
   const inCut = (at: [number, number]) =>
     cuts.some(({ line, widthM }) => {
       if (Math.abs(line![0][0] - at[0]) > CUT_NEAR_DEG || Math.abs(line![0][1] - at[1]) > CUT_NEAR_DEG) return false;
       return distanceKm(atLatLon(at), atLatLon(footOnLine(line!, at).point)) * 1000 <= widthM / 2;
     });
-  const runs: { onLand: boolean; metres: number }[] = [];
-  points.slice(1).forEach((to, index) => {
-    const from = points[index];
-    const leg = { south: Math.min(from[0], to[0]), north: Math.max(from[0], to[0]), west: Math.min(from[1], to[1]), east: Math.max(from[1], to[1]) };
-    const near = (shapes.islands ?? []).map((ring) => ({ ring, box: boxOf(ring) })).filter(({ box }) => boxesOverlap(box, leg));
-    const metres = distanceKm(atLatLon(from), atLatLon(to)) * 1000;
-    const steps = near.length === 0 ? 1 : Math.max(1, Math.ceil(metres / LINE_STEP_M));
-    for (let step = 0; step < steps; step += 1) {
-      const share = (step + 0.5) / steps;
-      const at: [number, number] = [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
-      const onLand = near.some(({ ring, box }) => at[0] >= box.south && at[0] <= box.north && at[1] >= box.west && at[1] <= box.east && pointInRing(at[0], at[1], ring)) && !inCut(at);
-      const run = runs.at(-1);
-      if (run?.onLand === onLand) run.metres += metres / steps;
-      else runs.push({ onLand, metres: metres / steps });
-    }
-  });
-  /** What an end may go over land: nothing from one afloat, however close to the wall it lies. */
-  const letOffM = ([lat, lon]: readonly [number, number]) => {
-    const under = (shapes.islands ?? []).filter((ring) => pointInRing(lat, lon, ring));
-    return under.length === 0 ? 0 : ASHORE_SLACK_M + ASHORE_SLANT * Math.max(...under.map((ring) => rimEdgeKm({ lat, lon }, ring) * 1000));
+  const starts = [0];
+  points.slice(1).forEach((to, index) => starts.push(starts[index] + distanceKm(atLatLon(points[index]), atLatLon(to)) * 1000));
+  const total = starts.at(-1)!;
+  const placeAt = (metres: number): [number, number] => {
+    const leg = Math.min(points.length - 2, Math.max(0, starts.findLastIndex((start) => start <= metres)));
+    const length = starts[leg + 1] - starts[leg];
+    const share = length === 0 ? 0 : (metres - starts[leg]) / length;
+    return [points[leg][0] + (points[leg + 1][0] - points[leg][0]) * share, points[leg][1] + (points[leg + 1][1] - points[leg][1]) * share];
   };
-  return runs.reduce((total, { onLand, metres }, index) => {
-    if (!onLand) return total;
-    const letOff = (index === 0 ? letOffM(points[0]) : 0) + (index === runs.length - 1 ? letOffM(points.at(-1)!) : 0);
-    return total + Math.max(0, metres - letOff);
-  }, 0);
+  const legs = points.slice(1).map((to, index) => {
+    const from = points[index];
+    return { south: Math.min(from[0], to[0]), north: Math.max(from[0], to[0]), west: Math.min(from[1], to[1]), east: Math.max(from[1], to[1]) };
+  });
+  return (shapes.islands ?? []).some((ring) => {
+    const near = legs.flatMap((box, index) => (boxesOverlap(boxOf(ring), box) ? [index] : []));
+    if (near.length === 0) return false;
+    const lengths = shoreLengths(ring);
+    const meets: ShoreMeet[] = [];
+    for (const leg of near) {
+      const flatten = flatFrom(points[leg]);
+      const [endX, endY] = flatten(points[leg + 1]);
+      const corners = ring.map(flatten);
+      // How far left of the line each corner is, and how far along it.
+      const side = corners.map(([x, y]) => endX * y - endY * x);
+      for (let index = 0; index + 1 < corners.length; index += 1) {
+        if (side[index] > 0 === side[index + 1] > 0) continue;
+        const share = side[index] / (side[index] - side[index + 1]);
+        const x = corners[index][0] + (corners[index + 1][0] - corners[index][0]) * share;
+        const y = corners[index][1] + (corners[index + 1][1] - corners[index][1]) * share;
+        const along = (x * endX + y * endY) / (endX ** 2 + endY ** 2);
+        if (along < 0 || along > 1) continue;
+        const line = starts[leg] + along * (starts[leg + 1] - starts[leg]);
+        meets.push({ line, shore: lengths[index] + share * (lengths[index + 1] - lengths[index]), at: placeAt(line) });
+      }
+    }
+    meets.sort((a, b) => a.line - b.line);
+    const shoreRound = (a: number, b: number) => Math.min(Math.abs(a - b), lengths.at(-1)! - Math.abs(a - b));
+    const farRound = (a: Pick<ShoreMeet, "shore" | "at">, b: Pick<ShoreMeet, "shore" | "at">) =>
+      shoreRound(a.shore, b.shore) - distanceKm(atLatLon(a.at), atLatLon(b.at)) * 1000 >= SHORE_ROUND_M;
+    return [null, ...meets].some((enter, index) => {
+      const leave = meets[index] ?? null;
+      const from = enter?.line ?? 0;
+      const to = leave?.line ?? total;
+      if (to <= from || !pointInRing(...placeAt((from + to) / 2), ring)) return false;
+      const steps = Math.ceil((to - from) / LINE_STEP_M);
+      const cutSteps = cuts.length === 0 ? 0 : Array.from({ length: steps }, (_, step) => placeAt(from + ((step + 0.5) / steps) * (to - from))).filter(inCut).length;
+      const metres = (to - from) * (1 - cutSteps / steps);
+      // Both ends ashore with no water between them, or land beside a cut.
+      if (cutSteps > 0 || (!enter && !leave)) return metres >= LAND_CROSSED_M;
+      if (enter && leave) return metres >= LAND_CROSSED_M || farRound(enter, leave);
+      const shore = nearestShore(ring, enter ? points.at(-1)! : points[0]);
+      return metres > 2 * shore.metres + ASHORE_SLACK_M || farRound({ shore: shore.along, at: shore.point }, (enter ?? leave)!);
+    });
+  });
+}
+
+/** An end ashore moved to just off the shore nearest to it, where its boat would lie; any other end as it is. */
+function offShore(end: LatLon, islands: readonly RimRing[]): LatLon {
+  const ring = islands.find((island) => pointInRing(end.lat, end.lon, island));
+  if (!ring) return end;
+  const { point, metres } = nearestShore(ring, [end.lat, end.lon]);
+  if (metres < 0.01) return end;
+  const reach = 1 + OFF_SHORE_M / metres;
+  const afloat = { lat: end.lat + (point[0] - end.lat) * reach, lon: end.lon + (point[1] - end.lon) * reach };
+  return islands.some((island) => pointInRing(afloat.lat, afloat.lon, island)) ? end : afloat;
 }
 
 /** Each ring's box, worked out once per ring. */
