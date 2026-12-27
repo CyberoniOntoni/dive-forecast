@@ -214,33 +214,20 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
   ) { padding ->
     // Consumed, or the panel would pad for the navigation bar a second time.
     BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-    // The panel never takes more than 60 % of the screen, so the map keeps room; past that it scrolls.
+    // The panel never takes more than 60 % of the screen, so the map keeps room; past that it scrolls under its top row.
     val panelMax = maxHeight * 0.6f
     Column(Modifier.fillMaxSize()) {
-      Box(Modifier.weight(1f).fillMaxWidth()) {
-        NavMapView(
-          target = target,
-          boat = state.fixes.lastOrNull(),
-          route = state.route,
-          frame = state.frame,
-          baseMap = baseMap,
-          colors = colors,
-          modifier = Modifier.fillMaxSize(),
-          imagery = savedImageryBoxes(),
-          online = rememberOnline(),
-        )
-        // On the map, not in the panel: always in view, and it takes no room from the warnings. The map's credits are
-        // bottom left, and a framed route keeps 64 dp off the edges.
-        OutlinedButton(
-          onClick = onBack,
-          shape = RoundedCornerShape(18.dp),
-          border = BorderStroke(1.dp, colors.stop.copy(alpha = 0.6f)),
-          colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.deep, contentColor = colors.stop),
-          modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp).heightIn(min = 48.dp),
-        ) {
-          Text("End route", style = MaterialTheme.typography.titleMedium)
-        }
-      }
+      NavMapView(
+        target = target,
+        boat = state.fixes.lastOrNull(),
+        route = state.route,
+        frame = state.frame,
+        baseMap = baseMap,
+        colors = colors,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        imagery = savedImageryBoxes(),
+        online = rememberOnline(),
+      )
       Surface(
         color = colors.deep,
         contentColor = colors.foam,
@@ -248,11 +235,28 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
         border = BorderStroke(1.dp, colors.line),
         modifier = Modifier.fillMaxWidth(),
       ) {
+        Column(Modifier.heightIn(max = panelMax).navigationBarsPadding()) {
+        // The notice and End share the row that stays in view, so End takes hardly any room from the warnings.
+        Row(
+          Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Box(Modifier.weight(1f)) { RouteLimitation() }
+          OutlinedButton(
+            onClick = onBack,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, colors.stop.copy(alpha = 0.6f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.stop),
+            modifier = Modifier.heightIn(min = 44.dp),
+          ) {
+            Text("End route", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+          }
+        }
         Column(
-          Modifier.heightIn(max = panelMax).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp).navigationBarsPadding(),
+          Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          RouteLimitation()
           val gps = state.gps
           when {
             !granted ->
@@ -292,6 +296,7 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
             )
           }
           Spacer(Modifier.height(8.dp))
+        }
         }
       }
     }
