@@ -160,6 +160,8 @@ describe("planRoute", () => {
     // On the wall itself: only the walk to the water beside it.
     const quay = planRoute({ lat: 4.005, lon: 73.40715 }, site, { ...NONE, islands: [land] });
     expect(quay).toMatchObject({ routed: true, crossesLand: false });
+    // Afloat, a metre off the wall: the line's first step is already on it.
+    expect(planRoute({ lat: 4.005, lon: 73.40699 }, site, { ...NONE, islands: [land] })).toMatchObject({ routed: true, crossesLand: true });
     // A wall 333 m wide with the fix 3 m into it from the closed water: the line goes over the rest of it.
     const wide = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.41 : lon]);
     const ashore = { lat: 4.005, lon: 73.40703 };

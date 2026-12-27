@@ -130,7 +130,8 @@ class PlanEditViewModel(
           }
         }
         sentBefore = true
-        val id = account.savePlan(planId, draft.body { known[it]?.channel == true }.copy(key = sentKey))
+        // A site off the list keeps the way wanted there: only a channel had one to pick.
+        val id = account.savePlan(planId, draft.body { state.site(it)?.channel ?: true }.copy(key = sentKey))
         _state.update { it.copy(saving = false, savedId = id, original = draft) }
       } catch (_: SignedOutException) {
         _state.update { it.copy(saving = false, signedOut = true, error = "Sign in again, then save. Your changes stay here.") }

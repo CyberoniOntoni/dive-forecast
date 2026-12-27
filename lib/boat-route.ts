@@ -301,15 +301,15 @@ function landCrossedM(points: readonly [number, number][], shapes: RouteShapes):
       else runs.push({ onLand, metres: metres / steps });
     }
   });
-  const shoreM = ([lat, lon]: readonly [number, number]) =>
-    Math.max(0, ...(shapes.islands ?? []).filter((ring) => pointInRing(lat, lon, ring)).map((ring) => rimEdgeKm({ lat, lon }, ring) * 1000));
+  /** What an end may go over land: nothing from one afloat, however close to the wall it lies. */
+  const letOffM = ([lat, lon]: readonly [number, number]) => {
+    const under = (shapes.islands ?? []).filter((ring) => pointInRing(lat, lon, ring));
+    return under.length === 0 ? 0 : ASHORE_SLACK_M + Math.max(...under.map((ring) => rimEdgeKm({ lat, lon }, ring) * 1000));
+  };
   return runs.reduce((total, { onLand, metres }, index) => {
     if (!onLand) return total;
-    const first = index === 0;
-    const last = index === runs.length - 1;
-    if (!first && !last) return total + metres;
-    const over = metres - (first ? shoreM(points[0]) : 0) - (last ? shoreM(points.at(-1)!) : 0);
-    return over > ASHORE_SLACK_M ? total + over : total;
+    const letOff = (index === 0 ? letOffM(points[0]) : 0) + (index === runs.length - 1 ? letOffM(points.at(-1)!) : 0);
+    return total + Math.max(0, metres - letOff);
   }, 0);
 }
 

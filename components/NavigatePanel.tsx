@@ -15,6 +15,9 @@ import type { Site } from "@/lib/types";
 /** Phone: docked under the map, at most a bit over half the screen. Wide window: the column the site list uses. */
 const PANEL_CLASS = `${DOCKED_PANEL_CLASS} max-h-[60dvh] bg-glass px-4 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_-12px_rgba(0,0,0,0.6)] backdrop-blur-md lg:pt-4`;
 
+/** How long until a site that could not be asked for is asked for again. */
+const ASK_AGAIN_MS = 10_000;
+
 /**
  * The Navigate tab's state, from the address: the map with "?navigate", and "?navigate=<site id>" once a destination
  * is picked ("?navigate=<lat>,<lon>" for a point picked on the map). The destination is kept for the browser tab, so the header's Navigate tab comes back to it.
@@ -53,19 +56,27 @@ export function useNavigateTab(sites: readonly Site[]): {
     }
     if (!siteId) return;
     let left = false;
-    void getSite(siteId)
-      .catch(() => null)
-      .then((found) => {
-        if (left) return;
-        if (found) {
-          setUnlisted({ id: found.id, name: found.name, lat: found.lat, lon: found.lon });
-          return;
-        }
-        saveNavSite(null);
-        showOnMapPage(navigateHref(null), true);
-      });
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      getSite(siteId).then(
+        (found) => {
+          if (left) return;
+          if (found) {
+            setUnlisted({ id: found.id, name: found.name, lat: found.lat, lon: found.lon });
+            return;
+          }
+          saveNavSite(null);
+          showOnMapPage(navigateHref(null), true);
+        },
+        // No signal says nothing about the site: ask again, with the destination list showing meanwhile.
+        () => {
+          if (!left) again = setTimeout(ask, ASK_AGAIN_MS);
+        },
+      );
+    void ask();
     return () => {
       left = true;
+      clearTimeout(again);
     };
   }, [site, siteId]);
 
