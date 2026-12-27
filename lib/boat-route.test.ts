@@ -186,6 +186,18 @@ describe("planRoute", () => {
     expect(crosses(route.points.slice(1), island)).toBe(false);
   });
 
+  it("takes the short walk over a narrow island to the side with clear water, but not out of a closed harbour", () => {
+    // 50 m wide; the end is 23 m from the west shore and 27 m from the east one, where the site is.
+    const island = box(4.0, 73.41, 4.006, 73.41045);
+    const beach = { lat: 4.003, lon: 73.41021 };
+    const site = { lat: 4.003, lon: 73.43 };
+    const reef = [box(3.98, 73.4, 4.03, 73.4095)];
+    const ring = [box(3.999, 73.4095, 4.0, 73.4104), box(4.006, 73.4095, 4.007, 73.4104)];
+    expect(planRoute(beach, site, { ...NONE, islands: [island], reefs: [[reef[0]], ...ring.map((part) => [part])] })).toMatchObject({ routed: true, crossesReef: false, crossesLand: false });
+    const harbour = [island, box(3.999, 73.409, 4.0, 73.41045), box(4.006, 73.409, 4.007, 73.41045), box(3.999, 73.4085, 4.007, 73.409)];
+    expect(planRoute(beach, site, { ...NONE, islands: harbour })).toMatchObject({ routed: true, crossesLand: true });
+  });
+
   it("warns over a small island that closes a harbour mouth between its walls, not over one with open water beside it", () => {
     // Two walls 60 m apart shut in by land to the west; a strip 20 m thick, its own outline, fills the mouth or only part of it.
     const walls = [box(4.0, 73.4, 4.005, 73.407), box(4.00554, 73.4, 4.01, 73.407), box(4.0, 73.4, 4.01, 73.4055)];

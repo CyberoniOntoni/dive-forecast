@@ -172,6 +172,8 @@ function canStep(grid: Grid, from: number, to: number): boolean {
 /**
  * The route from one end to the other. Where it crosses land and an end is ashore, the grid may only have picked the wrong
  * side of the land to walk to: it is planned again from the water nearest that end, and kept so when that crosses none, and no reef the first did not.
+ * Over such reef the first route stays; the water nearest the end is then no closed harbour, so a short walk from the end
+ * to the water on another side is no land crossed either.
  */
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
   const route = planBetween(from, to, shapes);
@@ -180,7 +182,8 @@ export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRo
   const [start, goal] = [offShore(from, islands), offShore(to, islands)];
   if (start === from && goal === to) return route;
   const afloat = planBetween(start, goal, shapes);
-  if (!afloat.routed || afloat.crossesLand || (afloat.crossesReef && !route.crossesReef)) return route;
+  if (!afloat.routed || afloat.crossesLand) return route;
+  if (afloat.crossesReef && !route.crossesReef) return { ...route, crossesLand: crossesLand(route.points, shapes, true) };
   const points = [...(start === from ? [] : [[from.lat, from.lon] as [number, number]]), ...afloat.points, ...(goal === to ? [] : [[to.lat, to.lon] as [number, number]])];
   return { ...afloat, points, lengthKm: polylineKm(points), directKm: route.directKm };
 }
@@ -358,9 +361,9 @@ type ShoreMeet = { line: number; shore: number; at: [number, number] };
 /**
  * True when a route's line crosses land, each stretch on its own: 25 m of it, or less that has no short way round by the
  * shore, other islands that touch it closing that way. Not land drawn over a traced cut, which imagery shows clear, nor the walk of an end ashore to the water on its own
- * side (a quay, or a GPS fix a little ashore).
+ * side (a quay, or a GPS fix a little ashore), or with `anySide` to any water that near.
  */
-function crossesLand(points: readonly [number, number][], shapes: RouteShapes): boolean {
+function crossesLand(points: readonly [number, number][], shapes: RouteShapes, anySide = false): boolean {
   const cuts = shapes.gaps.filter((gap) => gap.line);
   const inCut = (at: [number, number]) =>
     cuts.some(({ line, widthM }) => {
@@ -426,7 +429,7 @@ function crossesLand(points: readonly [number, number][], shapes: RouteShapes): 
       if (cutSteps > 0 || (!enter && !leave)) return metres >= LAND_CROSSED_M;
       if (enter && leave) return metres >= LAND_CROSSED_M || farRound(enter, leave);
       const shore = nearestShore(ring, enter ? points.at(-1)! : points[0]);
-      return metres > 2 * shore.metres + ASHORE_SLACK_M || farRound({ shore: shore.along, at: shore.point }, (enter ?? leave)!);
+      return metres > 2 * shore.metres + ASHORE_SLACK_M || (!anySide && farRound({ shore: shore.along, at: shore.point }, (enter ?? leave)!));
     });
   });
 }
