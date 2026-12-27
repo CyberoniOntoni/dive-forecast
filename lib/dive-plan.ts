@@ -180,6 +180,20 @@ export function diveHour(date: string, time: string): string {
   return `${wallAt(wallMs(date, time) + 30 * 60_000).slice(0, 13)}:00`;
 }
 
+/** The usual times a boat goes in, for a new dive. */
+export const DIVE_TIMES = ["07:00", "10:30", "14:30", "17:30", "19:30", "21:00"];
+
+/**
+ * The time a dive added after one at `latest` ("" on an empty day) starts with: the next usual time, or past the last
+ * of them an hour later, and never into the next day.
+ */
+export function nextDiveTime(latest: string): string {
+  const usual = DIVE_TIMES.find((option) => option > latest);
+  if (usual) return usual;
+  const [hour, minute] = latest.split(":");
+  return Number(hour) < 23 ? `${String(Number(hour) + 1).padStart(2, "0")}:${minute}` : latest;
+}
+
 /** "1 dive", "3 dives". */
 export function countOf(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -240,8 +254,10 @@ export type StopOutlook =
       hour: HourForecast;
       sea: SeaStateHour | null;
       warnings: StopWarning[];
-      /** The window that day the dive would be better in, when the planned time has a warning; else null. */
+      /** The window still ahead that day the dive would be better in, when the planned time has a warning; else null. */
       better: DiveWindow | null;
+      /** How much of the day was still ahead to look in: none once the dive has started. */
+      ahead: "day" | "rest" | "none";
     };
 
 /** How a site's forecast hours read for the plan: by route, and the hours themselves. */
@@ -280,9 +296,9 @@ const CONFIDENCE_SCORE = { high: 0.5, medium: 0.25, low: 0 } as const;
 /**
  * The best stretch of day-dive start hours on `date` with no warning: the run holding the best-scored hour (mild over
  * strong over slack, surer over less sure, earlier on a tie). Null when every hour has a warning or there is no
- * forecast that day.
+ * forecast that day. Hours that began before Maldives wall time `nowWall` are left out: nobody can dive them now.
  */
-export function bestWindow(site: SiteHours, date: string, want: Direction | undefined): DiveWindow | null {
+export function bestWindow(site: SiteHours, date: string, want: Direction | undefined, nowWall: string): DiveWindow | null {
   const wanted = wants(site.route, want);
   const byTime = new Map(site.hours.map((hour) => [hour.time, hour]));
   const seaByTime = new Map((site.sea ?? []).map((hour) => [hour.time, hour]));
@@ -290,7 +306,7 @@ export function bestWindow(site: SiteHours, date: string, want: Direction | unde
   for (let h = DAY_DIVE_FIRST_HOUR; h <= DAY_DIVE_LAST_HOUR; h += 1) {
     const time = `${date}T${String(h).padStart(2, "0")}:00`;
     const hour = byTime.get(time);
-    const ok = hour && hourWarnings(hour, byTime.get(nextHour(time)), seaByTime.get(time) ?? null, wanted).length === 0;
+    const ok = hour && time >= nowWall && hourWarnings(hour, byTime.get(nextHour(time)), seaByTime.get(time) ?? null, wanted).length === 0;
     good.push(ok ? hour : null);
   }
   let best: { index: number; score: number } | null = null;
@@ -328,14 +344,14 @@ export function beyondOpensOn(date: string, time: string, lastHour = 23): string
 }
 
 /**
- * What the forecast says for one planned dive. `today` is the Maldives date now: a dive past the forecast's last hour
- * shows once the forecast has moved on as many days as it is short.
+ * What the forecast says for one planned dive. `nowWall` is the Maldives wall time now ("YYYY-MM-DDTHH:MM"): a dive past
+ * the forecast's last hour shows once the forecast has moved on as many days as it is short.
  */
 export function stopOutlook(
   site: SiteHours,
   date: string,
   stop: Pick<PlanStop, "time" | "want">,
-  today: string,
+  nowWall: string,
 ): StopOutlook {
   if (site.unavailable || site.hours.length === 0) return { status: "unavailable" };
   const time = diveHour(date, stop.time);
@@ -344,19 +360,20 @@ export function stopOutlook(
   if (time < first) return { status: "past" };
   if (time > last) {
     const shortDays = Math.ceil((parseWall(time) - parseWall(last)) / DAY_MS);
-    return { status: "beyond", opensOn: addDays(today, shortDays) };
+    return { status: "beyond", opensOn: addDays(nowWall.slice(0, 10), shortDays) };
   }
   const byTime = new Map(site.hours.map((hour) => [hour.time, hour]));
   const hour = byTime.get(time);
   if (!hour) return { status: "unavailable" };
   const sea = (site.sea ?? []).find((item) => item.time === time) ?? null;
   const warnings = hourWarnings(hour, byTime.get(nextHour(time)), sea, wants(site.route, stop.want));
+  const ahead = `${date}T${stop.time}` <= nowWall ? "none" : date === nowWall.slice(0, 10) ? "rest" : "day";
   let better: DiveWindow | null = null;
-  if (warnings.length > 0) {
-    const window = bestWindow(site, date, stop.want);
+  if (warnings.length > 0 && ahead !== "none") {
+    const window = bestWindow(site, date, stop.want, nowWall);
     if (window && !(window.from <= time && time <= window.to)) better = window;
   }
-  return { status: "forecast", hour, sea, warnings, better };
+  return { status: "forecast", hour, sea, warnings, better, ahead };
 }
 
 /** How many of these dives have a forecast warning. */

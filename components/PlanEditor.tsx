@@ -8,6 +8,7 @@ import {
   BOAT_SPEED_MIN_KN,
   dayLabel,
   DEFAULT_BOAT_SPEED_KN,
+  nextDiveTime,
   PLAN_DAYS_MAX,
   PLAN_NOTES_MAX,
   PLAN_STOPS_PER_DAY_MAX,
@@ -22,7 +23,6 @@ import { moveStopKeepingTimes } from "@/lib/plan-legs";
 import { matchesSearch } from "@/lib/site-search";
 import type { Direction, DivePlan } from "@/lib/types";
 
-
 type DraftStop = { key: string; siteId: string; time: string; note: string; want: "" | Direction };
 type DraftDay = { key: string; date: string; stops: DraftStop[] };
 
@@ -30,8 +30,6 @@ const FIELD =
   "field w-full min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming";
 const QUIET =
   "button-quiet justify-center px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-incoming disabled:opacity-50";
-/** The usual liveaboard day: an early dive, one late morning, one after lunch. */
-const DIVE_TIMES = ["07:00", "10:30", "14:30", "17:30", "19:30", "21:00"];
 
 let counter = 0;
 function key(): string {
@@ -87,8 +85,7 @@ export function PlanEditor({
   const addStop = (dayKey: string) =>
     changeDay(dayKey, (day) => {
       const latest = day.stops.reduce((max, stop) => (stop.time > max ? stop.time : max), "");
-      const time = DIVE_TIMES.find((option) => option > latest) ?? "12:00";
-      return { ...day, stops: [...day.stops, { key: key(), siteId: "", time, note: "", want: "" }] };
+      return { ...day, stops: [...day.stops, { key: key(), siteId: "", time: nextDiveTime(latest), note: "", want: "" }] };
     });
 
   const save = async () => {

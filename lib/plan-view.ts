@@ -119,7 +119,7 @@ async function buildPlanView(id: string): Promise<PlanView | null> {
               { route, hours: forecast.hours, sea: forecast.seaState, unavailable: forecast.unavailable },
               day.date,
               stop,
-              nowWall.slice(0, 10),
+              nowWall,
             )
           : { status: "unavailable" };
       const hour = outlook.status === "forecast" ? outlook.hour : null;

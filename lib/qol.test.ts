@@ -135,7 +135,9 @@ describe("recentReportRows", () => {
     expect(withForecast("strong", { direction: "incoming", strength: "mild" })).toBe("match");
     expect(withForecast("too_strong", { direction: "incoming", strength: "mild" })).toBe("close");
     expect(withForecast("strong", { direction: "outgoing", strength: "strong" })).toBe("miss");
-    // Slack has no direction to compare.
+    // Slack has no direction to compare, so a strength further off is not called the right way.
+    expect(withForecast("too_strong", { direction: "outgoing", strength: "slack" })).toBe("strength");
+    expect(withForecast("slack", { direction: "outgoing", strength: "strong" })).toBe("strength");
     expect(withForecast("slack", { direction: "outgoing", strength: "mild" })).toBe("match");
   });
 });

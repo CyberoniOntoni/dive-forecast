@@ -1,5 +1,6 @@
-import { apiError, apiHandler, apiJson, apiPlanLegs } from "@/lib/api-v1";
-import { getPlanDayLegs } from "@/lib/plan-actions";
+import { apiError, apiHandler, apiJson, apiPlanLegs, apiRoutesBusy } from "@/lib/api-v1";
+import { ROUTE_LIMITED } from "@/lib/boat-route-limits";
+import { getPlanDayLegs, type PlanLeg } from "@/lib/plan-actions";
 import { findPlan } from "@/lib/store";
 
 /**
@@ -10,7 +11,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   return apiHandler(async () => {
     const { id, day } = await context.params;
     const dayIndex = /^\d{1,2}$/.test(day) ? Number(day) : -1;
-    const legs = await getPlanDayLegs(id, dayIndex);
+    let legs: PlanLeg[] | null;
+    try {
+      legs = await getPlanDayLegs(id, dayIndex);
+    } catch (error) {
+      if (error instanceof Error && error.message === ROUTE_LIMITED) return apiRoutesBusy();
+      throw error;
+    }
     const plan = legs ? findPlan(id) : null;
     if (!legs || !plan) return apiError(404, "not_found", "No such plan day.");
     return apiJson(apiPlanLegs(id, dayIndex, legs, plan.boatSpeedKn), { cacheControl: "public, max-age=60" });

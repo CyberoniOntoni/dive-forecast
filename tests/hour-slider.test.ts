@@ -114,13 +114,16 @@ describe("tide and dial helpers", () => {
     expect(tideTurns([0, 1])).toEqual([]);
   });
 
-  it("reads rising and falling from the hour before, the first hour from the one after", () => {
+  it("reads rising and falling to the hour after, the last hour from the one before", () => {
     const levels = [0, 0.3, 0.3, 0.1];
     expect(tideTrend(levels, 0)).toBe("rising");
-    expect(tideTrend(levels, 1)).toBe("rising");
-    expect(tideTrend(levels, 2)).toBeNull();
+    expect(tideTrend(levels, 1)).toBeNull();
+    expect(tideTrend(levels, 2)).toBe("falling");
     expect(tideTrend(levels, 3)).toBe("falling");
     expect(tideTrend([0.1], 0)).toBeNull();
+    // At a high it falls to the low named beside it; at a low it rises.
+    expect(tideTrend([0, 0.3, 0.1], 1)).toBe("falling");
+    expect(tideTrend([0.3, 0, 0.1], 1)).toBe("rising");
   });
 
   it("turns the arrow the short way round", () => {

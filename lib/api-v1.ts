@@ -67,6 +67,7 @@ import {
 import { awardLine, POINTS, type ReportAward } from "./points-rules";
 import type { RecentReportRow } from "./recent-reports";
 import { SIGN_IN_FIRST } from "./sign-in";
+import { ROUTE_LIMITED_RETRY_S } from "./boat-route-limits";
 import { MAX_PHOTOS_PER_SITE, photoUrl } from "./site-photos-limits";
 import { SITE_TYPE_LABEL } from "./site-type";
 import type {
@@ -585,6 +586,13 @@ export async function apiJpegBody(request: Request, max: number): Promise<Uint8A
   return bytes;
 }
 
+/** The 429 for a visitor who asked for too many boat routes in a minute (BOAT_ROUTES in wrangler.jsonc). */
+export function apiRoutesBusy(): Response {
+  const busy = apiError(429, "too_many", "Many routes were asked for at once. Try again in a minute.");
+  busy.headers.set("Retry-After", String(ROUTE_LIMITED_RETRY_S));
+  return busy;
+}
+
 /** A photo upload's own key, a random UUID the app keeps for a picked photo: sent again, it is the same photo (newPhotoId). */
 export const PHOTO_KEY_HEADER = "X-Photo-Key";
 
@@ -614,7 +622,7 @@ export type ApiRecentReport = {
   /** "Incoming", "Outgoing", or "Running NE". */
   way: string;
   strength: string;
-  /** What the forecast said at that hour, and how the report compares: "match", "close" or "miss". */
+  /** What the forecast said at that hour, and how the report compares: "match", "close", "strength" or "miss". */
   forecast: { way: string; strength: string; match: string } | null;
   /** Filed before the site was read along its axis, so its in/out cannot be turned into a compass way. */
   beforeAxis: boolean;
@@ -730,7 +738,7 @@ export type ApiPlanStop = {
   confidence: string | null;
   confidenceLabel: string | null;
   warnings: string[];
-  /** With warnings: the better window that day, or that there is none. */
+  /** With warnings, until the dive starts: the better window still ahead that day, or that there is none. */
   better: string | null;
   /** Once the dive is over and still reportable: its wall time, for the report form. */
   reportTime: string | null;

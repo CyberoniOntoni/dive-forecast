@@ -9,8 +9,11 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const HOUR_MS = 60 * 60 * 1000;
 const BANDS: readonly Strength[] = ["slack", "mild", "strong", "too_strong"];
 
-/** How the forecast at a report's hour compared with it. */
-export type ReportMatch = "match" | "close" | "miss";
+/**
+ * How the forecast at a report's hour compared with it. "close" is the right way with the strength off; "strength" is
+ * only the strength off, where one of the two was slack and had no way to compare.
+ */
+export type ReportMatch = "match" | "close" | "strength" | "miss";
 
 /** One recent report as the site page lists it. No ids or tide data. */
 export type RecentReportRow = {
@@ -72,13 +75,14 @@ function wayWord(direction: Direction, heading: number | null): string {
 
 /**
  * Right direction and strength within one band is a match; right direction further off is close; the wrong way is
- * a miss. A slack report or slack forecast has no direction to compare, so only strength counts.
+ * a miss. A slack report or slack forecast has no direction to compare, so only strength counts, and is said alone.
  */
 function matchOf(report: Report, shown: { direction: Direction; strength: Strength }): ReportMatch {
   const gap = Math.abs(BANDS.indexOf(report.strength) - BANDS.indexOf(shown.strength));
   const slack = report.strength === "slack" || shown.strength === "slack";
   if (!slack && report.direction !== shown.direction) return "miss";
-  return gap <= 1 ? "match" : "close";
+  if (gap <= 1) return "match";
+  return slack ? "strength" : "close";
 }
 
 function wallLabel(time: string): string {

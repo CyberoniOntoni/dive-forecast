@@ -87,6 +87,7 @@ internal fun RecentReportsCard(reports: List<ApiRecentReport>?, offlineSavedAt: 
           when (f?.match) {
             "match" -> "forecast matched"
             "close" -> "right way, strength off"
+            "strength" -> "strength off"
             "miss" -> "forecast had the other way"
             else -> null
           }

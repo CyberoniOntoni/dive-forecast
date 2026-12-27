@@ -29,6 +29,12 @@ vi.mock("next/headers", () => ({
   headers: async () => incoming.headers,
 }));
 
+/** Whether the visitor is over their limit, and what was counted. */
+const limits = vi.hoisted(() => ({ full: false, counted: [] as string[] }));
+vi.mock("@/lib/visitor-limit", () => ({
+  underLimit: async (_limiter: unknown, visitor: string | null, kind = "") => (limits.counted.push(`${kind} ${visitor}`), !limits.full),
+}));
+
 let testFile = "";
 let sent: URLSearchParams[] = [];
 const realFetch = globalThis.fetch;
@@ -38,6 +44,8 @@ beforeEach(() => {
   testFile = `.store-test-${crypto.randomUUID()}.json`;
   setStorePath(testFile);
   jar.clear();
+  limits.full = false;
+  limits.counted = [];
   incoming.headers = new Headers();
   sent = [];
   vi.stubEnv("MAILGUN_API_KEY", "key-test");
@@ -192,6 +200,27 @@ describe("API v1 plans", () => {
       ],
     });
     expect((await getPlans(call("/api/v1/plans"))).status).toBe(401);
+  });
+
+  it("limits the days of boat legs still to work out, not the ones already known", async () => {
+    const { id } = await annPlan();
+    const ask = () => {
+      const request = call(`/api/v1/plans/${id}/days/0/legs`);
+      incoming.headers = new Headers({ "cf-connecting-ip": "203.0.113.5" });
+      return getLegs(request, dayParams(id, "0"));
+    };
+    limits.counted = [];
+    limits.full = true;
+    const busy = await ask();
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get("Retry-After")).toBe("60");
+    expect((await busy.json()).error.code).toBe("too_many");
+    expect(limits.counted).toEqual(["plan 203.0.113.5"]);
+    limits.full = false;
+    expect((await ask()).status).toBe(200);
+    limits.full = true;
+    expect((await ask()).status).toBe(200);
+    expect(limits.counted).toHaveLength(2);
   });
 
   it("gives a day's boat legs with leave-by words", async () => {

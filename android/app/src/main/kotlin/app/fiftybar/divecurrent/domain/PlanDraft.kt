@@ -44,12 +44,11 @@ data class PlanDraft(
   fun setDate(dayKey: Long, date: String) =
     changeDay(dayKey) { it.copy(date = date) }.let { draft -> draft.copy(days = draft.days.sortedBy { it.date }) }
 
-  /** A new dive at the next usual time after the day's latest. */
+  /** A new dive at the next usual time after the day's latest, or past the last of them an hour after it. */
   fun addStop(dayKey: Long): PlanDraft {
     val day = days.firstOrNull { it.key == dayKey } ?: return this
     val latest = day.stops.maxOfOrNull { it.time } ?: ""
-    val time = DIVE_TIMES.firstOrNull { it > latest } ?: "12:00"
-    return changeDay(dayKey) { it.copy(stops = it.stops + DraftStop(nextKey, time = time)) }.copy(nextKey = nextKey + 1)
+    return changeDay(dayKey) { it.copy(stops = it.stops + DraftStop(nextKey, time = nextDiveTime(latest))) }.copy(nextKey = nextKey + 1)
   }
 
   fun removeStop(dayKey: Long, stopKey: Long) = changeDay(dayKey) { day -> day.copy(stops = day.stops.filterNot { it.key == stopKey }) }
@@ -126,7 +125,17 @@ data class PlanDraft(
     copy(days = days.map { if (it.key == dayKey) change(it) else it })
 
   companion object {
-    /** The usual times a boat goes in, for a new dive (components/PlanEditor.tsx DIVE_TIMES). */
+    /**
+     * The time a dive added after one at [latest] ("" on an empty day) starts with, never into the next day
+     * (lib/dive-plan.ts nextDiveTime).
+     */
+    fun nextDiveTime(latest: String): String {
+      DIVE_TIMES.firstOrNull { it > latest }?.let { return it }
+      val hour = latest.take(2).toIntOrNull() ?: return latest
+      return if (hour < 23) "%02d".format(java.util.Locale.ROOT, hour + 1) + latest.drop(2) else latest
+    }
+
+    /** The usual times a boat goes in, for a new dive (lib/dive-plan.ts DIVE_TIMES). */
     val DIVE_TIMES = listOf("07:00", "10:30", "14:30", "17:30", "19:30", "21:00")
     private val CLOCK = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 

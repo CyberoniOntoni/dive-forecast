@@ -33,12 +33,13 @@ object SiteOutlook {
   fun nextTurn(turns: List<TideTurn>, index: Int): TideTurn? = turns.firstOrNull { it.index > index }
 
   /**
-   * Rising or falling at hour [index]: by the hour before it, or for the first hour by the hour after. Null with fewer
-   * than two hours or on a dead level.
+   * Rising or falling from hour [index] on: by the hour after it, or for the last hour by the hour before, so that at a
+   * high the tide reads as falling to the low named beside it. Null with fewer than two hours or on a dead level.
    */
   fun trend(levels: List<Double>, index: Int): TideTrend? {
     if (levels.size < 2 || index !in levels.indices) return null
-    val (a, b) = if (index == 0) levels[0] to levels[1] else levels[index - 1] to levels[index]
+    val from = minOf(index, levels.lastIndex - 1)
+    val (a, b) = levels[from] to levels[from + 1]
     return when {
       b > a -> TideTrend.Rising
       b < a -> TideTrend.Falling

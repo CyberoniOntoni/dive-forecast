@@ -60,7 +60,7 @@ export default async function ScoreboardPage({
           Your points and badges
         </Link>
       ) : (
-        <Link href={signInHref(board === "sites" ? "/scoreboard?board=sites" : "/scoreboard")} className="button-quiet justify-center px-4 sm:self-start">
+        <Link href={signInHref(BOARDS.find((item) => item.id === board)!.href)} className="button-quiet justify-center px-4 sm:self-start">
           Sign in to join
         </Link>
       )}

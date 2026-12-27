@@ -3,6 +3,7 @@ import type { RecentReportRow, ReportMatch } from "@/lib/recent-reports";
 const MATCH: Record<ReportMatch, { mark: string; label: string; tone: string }> = {
   match: { mark: "✓", label: "forecast matched", tone: "text-incoming" },
   close: { mark: "≈", label: "right way, strength off", tone: "text-outgoing" },
+  strength: { mark: "≈", label: "strength off", tone: "text-outgoing" },
   miss: { mark: "✗", label: "forecast had the other way", tone: "text-[var(--stop-text)]" },
 };
 

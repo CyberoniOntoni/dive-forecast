@@ -321,10 +321,14 @@ export function tideTurns(levels: readonly number[]): TideTurn[] {
   return turns;
 }
 
-/** Rising or falling at hour `index`, by the hour before it (the first hour by the one after); null on a dead level. */
+/**
+ * Rising or falling from hour `index` on, by the hour after it (the last hour by the one before), so that at a high the
+ * tide reads as falling to the low named beside it; null on a dead level.
+ */
 export function tideTrend(levels: readonly number[], index: number): "rising" | "falling" | null {
   if (levels.length < 2 || index < 0 || index >= levels.length) return null;
-  const [a, b] = index === 0 ? [levels[0], levels[1]] : [levels[index - 1], levels[index]];
+  const from = Math.min(index, levels.length - 2);
+  const [a, b] = [levels[from], levels[from + 1]];
   if (b > a) return "rising";
   if (b < a) return "falling";
   return null;

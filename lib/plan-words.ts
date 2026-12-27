@@ -31,10 +31,14 @@ export function warningText(warning: StopWarning, diveHour: string): string {
   return "Rough sea forecast here";
 }
 
-/** Under the warnings: the better window that day, or that there is none. `betterWay` is the best hour's way in words. */
-export function betterText(outlook: Extract<StopOutlook, { status: "forecast" }>, betterWay: string | null): string {
+/**
+ * Under the warnings: the better window still ahead that day, or that there is none; null once the dive has started, when
+ * there is nothing left to move. `betterWay` is the best hour's way in words.
+ */
+export function betterText(outlook: Extract<StopOutlook, { status: "forecast" }>, betterWay: string | null): string | null {
   const better = outlook.better;
-  if (!better) return "No better daylight hour that day.";
+  if (outlook.ahead === "none") return null;
+  if (!better) return outlook.ahead === "rest" ? "No better daylight hour left today." : "No better daylight hour that day.";
   const when = better.from === better.to ? `at ${clock(better.from)}` : `${clock(better.from)}–${clock(better.to)}`;
   const best = betterWay ? `, best ${clock(better.best.time)}: ${lower(betterWay)}, ${strengthLabel(better.best.strength)}` : "";
   return `Better ${when}${best}.`;

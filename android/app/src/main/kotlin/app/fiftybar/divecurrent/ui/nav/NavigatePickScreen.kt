@@ -4,6 +4,8 @@ import app.fiftybar.divecurrent.ui.components.RouteLimitation
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.LocationManager
+import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -42,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -60,6 +65,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 data class PickState(val sites: List<Destination> = emptyList(), val loading: Boolean = true, val error: String? = null)
 
@@ -84,7 +92,13 @@ class NavigatePickViewModel(private val repository: DataRepository) : ViewModel(
     body.sites.map { Destination(it.id, it.name, it.atollName, it.lat, it.lon, null) }
 }
 
-/** The phone's last position from any provider, for sorting the list nearest first; null without one. */
+/** The oldest last position the list is still sorted by: a boat goes about 5 nm in this time. */
+private const val POSITION_KEPT_MS = 15 * 60_000L
+
+/** How long to wait for a position when the last one is too old. */
+private const val POSITION_WAIT_MS = 60_000L
+
+/** The phone's last position from any provider, for sorting the list nearest first; null without a recent one. */
 @SuppressLint("MissingPermission")
 private fun lastPosition(context: Context): LatLon? {
   if (!hasLocationPermission(context)) return null
@@ -94,10 +108,36 @@ private fun lastPosition(context: Context): LatLon? {
       .getProviders(true)
       // With only approximate location allowed, the GPS provider throws: skip it and keep the others.
       .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-      .maxByOrNull { it.time }
+      // Aged on the elapsed-realtime clock, steady while the wall clock is set.
+      .maxByOrNull { it.elapsedRealtimeNanos }
+      ?.takeIf { SystemClock.elapsedRealtime() - it.elapsedRealtimeNanos / 1_000_000 < POSITION_KEPT_MS }
       ?.let { LatLon(it.latitude, it.longitude) }
   } catch (_: SecurityException) {
     null
+  }
+}
+
+/** A position asked for now, from whichever provider answers first; null when none does in [POSITION_WAIT_MS]. */
+@SuppressLint("MissingPermission")
+private suspend fun freshPosition(context: Context): LatLon? {
+  if (!hasLocationPermission(context)) return null
+  val manager = context.getSystemService(LocationManager::class.java) ?: return null
+  return withTimeoutOrNull(POSITION_WAIT_MS) {
+    suspendCancellableCoroutine { waiting ->
+      val stop = CancellationSignal()
+      waiting.invokeOnCancellation { stop.cancel() }
+      for (provider in manager.getProviders(true)) {
+        // As above: GPS throws with only approximate location allowed.
+        runCatching {
+          LocationManagerCompat.getCurrentLocation(manager, provider, stop, ContextCompat.getMainExecutor(context)) { location ->
+            if (location != null && waiting.isActive) {
+              waiting.resume(LatLon(location.latitude, location.longitude))
+              stop.cancel()
+            }
+          }
+        }
+      }
+    }
   }
 }
 
@@ -114,16 +154,27 @@ fun NavigatePickScreen(onBack: (() -> Unit)?, onPick: (Destination) -> Unit) {
   val colors = CurrentTheme.colors
   val context = LocalContext.current
   var query by rememberSaveable { mutableStateOf("") }
+  var allowed by remember { mutableStateOf(hasLocationPermission(context)) }
   var from by remember { mutableStateOf(lastPosition(context)) }
+  val list = rememberLazyListState()
   var asked by rememberSaveable { mutableStateOf(false) }
   val launcher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { from = lastPosition(context) }
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = hasLocationPermission(context) }
   // Navigating needs the location anyway: ask here, where it also sorts the list.
   LaunchedEffect(Unit) {
     if (!hasLocationPermission(context) && !asked) {
       asked = true
       launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
     }
+  }
+  // No recent position (or none until now, when the diver has just allowed it): ask the phone for one.
+  LaunchedEffect(allowed) {
+    if (from != null) return@LaunchedEffect
+    val found = lastPosition(context) ?: freshPosition(context) ?: return@LaunchedEffect
+    // The list keeps its place by site: left alone it would stay on the first name, now somewhere down the list.
+    val atTop = list.firstVisibleItemIndex == 0
+    from = found
+    if (atTop) list.scrollToItem(0)
   }
   val (shown, total) = remember(state.sites, query, from) { Destinations.list(state.sites, query, from) }
 
@@ -161,7 +212,7 @@ fun NavigatePickScreen(onBack: (() -> Unit)?, onPick: (Destination) -> Unit) {
       state.error?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = colors.stop, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
       }
-      LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+      LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
         items(shown, key = { it.id }) { site ->
           Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onPick(site) }.padding(horizontal = 16.dp, vertical = 8.dp),

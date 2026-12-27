@@ -88,6 +88,15 @@ class PlanDraftTest {
   }
 
   @Test
+  fun `a dive added after the last usual time is later than it, never the next day`() {
+    assertEquals("07:00", PlanDraft.nextDiveTime(""))
+    assertEquals("21:00", PlanDraft.nextDiveTime("19:30"))
+    assertEquals("22:00", PlanDraft.nextDiveTime("21:00"))
+    assertEquals("23:30", PlanDraft.nextDiveTime("22:30"))
+    assertEquals("23:30", PlanDraft.nextDiveTime("23:30"))
+  }
+
+  @Test
   fun `refuses a new plan when the diver keeps the most plans already`() {
     assertNull(PlanDraft.listFull(39, limits))
     assertEquals("You can keep up to 40 plans. Delete an old one first.", PlanDraft.listFull(40, limits))

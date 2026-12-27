@@ -1,8 +1,10 @@
 "use server";
 
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
-import { currentSession, requireSession } from "./auth";
-import { planLeg } from "./boat-route-data";
+import { currentSession, requestIpGroup, requireSession } from "./auth";
+import { keptPlanLeg, planLeg } from "./boat-route-data";
+import { ROUTE_LIMITED } from "./boat-route-limits";
+import { workerEnv } from "./cloudflare";
 import {
   diveCount,
   isPlanId,
@@ -22,6 +24,7 @@ import { ready, readyWith } from "./ready";
 import { requireTermsAccepted } from "./moderation";
 import { addPlanRecord, deletePlanRecord, findPlan, listMergedSites, plansForOwner, readStore, updatePlanRecord } from "./store";
 import type { DivePlan } from "./types";
+import { underLimit } from "./visitor-limit";
 
 /**
  * Dive plans from the UI: the owner saves, changes and deletes; anyone with a plan's link reads it and its boat routes.
@@ -134,8 +137,8 @@ export type PlanLeg = {
 };
 
 /**
- * The boat routes between one day's dives, in order. Anyone with the plan's link reads them. A day of the most dives
- * plans five legs of about a tenth of a second each, so the page asks for each day on its own.
+ * The boat routes between one day's dives, in order. Anyone with the plan's link reads them. A leg
+ * takes about a tenth of a second inside an atoll and seconds between two, so the page asks for each day on its own.
  */
 export async function getPlanDayLegs(id: string, dayIndex: number): Promise<PlanLeg[] | null> {
   await readyWith("rim-reefs.json");
@@ -151,19 +154,26 @@ export async function getPlanDayLegs(id: string, dayIndex: number): Promise<Plan
     const site = byId.get(stop.siteId);
     return site ? [{ site, time: stop.time }] : [];
   });
-  const legs: PlanLeg[] = [];
-  for (let index = 0; index + 1 < shown.length; index += 1) {
-    const route = planLeg(shown[index].site, shown[index + 1].site, sites);
-    legs.push({
+  const pairs = shown.slice(1).map((to, at) => ({ from: shown[at], to }));
+  // One count for a day whose legs are not all worked out yet, apart from the Navigate panel's own routes: a plan of
+  // many days asks for all of them as its page opens.
+  if (
+    pairs.some(({ from, to }) => !keptPlanLeg(from.site, to.site, sites)) &&
+    !(await underLimit(workerEnv()?.BOAT_ROUTES, await requestIpGroup(), "plan"))
+  ) {
+    throw new Error(ROUTE_LIMITED);
+  }
+  return pairs.map(({ from, to }, index) => {
+    const route = planLeg(from.site, to.site, sites);
+    return {
       from: index,
-      fromTime: shown[index].time,
-      toTime: shown[index + 1].time,
+      fromTime: from.time,
+      toTime: to.time,
       points: route.points,
       lengthKm: route.lengthKm,
       routed: route.routed,
       crossesReef: route.crossesReef,
       minutes: legMinutes(route.lengthKm, plan.boatSpeedKn),
-    });
-  }
-  return legs;
+    };
+  });
 }
