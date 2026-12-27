@@ -44,6 +44,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -211,9 +212,12 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
       )
     },
   ) { padding ->
-    BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-    // The panel never takes more than 60 % of the screen, so the map keeps room; past that it scrolls, End included.
+    // Consumed, or the panel would pad for the navigation bar a second time.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+    // The panel never takes more than 60 % of the screen, so the map keeps room; past that it scrolls under its top row.
     val panelMax = maxHeight * 0.6f
+    // Held sideways the panel is hardly higher than the steer, so there the top row scrolls with the rest.
+    val low = maxHeight < 480.dp
     Column(Modifier.fillMaxSize()) {
       NavMapView(
         target = target,
@@ -233,11 +237,13 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
         border = BorderStroke(1.dp, colors.line),
         modifier = Modifier.fillMaxWidth(),
       ) {
+        Column(Modifier.heightIn(max = panelMax).navigationBarsPadding()) {
+        if (!low) TopRow(onBack, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp))
         Column(
-          Modifier.heightIn(max = panelMax).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp).navigationBarsPadding(),
+          Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          RouteLimitation()
+          if (low) TopRow(onBack, Modifier.padding(top = 8.dp))
           val gps = state.gps
           when {
             !granted ->
@@ -276,19 +282,29 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
               color = colors.outgoing,
             )
           }
-          OutlinedButton(
-            onClick = onBack,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, colors.stop.copy(alpha = 0.6f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.stop),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-          ) {
-            Text("End route", style = MaterialTheme.typography.titleMedium)
-          }
-          Spacer(Modifier.height(4.dp))
+          Spacer(Modifier.height(8.dp))
+        }
         }
       }
     }
+    }
+  }
+}
+
+/** The notice and End share a row, so End is in view when the screen opens and takes hardly any room from the warnings. */
+@Composable
+private fun TopRow(onEnd: () -> Unit, modifier: Modifier = Modifier) {
+  val colors = CurrentTheme.colors
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.weight(1f)) { RouteLimitation() }
+    OutlinedButton(
+      onClick = onEnd,
+      shape = RoundedCornerShape(16.dp),
+      border = BorderStroke(1.dp, colors.stop.copy(alpha = 0.6f)),
+      colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.stop),
+      modifier = Modifier.heightIn(min = 44.dp),
+    ) {
+      Text("End route", style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
   }
 }
