@@ -11,6 +11,7 @@ import {
   planDateSpan,
   requirePlanInput,
   stopOutlook,
+  warnedCount,
   type SiteHours,
 } from "./dive-plan";
 import { betterText } from "./plan-words";
@@ -187,6 +188,17 @@ describe("stopOutlook", () => {
     expect(betterText(noon, null)).toBe("No better daylight hour left today.");
     // The day before, the whole day is open.
     expect(at("2026-11-19T20:00")).toMatchObject({ ahead: "day", better: { from: "2026-11-20T06:00", to: "2026-11-20T09:00" } });
+  });
+
+  it("counts only dives still ahead as warned", () => {
+    const stop = (date: string, time: string) => ({
+      outlook: stopOutlook(channel(hours), date, { time, want: "incoming" }, "2026-11-20T12:30"),
+    });
+    // Very strong at 11:00, over by 12:30; running the wrong way at 15:00, still to come.
+    const [over, ahead, fine] = [stop("2026-11-20", "11:00"), stop("2026-11-20", "15:00"), stop("2026-11-21", "09:00")];
+    expect(over.outlook).toMatchObject({ status: "forecast", warnings: [{ kind: "very-strong" }] });
+    expect(warnedCount([over])).toBe(0);
+    expect(warnedCount([over, ahead, fine])).toBe(1);
   });
 
   it("offers nothing better once the dive has started, though later hours would be", () => {

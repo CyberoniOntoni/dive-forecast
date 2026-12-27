@@ -4,11 +4,11 @@ import os from "os";
 import path from "path";
 import { ATLAS_OVERLAYS, decodeRing } from "../lib/atlas-overlays";
 import {
+  arcTouches,
   isCountedMouth,
   OPENING_MAX_M,
   OPENING_MIN_M,
   openingsFromCrestArcs,
-  SHOULDER_MATCH_M,
 } from "../lib/openings";
 import { readCatalog } from "../lib/store";
 import type { SiteType } from "../lib/types";
@@ -222,8 +222,8 @@ function mouthBetween(
   endM: number,
   perimeterM: number,
 ): { widthM: number; lat: number; lon: number; leftShoulder: [number, number]; rightShoulder: [number, number] } | null {
-  const left = crests.filter((crest) => touches(crest, startM, perimeterM));
-  const right = crests.filter((crest) => touches(crest, endM, perimeterM));
+  const left = crests.filter((crest) => arcTouches(crest, startM, perimeterM));
+  const right = crests.filter((crest) => arcTouches(crest, endM, perimeterM));
   let best = Number.POSITIVE_INFINITY;
   let lat = 0;
   let lon = 0;
@@ -247,12 +247,6 @@ function mouthBetween(
   }
   if (!Number.isFinite(best)) return null;
   return { widthM: best, lat, lon, leftShoulder, rightShoulder };
-}
-
-function touches(crest: Crest, atM: number, perimeterM: number): boolean {
-  const start = crest.endM < crest.startM ? crest.startM - perimeterM : crest.startM;
-  const end = crest.endM < crest.startM ? crest.endM : crest.endM;
-  return Math.min(Math.abs(end - atM), Math.abs(start - atM), Math.abs(end - perimeterM - atM)) < SHOULDER_MATCH_M;
 }
 
 function km(lat1: number, lon1: number, lat2: number, lon2: number): number {
