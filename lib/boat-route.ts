@@ -1,5 +1,5 @@
 import { distanceKm, polylineKm, type LatLon } from "./geometry";
-import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
+import { boxesOverlap, KM_PER_DEG_LAT, KM_PER_DEG_LON, padBox, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
 
 /**
  * Plans a boat route that keeps off the shapes it is given (lib/boat-route-data.ts loads them from data/): islands and
@@ -88,6 +88,8 @@ const ASHORE_SLACK_M = 50;
 const OFF_SHORE_M = 3;
 /** Step at which land under the line is checked against the traced cuts, metres. */
 const LINE_STEP_M = 5;
+/** Islands drawn this near each other leave a boat no way between them, metres. */
+const JOINED_M = 5;
 /** A point farther than this from a cut's first point is not in it, degrees (about 5 km; the traced cuts are under 2 km). */
 const CUT_NEAR_DEG = 0.05;
 /** A cell with more reef in it than this gets the margin of a shape, so a reef narrower than a cell keeps one too. */
@@ -331,12 +333,31 @@ function nearestShore(ring: RimRing, at: [number, number]): { point: [number, nu
   return nearest;
 }
 
+/** True where the shore of one island lies against another: no boat passes between them. */
+function besideLand(at: [number, number], others: readonly RimRing[]): boolean {
+  return others.some((ring) => pointInRing(at[0], at[1], ring) || nearestShore(ring, at).metres <= JOINED_M);
+}
+
+/** The shore's way from `from` to `to`, metres along it with its corners growing, in steps no longer than LINE_STEP_M. */
+function shoreWay(ring: RimRing, lengths: readonly number[], from: number, to: number): [number, number][] {
+  const whole = lengths.at(-1)!;
+  const way = (to - from + whole) % whole;
+  const steps = Math.ceil(way / LINE_STEP_M);
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const along = (from + (steps === 0 ? 0 : (step / steps) * way)) % whole;
+    const index = Math.min(ring.length - 2, Math.max(0, lengths.findLastIndex((length) => length <= along)));
+    const length = lengths[index + 1] - lengths[index];
+    const share = length === 0 ? 0 : (along - lengths[index]) / length;
+    return [ring[index][0] + (ring[index + 1][0] - ring[index][0]) * share, ring[index][1] + (ring[index + 1][1] - ring[index][1]) * share];
+  });
+}
+
 /** Where the route's line meets a ring's shore: metres along the line and along the shore, and the place. */
 type ShoreMeet = { line: number; shore: number; at: [number, number] };
 
 /**
  * True when a route's line crosses land, each stretch on its own: 25 m of it, or less that has no short way round by the
- * shore. Not land drawn over a traced cut, which imagery shows clear, nor the walk of an end ashore to the water on its own
+ * shore, other islands that touch it closing that way. Not land drawn over a traced cut, which imagery shows clear, nor the walk of an end ashore to the water on its own
  * side (a quay, or a GPS fix a little ashore).
  */
 function crossesLand(points: readonly [number, number][], shapes: RouteShapes): boolean {
@@ -383,8 +404,16 @@ function crossesLand(points: readonly [number, number][], shapes: RouteShapes): 
     }
     meets.sort((a, b) => a.line - b.line);
     const shoreRound = (a: number, b: number) => Math.min(Math.abs(a - b), lengths.at(-1)! - Math.abs(a - b));
-    const farRound = (a: Pick<ShoreMeet, "shore" | "at">, b: Pick<ShoreMeet, "shore" | "at">) =>
-      shoreRound(a.shore, b.shore) - distanceKm(atLatLon(a.at), atLatLon(b.at)) * 1000 >= SHORE_ROUND_M;
+    const farRound = (a: Pick<ShoreMeet, "shore" | "at">, b: Pick<ShoreMeet, "shore" | "at">) => {
+      const line = distanceKm(atLatLon(a.at), atLatLon(b.at)) * 1000;
+      if (shoreRound(a.shore, b.shore) - line >= SHORE_ROUND_M) return true;
+      const others = shapes.islands!.filter((other) => other !== ring && boxesOverlap(boxOf(ring), padBox(boxOf(other), (2 * JOINED_M) / 1000 / KM_PER_DEG_LAT)));
+      if (others.length === 0) return false;
+      return [[a, b], [b, a]].every(([from, to]) => {
+        const way = (to.shore - from.shore + lengths.at(-1)!) % lengths.at(-1)!;
+        return way - line >= SHORE_ROUND_M || shoreWay(ring, lengths, from.shore, to.shore).some((at) => besideLand(at, others));
+      });
+    };
     return [null, ...meets].some((enter, index) => {
       const leave = meets[index] ?? null;
       const from = enter?.line ?? 0;

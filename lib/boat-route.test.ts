@@ -186,6 +186,18 @@ describe("planRoute", () => {
     expect(crosses(route.points.slice(1), island)).toBe(false);
   });
 
+  it("warns over a small island that closes a harbour mouth between its walls, not over one with open water beside it", () => {
+    // Two walls 60 m apart shut in by land to the west; a strip 20 m thick, its own outline, fills the mouth or only part of it.
+    const walls = [box(4.0, 73.4, 4.005, 73.407), box(4.00554, 73.4, 4.01, 73.407), box(4.0, 73.4, 4.01, 73.4055)];
+    const boat = { lat: 4.00527, lon: 73.4062 };
+    const site = { lat: 4.00527, lon: 73.43 };
+    const strip = (south: number, north: number) => [...walls, box(south, 73.4068, north, 73.40698)];
+    for (const islands of [strip(4.005, 4.00554), strip(4.00503, 4.00551), strip(4.0049, 4.0056)]) {
+      expect(planRoute(boat, site, { ...NONE, islands })).toMatchObject({ routed: true, crossesLand: true });
+    }
+    expect(planRoute(boat, site, { ...NONE, islands: strip(4.00515, 4.00535) })).toMatchObject({ routed: true, crossesLand: false });
+  });
+
   it("leaves a long harbour by its mouth when the mouth is narrower than the grid and far from the boat", () => {
     // Land on every side of water 3 km by 330 m, but for a 40 m mouth in the north side, 2.2 km from the boat.
     const mouth = 73.427;
