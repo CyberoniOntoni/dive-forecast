@@ -169,6 +169,15 @@ export function listedSites(viewerId: string | null): Site[] {
   return reviewers.size === 0 ? sites : sites.filter((site) => !hiddenReviewerContent(site.addedBy, reviewers, viewerId));
 }
 
+/** The sites a diver can plan a dive at: the ones they see listed and, on a plan they already have, any it holds that still exist. */
+export function plannableSites(viewerId: string, plan: DivePlan | null): Site[] {
+  const listed = listedSites(viewerId);
+  if (!plan) return listed;
+  const has = new Set(listed.map((site) => site.id));
+  const planned = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.siteId)));
+  return [...listed, ...listMergedSites().filter((site) => planned.has(site.id) && !has.has(site.id))];
+}
+
 /** Whether any of these sites was added by the store-review account: a list holding one is that account's own, not to be cached. */
 export function holdsReviewerSites(sites: readonly Pick<Site, "addedBy">[]): boolean {
   const reviewers = storeReviewIds(readStore().users);

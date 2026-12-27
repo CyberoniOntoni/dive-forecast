@@ -109,8 +109,10 @@ class PlanEditViewModel(
     val state = _state.value
     val draft = state.draft ?: return
     if (state.saving) return
-    val known = state.sites.associateBy { it.id }
-    draft.problem(state.limits) { it in known }?.let { problem ->
+    // A site the plan already held can be off this diver's list and still be planned; the server knows.
+    val known = state.sites.mapTo(mutableSetOf()) { it.id }
+    state.original?.days?.forEach { day -> day.stops.mapTo(known) { it.siteId } }
+    draft.problem(state.limits) { it.isNotBlank() && it in known }?.let { problem ->
       _state.update { it.copy(error = problem) }
       return
     }

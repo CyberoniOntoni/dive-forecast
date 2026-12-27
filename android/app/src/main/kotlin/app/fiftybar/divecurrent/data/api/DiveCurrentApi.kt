@@ -48,7 +48,7 @@ val ApiJson = Json {
   coerceInputValues = true
 }
 
-/** A list of sites as asked for by one diver. [shared] is false when the server says to keep no copy: it holds pins only that diver sees. */
+/** A list of sites as asked for by one diver. [shared] is false when the server marks it private: it holds pins only that diver sees. */
 class SiteListAnswer<T>(val value: T, val text: String, val shared: Boolean)
 
 /**

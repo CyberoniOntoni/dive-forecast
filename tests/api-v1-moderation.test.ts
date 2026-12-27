@@ -11,6 +11,7 @@ import { GET as getDiver } from "@/app/api/v1/divers/[nickname]/route";
 import { POST as flag } from "@/app/api/v1/flags/route";
 import { GET as planSites } from "@/app/api/v1/plan-sites/route";
 import { POST as createPlan } from "@/app/api/v1/plans/route";
+import { PUT as updatePlan } from "@/app/api/v1/plans/[id]/route";
 import { GET as listSitesRoute, POST as addSite } from "@/app/api/v1/sites/route";
 import { GET as getSite } from "@/app/api/v1/sites/[id]/route";
 import { GET as getMe } from "@/app/api/v1/me/route";
@@ -330,5 +331,11 @@ describe("API v1 reports, blocks and moderation", () => {
     const plan = { title: "Trip", boatSpeedKn: 8, days: [{ date: "2026-09-29", stops: [{ siteId: id, time: "09:00" }] }] };
     expect((await createPlan(call("/api/v1/plans", { body: plan, token: ann }))).status).toBe(400);
     expect((await createPlan(call("/api/v1/plans", { body: plan, token: reviewer }))).status).toBe(201);
+    // But a plan that already holds it can still be changed.
+    const mine = { ...plan, days: [{ date: "2026-09-29", stops: [{ siteId: "banana-reef", time: "09:00" }] }] };
+    const planId = (await (await createPlan(call("/api/v1/plans", { body: mine, token: ann }))).json()).id as string;
+    await mutateStore((store) => void (store.plans.find((item) => item.id === planId)!.days[0].stops[0].siteId = id));
+    const again = await updatePlan(call(`/api/v1/plans/${planId}`, { method: "PUT", body: { ...plan, title: "New title" }, token: ann }), site(planId));
+    expect(again.status).toBe(200);
   });
 });

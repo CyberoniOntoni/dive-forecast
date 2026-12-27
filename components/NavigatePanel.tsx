@@ -7,6 +7,7 @@ import { DOCKED_PANEL_CLASS, GRAB_HANDLE_CLASS } from "@/components/map-panel";
 import { SEARCH_FIELD_CLASS, SiteName } from "@/components/site-ui";
 import { formatNm } from "@/lib/boat-nav";
 import { pointDestinationName, readPointDestination } from "@/lib/point-destination";
+import { getSite } from "@/lib/actions";
 import type { LatLon } from "@/lib/geometry";
 import { destinationList, navigateHref, readNavigate, saveNavSite, showOnMapPage } from "@/lib/navigate-tab";
 import type { Site } from "@/lib/types";
@@ -30,24 +31,42 @@ export function useNavigateTab(sites: readonly Site[]): {
 } {
   const params = useSearchParams();
   const { navigating, siteId } = readNavigate(params);
+  /** A site opened by its link that is not on this diver's map, and what asking for it by its id gave. */
+  const [unlisted, setUnlisted] = useState<NavSite | null>(null);
   const site = useMemo<NavSite | null>(() => {
     if (!navigating) return null;
+    if (unlisted && unlisted.id === siteId) return unlisted;
     const found = sites.find((item) => item.id === siteId);
     if (found) return { id: found.id, name: found.name, lat: found.lat, lon: found.lon };
     const point = siteId ? readPointDestination(siteId) : null;
     return point && siteId ? { id: siteId, name: pointDestinationName(point), ...point } : null;
-  }, [sites, navigating, siteId]);
+  }, [sites, navigating, siteId, unlisted]);
 
   const [trip, setTrip] = useState<NavSite | null>(null);
   if (navigating && site?.id !== trip?.id) setTrip(site);
 
   // A destination that is gone (a removed site, an old link) is forgotten, so the Navigate tab stops coming back to it.
   useEffect(() => {
-    if (site) saveNavSite(site.id);
-    else if (siteId) {
-      saveNavSite(null);
-      showOnMapPage(navigateHref(null), true);
+    if (site) {
+      saveNavSite(site.id);
+      return;
     }
+    if (!siteId) return;
+    let left = false;
+    void getSite(siteId)
+      .catch(() => null)
+      .then((found) => {
+        if (left) return;
+        if (found) {
+          setUnlisted({ id: found.id, name: found.name, lat: found.lat, lon: found.lon });
+          return;
+        }
+        saveNavSite(null);
+        showOnMapPage(navigateHref(null), true);
+      });
+    return () => {
+      left = true;
+    };
   }, [site, siteId]);
 
   return {

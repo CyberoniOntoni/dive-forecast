@@ -77,6 +77,11 @@ const SAND_SHARE = 1 / 2;
 const REEF_CROSSED_M = 25;
 /** This much land under a route's line counts as crossing it; less is a shore corner clipped, within the map's own error. */
 const LAND_CROSSED_M = 10;
+/**
+ * An end ashore may go this much farther over land than straight to its nearest shore, metres (about a grid cell). More is
+ * land the line crosses: a fix a few metres ashore must not hide a wide strip behind it.
+ */
+const ASHORE_SLACK_M = 60;
 /** Step at which the line drawn is checked for land, metres. */
 const LINE_STEP_M = 5;
 /** A point farther than this from a cut's first point is not in it, degrees (about 5 km; the traced cuts are under 2 km). */
@@ -270,7 +275,7 @@ function reefBeside(width: number, reef: Float32Array, from: number, to: number)
 }
 
 /**
- * Metres of land under a route's line. Not the land an end stands on, up to its first water (a quay, or a GPS fix a little
+ * Metres of land under a route's line. Not the way an end ashore has to its nearest shore (a quay, or a GPS fix a little
  * ashore), nor land drawn over a traced cut, which imagery shows clear.
  */
 function landCrossedM(points: readonly [number, number][], shapes: RouteShapes): number {
@@ -296,7 +301,16 @@ function landCrossedM(points: readonly [number, number][], shapes: RouteShapes):
       else runs.push({ onLand, metres: metres / steps });
     }
   });
-  return runs.slice(1, -1).reduce((total, run) => total + (run.onLand ? run.metres : 0), 0);
+  const shoreM = ([lat, lon]: readonly [number, number]) =>
+    Math.max(0, ...(shapes.islands ?? []).filter((ring) => pointInRing(lat, lon, ring)).map((ring) => rimEdgeKm({ lat, lon }, ring) * 1000));
+  return runs.reduce((total, { onLand, metres }, index) => {
+    if (!onLand) return total;
+    const first = index === 0;
+    const last = index === runs.length - 1;
+    if (!first && !last) return total + metres;
+    const over = metres - (first ? shoreM(points[0]) : 0) - (last ? shoreM(points.at(-1)!) : 0);
+    return over > ASHORE_SLACK_M ? total + over : total;
+  }, 0);
 }
 
 /** Each ring's box, worked out once per ring. */

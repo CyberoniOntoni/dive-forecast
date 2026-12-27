@@ -377,24 +377,26 @@ function RouteNote({
     gaps > 0 ? (gaps === 1 ? "1 reef gap" : `${gaps} reef gaps`) : null,
     `GPS ±${Math.round(accuracyM)} m`,
   ].filter((part): part is string => part != null);
+  const updateFailed = routeError && route != null;
   const trouble =
-    routeError && route
-      ? "Could not update the route; showing the last one."
-      : routeError
+    !route
+      ? routeError
         ? "No route yet; the line is straight to the site. Trying again shortly."
-        : route && !route.routed
-          ? "No way round the mapped reef found; the line is straight to the site."
-          : route?.crossesLand
-            ? "The map shows no way out by water here, so the route crosses land. Do not follow the line there: leave by the harbour mouth or marked channel."
-            : route?.crossesReef
-              ? "The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel."
-              : null;
+        : null
+      : !route.routed
+        ? "No way round the mapped reef found; the line is straight to the site."
+        : route.crossesLand
+          ? "The map shows no way out by water here, so the route crosses land. Do not follow the line there: leave by the harbour mouth or marked channel."
+          : route.crossesReef
+            ? "The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel."
+            : null;
   return (
     <>
       <p className="mt-1.5 text-xs leading-4 text-foam/65">
         {!route && !routeError ? "Planning the route… · " : null}
         {parts.join(" · ")}
       </p>
+      {updateFailed ? <p className="mt-1 text-xs text-outgoing">Could not update the route; showing the last one.</p> : null}
       {trouble ? <p className="mt-1 text-xs text-outgoing">{trouble}</p> : null}
       {currentBeatsBoat ? (
         <p className="mt-1 text-xs text-outgoing">At this speed the current ahead is stronger than the boat makes through the water.</p>

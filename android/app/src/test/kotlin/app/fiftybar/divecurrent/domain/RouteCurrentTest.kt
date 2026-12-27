@@ -148,6 +148,8 @@ class RouteCurrentTest {
     // The server sets both over land, for older apps.
     val overLand = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true, crossesLand = true), routeFailed = false, nowMs = t0)!!
     assertTrue(overLand.trouble!!.contains("the route crosses land"))
+    val overLandOffline = NavReadouts.of(target, stopped, route(null).copy(crossesReef = true, crossesLand = true), routeFailed = true, nowMs = t0)!!
+    assertEquals("Could not update the route; showing the last one. ${overLand.trouble}", overLandOffline.trouble)
     assertNull(NavReadouts.of(target, emptyList(), null, routeFailed = false, nowMs = t0))
   }
 

@@ -58,7 +58,7 @@ class DiveCurrentApp : Application() {
     // Signed out, signed out everywhere, or the account deleted: the phone's plan copies were that diver's.
     appScope.launch { account.signedOutByDiver.collect { repository.dropPlanCopies() } }
     // Another diver, or none: the map reads the sites again, as that one sees them.
-    appScope.launch { sessions.session.map { it?.token }.distinctUntilChanged().drop(1).collect { repository.markSitesChanged() } }
+    appScope.launch { sessions.session.map { it?.token }.distinctUntilChanged().drop(1).collect { repository.dropOwnLists(); repository.markSitesChanged() } }
   }
 
   /** The server's time as [AppClock] learned it, for the next start in the same boot of the phone. */

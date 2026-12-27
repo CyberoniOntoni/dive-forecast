@@ -65,7 +65,7 @@ class DataRepositoryTest {
   }
 
   @Test
-  fun `keeps no list the server marks private, and asks again when the diver changed meanwhile`() = runTest {
+  fun `keeps a private list for its diver alone, and asks again when the diver changed meanwhile`() = runTest {
     var token: String? = "t.sig"
     val signedIn = DataRepository(DiveCurrentApi(server.url("/").toString()), dao, token = { token })
     server.enqueue(reply(200, NOWCAST))
@@ -77,6 +77,14 @@ class DataRepositoryTest {
     assertEquals("own-reef", seen.value.nowcasts.single().siteId)
     assertTrue(seen.kept)
     assertEquals(shared, dao.rows.getValue("nowcast").json)
+    suspend fun offline() = signedIn.cachedNowcast()?.value?.nowcasts?.single()?.siteId
+    assertEquals("own-reef", offline())
+    token = "other.sig"
+    assertEquals("banana-reef", offline())
+    token = "t.sig"
+    signedIn.dropOwnLists()
+    assertEquals("banana-reef", offline())
+    assertTrue(dao.rows.keys.none { "t.sig" in it })
     repeat(2) { server.takeRequest() }
 
     // Signed out while the answer was on its way.

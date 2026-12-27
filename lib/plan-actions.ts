@@ -22,7 +22,7 @@ import {
 import { legMinutes } from "./plan-legs";
 import { ready, readyWith } from "./ready";
 import { requireTermsAccepted } from "./moderation";
-import { addPlanRecord, deletePlanRecord, findPlan, listedSites, listMergedSites, plansForOwner, readStore, updatePlanRecord } from "./store";
+import { addPlanRecord, deletePlanRecord, findPlan, listMergedSites, plannableSites, plansForOwner, readStore, updatePlanRecord } from "./store";
 import type { DivePlan } from "./types";
 import { underLimit } from "./visitor-limit";
 
@@ -83,7 +83,8 @@ export async function savePlan(id: string | null, input: unknown, sentKey?: unkn
     // A plan's title and notes are shown to anyone with its link: posting them falls under the content rules.
     requireTermsAccepted(readStore(), session.userId);
     if (id !== null && !isPlanId(id)) return { ok: false, error: PLAN_UNKNOWN };
-    const known = new Set(listedSites(session.userId).map((site) => site.id));
+    const stored = id === null ? undefined : findPlan(id);
+    const known = new Set(plannableSites(session.userId, stored?.ownerId === session.userId ? stored : null).map((site) => site.id));
     const body = requirePlanInput(input, (siteId) => known.has(siteId));
     const now = new Date().toISOString();
     if (id === null) {
