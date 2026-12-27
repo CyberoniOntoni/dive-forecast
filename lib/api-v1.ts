@@ -701,7 +701,7 @@ export type ApiPlanDay = {
   label: string;
   today: boolean;
   past: boolean;
-  /** Dives with a warning. */
+  /** Dives still ahead with a warning. */
   toCheck: number;
   stops: ApiPlanStop[];
 };

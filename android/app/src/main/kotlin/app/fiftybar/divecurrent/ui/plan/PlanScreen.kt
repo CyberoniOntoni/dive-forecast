@@ -231,7 +231,8 @@ private fun DayCard(
         // By the phone's own date: the plan may be a copy from an earlier day.
         if (day.date == today) Badge("Today", colors.incoming)
         else if (day.date < today) Badge("Done", colors.foam.copy(alpha = 0.7f))
-        if (day.toCheck > 0) Badge(if (day.toCheck == 1) "1 dive to check" else "${day.toCheck} dives to check", colors.stop)
+        // Nothing is left to check on a day that is over, whatever a saved copy counted then.
+        if (day.toCheck > 0 && day.date >= today) Badge(if (day.toCheck == 1) "1 dive to check" else "${day.toCheck} dives to check", colors.stop)
       }
       // The web day's line under the heading: how many dives, and the boat between them.
       if (day.stops.isNotEmpty()) {

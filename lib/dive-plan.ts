@@ -376,9 +376,9 @@ export function stopOutlook(
   return { status: "forecast", hour, sea, warnings, better, ahead };
 }
 
-/** How many of these dives have a forecast warning. */
+/** How many of these dives still ahead have a forecast warning: one that has started has nothing left to check. */
 export function warnedCount(stops: readonly { outlook: StopOutlook }[]): number {
-  return stops.filter((stop) => stop.outlook.status === "forecast" && stop.outlook.warnings.length > 0).length;
+  return stops.filter(({ outlook }) => outlook.status === "forecast" && outlook.ahead !== "none" && outlook.warnings.length > 0).length;
 }
 
 /** Days a dive can still be reported after it (lib/actions.ts REPORT_MAX_AGE_DAYS). */

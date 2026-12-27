@@ -43,15 +43,15 @@ export function openingsFromCrestArcs(arcs: readonly CrestArc[], perimeterM: num
   for (let index = 0; index < walls.length; index += 1) {
     const wall = walls[index];
     const next = walls[(index + 1) % walls.length];
-    const wrapped = next.start < wall.end;
-    const alongM = wrapped ? next.start + perimeterM - wall.end : next.start - wall.end;
+    // The last wall meets the first one a lap on, and may itself run past the start of the walk.
+    const alongM = next.start + (index === walls.length - 1 ? perimeterM : 0) - wall.end;
     if (alongM < OPENING_MIN_M) continue;
     gaps.push({
       kind: alongM > OPENING_MAX_M ? "open-coast" : "opening",
-      startM: wall.end,
+      startM: normalize(wall.end, perimeterM),
       endM: next.start,
       alongM,
-      wrapped,
+      wrapped: normalize(wall.end, perimeterM) > next.start,
     });
   }
   return gaps;
@@ -84,12 +84,20 @@ function mergeWalls(arcs: readonly CrestArc[], perimeterM: number): Interval[] {
     const first = merged[0];
     const last = merged[merged.length - 1];
     if (first.start + perimeterM - last.end < SHOULDER_MIN_M) {
-      first.start = 0;
-      first.end = Math.max(first.end, last.end - perimeterM);
-      merged.pop();
+      // One wall over the start of the walk: it begins where the last piece does and ends past the full lap.
+      last.end = perimeterM + first.end;
+      merged.shift();
     }
   }
   return merged;
+}
+
+/** Whether an arc starts or ends within SHOULDER_MATCH_M of `atM`, measured round the rim, so over its start too. */
+export function arcTouches(arc: CrestArc, atM: number, perimeterM: number): boolean {
+  return [arc.startM, arc.endM].some((edge) => {
+    const apart = normalize(edge - atM, perimeterM);
+    return Math.min(apart, perimeterM - apart) < SHOULDER_MATCH_M;
+  });
 }
 
 /** True when the straight width is inside the planform window. */
