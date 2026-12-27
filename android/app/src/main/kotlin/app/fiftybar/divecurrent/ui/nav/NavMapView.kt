@@ -158,7 +158,8 @@ fun NavMapView(
     val points = listOfNotNull(currentBoat?.point, target) + currentRoute?.let(NavReadouts::points).orEmpty()
     val lats = points.map { it.lat }
     val lons = points.map { it.lon }
-    val pad = (64 * context.resources.displayMetrics.density).toInt()
+    // Less on a small map: held sideways it is lower than twice 64 dp, and bounds that cannot fit zoom out to the ocean.
+    val pad = (64 * context.resources.displayMetrics.density).toInt().coerceAtMost(minOf(mapView.width, mapView.height) / 4)
     if (lats.max() - lats.min() < 1e-4 && lons.max() - lons.min() < 1e-4) {
       m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(target.lat, target.lon), 14.0))
     } else {
