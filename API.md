@@ -452,7 +452,8 @@ from `getBoatRoute` (`lib/boat-route.ts`, `lib/route-current-data.ts`). Satellit
   reef-flat sill (check the depth). `crossesReef` is true when the map shows no clear way, so the route crosses lagoon
   reef or shallows where there is least of them: show a warning. `crossesLand` is true when the line crosses land
   between its ends (a harbour or lagoon whose mouth the map does not show): warn not to follow it there. `crossesReef`
-  is then true as well, for apps from before that field.
+  is then true as well, for apps from before that field; `crossesMappedReef` is true only for reef or shallows, so an app
+  can warn of both.
 - `current` is null when it could not be read; the route still stands. `samples` has one entry every `stepKm` along
   the route from its start: an index into `sources`, or `-1` where no forecast covers it (inside a lagoon away from
   sites). A source is a site's forecast near the route (`siteId` set; its arrow heading at a typical speed for its band,

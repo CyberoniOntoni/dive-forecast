@@ -515,6 +515,8 @@ data class ApiBoatRoute(
   val crossesReef: Boolean = false,
   /** The line crosses land: a harbour or lagoon whose mouth the map does not show. False from an older server. */
   val crossesLand: Boolean = false,
+  /** Mapped reef or shallows on the way, said beside [crossesLand]. False from an older server. */
+  val crossesMappedReef: Boolean = false,
   val gaps: List<ApiRouteGap> = emptyList(),
   val current: ApiRouteCurrent? = null,
 )

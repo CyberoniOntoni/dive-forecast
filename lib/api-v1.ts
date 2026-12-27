@@ -1004,6 +1004,8 @@ export type ApiBoatRoute = {
   /** The map shows no clear way: over reef or shallows, or over land, which apps that do not know `crossesLand` warn of by this. */
   crossesReef: boolean;
   crossesLand: boolean;
+  /** Mapped reef or shallows on the way, whether or not the line crosses land too. */
+  crossesMappedReef: boolean;
   gaps: { lat: number; lon: number; widthM: number; shallow: boolean }[];
   current: {
     stepKm: number;
@@ -1026,6 +1028,7 @@ export function apiBoatRoute(trip: BoatTrip): ApiBoatRoute {
     routed: trip.routed,
     crossesReef: trip.crossesReef || trip.crossesLand,
     crossesLand: trip.crossesLand,
+    crossesMappedReef: trip.crossesReef,
     gaps: trip.gaps.map((gap) => ({
       lat: roundCoord(gap.lat),
       lon: roundCoord(gap.lon),

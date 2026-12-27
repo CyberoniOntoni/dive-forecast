@@ -386,7 +386,7 @@ function RouteNote({
       : !route.routed
         ? "No way round the mapped reef found; the line is straight to the site."
         : route.crossesLand
-          ? "The map shows no way out by water here, so the route crosses land. Do not follow the line there: leave by the harbour mouth or marked channel."
+          ? `The map shows no way out by water here, so the route crosses land. Do not follow the line there: leave by the harbour mouth or marked channel.${route.crossesReef ? " It also crosses mapped reef or shallows." : ""}`
           : route.crossesReef
             ? "The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel."
             : null;

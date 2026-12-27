@@ -78,10 +78,12 @@ const REEF_CROSSED_M = 25;
 /** This much land under a route's line counts as crossing it; less is a shore corner clipped, within the map's own error. */
 const LAND_CROSSED_M = 10;
 /**
- * An end ashore may go this much farther over land than straight to its nearest shore, metres (about a grid cell). More is
- * land the line crosses: a fix a few metres ashore must not hide a wide strip behind it.
+ * An end ashore may go this many times its distance to the nearest shore over land, and this many metres more: the line
+ * leaves at a slant, and a fix is a few metres out. More is land the line crosses: a fix just ashore must not hide the wall
+ * or strip behind it.
  */
-const ASHORE_SLACK_M = 60;
+const ASHORE_SLANT = 2;
+const ASHORE_SLACK_M = 10;
 /** Step at which the line drawn is checked for land, metres. */
 const LINE_STEP_M = 5;
 /** A point farther than this from a cut's first point is not in it, degrees (about 5 km; the traced cuts are under 2 km). */
@@ -304,7 +306,7 @@ function landCrossedM(points: readonly [number, number][], shapes: RouteShapes):
   /** What an end may go over land: nothing from one afloat, however close to the wall it lies. */
   const letOffM = ([lat, lon]: readonly [number, number]) => {
     const under = (shapes.islands ?? []).filter((ring) => pointInRing(lat, lon, ring));
-    return under.length === 0 ? 0 : ASHORE_SLACK_M + Math.max(...under.map((ring) => rimEdgeKm({ lat, lon }, ring) * 1000));
+    return under.length === 0 ? 0 : ASHORE_SLACK_M + ASHORE_SLANT * Math.max(...under.map((ring) => rimEdgeKm({ lat, lon }, ring) * 1000));
   };
   return runs.reduce((total, { onLand, metres }, index) => {
     if (!onLand) return total;

@@ -979,5 +979,5 @@ export async function getBoatRoute(from: { lat: number; lon: number }, destinati
   const point = readPointDestination(destinationId);
   if (point && !inRouteBox(point)) throw new Error(ROUTE_BAD_DESTINATION);
   if (!(await underLimit(workerEnv()?.BOAT_ROUTES, await requestIpGroup()))) throw new Error(ROUTE_LIMITED);
-  return boatRoute({ lat, lon }, destinationId);
+  return boatRoute({ lat, lon }, destinationId, (await currentSession())?.userId ?? null);
 }

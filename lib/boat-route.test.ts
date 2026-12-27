@@ -162,6 +162,9 @@ describe("planRoute", () => {
     expect(quay).toMatchObject({ routed: true, crossesLand: false });
     // Afloat, a metre off the wall: the line's first step is already on it.
     expect(planRoute({ lat: 4.005, lon: 73.40699 }, site, { ...NONE, islands: [land] })).toMatchObject({ routed: true, crossesLand: true });
+    // The same berth with the fix 2 m onto a wall 55 m wide.
+    const wall = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.4075 : lon]);
+    expect(planRoute({ lat: 4.005, lon: 73.40702 }, site, { ...NONE, islands: [wall] })).toMatchObject({ routed: true, crossesLand: true });
     // A wall 333 m wide with the fix 3 m into it from the closed water: the line goes over the rest of it.
     const wide = land.map(([lat, lon]): [number, number] => [lat, lon === 73.4073 ? 73.41 : lon]);
     const ashore = { lat: 4.005, lon: 73.40703 };

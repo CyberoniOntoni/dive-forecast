@@ -67,6 +67,7 @@ describe("GET /api/v1/boat-route", () => {
       // An app from before crossesLand warns by crossesReef.
       crossesReef: true,
       crossesLand: true,
+      crossesMappedReef: false,
       gaps: [{ lat: 4.15, lon: 73.505, widthM: 212, shallow: false }],
       current: {
         stepKm: 0.25,

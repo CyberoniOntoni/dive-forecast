@@ -10,7 +10,7 @@ import type { RouteCurrent } from "./route-current";
 import { readPointDestination } from "./point-destination";
 import { readShoals } from "./shoals";
 import { followTarget } from "./site-type";
-import { listMergedSites } from "./store";
+import { listedSites, listMergedSites } from "./store";
 import type { Site } from "./types";
 
 /**
@@ -29,15 +29,15 @@ export type BoatTrip = BoatRoute & { current: RouteCurrent | null };
 
 /**
  * The route from the boat to a catalog site or a point picked on the map (a pointDestinationId), with the current
- * along it, or null for an unknown site.
+ * along it, or null for an unknown site. The current is named after sites on the way, so only ones `viewerId` sees listed.
  */
-export async function boatRoute(from: LatLon, destinationId: string): Promise<BoatTrip | null> {
-  const sites = await listMergedSites();
+export async function boatRoute(from: LatLon, destinationId: string, viewerId: string | null): Promise<BoatTrip | null> {
+  const sites = listMergedSites();
   const target = sites.find((item) => item.id === destinationId) ?? readPointDestination(destinationId);
   if (!target) return null;
   const route = planRoute(from, target, routeShapes(sites));
   // The current only adjusts the steer and ETA, so a failure reading it still returns the route.
-  const current = await routeCurrent(route.points, sites).catch((error: unknown) => {
+  const current = await routeCurrent(route.points, listedSites(viewerId)).catch((error: unknown) => {
     console.error("Route current failed", error);
     return null;
   });
