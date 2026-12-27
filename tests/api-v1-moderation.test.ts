@@ -9,6 +9,10 @@ import { GET as getReviews } from "@/app/api/v1/sites/[id]/reviews/route";
 import { DELETE as unblock, POST as block } from "@/app/api/v1/divers/[nickname]/block/route";
 import { GET as getDiver } from "@/app/api/v1/divers/[nickname]/route";
 import { POST as flag } from "@/app/api/v1/flags/route";
+import { GET as planSites } from "@/app/api/v1/plan-sites/route";
+import { POST as createPlan } from "@/app/api/v1/plans/route";
+import { GET as listSitesRoute, POST as addSite } from "@/app/api/v1/sites/route";
+import { GET as getSite } from "@/app/api/v1/sites/[id]/route";
 import { GET as getMe } from "@/app/api/v1/me/route";
 import { POST as agree } from "@/app/api/v1/me/terms/route";
 import { listOpenFlags, listRecentActivity, moderateContent, moderateFlag, moderateReports } from "@/lib/moderation-actions";
@@ -239,5 +243,92 @@ describe("API v1 reports, blocks and moderation", () => {
     expect(await moderateReports("deleted-nobody", "hide-all")).toMatchObject({ ok: false, error: "No such report." });
     expect(await moderateReports("nope", "hide")).toMatchObject({ ok: false, error: "No such report." });
     expect(await moderateReports("t1", "delete")).toMatchObject({ ok: false, error: "Unknown action." });
+  });
+
+  it("reports a dive plan by its id, and a moderator deletes that plan alone, from the report or the feed", async () => {
+    vi.stubEnv("MODERATOR_EMAILS", "mod@example.com");
+    const rude = await signInApp("rude@example.com", "Rude");
+    const plan = (title: string) => ({ title, notes: "Rude notes", boatSpeedKn: 8, days: [{ date: "2026-09-29", stops: [{ siteId: "banana-reef", time: "09:00", note: "Rude stop" }] }] });
+    const ids: string[] = [];
+    for (const title of ["One", "Two", "Three"]) ids.push((await (await createPlan(call("/api/v1/plans", { body: plan(title), token: rude }))).json()).id);
+    const ann = await signInApp("ann@example.com", "Ann");
+
+    for (const planId of [ids[0], ids[0], ids[1]]) {
+      expect((await flag(call("/api/v1/flags", { body: { kind: "plan", planId, reason: "hate" }, token: ann }))).status).toBe(201);
+    }
+    // One report a plan, though both plans are one diver's.
+    expect(readStore().flags.map((item) => item.planId)).toEqual([ids[0], ids[1]]);
+    for (const body of [{ kind: "plan", reason: "hate" }, { kind: "plan", planId: "nope", reason: "hate" }]) {
+      expect((await flag(call("/api/v1/flags", { body, token: ann }))).status).toBe(400);
+    }
+    expect((await flag(call("/api/v1/flags", { body: { kind: "plan", planId: ids[2], reason: "hate" }, token: rude }))).status).toBe(400);
+
+    const mod = await signInApp("mod@example.com", "Mod");
+    call("/api/v1/me", { token: mod });
+    const open = (await listOpenFlags())!;
+    expect(open).toHaveLength(2);
+    expect(open[0]).toMatchObject({ kind: "plan", diver: { nickname: "Rude" }, site: null, alsoReported: 0, canBan: true });
+    expect(open[0].plan).toEqual({ id: ids[0], title: "One", notes: "Rude notes\n2026-09-29 09:00: Rude stop" });
+    expect(await moderateFlag(open[0].id, "remove")).toEqual({ ok: true, error: null });
+    expect(readStore().plans.map((item) => item.title)).toEqual(["Two", "Three"]);
+    expect((await listOpenFlags())!.map((item) => item.plan?.title)).toEqual(["Two"]);
+
+    const feed = (await listRecentActivity("plans"))!.items;
+    const two = feed.find((item) => item.key === `plan:${ids[1]}`)!;
+    expect(two.openFlags).toBe(1);
+    expect(feed.find((item) => item.key === `plan:${ids[2]}`)!.openFlags).toBe(0);
+    expect(await moderateContent({ kind: "plan", userId: two.diver!.userId }, "remove")).toMatchObject({ ok: false });
+    expect(await moderateContent(two.removable, "remove")).toEqual({ ok: true, error: null });
+    expect(readStore().plans.map((item) => item.title)).toEqual(["Three"]);
+    expect(await listOpenFlags()).toEqual([]);
+
+    // A plan its owner deleted meanwhile: the report still shows and closes.
+    call("/api/v1/me", { token: ann });
+    await flag(call("/api/v1/flags", { body: { kind: "plan", planId: ids[2], reason: "spam" }, token: ann }));
+    await mutateStore((store) => {
+      store.plans = [];
+    });
+    call("/api/v1/me", { token: mod });
+    const gone = (await listOpenFlags())!;
+    expect(gone).toMatchObject([{ kind: "plan", plan: null }]);
+    expect(await moderateFlag(gone[0].id, "remove")).toEqual({ ok: true, error: null });
+    expect(await listOpenFlags()).toEqual([]);
+  });
+
+  it("lists the store-review account's sites only to itself, and never caches such a list", async () => {
+    vi.stubEnv("REVIEW_EMAIL", "store-review@example.com");
+    vi.stubEnv("REVIEW_CODE", "424242");
+    await requestCode(call("/api/v1/sign-in/code", { body: { email: "store-review@example.com" } }));
+    const response = await getToken(call("/api/v1/sign-in/token", { body: { email: "store-review@example.com", code: "424242", nickname: "Reviewer", acceptTerms: true } }));
+    const reviewer = (await response.json()).token as string;
+    const added = await (await addSite(call("/api/v1/sites", { body: { name: "Test Reef", lat: 4.2, lon: 73.5 }, token: reviewer }))).json();
+    const ann = await signInApp("ann@example.com", "Ann");
+    const id = added.site.id as string;
+    await addSite(call("/api/v1/sites", { body: { name: "Ann's Reef", lat: 4.21, lon: 73.5 }, token: ann }));
+
+    for (const [url, list, cached] of [
+      ["/api/v1/sites", listSitesRoute, "public, max-age=300, stale-while-revalidate=86400"],
+      ["/api/v1/plan-sites", planSites, "public, max-age=300"],
+    ] as const) {
+      for (const token of [undefined, ann, "not-a-token"]) {
+        call(url, { token });
+        const seen = await list();
+        expect(seen.status).toBe(200);
+        expect(seen.headers.get("cache-control")).toBe(cached);
+        const text = await seen.text();
+        expect(text).not.toContain(id);
+        expect(text).toContain("Ann's Reef");
+      }
+      call(url, { token: reviewer });
+      const own = await list();
+      expect(own.headers.get("cache-control")).toBe("private, no-store");
+      expect(await own.text()).toContain(id);
+    }
+    // By its own id it opens for anyone: the app reads a site without saying who asks.
+    expect((await getSite(call(`/api/v1/sites/${id}`), site(id))).status).toBe(200);
+    // Nor can another diver plan a dive there.
+    const plan = { title: "Trip", boatSpeedKn: 8, days: [{ date: "2026-09-29", stops: [{ siteId: id, time: "09:00" }] }] };
+    expect((await createPlan(call("/api/v1/plans", { body: plan, token: ann }))).status).toBe(400);
+    expect((await createPlan(call("/api/v1/plans", { body: plan, token: reviewer }))).status).toBe(201);
   });
 });

@@ -63,8 +63,8 @@ export default function TermsPage() {
 
       <Section id="report" title="Reporting and blocking">
         <p>
-          Every review, site added by a diver and diver page has a <strong className="text-foam">Report</strong> button, on the website and in
-          the app. Reports go to our moderators, who look at them as soon as they can, usually within a day. You can also{" "}
+          Every review, site added by a diver, dive plan and diver page has a <strong className="text-foam">Report</strong> button, on the
+          website and in the app. Reports go to our moderators, who look at them as soon as they can, usually within a day. You can also{" "}
           <strong className="text-foam">Block</strong> a diver: you will no longer see their reviews and photos. Unblock them on your account
           page.
         </p>

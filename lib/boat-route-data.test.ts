@@ -74,6 +74,14 @@ describe("boat route on the real reefs", () => {
     expect(short.map(({ lat, lon }) => `${lat},${lon}`).sort()).toEqual(SHORT);
   });
 
+  it("says so when the only way out of a lagoon the islands close is over land", () => {
+    const sites = readCatalog().sites;
+    const site = sites.find((item) => item.id === "ramm-faru")!;
+    // The lagoon of the reclaimed island at 4.18, 73.46 has a mouth the land outlines do not show.
+    expect(planLeg({ lat: 4.18202, lon: 73.46097 }, site, sites)).toMatchObject({ routed: true, crossesLand: true });
+    expect(planLeg({ lat: 4.18202, lon: 73.44 }, site, sites)).toMatchObject({ routed: true, crossesLand: false });
+  });
+
   it("goes through every cut with a traced line, both ways", () => {
     const sites = readCatalog().sites;
     const cuts = readOpenings().filter((opening) => opening.line);
@@ -82,7 +90,7 @@ describe("boat route on the real reefs", () => {
       const [sea, lagoon] = [line![0], line!.at(-1)!].map(([endLat, endLon]) => ({ lat: endLat, lon: endLon }));
       for (const [from, to] of [[sea, lagoon], [lagoon, sea]]) {
         const route = planLeg(from, to, sites);
-        expect({ lat, lon, routed: route.routed, reef: route.crossesReef, points: route.points.length }).toMatchObject({ routed: true, reef: false });
+        expect({ lat, lon, routed: route.routed, reef: route.crossesReef, land: route.crossesLand, points: route.points.length }).toMatchObject({ routed: true, reef: false, land: false });
         expect(route.lengthKm).toBeLessThan(route.directKm * 1.4);
       }
     }

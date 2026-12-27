@@ -103,7 +103,7 @@ export default function PrivacyPage() {
             approves it, the pin moves for everyone and we keep the request as the record of why.
           </li>
           <li>
-            <strong className="text-foam">Reports of content and blocks</strong>: when you report a review, site or diver, we keep
+            <strong className="text-foam">Reports of content and blocks</strong>: when you report a review, site, dive plan or diver, we keep
             what you reported, the reason and your note for our moderators, who see your nickname. Divers you block are kept on your
             account. Neither is shown to anyone else.
           </li>
@@ -164,7 +164,7 @@ export default function PrivacyPage() {
 
       <Section id="moderation" title="Moderation">
         <p>
-          Reviews, photos, sites, site texts and profiles must follow our <Link href="/terms">content rules</Link>. Moderators read reported
+          Reviews, photos, sites, site texts, dive plans and profiles must follow our <Link href="/terms">content rules</Link>. Moderators read reported
           content and may remove it. If a diver is banned for breaking the rules, we keep their account&rsquo;s email and the
           reports about them, so they cannot sign up again. Their reviews, photos, sites and About me are removed, their dive plans are deleted, their site
           edits and pin requests waiting for review are rejected, their approved site text still showing is taken back, and their nickname is replaced; their dive reports stay.

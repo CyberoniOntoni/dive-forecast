@@ -1,4 +1,5 @@
 import { listSites } from "@/lib/actions";
+import { siteListCache } from "@/lib/api-v1";
 import { toMaldivesWall } from "@/lib/forecast";
 import { mapWeek } from "@/lib/nowcast-cache";
 import { readCatalog } from "@/lib/store";
@@ -10,5 +11,5 @@ import { readCatalog } from "@/lib/store";
 export async function GET() {
   const sites = await listSites();
   const week = await mapWeek(sites, readCatalog().atolls, toMaldivesWall(new Date().toISOString()));
-  return Response.json({ sites: week }, { headers: { "cache-control": "public, max-age=60" } });
+  return Response.json({ sites: week }, { headers: { "cache-control": siteListCache(sites, "public, max-age=60") } });
 }

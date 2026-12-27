@@ -177,6 +177,8 @@ object NavReadouts {
         routeFailed && route != null -> "Could not update the route; showing the last one."
         routeFailed -> "No route yet; the line is straight to the destination. Trying again shortly."
         route != null && !route.routed -> "No way round the mapped reef found; the line is straight to the destination."
+        route?.crossesLand == true ->
+          "The map shows no way out by water here, so the route crosses land. Do not follow the line there: leave by the harbour mouth or marked channel."
         route?.crossesReef == true -> "The map shows no clear way here, so the route crosses mapped reef or shallows. Look for the marked channel."
         else -> null
       }

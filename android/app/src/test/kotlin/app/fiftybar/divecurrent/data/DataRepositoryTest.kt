@@ -49,6 +49,22 @@ class DataRepositoryTest {
   }
 
   @Test
+  fun `asks for the site lists as the signed-in diver, and reads one site without saying who asks`() = runTest {
+    var token: String? = "t.sig"
+    val signedIn = DataRepository(DiveCurrentApi(server.url("/").toString()), dao, token = { token })
+    val lists = listOf<suspend () -> Any>(signedIn::sites, signedIn::nowcast, signedIn::nowcastWeek, signedIn::planSites)
+    suspend fun sent(call: suspend () -> Any): String? {
+      server.enqueue(reply(503, "down"))
+      runCatching { call() }
+      return server.takeRequest().getHeader("Authorization")
+    }
+    for (list in lists) assertEquals("Bearer t.sig", sent(list))
+    assertNull(sent { signedIn.site("a") })
+    token = null
+    for (list in lists) assertNull(sent(list))
+  }
+
+  @Test
   fun `keeps only the shared reports answer, never the signed-in one`() = runTest {
     val shared = """{"apiVersion":1,"siteId":"kuda","reports":[]}"""
     server.enqueue(reply(200, shared))

@@ -148,6 +148,21 @@ describe("planRoute", () => {
     expect(crosses(route.points, island)).toBe(false);
   });
 
+  it("says when its line crosses land, but not for the land an end stands on", () => {
+    // Water 440 m across, closed by a wall of land 33 m wide on its east side.
+    const land: RimRing = [
+      [4.0, 73.4], [4.01, 73.4], [4.01, 73.4073], [4.0, 73.4073], [4.0, 73.403], [4.003, 73.403], [4.003, 73.407], [4.007, 73.407],
+      [4.007, 73.403], [4.0, 73.403], [4.0, 73.4],
+    ];
+    const site = { lat: 4.005, lon: 73.43 };
+    const shut = planRoute({ lat: 4.005, lon: 73.405 }, site, { ...NONE, islands: [land] });
+    expect(shut).toMatchObject({ routed: true, crossesReef: false, crossesLand: true });
+    // On the wall itself: only the walk to the water beside it.
+    const quay = planRoute({ lat: 4.005, lon: 73.40715 }, site, { ...NONE, islands: [land] });
+    expect(quay).toMatchObject({ routed: true, crossesLand: false });
+    expect(planRoute({ lat: 4.005, lon: 73.409 }, site, { ...NONE, islands: [land] }).crossesLand).toBe(false);
+  });
+
   it("leaves a long harbour by its mouth when the mouth is narrower than the grid and far from the boat", () => {
     // Land on every side of water 3 km by 330 m, but for a 40 m mouth in the north side, 2.2 km from the boat.
     const mouth = 73.427;

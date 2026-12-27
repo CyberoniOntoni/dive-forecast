@@ -201,7 +201,7 @@ class AccountRepository(private val api: DiveCurrentApi, val sessions: SessionSt
     endSession()
   }
 
-  /** Reports content to the moderators (FlagBody: a review is its site and author, a site its id, a diver a nickname). */
+  /** Reports content to the moderators (FlagBody: a review is its site and author, a site or a plan its id, a diver a nickname). */
   suspend fun report(body: FlagBody) = signedIn { api.flag(it, body) }
 
   /** Blocks or unblocks a diver: their reviews and photos are no longer shown to this one. */

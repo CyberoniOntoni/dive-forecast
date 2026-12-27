@@ -66,21 +66,22 @@ class DiveCurrentApi(
   fun absolute(path: String): String =
     if (path.startsWith("http://") || path.startsWith("https://")) path else base.resolve(path)?.toString() ?: path
 
-  suspend fun sites(): Pair<ApiSites, String> = get(listOf("api", "v1", "sites"))
+  /** With a token the site lists also hold what only that diver sees (the store-review account's own pins). */
+  suspend fun sites(token: String? = null): Pair<ApiSites, String> = get(listOf("api", "v1", "sites"), token)
 
   suspend fun site(id: String): Pair<ApiSite, String> = get(listOf("api", "v1", "sites", id))
 
   suspend fun forecast(siteId: String): Pair<ApiForecast, String> =
     get(listOf("api", "v1", "sites", siteId, "forecast"))
 
-  suspend fun nowcast(): Pair<ApiNowcast, String> = get(listOf("api", "v1", "nowcast"))
+  suspend fun nowcast(token: String? = null): Pair<ApiNowcast, String> = get(listOf("api", "v1", "nowcast"), token)
 
   /**
    * Every site's hours for the map's time picker. A server just updated can have none yet: that is a failure to try
    * again, not an empty week to keep over the phone's copy.
    */
-  suspend fun nowcastWeek(): Pair<ApiNowcastWeek, String> =
-    get<ApiNowcastWeek>(listOf("api", "v1", "nowcast", "week")).also { (week) ->
+  suspend fun nowcastWeek(token: String? = null): Pair<ApiNowcastWeek, String> =
+    get<ApiNowcastWeek>(listOf("api", "v1", "nowcast", "week"), token).also { (week) ->
       if (week.sites.all { it.hours.isEmpty() }) throw ApiException.Server(503, "server_error", "The other hours are not ready yet.")
     }
 
@@ -97,7 +98,7 @@ class DiveCurrentApi(
   suspend fun myPlans(token: String): ApiPlanSummaries = get<ApiPlanSummaries>(listOf("api", "v1", "plans"), token).first
 
   /** Every site the plan editor can pick. */
-  suspend fun planSites(): Pair<ApiPlanSites, String> = get(listOf("api", "v1", "plan-sites"))
+  suspend fun planSites(token: String? = null): Pair<ApiPlanSites, String> = get(listOf("api", "v1", "plan-sites"), token)
 
   /** The diver's own plan for the editor. */
   suspend fun editablePlan(token: String, id: String): ApiEditablePlan =

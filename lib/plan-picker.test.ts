@@ -6,7 +6,7 @@ import { readCatalog } from "./store";
 describe("plan editor's site picker", () => {
   it("offers a wanted direction wherever the forecast reads across the rim, walls by a pass too", () => {
     const catalog = readCatalog();
-    const byId = new Map(pickerSites().map((site) => [site.id, site]));
+    const byId = new Map(pickerSites(catalog.sites).map((site) => [site.id, site]));
     for (const site of catalog.sites) {
       const atoll = catalog.atolls.find((item) => item.id === site.atollId);
       expect(byId.get(site.id)?.channel, site.id).toBe(routeFor(site, catalog.sites, atoll)?.route === "channel");

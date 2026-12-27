@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PlanEditor } from "@/components/PlanEditor";
+import { listSites } from "@/lib/actions";
 import { currentSession } from "@/lib/auth";
 import { toMaldivesWall } from "@/lib/forecast";
 import { getPlanForEdit } from "@/lib/plan-actions";
@@ -29,7 +30,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
         <p className="eyebrow">Dive plans</p>
         <h1 className="text-2xl font-semibold tracking-tight text-foam">Edit {plan.title}</h1>
       </header>
-      <PlanEditor sites={pickerSites()} plan={plan} today={toMaldivesWall(new Date().toISOString()).slice(0, 10)} />
+      <PlanEditor sites={pickerSites(await listSites())} plan={plan} today={toMaldivesWall(new Date().toISOString()).slice(0, 10)} />
     </main>
   );
 }

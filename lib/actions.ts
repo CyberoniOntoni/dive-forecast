@@ -49,7 +49,7 @@ import {
   addSitePhotoRecord,
   addUserSite,
   findSite,
-  listMergedSites,
+  listedSites,
   mutateStore,
   ratingsForSite,
   readCatalog,
@@ -90,9 +90,10 @@ export type ReportActionState = {
   already?: boolean;
 };
 
+/** Every site the signed-in diver sees on the map: all but the ones only the store-review account does (listedSites). */
 export async function listSites(): Promise<Site[]> {
   await ready();
-  return listMergedSites();
+  return listedSites((await currentSession())?.userId ?? null);
 }
 
 export async function getSite(id: string): Promise<Site | null> {

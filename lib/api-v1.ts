@@ -86,6 +86,7 @@ import type {
   Strength,
   WikiField,
 } from "./types";
+import { holdsReviewerSites } from "./store";
 import { WIKI_FIELDS } from "./types";
 
 /**
@@ -533,6 +534,11 @@ export async function apiHandler(run: () => Promise<Response>): Promise<Response
 
 /** For anything about one diver: never kept by the phone's HTTP cache or any cache in between. */
 export const API_NO_STORE = "private, no-store";
+
+/** A list of sites' cache line: the usual one, or never kept when it holds sites only the store-review account sees. */
+export function siteListCache(sites: readonly Site[], usual: string = API_CACHE_CONTROL): string {
+  return holdsReviewerSites(sites) ? API_NO_STORE : usual;
+}
 
 /** The request body's media type, lower case and without parameters: "application/json", "image/jpeg", or "". */
 export function requestType(request: Request): string {
@@ -995,7 +1001,9 @@ export type ApiBoatRoute = {
   lengthKm: number;
   directKm: number;
   routed: boolean;
+  /** The map shows no clear way: over reef or shallows, or over land, which apps that do not know `crossesLand` warn of by this. */
   crossesReef: boolean;
+  crossesLand: boolean;
   gaps: { lat: number; lon: number; widthM: number; shallow: boolean }[];
   current: {
     stepKm: number;
@@ -1016,7 +1024,8 @@ export function apiBoatRoute(trip: BoatTrip): ApiBoatRoute {
     lengthKm: roundTo(trip.lengthKm, 3),
     directKm: roundTo(trip.directKm, 3),
     routed: trip.routed,
-    crossesReef: trip.crossesReef,
+    crossesReef: trip.crossesReef || trip.crossesLand,
+    crossesLand: trip.crossesLand,
     gaps: trip.gaps.map((gap) => ({
       lat: roundCoord(gap.lat),
       lon: roundCoord(gap.lon),

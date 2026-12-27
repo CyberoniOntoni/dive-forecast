@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PlanEditor } from "@/components/PlanEditor";
+import { listSites } from "@/lib/actions";
 import { currentSession } from "@/lib/auth";
 import { toMaldivesWall } from "@/lib/forecast";
 import { pickerSites } from "@/lib/plan-picker";
@@ -24,7 +25,7 @@ export default async function NewPlanPage() {
           Add days and dives: a site and a time in the water for each, in Maldives time. Saving gives you a link to share.
         </p>
       </header>
-      <PlanEditor sites={pickerSites()} plan={null} today={toMaldivesWall(new Date().toISOString()).slice(0, 10)} />
+      <PlanEditor sites={pickerSites(await listSites())} plan={null} today={toMaldivesWall(new Date().toISOString()).slice(0, 10)} />
     </main>
   );
 }

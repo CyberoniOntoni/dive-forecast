@@ -22,7 +22,7 @@ import {
 import { legMinutes } from "./plan-legs";
 import { ready, readyWith } from "./ready";
 import { requireTermsAccepted } from "./moderation";
-import { addPlanRecord, deletePlanRecord, findPlan, listMergedSites, plansForOwner, readStore, updatePlanRecord } from "./store";
+import { addPlanRecord, deletePlanRecord, findPlan, listedSites, listMergedSites, plansForOwner, readStore, updatePlanRecord } from "./store";
 import type { DivePlan } from "./types";
 import { underLimit } from "./visitor-limit";
 
@@ -83,7 +83,7 @@ export async function savePlan(id: string | null, input: unknown, sentKey?: unkn
     // A plan's title and notes are shown to anyone with its link: posting them falls under the content rules.
     requireTermsAccepted(readStore(), session.userId);
     if (id !== null && !isPlanId(id)) return { ok: false, error: PLAN_UNKNOWN };
-    const known = new Set(listMergedSites().map((site) => site.id));
+    const known = new Set(listedSites(session.userId).map((site) => site.id));
     const body = requirePlanInput(input, (siteId) => known.has(siteId));
     const now = new Date().toISOString();
     if (id === null) {
@@ -132,6 +132,8 @@ export type PlanLeg = {
   routed: boolean;
   /** The map shows no clear way, so the route crosses lagoon reef or shallows. */
   crossesReef: boolean;
+  /** The line crosses land: a harbour or lagoon whose mouth the map does not show. */
+  crossesLand: boolean;
   /** At the plan's boat speed, with no current. */
   minutes: number;
 };
@@ -173,6 +175,7 @@ export async function getPlanDayLegs(id: string, dayIndex: number): Promise<Plan
       lengthKm: route.lengthKm,
       routed: route.routed,
       crossesReef: route.crossesReef,
+      crossesLand: route.crossesLand,
       minutes: legMinutes(route.lengthKm, plan.boatSpeedKn),
     };
   });

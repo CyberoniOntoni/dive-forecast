@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ContentActions } from "@/components/ContentActions";
 import { InPageLink } from "@/components/SkipLink";
 import { PlanDay } from "@/components/PlanDay";
 import { PlanShare } from "@/components/PlanShare";
+import { currentSession } from "@/lib/auth";
 import { loadPlanView } from "@/lib/plan-view";
 import { canReportDive, dayLabel, diveCount, planSize, warnedCount } from "@/lib/dive-plan";
 
@@ -25,6 +27,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const plan = await loadPlanView(id);
   if (!plan) notFound();
+  const session = await currentSession();
   const today = plan.nowWall.slice(0, 10);
   const reportable = plan.days.some((day) => day.stops.some((stop) => stop.reportHref));
   const anyAhead = plan.days.some((day) => day.stops.some((stop) => !canReportDive(day.date, stop.time, plan.nowWall)));
@@ -125,6 +128,12 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       {plan.days.map((day, index) => (
         <PlanDay key={day.date} planId={plan.id} index={index} day={day} boatSpeedKn={plan.boatSpeedKn} today={today} />
       ))}
+
+      {plan.isOwner ? null : (
+        <div className="print:hidden">
+          <ContentActions kind="plan" planId={plan.id} signedIn={session != null} returnTo={`/plans/${plan.id}`} canBlock={false} />
+        </div>
+      )}
 
       {anyAhead ? (
         <p className="text-xs leading-5 text-foam/60">

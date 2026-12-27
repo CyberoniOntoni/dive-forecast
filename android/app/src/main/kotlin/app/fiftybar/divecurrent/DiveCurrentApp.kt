@@ -18,6 +18,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.offline.OfflineManager
@@ -44,8 +47,9 @@ class DiveCurrentApp : Application() {
     OfflineManager.getInstance(this).setMaximumAmbientCacheSize(MAP_CACHE_BYTES, null)
     keepClock()
     val api = DiveCurrentApi(BuildConfig.API_BASE_URL, onServerTime = AppClock::serverSaid)
-    repository = DataRepository(api, CacheDatabase.create(this).bodies())
-    account = AccountRepository(api, SessionStore(PrefsSessionStorage(this)))
+    val sessions = SessionStore(PrefsSessionStorage(this))
+    repository = DataRepository(api, CacheDatabase.create(this).bodies(), token = { sessions.current()?.token })
+    account = AccountRepository(api, sessions)
     // A region's zooms are the map's: its 256 px tiles are a zoom deeper, so the region starts a zoom early to take in
     // the server's coarsest tiles (zoom 8), drawn when the map is out at about 7 to see a whole atoll.
     val imagery = MapLibreOfflineImagery(this, SENTINEL2_STYLE, SENTINEL2_MIN_ZOOM - 1.0, SENTINEL2_MAX_ZOOM.toDouble())
@@ -53,6 +57,8 @@ class DiveCurrentApp : Application() {
     offline.refreshStale()
     // Signed out, signed out everywhere, or the account deleted: the phone's plan copies were that diver's.
     appScope.launch { account.signedOutByDiver.collect { repository.dropPlanCopies() } }
+    // Another diver, or none: the map reads the sites again, as that one sees them.
+    appScope.launch { sessions.session.map { it?.token }.distinctUntilChanged().drop(1).collect { repository.markSitesChanged() } }
   }
 
   /** The server's time as [AppClock] learned it, for the next start in the same boot of the phone. */

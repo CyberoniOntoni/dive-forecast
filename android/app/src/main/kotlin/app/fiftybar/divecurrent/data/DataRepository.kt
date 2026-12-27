@@ -53,6 +53,8 @@ class DataRepository(
   private val api: DiveCurrentApi,
   private val cache: CachedBodyDao,
   private val now: () -> Long = System::currentTimeMillis,
+  /** The signed-in diver's token, sent with the lists of sites: some hold pins only that diver sees. */
+  private val token: () -> String? = { null },
 ) {
   private val _sitesChanged = MutableStateFlow(0)
   private val _siteVersions = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -72,12 +74,12 @@ class DataRepository(
     _sitesChanged.update { it + 1 }
   }
 
-  suspend fun sites(): Loaded<ApiSites> = load(Keys.SITES, ApiSites.serializer()) { api.sites().second }
+  suspend fun sites(): Loaded<ApiSites> = load(Keys.SITES, ApiSites.serializer()) { api.sites(token()).second }
 
-  suspend fun nowcast(): Loaded<ApiNowcast> = load("nowcast", ApiNowcast.serializer()) { api.nowcast().second }
+  suspend fun nowcast(): Loaded<ApiNowcast> = load("nowcast", ApiNowcast.serializer()) { api.nowcast(token()).second }
 
   /** Every site's hours for the map's time picker; the last copy serves offline, for as many of its hours as are left. */
-  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = load(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek().second }
+  suspend fun nowcastWeek(): Loaded<ApiNowcastWeek> = load(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer()) { api.nowcastWeek(token()).second }
 
   suspend fun cachedNowcastWeek(): Loaded<ApiNowcastWeek>? = cached(Keys.NOWCAST_WEEK, ApiNowcastWeek.serializer(), null)
 
@@ -134,7 +136,7 @@ class DataRepository(
     load("plan/$id/legs/$dayIndex", ApiPlanLegs.serializer()) { api.planLegs(id, dayIndex).second }
 
   /** The plan editor's site list, kept like every other read so the editor opens on the last copy when the server is slow. */
-  suspend fun planSites(): Loaded<ApiPlanSites> = load("plan-sites", ApiPlanSites.serializer()) { api.planSites().second }
+  suspend fun planSites(): Loaded<ApiPlanSites> = load("plan-sites", ApiPlanSites.serializer()) { api.planSites(token()).second }
 
   /** A boat route, always from the server: it is about where the boat is now. */
   suspend fun boatRoute(fromLat: Double, fromLon: Double, to: String): ApiBoatRoute = api.boatRoute(fromLat, fromLon, to)

@@ -68,7 +68,7 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
       {flags.map((flag) => (
         <article key={flag.id} className="flex min-w-0 flex-col gap-2 surface p-4 sm:p-5">
           <p className="text-sm text-foam">
-            <strong>{flag.reasonLabel}</strong> · {flag.kind === "review" ? "Review" : flag.kind === "site" ? "Added site" : flag.kind === "text" ? "Site text" : "Diver profile"}
+            <strong>{flag.reasonLabel}</strong> · {flag.kind === "review" ? "Review" : flag.kind === "site" ? "Added site" : flag.kind === "text" ? "Site text" : flag.kind === "plan" ? "Dive plan" : "Diver profile"}
             {flag.alsoReported ? ` · ${flag.alsoReported + 1} reports` : ""} · {flag.createdAt.slice(0, 16).replace("T", " ")} UTC
             {flag.reporter ? ` · by ${flag.reporter}` : ""}
           </p>
@@ -111,6 +111,17 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
           ))}
           {flag.kind === "text" && flag.texts.length === 0 ? (
             <p className="text-sm text-foam/70">None of this diver&apos;s text is live on the site any more.</p>
+          ) : null}
+          {flag.plan ? (
+            <p className="text-sm text-foam/85">
+              Plan:{" "}
+              <Link href={`/plans/${flag.plan.id}`} className="wrap-anywhere underline decoration-incoming underline-offset-4">
+                {flag.plan.title}
+              </Link>
+              {flag.plan.notes ? <span className="block whitespace-pre-line wrap-anywhere">Notes: {flag.plan.notes}</span> : null}
+            </p>
+          ) : flag.kind === "plan" ? (
+            <p className="text-sm text-foam/70">The plan is deleted.</p>
           ) : null}
           {flag.laterEdits > 0 && flag.site ? (
             <p className="text-sm text-foam/80">

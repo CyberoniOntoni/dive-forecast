@@ -53,6 +53,8 @@ export type BoatRoute = {
   directKm: number;
   /** True when the map shows no clear way, so the route crosses mapped reef or shallows; not the reef an end sits on. */
   crossesReef: boolean;
+  /** True when the line drawn crosses land between its ends: a harbour or lagoon whose mouth the map does not show. */
+  crossesLand: boolean;
 };
 
 /** Grid cell edge, metres. Grown for long routes so the grid stays under MAX_CELLS. */
@@ -73,6 +75,12 @@ const REEF_COST = 60;
 const SAND_SHARE = 1 / 2;
 /** This much reef on a path counts as crossing it; less is a clipped corner. */
 const REEF_CROSSED_M = 25;
+/** This much land under a route's line counts as crossing it; less is a shore corner clipped, within the map's own error. */
+const LAND_CROSSED_M = 10;
+/** Step at which the line drawn is checked for land, metres. */
+const LINE_STEP_M = 5;
+/** A point farther than this from a cut's first point is not in it, degrees (about 5 km; the traced cuts are under 2 km). */
+const CUT_NEAR_DEG = 0.05;
 /** A cell with more reef in it than this gets the margin of a shape, so a reef narrower than a cell keeps one too. */
 const REEF_MARGIN_SHARE = 0.1;
 /** An end whose cell holds this much reef sits on it. A cell wholly on sand does too. */
@@ -163,8 +171,8 @@ export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRo
     if (found.reefM < REEF_CROSSED_M || found.costKm <= shortestOutsideKm(from, to, padKm)) break;
   }
   const directKm = distanceKm(from, to);
-  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef };
-  return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm, crossesReef: false };
+  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef, crossesLand: landCrossedM(best.points, shapes) >= LAND_CROSSED_M };
+  return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm, crossesReef: false, crossesLand: false };
 }
 
 /**
@@ -259,6 +267,36 @@ function reefBeside(width: number, reef: Float32Array, from: number, to: number)
   const dy = Math.floor(to / width) - Math.floor(from / width);
   if (dx === 0 || dy === 0) return reef[to];
   return Math.SQRT2 * Math.max(reef[to], (reef[from + dx] + reef[from + dy * width]) / 2);
+}
+
+/**
+ * Metres of land under a route's line. Not the land an end stands on, up to its first water (a quay, or a GPS fix a little
+ * ashore), nor land drawn over a traced cut, which imagery shows clear.
+ */
+function landCrossedM(points: readonly [number, number][], shapes: RouteShapes): number {
+  const cuts = shapes.gaps.filter((gap) => gap.line);
+  const inCut = (at: [number, number]) =>
+    cuts.some(({ line, widthM }) => {
+      if (Math.abs(line![0][0] - at[0]) > CUT_NEAR_DEG || Math.abs(line![0][1] - at[1]) > CUT_NEAR_DEG) return false;
+      return distanceKm(atLatLon(at), atLatLon(footOnLine(line!, at).point)) * 1000 <= widthM / 2;
+    });
+  const runs: { onLand: boolean; metres: number }[] = [];
+  points.slice(1).forEach((to, index) => {
+    const from = points[index];
+    const leg = { south: Math.min(from[0], to[0]), north: Math.max(from[0], to[0]), west: Math.min(from[1], to[1]), east: Math.max(from[1], to[1]) };
+    const near = (shapes.islands ?? []).filter((ring) => boxesOverlap(boxOf(ring), leg));
+    const metres = distanceKm(atLatLon(from), atLatLon(to)) * 1000;
+    const steps = near.length === 0 ? 1 : Math.max(1, Math.ceil(metres / LINE_STEP_M));
+    for (let step = 0; step < steps; step += 1) {
+      const share = (step + 0.5) / steps;
+      const at: [number, number] = [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
+      const onLand = near.some((ring) => pointInRing(at[0], at[1], ring)) && !inCut(at);
+      const run = runs.at(-1);
+      if (run?.onLand === onLand) run.metres += metres / steps;
+      else runs.push({ onLand, metres: metres / steps });
+    }
+  });
+  return runs.slice(1, -1).reduce((total, run) => total + (run.onLand ? run.metres : 0), 0);
 }
 
 /** Each ring's box, worked out once per ring. */

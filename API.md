@@ -40,7 +40,10 @@ The example values below show the shape of each response. They are not real data
 
 ### `GET /api/v1/sites`
 
-Every site on the map (the catalog and pins added in the app) and the atolls' names.
+Every site on the map (the catalog and pins added in the app) and the atolls' names. Pins the store-review account added
+(`CLOUDFLARE.md` § Store-review account) are in this list, `nowcast`, `nowcast/week` and `plan-sites` only for that
+account's own token, and such an answer is never cached; for everyone else a token changes nothing, and one the server
+turns down is read as none. `GET /api/v1/sites/{id}` still answers for one by its id.
 
 ```json
 {
@@ -296,10 +299,10 @@ Google Play's user-generated content policy, as on the web (`lib/moderation.ts`,
 - `GET /api/v1/me` adds `acceptedTerms` (boolean) and `blocked` (nicknames). A diver with `acceptedTerms: false` who
   posts a review, photo, site or About me gets 400 "Agree to the content rules first…": the app asks, then calls
   **`POST /api/v1/me/terms`** (no body) → `{"apiVersion": 1, "acceptedTerms": true}`.
-- **`POST /api/v1/flags`**, signed in: `{"kind": "review" | "site" | "diver" | "text", "siteId"?, "nickname"?, "reason",
+- **`POST /api/v1/flags`**, signed in: `{"kind": "review" | "site" | "diver" | "text" | "plan", "siteId"?, "nickname"?, "planId"?, "reason",
   "note"?}`. A review is `siteId` + its author's `nickname`, a site added in the app is `siteId`, a diver is
   `nickname`, a site's texts written by divers are `siteId` and `field` (`description` or
-  `howToDive`, one listed in the site's `editedFields`); the report goes to whoever wrote what that field shows. `reason` is one of `sexual`, `violence`, `hate`, `spam`, `privacy`, `illegal`, `other`; `note` at most
+  `howToDive`, one listed in the site's `editedFields`); the report goes to whoever wrote what that field shows, and a dive plan is `planId` (the server finds its owner). `reason` is one of `sexual`, `violence`, `hate`, `spam`, `privacy`, `illegal`, `other`; `note` at most
   500 characters. 201 `{"apiVersion": 1, "sent": true}`; 400 for one's own content, at 20 a day, or gone content.
   Moderators get an email and act at `/moderation` on the web.
 - **`POST /api/v1/divers/{nickname}/block`** and **`DELETE`** the same, signed in → `{"apiVersion": 1, "blocked":
@@ -447,7 +450,9 @@ from `getBoatRoute` (`lib/boat-route.ts`, `lib/route-current-data.ts`). Satellit
 - `points` are `[lat, lon]` from the boat to the destination; with `routed: false` no way through the known water was
   found and they are the straight line. `gaps` are the outline gaps the route goes through, in order; `shallow` is a
   reef-flat sill (check the depth). `crossesReef` is true when the map shows no clear way, so the route crosses lagoon
-  reef or shallows where there is least of them: show a warning.
+  reef or shallows where there is least of them: show a warning. `crossesLand` is true when the line crosses land
+  between its ends (a harbour or lagoon whose mouth the map does not show): warn not to follow it there. `crossesReef`
+  is then true as well, for apps from before that field.
 - `current` is null when it could not be read; the route still stands. `samples` has one entry every `stepKm` along
   the route from its start: an index into `sources`, or `-1` where no forecast covers it (inside a lagoon away from
   sites). A source is a site's forecast near the route (`siteId` set; its arrow heading at a typical speed for its band,
