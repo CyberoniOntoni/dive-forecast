@@ -198,6 +198,16 @@ describe("planRoute", () => {
     expect(planRoute(beach, site, { ...NONE, islands: harbour })).toMatchObject({ routed: true, crossesLand: true });
   });
 
+  it("takes islands drawn against each other as one piece of land", () => {
+    // 200 m of land in two outlines that touch, or overlap; the end is 10 m from the joint and 20 m from the sea.
+    const site = { lat: 4.001, lon: 73.43 };
+    const end = { lat: 4.00109, lon: 73.41182 };
+    for (const south of [4.001, 4.0009]) {
+      const islands = [box(4.0, 73.41, 4.001, 73.412), box(south, 73.41, 4.002, 73.412)];
+      expect(planRoute(end, site, { ...NONE, islands })).toMatchObject({ routed: true, crossesLand: false });
+    }
+  });
+
   it("warns over a small island that closes a harbour mouth between its walls, not over one with open water beside it", () => {
     // Two walls 60 m apart shut in by land to the west; a strip 20 m thick, its own outline, fills the mouth or only part of it.
     const walls = [box(4.0, 73.4, 4.005, 73.407), box(4.00554, 73.4, 4.01, 73.407), box(4.0, 73.4, 4.01, 73.4055)];
