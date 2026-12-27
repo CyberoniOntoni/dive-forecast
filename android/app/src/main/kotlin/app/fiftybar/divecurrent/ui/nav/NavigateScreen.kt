@@ -44,6 +44,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -51,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import app.fiftybar.divecurrent.domain.AppClock
@@ -211,9 +213,14 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
       )
     },
   ) { padding ->
-    BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-    // The panel never takes more than 60 % of the screen, so the map keeps room; past that it scrolls, End included.
-    val panelMax = maxHeight * 0.6f
+    // Consumed, or the panel would pad for the navigation bar a second time.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+    // The panel takes at most 60 % of the screen, 70 % with a warning up, so the map keeps room; past that it scrolls.
+    val warned = readout?.run { trouble != null || veryStrongLine != null || currentBeatsBoat || shallow || gpsLostS != null } == true
+    val panelMax = maxHeight * if (warned) 0.7f else 0.6f
+    // End stays in view under what scrolls, but on a phone held sideways, where it would leave the readouts no room.
+    val endPinned = maxHeight >= 480.dp
+    val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
       NavMapView(
         target = target,
@@ -233,8 +240,10 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
         border = BorderStroke(1.dp, colors.line),
         modifier = Modifier.fillMaxWidth(),
       ) {
+        Column(Modifier.heightIn(max = panelMax).navigationBarsPadding()) {
+        Box(Modifier.weight(1f, fill = false)) {
         Column(
-          Modifier.heightIn(max = panelMax).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 18.dp).navigationBarsPadding(),
+          Modifier.verticalScroll(scroll).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           RouteLimitation()
@@ -276,20 +285,32 @@ fun NavigateScreen(destinationId: String, name: String, lat: Double, lon: Double
               color = colors.outgoing,
             )
           }
-          OutlinedButton(
-            onClick = onBack,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, colors.stop.copy(alpha = 0.6f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.stop),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-          ) {
-            Text("End route", style = MaterialTheme.typography.titleMedium)
-          }
-          Spacer(Modifier.height(4.dp))
+          if (!endPinned) EndRoute(onBack)
+        }
+        // More below, such as a second warning: the panel's edge fades instead of cutting the text off.
+        if (scroll.canScrollForward) {
+          Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(colors.deep.copy(alpha = 0f), colors.deep))))
+        }
+        }
+        if (endPinned) EndRoute(onBack, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
         }
       }
     }
     }
+  }
+}
+
+@Composable
+private fun EndRoute(onEnd: () -> Unit, modifier: Modifier = Modifier) {
+  val colors = CurrentTheme.colors
+  OutlinedButton(
+    onClick = onEnd,
+    shape = RoundedCornerShape(18.dp),
+    border = BorderStroke(1.dp, colors.stop.copy(alpha = 0.6f)),
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.stop),
+    modifier = modifier.fillMaxWidth().height(52.dp),
+  ) {
+    Text("End route", style = MaterialTheme.typography.titleMedium)
   }
 }
 
