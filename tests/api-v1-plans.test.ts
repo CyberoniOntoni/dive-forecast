@@ -247,7 +247,7 @@ describe("API v1 plans", () => {
     expect(body.legs[0]).toMatchObject({ from: 1, ...words });
     expect(words.note).toBeNull();
     expect(legWords({ ...leg, crossesReef: true }, 8, "09:00", "11:30").note).toMatch(/^Crosses mapped reef/);
-    expect(legWords({ ...leg, crossesLand: true }, 8, "09:00", "11:30").note).toBe("Crosses land: the map shows no way by water");
+    expect(legWords({ ...leg, crossesLand: true }, 8, "09:00", "11:30").note).toBe("Crosses land on the map: find the way by water");
     expect(legWords({ ...leg, crossesReef: true, crossesLand: true }, 8, "09:00", "11:30").note).toMatch(/^Crosses land and mapped reef/);
     expect(body.legs[0]).not.toHaveProperty("fromTime");
     // The plan page's day line: 3.704 km is 2.0 nm; 15 min shown as 15.

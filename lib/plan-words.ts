@@ -97,7 +97,7 @@ export function legWords(
     note: !leg.routed
       ? "Straight line: no way round the reef found"
       : leg.crossesLand
-        ? `Crosses land${leg.crossesReef ? " and mapped reef or shallows" : ""}: the map shows no way by water`
+        ? `Crosses land${leg.crossesReef ? " and mapped reef or shallows" : ""} on the map: find the way by water`
         : leg.crossesReef
           ? "Crosses mapped reef or shallows: no clear way on the map"
           : null,
