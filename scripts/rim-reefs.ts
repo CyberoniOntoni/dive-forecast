@@ -7,6 +7,7 @@ import { readShoals } from "../lib/shoals";
 import { clipRing } from "../lib/ring-clip";
 import { readCatalog } from "../lib/store";
 import { readClosedGaps } from "./closed-gaps";
+import { readImageryReefs } from "./imagery-reefs";
 
 /**
  * Builds data/rim-reefs.json for the map's current-flow layer: the reef tops along each atoll's rim, from the Allen
@@ -148,6 +149,13 @@ function main(): void {
       others.push(shape);
     }
     for (const rim of near) byWay.set(rim.wayId, [...(byWay.get(rim.wayId) ?? []), shape]);
+  }
+  // Shallow lagoon reefs the Atlas maps as something else: for the lagoon's reefs, and for the boat route where data/shoals.json
+  // lacks them (part of the rim's reef). Never rim walls: the gap walks go by the Atlas and the hand-traced reefs.
+  for (const [outer, ...holes] of readImageryReefs()) {
+    const ring = decodeRing(outer);
+    zones.push({ rings: [ring, ...holes.map((flat) => decodeRing(flat))], top: true });
+    if (!shoals.has(shoalKey(ring))) others.push([outer, ...holes]);
   }
   const pins = readCatalog().sites;
   const lagoon = new Map<string, number[][][]>();

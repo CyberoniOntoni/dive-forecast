@@ -3,6 +3,7 @@ import path from "path";
 import { ATLAS_OVERLAYS, decodeRing, ringAreaM2 } from "../lib/atlas-overlays";
 import { allRims, pointInRing, rimEdgeKm, type RimRing } from "../lib/rim";
 import type { ShoalKind } from "../lib/shoals";
+import { readImageryReefs } from "./imagery-reefs";
 
 /**
  * Builds data/shoals.json for the sea state: the shallow reef tops and sand shallows inside each atoll's lagoon, from
@@ -13,7 +14,9 @@ import type { ShoalKind } from "../lib/shoals";
  * Reef Crest and Outer and Inner Reef Flat are reef tops, awash or a metre or two down at low tide ("reef"); Shallow
  * Lagoon is sand a few metres down ("shallow"). Only shoals inside an outline are kept, and not the rim's own reef:
  * a shoal within RIM_TOUCH_KM of the outline, and every shoal that touches one of those in turn, is part of the rim,
- * whose reef the ray tracer already counts where a ray crosses the outline. Rerun after the overlays or rims change.
+ * whose reef the ray tracer already counts where a ray crosses the outline. The shallow reefs the Atlas maps as something
+ * else or not at all (data/sources/imagery-reefs.json) are added as reef tops, the same way. Rerun after the overlays,
+ * that file or rims change.
  */
 
 const KINDS: Record<string, ShoalKind> = {
@@ -37,21 +40,24 @@ function main(): void {
   const dir = path.join(process.cwd(), "public", overlay.path);
   const rims = [...allRims()];
   const candidates: Candidate[] = [];
+  const add = (kind: ShoalKind, outer: readonly number[], holes: readonly number[][]) => {
+    const ring = decodeRing(outer);
+    if (ring.length < 4) return;
+    const owner = rims.find(([, rim]) => ring.every(([lat, lon]) => pointInRing(lat, lon, rim)));
+    if (!owner) return;
+    const partOfRim = ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, owner[1]) <= RIM_TOUCH_KM);
+    const pools = holes.map(decodeRing).filter((pool) => pool.length >= 4 && ringAreaM2(pool) >= POOL_MIN_M2);
+    candidates.push({ kind, ring, pools, wayId: owner[0], partOfRim });
+  };
   for (const file of fs.readdirSync(dir)) {
     if (file === "index.json") continue;
     const tile = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as [number, ...number[][]][];
     for (const [classIndex, outer, ...holes] of tile) {
       const kind = KINDS[overlay.classes[classIndex].name];
-      if (!kind) continue;
-      const ring = decodeRing(outer);
-      if (ring.length < 4) continue;
-      const owner = rims.find(([, rim]) => ring.every(([lat, lon]) => pointInRing(lat, lon, rim)));
-      if (!owner) continue;
-      const partOfRim = ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, owner[1]) <= RIM_TOUCH_KM);
-      const pools = holes.map(decodeRing).filter((pool) => pool.length >= 4 && ringAreaM2(pool) >= POOL_MIN_M2);
-      candidates.push({ kind, ring, pools, wayId: owner[0], partOfRim });
+      if (kind) add(kind, outer, holes);
     }
   }
+  for (const [outer, ...holes] of readImageryReefs()) add("reef", outer, holes);
 
   // Spread "rim" to every shoal joined to one: the rim's flats run on into its reef crest, back reef and sand.
   const bucketDeg = 0.002;
@@ -92,7 +98,7 @@ function main(): void {
     ...(pools.length > 0 ? { pools: pools.map(rounded) } : {}),
   }));
   const out = path.join(process.cwd(), "data", "shoals.json");
-  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones, CC BY 4.0", shoals })}\n`);
+  fs.writeFileSync(out, `${JSON.stringify({ source: "Allen Coral Atlas geomorphic zones, CC BY 4.0; plus shallow reefs traced from Sentinel-2 imagery (contains modified Copernicus Sentinel data; data/sources/imagery-reefs.json)", shoals })}\n`);
   const perAtoll = new Map<string, number>();
   for (const { wayId } of kept) perAtoll.set(wayId, (perAtoll.get(wayId) ?? 0) + 1);
   console.log(

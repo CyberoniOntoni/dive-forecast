@@ -25,12 +25,14 @@ describe("withCurrentPlace: an app-added pin's forecast type", () => {
     expect(withCurrentPlace(pinAt("guruwa-faru"), catalog).siteType).toBe("outer-reef");
     // Kagi Kandu's gap is one the crest walk missed (a reef behind it hid it), found walking along the outline.
     expect(withCurrentPlace(pinAt("kagi-kandu"), catalog).siteType).toBe("pass");
+    // Bodu Hithi Thila lies in the opening at 4.45 N, which the crest walk placed 1.1 km inside the outline.
+    expect(withCurrentPlace(pinAt("bodu-hithi-thila"), catalog).siteType).toBe("pass");
   });
 
   it("takes the diver's pick on the rim band, where position cannot tell", () => {
-    // Bodu Hithi Thila: on the rim band, and no open reef gap in the outline within 0.3 km of it.
-    expect(withCurrentPlace(pinAt("bodu-hithi-thila"), catalog).siteType).toBe("outer-reef");
-    expect(withCurrentPlace(pinAt("bodu-hithi-thila", { diverSiteType: "pass" }), catalog)).toMatchObject({
+    // Guruwa Faru: on the rim band, and no open reef gap in the outline within 0.3 km of it.
+    expect(withCurrentPlace(pinAt("guruwa-faru"), catalog).siteType).toBe("outer-reef");
+    expect(withCurrentPlace(pinAt("guruwa-faru", { diverSiteType: "pass" }), catalog)).toMatchObject({
       siteType: "pass",
       siteTypeSource: "diver",
     });

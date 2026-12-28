@@ -139,13 +139,14 @@ function main(): void {
     ? (JSON.parse(fs.readFileSync(handFile, "utf8")) as { gaps: (Mouth & { wayId: string; replacesMouth?: boolean; inwardDeg?: number; line?: [number, number][] })[] }).gaps
     : [];
   // A cut marked replacesMouth stands for the crest-walk mouth its middle lies in: imagery shows the rest of that mouth
-  // is reef (Meemu's north rim, 1984 m of reef flat beside a 180 m cut). Taken out before the walked gaps are matched, so
+  // is reef (Meemu's north rim, 1984 m of reef flat beside a 180 m cut). So is a mouth whose middle lies in the cut: the same
+  // opening, measured between reefs inside it (Baa's north-east rim, 5.27 N). Taken out before the walked gaps are matched, so
   // it hides none of them; kept aside under overlapped.
   const cutInstead = crest.filter(
     (row) =>
       row.reefFlatBridges !== true &&
       !tracedOver.includes(row) &&
-      handGaps.some((gap) => gap.replacesMouth === true && gap.wayId === row.wayId && new ReefIndex(row.lat).km(row.lat, row.lon, gap.lat, gap.lon) <= row.widthM / 2000),
+      handGaps.some((gap) => gap.replacesMouth === true && gap.wayId === row.wayId && new ReefIndex(row.lat).km(row.lat, row.lon, gap.lat, gap.lon) <= Math.max(row.widthM, gap.widthM) / 2000),
   );
   const walked = crest
     .filter((row) => !tracedOver.includes(row) && !cutInstead.includes(row))

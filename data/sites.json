@@ -1777,7 +1777,8 @@
       "gridWidthM": 3050,
       "gridDepthMeanM": 14,
       "gridDepthMaxM": 23,
-      "gridDepthConfidence": "low"
+      "gridDepthConfidence": "low",
+      "gapWidthM": 1900
     },
     {
       "id": "hembadhoo-wreck",
@@ -2528,7 +2529,7 @@
       "gridDepthMeanM": 10,
       "gridDepthMaxM": 11,
       "gridDepthConfidence": "low",
-      "gapWidthM": 692
+      "gapWidthM": 642
     },
     {
       "id": "vaagili-caves",
@@ -2548,7 +2549,7 @@
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 16,
       "gridDepthConfidence": "low",
-      "gapWidthM": 692
+      "gapWidthM": 642
     },
     {
       "id": "rihiveli-wreck",
@@ -4093,7 +4094,8 @@
       "gridWidthM": 750,
       "gridDepthMeanM": 20,
       "gridDepthMaxM": 22,
-      "gridDepthConfidence": "ok"
+      "gridDepthConfidence": "ok",
+      "gapWidthM": 680
     },
     {
       "id": "nelivaru-thila",
@@ -5248,7 +5250,7 @@
       "gridDepthMeanM": 13,
       "gridDepthMaxM": 17,
       "gridDepthConfidence": "low",
-      "gapWidthM": 667
+      "gapWidthM": 716
     },
     {
       "id": "gemanafushi-canyon",
