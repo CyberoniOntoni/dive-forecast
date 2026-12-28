@@ -1,5 +1,21 @@
 {
- "source": "Land missing from OpenStreetMap's land polygons, mostly reclaimed land: found on our own Sentinel-2 tiles (50bar.app/imagery/s2-v1, contains modified Copernicus Sentinel data) as dry sand or built ground touching a mapped island, each checked by eye on Esri World Imagery, or traced by hand there. Read by npm run islands, which adds each ring to data/islands.json beside the OSM ones. Approximate to about 20 m. Drop a ring once OpenStreetMap maps the land.",
+ "source": "Land missing from OpenStreetMap's land polygons, mostly reclaimed land: found on our own Sentinel-2 tiles (50bar.app/imagery/s2-v1, contains modified Copernicus Sentinel data) as dry sand or built ground touching a mapped island, each checked by eye on Esri World Imagery, or traced by hand there. Read by npm run islands, which adds each ring to data/islands.json beside the OSM ones. Approximate to about 20 m. Drop a ring once OpenStreetMap maps the land. bridges are boxes round road bridges whose piers OSM maps as coastline: npm run islands leaves out every ring under 0.1 ha inside one, as water flows round piers and boats pass between them.",
+ "bridges": [
+  {
+   "name": "Sinamalé Bridge, Malé to Hulhulé",
+   "south": 4.1695,
+   "west": 73.5185,
+   "north": 4.1765,
+   "east": 73.5295
+  },
+  {
+   "name": "Thilamalé Bridge, Villimalé to Malé (being built, no piers mapped yet)",
+   "south": 4.167,
+   "west": 73.4865,
+   "north": 4.1705,
+   "east": 73.5005
+  }
+ ],
  "islands": [
   {
    "name": "Ukulhas: reclaimed north end",
