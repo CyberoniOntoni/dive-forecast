@@ -1,6 +1,6 @@
 import { destinationKm } from "./marine";
 import type { ReefOpening } from "./openings";
-import { CHANNEL_RIM_REACH_KM, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, RIM_NEAR_KM, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
+import { CHANNEL_RIM_REACH_KM, KM_PER_DEG_LAT, KM_PER_DEG_LON, RIM_NEAR_KM, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
 
 /**
  * How much of the open-ocean sea reaches a site, by the direction it comes from. The wave model (about 9 km) treats a
@@ -129,7 +129,6 @@ export function siteExposure(
     }
   }
   const shadows = horizonShadows(
-    site,
     islands
       .filter(({ ring }) => ring.some(([lat, lon]) => Math.abs(lat - site.lat) < reachLat && Math.abs(lon - site.lon) < reachLat))
       .map(({ ring, wooded }) => ({ points: ring.map(([lat, lon]) => project(lat, lon)), wooded })),
@@ -321,7 +320,6 @@ function* coveredArcs(points: readonly Vec[], { from, to }: { from: number; to: 
 
 /** What islands and shoals cast across the horizon, arc by arc. */
 function horizonShadows(
-  site: ExposureSite,
   islands: readonly { points: Vec[]; wooded: boolean }[],
   shoalOutlines: readonly { points: Vec[]; shoal: ExposureShoal }[],
 ): Shadows {
@@ -336,12 +334,10 @@ function horizonShadows(
       if (trees && edgeKm !== Number.POSITIVE_INFINITY) pushAt(found, at, { share: covered, km: edgeKm });
     }
   }
-  // A shoal the site sits on is skipped too: its swell is what crossed the shoals round it. On an Atlas reef top the
-  // imagery piece joined to it goes with it. On the imagery piece the Atlas tops still count: a reef can be a km across,
-  // and a top between the spot and the sea shelters it.
+  // A shoal the site sits on is skipped too: its swell is what crossed the shoals round it. The pieces joined to it
+  // still count: a reef can be a km across, and a piece between the spot and the sea shelters it.
   const shoals = new Map<number, ShoalCrossing[]>();
   for (const { points, shoal } of shoalOutlines) {
-    if (shoal.joined?.some(({ ring }) => pointInRing(site.lat, site.lon, ring))) continue;
     const span = arcSpan(points, SHOAL_REACH_KM);
     if (!span) continue;
     for (const { at, covered, edgeKm } of coveredArcs(points, span)) {
