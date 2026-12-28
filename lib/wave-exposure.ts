@@ -399,7 +399,7 @@ function withShadows(
     for (const { keeps: past, shoal } of crossed) {
       // Pieces of one reef cut the swell once: this one only what its joined pieces on the arc leave.
       let cut = 1;
-      if (shoal.joined) for (const other of crossed) if (shoal.joined.includes(other.shoal)) cut = Math.min(cut, other.keeps);
+      if (shoal.joined) for (const other of crossed) if (shoal.joined.includes(other.shoal)) cut *= other.keeps;
       keeps *= Math.min(1, past / cut);
     }
     open += keeps;

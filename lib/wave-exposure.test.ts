@@ -276,6 +276,10 @@ describe("siteExposure with islands", () => {
     expect(swell(near, far)).toBeLessThan(swell(near) - 0.01);
     expect(swell(near, joined)).toBeCloseTo(swell(near), 3);
     expect(swell(joined)).toBeCloseTo(swell(far), 6);
+    // Joined to two tops that stand one behind the other, which already cut more than it would: it adds nothing.
+    const [first, second] = [73.562, 73.566].map((lon) => exposureShoal(square(4.0, lon, 0.004), 0.6));
+    const wide = { ...exposureShoal(square(4.0, 73.57, 0.004), 0.4), joined: [first, second] };
+    expect(swell(first, second, wide)).toBeCloseTo(swell(first, second), 3);
     // On either piece, the other is the reef under the site.
     const on = (lon: number, ...shoals: ReturnType<typeof exposureShoal>[]) => siteExposure({ ...lagoon, lon }, [OWN], [EAST_GAP], [], shoals).swell;
     expect(on(73.572, near, joined)).toEqual(on(73.572));
