@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readChannels } from "./channels";
 import { planLeg } from "./boat-route-data";
 import { isWooded, parseIslands, parsePiers, readIslands, readPiers } from "./islands";
-import { pointInRing } from "./rim";
+import { nearestRimPoint } from "./rim";
 import { readCatalog } from "./store";
 
 const RING = [
@@ -58,19 +58,21 @@ describe("bridges", () => {
     expect(() => parsePiers(JSON.stringify({ islands: [], piers: [RING.slice(0, 3)] }))).toThrow(/pier 0 ring/);
   });
 
-  it("never draws a boat route through a pier", () => {
+  it("keeps a boat route 30 m off every pier", () => {
     const piers = readPiers();
     expect(piers).toHaveLength(5);
     const { sites } = readCatalog();
-    for (let west = 0; west < 7; west += 1) {
-      const from = { lat: 4.163, lon: 73.517 + west * 0.002 };
-      const { points, routed } = planLeg(from, { lat: 4.184, lon: 73.524 }, sites);
+    // The last starts 80 m from a pier and runs along the bridge, past the piers' long sides.
+    const trips = [0, 1, 2, 3, 4, 5, 6].map((west) => [{ lat: 4.163, lon: 73.517 + west * 0.002 }, { lat: 4.184, lon: 73.524 }]);
+    trips.push([{ lat: 4.1715, lon: 73.5232 }, { lat: 4.17295, lon: 73.52572 }]);
+    for (const [from, to] of trips) {
+      const { points, routed } = planLeg(from, to, sites);
       expect(routed).toBe(true);
       for (let index = 1; index < points.length; index += 1) {
         const [[aLat, aLon], [bLat, bLon]] = [points[index - 1], points[index]];
         for (let step = 0; step <= 1000; step += 1) {
-          const [lat, lon] = [aLat + ((bLat - aLat) * step) / 1000, aLon + ((bLon - aLon) * step) / 1000];
-          expect(piers.some((ring) => pointInRing(lat, lon, ring))).toBe(false);
+          const at = { lat: aLat + ((bLat - aLat) * step) / 1000, lon: aLon + ((bLon - aLon) * step) / 1000 };
+          for (const pier of piers) expect(nearestRimPoint(at, pier).km * 1000).toBeGreaterThan(30);
         }
       }
     }

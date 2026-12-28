@@ -315,15 +315,23 @@ function flatFrom([lat0, lon0]: readonly [number, number]): (at: readonly [numbe
  * runs from the boat itself and not from the centre the cells were checked from.
  */
 const PIER_CLEAR_M = 35;
+const PIER_STEP_M = 5;
 
-/** A small ring with every point moved out from its middle. */
-function grownRing(ring: RimRing, metres: number): RimRing {
-  const middle: [number, number] = [0, 1].map((axis) => ring.reduce((sum, point) => sum + point[axis], 0) / ring.length) as [number, number];
-  const flat = flatFrom(middle);
-  return ring.map(([lat, lon]) => {
-    const [x, y] = flat([lat, lon]);
-    const scale = 1 + metres / Math.max(1, Math.hypot(x, y));
-    return [middle[0] + (lat - middle[0]) * scale, middle[1] + (lon - middle[1]) * scale];
+/** Octagons holding every point within `metres` of a ring's edge, set every PIER_STEP_M along it. */
+function roundsAlong(ring: RimRing, metres: number): RimRing[] {
+  const perLat = KM_PER_DEG_LAT * 1000;
+  const perLon = KM_PER_DEG_LON * 1000 * Math.cos((ring[0][0] * Math.PI) / 180);
+  const reach = metres / Math.cos(Math.PI / 8);
+  return ring.slice(1).flatMap(([lat, lon], index) => {
+    const [lat0, lon0] = ring[index];
+    const steps = Math.max(1, Math.ceil(Math.hypot((lat - lat0) * perLat, (lon - lon0) * perLon) / PIER_STEP_M));
+    return Array.from({ length: steps }, (_, step): RimRing => {
+      const [atLat, atLon] = [lat0 + ((lat - lat0) * step) / steps, lon0 + ((lon - lon0) * step) / steps];
+      return Array.from({ length: 9 }, (_, corner): [number, number] => {
+        const turn = (corner % 8) * (Math.PI / 4);
+        return [atLat + (reach * Math.sin(turn)) / perLat, atLon + (reach * Math.cos(turn)) / perLon];
+      });
+    });
   });
 }
 
@@ -572,10 +580,11 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     traceRing(grid, ring, LAND);
   }
   for (const pier of shapes.piers ?? []) {
-    const ring = grownRing(pier, PIER_CLEAR_M);
-    if (!boxesOverlap(boxOf(ring), box)) continue;
-    fillRing(grid, ring, LAND);
-    traceRing(grid, ring, LAND);
+    for (const ring of roundsAlong(pier, PIER_CLEAR_M)) {
+      if (!boxesOverlap(boxOf(ring), box)) continue;
+      fillRing(grid, ring, LAND);
+      traceRing(grid, ring, LAND);
+    }
   }
   for (const ring of shapes.rims) {
     if (boxesOverlap(boxOf(ring), box)) traceRing(grid, ring, RIM);
