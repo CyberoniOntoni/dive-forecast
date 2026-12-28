@@ -267,6 +267,20 @@ describe("siteExposure with islands", () => {
     expect(onTop.swell).toEqual(siteExposure({ ...lagoon, lon: 73.564 }, [OWN], [EAST_GAP]).swell);
   });
 
+  it("cuts the swell once behind two shoals that are one reef, and shelters where either stands", () => {
+    const lagoon = { lat: 4.0, lon: 73.555, kind: "lagoon" as const, inwardBearingDeg: null, ownWayId: "own" };
+    const swell = (...shoals: ReturnType<typeof exposureShoal>[]) => exposureAt(siteExposure(lagoon, [OWN], [EAST_GAP], [], shoals).swell, 90);
+    const near = exposureShoal(square(4.0, 73.564, 0.004), 0.15);
+    const far = exposureShoal(square(4.0, 73.572, 0.004), 0.15);
+    const joined = { ...far, joined: [near] };
+    expect(swell(near, far)).toBeLessThan(swell(near) - 0.01);
+    expect(swell(near, joined)).toBeCloseTo(swell(near), 3);
+    expect(swell(joined)).toBeCloseTo(swell(far), 6);
+    // A piece off to the side of the other still casts its own shadow.
+    const beside = { ...exposureShoal(square(4.0085, 73.564, 0.004), 0.15), joined: [near] };
+    expect(swell(near, beside)).toBeLessThan(swell(near));
+  });
+
   it("ends the wind's fetch behind a wooded island, but not behind bare sand", () => {
     const wooded = siteExposure(site, [], [], [island(0)]);
     const bare = siteExposure(site, [], [], [island(0, false)]);
