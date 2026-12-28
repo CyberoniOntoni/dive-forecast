@@ -79,8 +79,7 @@ function legKey(from: LatLon, to: LatLon): string {
 function routeShapes(sites: readonly Site[]): RouteShapes {
   if (!shapeCache) {
     shapeCache = {
-      // A bridge's piers stop a boat as land does, though water runs between them.
-      islands: [...readIslands().map((island) => island.ring), ...readPiers()],
+      islands: readIslands().map((island) => island.ring),
       piers: readPiers(),
       blockers: readShoals().map(({ kind, ring, pools = [] }) => ({ rings: [ring, ...pools], sand: kind === "shallow" })),
       rims: [...allRims().values()],

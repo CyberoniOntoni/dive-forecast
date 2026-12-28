@@ -58,40 +58,36 @@ describe("bridges", () => {
     expect(() => parsePiers(JSON.stringify({ islands: [], piers: [RING.slice(0, 3)] }))).toThrow(/pier 0 ring/);
   });
 
-  it("keeps a boat route 30 m off every pier", () => {
+  describe("a boat route by the piers", () => {
     const piers = readPiers();
-    expect(piers).toHaveLength(5);
     const { sites } = readCatalog();
-    // The last starts 80 m from a pier and runs along the bridge, past the piers' long sides.
-    const trips = [0, 1, 2, 3, 4, 5, 6].map((west) => [{ lat: 4.163, lon: 73.517 + west * 0.002 }, { lat: 4.184, lon: 73.524 }]);
-    trips.push([{ lat: 4.1715, lon: 73.5232 }, { lat: 4.17295, lon: 73.52572 }]);
-    for (const [from, to] of trips) {
-      const { points, routed } = planLeg(from, to, sites);
-      expect(routed).toBe(true);
-      for (let index = 1; index < points.length; index += 1) {
-        const [[aLat, aLon], [bLat, bLon]] = [points[index - 1], points[index]];
-        for (let step = 0; step <= 1000; step += 1) {
-          const at = { lat: aLat + ((bLat - aLat) * step) / 1000, lon: aLon + ((bLon - aLon) * step) / 1000 };
-          for (const pier of piers) expect(nearestRimPoint(at, pier).km * 1000).toBeGreaterThan(30);
-        }
-      }
-    }
-  });
+    const offM = (lat: number, lon: number) => Math.min(...piers.map((pier) => (pointInRing(lat, lon, pier) ? 0 : nearestRimPoint({ lat, lon }, pier).km * 1000)));
+    /** How near the route from one place to the other comes to a pier, metres, and its length. */
+    const trip = (from: [number, number], to: [number, number]) => {
+      const { points, routed, crossesLand, lengthKm } = planLeg({ lat: from[0], lon: from[1] }, { lat: to[0], lon: to[1] }, sites);
+      expect({ routed, crossesLand }).toEqual({ routed: true, crossesLand: false });
+      const gaps = points.slice(1).flatMap(([lat, lon], index) => {
+        const [lat0, lon0] = points[index];
+        return Array.from({ length: 501 }, (_, step) => offM(lat0 + ((lat - lat0) * step) / 500, lon0 + ((lon - lon0) * step) / 500));
+      });
+      return { nearestM: Math.min(...gaps), lengthKm };
+    };
 
-  it("takes a boat lying by a pier straight away from it, not over it or round the bridge", () => {
-    const { sites } = readCatalog();
-    const piers = readPiers();
-    const over = (points: [number, number][]) =>
-      points.slice(1).some(([lat, lon], index) =>
-        Array.from({ length: 1001 }, (_, step) => step / 1000).some((share) =>
-          piers.some((pier) => pointInRing(points[index][0] + (lat - points[index][0]) * share, points[index][1] + (lon - points[index][1]) * share, pier)),
-        ),
-      );
-    // 33 m from a pier, which the straight way to its first clear cell ran over.
-    expect(over(planLeg({ lat: 4.173568, lon: 73.525907 }, { lat: 4.16, lon: 73.53 }, sites).points)).toBe(false);
-    // 43 m from one, just seaward of the bridge: 1.3 km straight in, not 1.95 km out and round.
-    const { points, lengthKm } = planLeg({ lat: 4.17234, lon: 73.52449 }, { lat: 4.184, lon: 73.524 }, sites);
-    expect(over(points)).toBe(false);
-    expect(lengthKm).toBeLessThan(1.5);
+    it("keeps 35 m off each when it starts and ends clear of them", () => {
+      expect(piers).toHaveLength(5);
+      const trips: [[number, number], [number, number]][] = [0, 1, 2, 3, 4, 5, 6].map((west) => [[4.163, 73.517 + west * 0.002], [4.184, 73.524]]);
+      // Short ones, along the bridge and past the piers' long sides.
+      trips.push([[4.1715, 73.5232], [4.17295, 73.52572]], [[4.176872, 73.526746], [4.173477, 73.526677]], [[4.171188, 73.522875], [4.173442, 73.524604]]);
+      for (const [from, to] of trips) expect(trip(from, to).nearestM).toBeGreaterThan(34);
+    });
+
+    it("takes a boat nearer than that away from the pier, not over it or round the bridge", () => {
+      for (const [from, to] of [[[4.173568, 73.525907], [4.16, 73.53]], [[4.173741, 73.525693], [4.172095, 73.524907]], [[4.17234, 73.52449], [4.184, 73.524]]] as [[number, number], [number, number]][]) {
+        const { nearestM, lengthKm } = trip(from, to);
+        expect(nearestM).toBeGreaterThan(Math.min(34, offM(...from) - 1));
+        // 1.3 km from the last, just seaward of the bridge: straight in under it.
+        expect(lengthKm).toBeLessThan(1.7);
+      }
+    });
   });
 });
