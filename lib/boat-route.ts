@@ -75,8 +75,8 @@ const ENDPOINT_COST = 4;
 const REEF_COST = 60;
 /** How far a route keeps off a bridge pier, metres: under half the narrowest span between two, so every span stays open. */
 const PIER_CLEAR_M = 35;
-/** The step a way round one is checked for land at, metres. */
-const PIER_LAND_STEP_M = 5;
+/** The step a line is walked at to find where it comes that near one, metres. */
+const PIER_STEP_M = 2;
 /** What sand shallows count for against reef tops, when a route has to cross either. */
 const SAND_SHARE = 1 / 2;
 /** This much reef on a path counts as crossing it; less is a clipped corner. */
@@ -179,7 +179,7 @@ function canStep(grid: Grid, from: number, to: number): boolean {
 
 /** The route from one end to the other, kept off the bridge piers. */
 export function planRoute(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
-  return roundPiers(planPastLand(from, to, shapes), shapes);
+  return roundPiers(planPastLand(from, to, shapes), shapes.piers);
 }
 
 /**
@@ -995,38 +995,53 @@ function placesRound(pier: RimRing): [number, number][] {
 }
 
 /**
- * The route with every leg that comes within PIER_CLEAR_M of a bridge pier taken round it the shortest way, over no more
- * land than it has to. The piers are smaller than a grid cell, so this is done on the finished line. A boat already nearer
- * than that to a pier comes no nearer to it; one the map puts on a pier leaves it whichever way it goes.
+ * The route with every stretch within PIER_CLEAR_M of a bridge pier taken round that pier the shortest way, and the rest
+ * as it was. The piers are smaller than a grid cell, so this is done on the finished line. A boat already nearer than that
+ * to a pier comes no nearer to it; one the map puts on a pier leaves it whichever way it goes. Nothing else the route
+ * keeps off lies this near a pier, nor another pier's own stretch (lib/islands.test.ts holds the data to that).
  */
-function roundPiers(route: BoatRoute, shapes: RouteShapes): BoatRoute {
-  const reachKm = (4 * PIER_CLEAR_M) / 1000;
-  const window = padBox(boxOf(route.points), reachKm / KM_PER_DEG_LAT);
-  const piers = (shapes.piers ?? []).filter((pier) => boxesOverlap(boxOf(pier), window));
-  const off = (a: [number, number], b: [number, number]) => piers.map((pier) => pierGapM(a, b, pier));
-  const { points } = route;
-  if (!route.routed || !points.slice(1).some((to, index) => off(points[index], to).some((gapM) => gapM < PIER_CLEAR_M))) return route;
-  const isClear = (point: [number, number]) => off(point, point).every((gapM) => gapM >= PIER_CLEAR_M);
-  const places = piers.flatMap(placesRound).filter(isClear);
-  const ends = new Map([points[0], points[points.length - 1]].map((end) => [end, off(end, end)]));
-  const islands = (shapes.islands ?? []).filter((ring) => piers.some((pier) => boxesOverlap(boxOf(ring), padBox(boxOf(pier), reachKm / KM_PER_DEG_LAT))));
-  /** What a leg costs, metres: a metre of land as much as a kilometre of water. Infinity when it comes too near a pier. */
-  const legCost = (a: [number, number], b: [number, number]) => {
-    const mayBe = (index: number) => Math.min(PIER_CLEAR_M, ends.get(a)?.[index] ?? PIER_CLEAR_M, ends.get(b)?.[index] ?? PIER_CLEAR_M);
-    if (piers.some((pier, index) => pierGapM(a, b, pier) < mayBe(index) - 0.1)) return Infinity;
-    const under = islands.filter((ring) => boxesOverlap(boxOf(ring), boxOf([a, b])));
-    return metresBetween(a, b) * (1 + (under.length > 0 ? 1000 * landShare(atLatLon(a), b, under, PIER_LAND_STEP_M) : 0));
-  };
-  const corners = points.filter((point, index) => index === 0 || index === points.length - 1 || isClear(point));
-  const line = [corners[0]];
-  let touches = false;
-  for (const to of corners.slice(1)) {
-    const from = line[line.length - 1];
-    const way = off(from, to).every((gapM) => gapM >= PIER_CLEAR_M) ? [from, to] : cheapestWay([from, ...places, to], legCost);
-    touches ||= !way;
-    line.push(...(way ?? [from, to]).slice(1));
+function roundPiers(route: BoatRoute, piers: readonly RimRing[] = []): BoatRoute {
+  if (!route.routed) return route;
+  const points = piers.reduce(roundPier, route.points);
+  return points === route.points ? route : { ...route, points, lengthKm: polylineKm(points) };
+}
+
+function roundPier(points: [number, number][], pier: RimRing): [number, number][] {
+  const isNear = (a: [number, number], b: [number, number]) => pierGapM(a, b, pier) < PIER_CLEAR_M;
+  const window = padBox(boxOf(pier), (2 * PIER_CLEAR_M) / 1000 / KM_PER_DEG_LAT);
+  const legNear = points.slice(1).map((to, index) => boxesOverlap(boxOf([points[index], to]), window) && isNear(points[index], to));
+  if (!legNear.includes(true)) return points;
+  const line: [number, number][] = [points[0]];
+  // Where the stretch near the pier began, while the line is on one.
+  let from = isNear(points[0], points[0]) ? points[0] : null;
+  for (const [index, to] of points.slice(1).entries()) {
+    const start = points[index];
+    const steps = legNear[index] ? Math.max(1, Math.ceil(metresBetween(start, to) / PIER_STEP_M)) : 1;
+    let before = start;
+    for (let step = 1; step <= steps; step += 1) {
+      const at: [number, number] = step === steps ? to : [start[0] + ((to[0] - start[0]) * step) / steps, start[1] + ((to[1] - start[1]) * step) / steps];
+      const near = legNear[index] && isNear(at, at);
+      if (near && !from) line.push((from = before));
+      if (from && (!near || at === points[points.length - 1])) {
+        line.push(...wayRound(from, at, pier));
+        from = null;
+      }
+      before = at;
+    }
+    if (!from) line.push(to);
   }
-  return { ...route, points: line, lengthKm: polylineKm(line), crossesLand: route.crossesLand || touches };
+  return line.filter((point, index) => index === 0 || point !== line[index - 1]);
+}
+
+/** The shortest way from one place to another that comes no nearer to a pier than PIER_CLEAR_M, or than either place is; without the first. */
+function wayRound(from: [number, number], to: [number, number], pier: RimRing): [number, number][] {
+  const places = placesRound(pier).filter((place) => pierGapM(place, place, pier) >= PIER_CLEAR_M);
+  const ends = new Map([from, to].map((end) => [end, pierGapM(end, end, pier)]));
+  const legCost = (a: [number, number], b: [number, number]) => {
+    const least = Math.min(PIER_CLEAR_M, ends.get(a) ?? PIER_CLEAR_M, ends.get(b) ?? PIER_CLEAR_M);
+    return pierGapM(a, b, pier) < least - 0.1 ? Infinity : metresBetween(a, b);
+  };
+  return (cheapestWay([from, ...places, to], legCost) ?? [from, to]).slice(1);
 }
 
 const metresBetween = (a: [number, number], b: [number, number]) => distanceKm(atLatLon(a), atLatLon(b)) * 1000;

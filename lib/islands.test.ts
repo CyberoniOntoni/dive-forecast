@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { readChannels } from "./channels";
 import { planLeg } from "./boat-route-data";
 import { isWooded, parseIslands, parsePiers, readIslands, readPiers } from "./islands";
-import { nearestRimPoint, pointInRing } from "./rim";
+import { decodeRing } from "./atlas-overlays";
+import { nearestRimPoint, pointInRing, type RimRing } from "./rim";
+import { readRouteReefs } from "./rim-reefs";
+import { readShoals } from "./shoals";
 import { readCatalog } from "./store";
 
 const RING = [
@@ -79,6 +82,27 @@ describe("bridges", () => {
       // Short ones, along the bridge and past the piers' long sides.
       trips.push([[4.1715, 73.5232], [4.17295, 73.52572]], [[4.176872, 73.526746], [4.173477, 73.526677]], [[4.171188, 73.522875], [4.173442, 73.524604]]);
       for (const [from, to] of trips) expect(trip(from, to).nearestM).toBeGreaterThan(34);
+    });
+
+    it("changes nothing of the route away from the piers", () => {
+      // Its corner by the last pier, once dropped, kept it off Hulhulé.
+      const { points } = planLeg({ lat: 4.185774, lon: 73.51868 }, { lat: 4.177097, lon: 73.531488 }, sites);
+      const hulhule = readIslands().map(({ ring }) => ring).filter((ring) => nearestRimPoint({ lat: 4.18, lon: 73.529 }, ring).km < 1);
+      const ashore = points.slice(1).some(([lat, lon], index) =>
+        Array.from({ length: 201 }, (_, step) => step / 200).some((share) => hulhule.some((ring) => pointInRing(points[index][0] + (lat - points[index][0]) * share, points[index][1] + (lon - points[index][1]) * share, ring))),
+      );
+      expect(ashore).toBe(false);
+    });
+
+    it("has room round every pier for the way round it: no land, reef, shoal or other pier's way there", () => {
+      const others = [...readIslands().map(({ ring }) => ring), ...readShoals().map(({ ring }) => ring), ...readRouteReefs().map((rings) => decodeRing(rings[0]))];
+      const apartM = (a: RimRing, b: RimRing) => Math.min(...a.map(([lat, lon]) => nearestRimPoint({ lat, lon }, b).km), ...b.map(([lat, lon]) => nearestRimPoint({ lat, lon }, a).km)) * 1000;
+      const nearby = others.filter((ring) => ring.some(([lat, lon]) => Math.abs(lat - 4.1734) < 0.004 && Math.abs(lon - 73.525) < 0.005));
+      expect(nearby.length).toBeGreaterThan(0);
+      for (const pier of piers) {
+        for (const ring of nearby) expect(apartM(pier, ring)).toBeGreaterThan(45);
+        for (const other of piers) if (other !== pier) expect(apartM(pier, other)).toBeGreaterThan(80);
+      }
     });
 
     it("takes a boat nearer than that away from the pier, not over it or round the bridge", () => {
