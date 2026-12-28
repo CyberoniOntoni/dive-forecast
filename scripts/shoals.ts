@@ -93,7 +93,30 @@ function main(): void {
     }
   }
 
-  const kept = candidates.filter((candidate) => !candidate.partOfRim);
+  // An imagery reef and the reef tops it touches are one reef, and each shoal cuts the swell on its own: the larger side
+  // stays a shoal, the other is left to data/rim-reefs.json for the boat route.
+  const dropped = new Set<number>();
+  const area = candidates.map(({ ring }) => ringAreaM2(ring));
+  const imageryFirst = candidates.flatMap((candidate, index) => (candidate.imagery && !candidate.partOfRim ? [index] : [])).sort((a, b) => area[b] - area[a]);
+  for (const own of imageryFirst) {
+    const beside = new Set<number>();
+    for (const [lat, lon] of densified(candidates[own].ring)) {
+      const row = Math.floor(lat / bucketDeg);
+      const column = Math.floor(lon / bucketDeg);
+      for (let dRow = -1; dRow <= 1; dRow += 1) for (let dColumn = -1; dColumn <= 1; dColumn += 1) for (const index of buckets.get(`${row + dRow},${column + dColumn}`) ?? []) beside.add(index);
+    }
+    // Reef tops standing in its pool: the shoal is taken as solid, so they are behind its edge already.
+    candidates.forEach(({ ring: [[lat, lon]] }, index) => {
+      if (Math.abs(lat - candidates[own].ring[0][0]) < 0.1 && Math.abs(lon - candidates[own].ring[0][1]) < 0.1 && pointInRing(lat, lon, candidates[own].ring)) beside.add(index);
+    });
+    const joined = [...beside].filter(
+      (index) => index !== own && !dropped.has(index) && candidates[index].kind === "reef" && !candidates[index].partOfRim && (pointInRing(...candidates[index].ring[0], candidates[own].ring) || touches(candidates[own].ring, candidates[index].ring)),
+    );
+    if (joined.reduce((sum, index) => sum + area[index], 0) >= area[own]) dropped.add(own);
+    else for (const index of joined) dropped.add(index);
+  }
+
+  const kept = candidates.filter((candidate, index) => !candidate.partOfRim && !dropped.has(index));
   const rounded = (ring: RimRing) => ring.map(([lat, lon]) => [round(lat), round(lon)]);
   const shoals = kept.map(({ kind, ring, pools }) => ({
     kind,
@@ -105,7 +128,7 @@ function main(): void {
   const perAtoll = new Map<string, number>();
   for (const { wayId } of kept) perAtoll.set(wayId, (perAtoll.get(wayId) ?? 0) + 1);
   console.log(
-    `${candidates.length} shoals inside outlines, ${candidates.length - kept.length} part of a rim; ` +
+    `${candidates.length} shoals inside outlines, ${dropped.size} one reef with a larger one, ${candidates.length - kept.length - dropped.size} part of a rim; ` +
       `${kept.length} (${kept.filter((item) => item.kind === "reef").length} reef, ` +
       `${kept.filter((item) => item.kind === "shallow").length} shallow) in ${perAtoll.size} lagoons written to ` +
       path.relative(process.cwd(), out),
@@ -115,6 +138,15 @@ function main(): void {
 /** Whether some point of either outline comes within JOIN_KM of the other outline. */
 function touches(a: RimRing, b: RimRing): boolean {
   return a.some(([lat, lon]) => rimEdgeKm({ lat, lon }, b) <= JOIN_KM) || b.some(([lat, lon]) => rimEdgeKm({ lat, lon }, a) <= JOIN_KM);
+}
+
+/** The ring with points added so that none are further apart than about 100 m, so a short reef beside a long edge is met. */
+function densified(ring: RimRing): RimRing {
+  return ring.flatMap(([lat, lon], index) => {
+    const [toLat, toLon] = ring[Math.min(index + 1, ring.length - 1)];
+    const parts = Math.max(1, Math.ceil(Math.max(Math.abs(toLat - lat), Math.abs(toLon - lon)) / 0.001));
+    return Array.from({ length: parts }, (_, part) => [lat + ((toLat - lat) * part) / parts, lon + ((toLon - lon) * part) / parts] as [number, number]);
+  });
 }
 
 function round(value: number): number {

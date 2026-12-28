@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ringAreaM2 } from "./atlas-overlays";
 import { allRims, pointInRing, rimEdgeKm } from "./rim";
 import { parseShoals, readShoals } from "./shoals";
 
@@ -31,6 +32,16 @@ describe("data/shoals.json", () => {
     const chain = readShoals().filter(({ ring }) => ring.some(([lat, lon]) => lat >= 3.732 && lat <= 3.737 && lon > 72.96 && lon < 72.975));
     expect(chain.filter(({ kind }) => kind === "reef").length).toBeGreaterThanOrEqual(4);
     expect(chain.some(({ kind }) => kind === "shallow")).toBe(true);
+  });
+
+  it("counts an imagery reef and the Atlas reef tops against it once, so the swell is cut once", () => {
+    // 5.8391 N, 72.8991 E: a reef traced on imagery between two Atlas reef tops of 13 and 11 ha, which stay as the shoals.
+    const there = readShoals().filter(({ kind, ring }) => kind === "reef" && pointInRing(5.8391, 72.89906, ring));
+    expect(there).toEqual([]);
+    // 3.7759 N, 72.8025 E: the traced reef is the larger one, so the little Atlas tops against it are not shoals as well.
+    const big = readShoals().filter(({ kind, ring }) => kind === "reef" && ring.some(([lat, lon]) => Math.hypot(lat - 3.7759, lon - 72.8025) < 0.008));
+    const outer = big.reduce((most, shoal) => (ringAreaM2(shoal.ring) > ringAreaM2(most.ring) ? shoal : most));
+    expect(big.filter((shoal) => shoal !== outer && pointInRing(...shoal.ring[0], outer.ring))).toEqual([]);
   });
 
   it("was built from today's outlines: every shoal inside one, clear of its reef", () => {
