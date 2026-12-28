@@ -336,11 +336,12 @@ function horizonShadows(
       if (trees && edgeKm !== Number.POSITIVE_INFINITY) pushAt(found, at, { share: covered, km: edgeKm });
     }
   }
-  // A shoal the site sits on is skipped too, with any joined to it: its swell is what crossed the shoals round it.
+  // A shoal the site sits on is skipped too: its swell is what crossed the shoals round it. On an Atlas reef top the
+  // imagery piece joined to it goes with it. On the imagery piece the Atlas tops still count: a reef can be a km across,
+  // and a top between the spot and the sea shelters it.
   const shoals = new Map<number, ShoalCrossing[]>();
-  const under = shoalOutlines.flatMap(({ shoal }) => (pointInRing(site.lat, site.lon, shoal.ring) ? [shoal] : []));
   for (const { points, shoal } of shoalOutlines) {
-    if (under.some((own) => shoal.joined?.includes(own) || own.joined?.includes(shoal))) continue;
+    if (shoal.joined?.some(({ ring }) => pointInRing(site.lat, site.lon, ring))) continue;
     const span = arcSpan(points, SHOAL_REACH_KM);
     if (!span) continue;
     for (const { at, covered, edgeKm } of coveredArcs(points, span)) {
