@@ -152,7 +152,7 @@ function main(): void {
   }
   // Shallow lagoon reefs the Atlas maps as something else: for the lagoon's reefs, and for the boat route where data/shoals.json
   // lacks them (part of the rim's reef). Never rim walls: the gap walks go by the Atlas and the hand-traced reefs.
-  for (const [outer, ...holes] of readImageryReefs()) {
+  for (const { rings: [outer, ...holes] } of readImageryReefs()) {
     const ring = decodeRing(outer);
     zones.push({ rings: [ring, ...holes.map((flat) => decodeRing(flat))], top: true });
     if (!shoals.has(shoalKey(ring))) others.push([outer, ...holes]);

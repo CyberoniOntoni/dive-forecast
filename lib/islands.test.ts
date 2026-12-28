@@ -61,6 +61,12 @@ describe("islands checked on imagery", () => {
     const starts = new Set(land.map(({ ring }) => ring.join(" ")));
     expect(islands.filter(({ ring }) => !starts.has(ring.join(" ")))).toEqual([]);
   });
+
+  it("has Naifaru as a town that stops the wind, and the ground filled in west of it in 2026", () => {
+    const land = readIslands();
+    expect(land.some((island) => isWooded(island) && pointInRing(5.4443, 73.3651, island.ring))).toBe(true);
+    for (const [lat, lon] of [[5.4455, 73.3612], [5.444, 73.361], [4.032, 73.5327]]) expect(land.some(({ ring }) => pointInRing(lat, lon, ring)), `${lat}, ${lon}`).toBe(true);
+  });
 });
 
 describe("bridges", () => {

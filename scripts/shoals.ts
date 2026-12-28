@@ -33,21 +33,21 @@ const JOIN_KM = 0.03;
 const POOL_MIN_M2 = 2500;
 
 /** partOfRim: the shoal is the rim's own reef (near the outline, or joined to a shoal that is). */
-type Candidate = { kind: ShoalKind; ring: RimRing; pools: RimRing[]; wayId: string; partOfRim: boolean };
+type Candidate = { kind: ShoalKind; ring: RimRing; pools: RimRing[]; wayId: string; partOfRim: boolean; imagery: boolean };
 
 function main(): void {
   const overlay = ATLAS_OVERLAYS.reefZones;
   const dir = path.join(process.cwd(), "public", overlay.path);
   const rims = [...allRims()];
   const candidates: Candidate[] = [];
-  const add = (kind: ShoalKind, outer: readonly number[], holes: readonly number[][]) => {
+  const add = (kind: ShoalKind, outer: readonly number[], holes: readonly number[][], imagery = false) => {
     const ring = decodeRing(outer);
     if (ring.length < 4) return;
     const owner = rims.find(([, rim]) => ring.every(([lat, lon]) => pointInRing(lat, lon, rim)));
     if (!owner) return;
     const partOfRim = ring.some(([lat, lon]) => rimEdgeKm({ lat, lon }, owner[1]) <= RIM_TOUCH_KM);
     const pools = holes.map(decodeRing).filter((pool) => pool.length >= 4 && ringAreaM2(pool) >= POOL_MIN_M2);
-    candidates.push({ kind, ring, pools, wayId: owner[0], partOfRim });
+    candidates.push({ kind, ring, pools, wayId: owner[0], partOfRim, imagery });
   };
   for (const file of fs.readdirSync(dir)) {
     if (file === "index.json") continue;
@@ -57,7 +57,8 @@ function main(): void {
       if (kind) add(kind, outer, holes);
     }
   }
-  for (const [outer, ...holes] of readImageryReefs()) add("reef", outer, holes);
+  // A fringe is the edge of a reef the Atlas maps already, which cuts the swell on its own: a second shoal would cut it twice.
+  for (const { rings: [outer, ...holes], fringe } of readImageryReefs()) if (!fringe) add("reef", outer, holes, true);
 
   // Spread "rim" to every shoal joined to one: the rim's flats run on into its reef crest, back reef and sand.
   const bucketDeg = 0.002;
@@ -74,6 +75,8 @@ function main(): void {
   const queue = candidates.flatMap((candidate, index) => (candidate.partOfRim ? [index] : []));
   while (queue.length > 0) {
     const from = candidates[queue.pop() as number];
+    // An imagery reef beside the rim is no bridge: the Atlas's own lagoon reefs beyond it stay shoals.
+    if (from.imagery) continue;
     for (const [lat, lon] of from.ring) {
       const row = Math.floor(lat / bucketDeg);
       const column = Math.floor(lon / bucketDeg);

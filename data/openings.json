@@ -542,18 +542,6 @@
         "north-male"
       ],
       "wayId": "671807044",
-      "lat": 4.45818,
-      "lon": 73.36972,
-      "widthM": 197,
-      "alongM": 210,
-      "reefFlatBridges": true,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "north-male"
-      ],
-      "wayId": "671807044",
       "lat": 4.4242,
       "lon": 73.35795,
       "widthM": 622,
@@ -1810,18 +1798,6 @@
         "south-male"
       ],
       "wayId": "671807056",
-      "lat": 4.0452,
-      "lon": 73.54224,
-      "widthM": 179,
-      "alongM": 194,
-      "reefFlatBridges": true,
-      "sites": []
-    },
-    {
-      "atollIds": [
-        "south-male"
-      ],
-      "wayId": "671807056",
       "lat": 4.08751,
       "lon": 73.53375,
       "widthM": 807,
@@ -2569,19 +2545,6 @@
         "thaa"
       ],
       "wayId": "671807129",
-      "lat": 2.51099,
-      "lon": 73.29326,
-      "widthM": 1874,
-      "alongM": 894,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "thaa"
-      ],
-      "wayId": "671807129",
       "lat": 2.5083,
       "lon": 73.27769,
       "widthM": 947,
@@ -2947,19 +2910,6 @@
       "lon": 73.2489,
       "widthM": 516,
       "alongM": 466,
-      "reefFlatBridges": true,
-      "sites": [],
-      "fromTiles": true
-    },
-    {
-      "atollIds": [
-        "thaa"
-      ],
-      "wayId": "671807129",
-      "lat": 2.31292,
-      "lon": 73.31021,
-      "widthM": 237,
-      "alongM": 254,
       "reefFlatBridges": true,
       "sites": [],
       "fromTiles": true
@@ -11412,9 +11362,9 @@
         "baa"
       ],
       "wayId": "671807030",
-      "lat": 5.12645,
-      "lon": 73.10368,
-      "widthM": 1246,
+      "lat": 5.12631,
+      "lon": 73.10351,
+      "widthM": 1197,
       "reefFlatBridges": false,
       "sites": [],
       "trimmedFrom": {
@@ -11928,6 +11878,56 @@
     }
   ],
   "onIslands": [
+    {
+      "atollIds": [
+        "north-male"
+      ],
+      "wayId": "671807044",
+      "lat": 4.45818,
+      "lon": 73.36972,
+      "widthM": 197,
+      "alongM": 210,
+      "reefFlatBridges": true,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "south-male"
+      ],
+      "wayId": "671807056",
+      "lat": 4.0452,
+      "lon": 73.54224,
+      "widthM": 179,
+      "alongM": 194,
+      "reefFlatBridges": true,
+      "sites": []
+    },
+    {
+      "atollIds": [
+        "thaa"
+      ],
+      "wayId": "671807129",
+      "lat": 2.51099,
+      "lon": 73.29326,
+      "widthM": 1874,
+      "alongM": 894,
+      "reefFlatBridges": true,
+      "sites": [],
+      "fromTiles": true
+    },
+    {
+      "atollIds": [
+        "thaa"
+      ],
+      "wayId": "671807129",
+      "lat": 2.31292,
+      "lon": 73.31021,
+      "widthM": 237,
+      "alongM": 254,
+      "reefFlatBridges": true,
+      "sites": [],
+      "fromTiles": true
+    },
     {
       "atollIds": [
         "faafu"

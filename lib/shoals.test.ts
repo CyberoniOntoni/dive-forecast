@@ -27,6 +27,12 @@ describe("parseShoals", () => {
 });
 
 describe("data/shoals.json", () => {
+  it("keeps the Atlas's lagoon reefs beyond an imagery reef that touches the rim (South Ari, 3.73 N)", () => {
+    const chain = readShoals().filter(({ ring }) => ring.some(([lat, lon]) => lat >= 3.732 && lat <= 3.737 && lon > 72.96 && lon < 72.975));
+    expect(chain.filter(({ kind }) => kind === "reef").length).toBeGreaterThanOrEqual(4);
+    expect(chain.some(({ kind }) => kind === "shallow")).toBe(true);
+  });
+
   it("was built from today's outlines: every shoal inside one, clear of its reef", () => {
     // `npm run shoals` leaves out what lies within 0.1 km of an outline. After an outline is redrawn, run it again.
     const rims = [...allRims().values()];
