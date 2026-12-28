@@ -1,5 +1,5 @@
 {
-  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 to 17) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open, and wider openings it loses beside a reef or an island just inside the outline. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal. line is the middle of a cut the Atlas draws reef over, [lat, lon] from the open sea to the lagoon, which the boat route follows.",
+  "source": "Reef gaps measured by hand on the map's satellite imagery (Esri World Imagery at zoom 15 to 17) that the gap walks miss: cuts narrower than the outline walk can see (it needs 200 m clear of reef on either side of the outline) whose Atlas reef shapes leave only a sliver open, and wider openings it loses beside a reef or an island just inside the outline. Read by npm run outline-gaps, which adds each as a row with handTraced: true unless an open gap (not a reef-flat sill) already covers its middle (within 0.1 km of its edge). Position about 50 m, width about 30 m; only cuts the imagery shows open from the sea to the lagoon. gridWidthM, gridDepthMeanM and gridDepthMaxM are the same cut on the Rasheed 2021 grid (scripts/cut-depths.py), left out where its crossing is over 35% off the traced width; a deepest reading under 20 m is the satellite limit, so the floor is at least that deep. The forecast does not read them. replacesMouth marks a cut that stands for the crest-walk mouth or walked gap its middle lies in, where the rest of it is reef, and for any crest-walk mouth whose middle lies in it. inwardDeg is the channel's own axis, toward the lagoon, given where the outline cuts across the mouth at another angle: the forecast and the map then take it instead of the outline's normal. line is the middle of a cut the Atlas draws reef over, [lat, lon] from the open sea to the lagoon, which the boat route follows.",
   "gaps": [
     {
       "name": "Vaavu north rim: cut 1.5 km west of Fotteyo Kandu",
@@ -1156,6 +1156,72 @@
       "gridWidthM": 890,
       "gridDepthMeanM": 25,
       "gridDepthMaxM": 36
+    },
+    {
+      "name": "Baa north-east rim: opening west of the ring reef north-east of Aidhoo",
+      "traced": "2026-12-28",
+      "wayId": "671807030",
+      "lat": 5.27361,
+      "lon": 73.15923,
+      "widthM": 4350,
+      "note": "Open water from the island reef at 5.283 N to the ring reef's north arc, with two islands on their own small reefs inside it. The outline walk measured it until the ring reef was retraced. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true
+    },
+    {
+      "name": "Baa north-east rim: opening through the ring reef north-east of Aidhoo",
+      "traced": "2026-12-28",
+      "wayId": "671807030",
+      "lat": 5.26,
+      "lon": 73.1812,
+      "widthM": 750,
+      "note": "Between the ring reef's north arc and its east side, 14 to 19 m deep on the Rasheed 2021 grid, into the ring's own basin, which is open to the lagoon on its south-west. The reef traced across it before closed it. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true
+    },
+    {
+      "name": "North Malé west rim: opening at 4.45 N",
+      "traced": "2026-12-28",
+      "wayId": "671807044",
+      "lat": 4.4489,
+      "lon": 73.367,
+      "widthM": 1900,
+      "note": "Between the reef with the reclaimed islands on its north and the reef flat on its south, measured where it meets the outline; two more reefs lie behind it. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true,
+      "gridWidthM": 1760,
+      "gridDepthMeanM": 13,
+      "gridDepthMaxM": 16
+    },
+    {
+      "name": "North Malé east rim: opening at 4.55 N",
+      "traced": "2026-12-28",
+      "wayId": "671807044",
+      "lat": 4.5477,
+      "lon": 73.6202,
+      "widthM": 930,
+      "note": "Between the reef's south-east tip and the reef spit south of it. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true,
+      "gridWidthM": 900,
+      "gridDepthMeanM": 22,
+      "gridDepthMaxM": 33
+    },
+    {
+      "name": "Meemu east rim: opening at 3.109 N",
+      "traced": "2026-12-28",
+      "wayId": "671807090",
+      "lat": 3.1078,
+      "lon": 73.5786,
+      "widthM": 280,
+      "note": "Straight channel between two reef flats, both sides clear. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true
+    },
+    {
+      "name": "Baa east rim: opening at Maaddoo Corner",
+      "traced": "2026-12-28",
+      "wayId": "671807030",
+      "lat": 5.0967,
+      "lon": 73.0692,
+      "widthM": 680,
+      "note": "Between the reef of the reclaimed island on its north and Maaddoo's reef. The crest walk's mouth, cut beside the island, lay 0.5 km inside. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true
     }
   ]
 }

@@ -1,13 +1,16 @@
 import fs from "fs";
 import path from "path";
-import { ringProblem } from "../lib/rim";
+import { ringBox, ringProblem } from "../lib/rim";
 
 /**
  * Builds data/islands.json from OpenStreetMap's land polygons (osmdata.openstreetmap.de, "land-polygons-split-4326",
  * a shapefile of every coastline-closed land area). Keeps the rings in the Maldives, with their area, for the sea
  * state's shelter (lib/islands.ts). Then adds the land OSM still lacks, mostly reclaimed, from
- * data/sources/hand-traced-islands.json (found on our Sentinel-2 tiles and checked by eye), each tagged handTraced, and
- * keeps apart, under piers, what OSM draws as land but water flows round: the bridge piers in that file's "bridges" boxes.
+ * data/sources/hand-traced-islands.json (found on our Sentinel-2 tiles and checked by eye) and
+ * data/sources/imagery-islands.json (traced from the same satellite's near and short-wave infrared, `wooded` where it is
+ * green), each tagged handTraced. That second file's "dropped" list names the OSM rings the imagery shows under water or
+ * badly out of place, which are left out. Keeps apart, under piers, what OSM draws as land but water flows round: the
+ * bridge piers in the hand-traced file's "bridges" boxes.
  *
  *   npm run islands -- <path to land_polygons.shp>
  */
@@ -20,7 +23,7 @@ function main(): void {
   const file = process.argv[2];
   if (!file) throw new Error("usage: npm run islands -- <land_polygons.shp>");
   const buffer = fs.readFileSync(file);
-  const islands: { areaHa: number; ring: [number, number][] }[] = [];
+  const islands: { areaHa: number; ring: [number, number][]; handTraced?: true; wooded?: true }[] = [];
   // Shapefile: a 100-byte header, then records of an 8-byte big-endian header and a little-endian shape.
   for (let offset = 100; offset + 8 <= buffer.length; ) {
     const length = buffer.readInt32BE(offset + 4) * 2;
@@ -50,19 +53,50 @@ function main(): void {
   const isPier = ({ areaHa, ring }: { areaHa: number; ring: [number, number][] }) =>
     areaHa < PIER_MAX_HA && bridges.some((box) => ring.every(([lat, lon]) => lat >= box.south && lat <= box.north && lon >= box.west && lon <= box.east));
   const piers = islands.filter(isPier).map(({ ring }) => ring);
-  const land = islands.filter((island) => !isPier(island));
-  islands.splice(0, islands.length, ...land, ...traced);
+  const imagery = readImagery();
+  const found = new Set<number>();
+  const isDropped = ({ areaHa, ring }: { areaHa: number; ring: [number, number][] }) => {
+    const { south, west, north, east } = ringBox(ring);
+    const at = imagery.dropped.findIndex(
+      (drop) => Math.abs(drop.lat - (south + north) / 2) < DROP_NEAR_DEG && Math.abs(drop.lon - (west + east) / 2) < DROP_NEAR_DEG && Math.abs(drop.areaHa - areaHa) <= 0.05 * drop.areaHa,
+    );
+    if (at >= 0) found.add(at);
+    return at >= 0;
+  };
+  const land = islands.filter((island) => !isPier(island) && !isDropped(island));
+  islands.splice(0, islands.length, ...land, ...traced, ...imagery.traced);
   islands.sort((a, b) => b.areaHa - a.areaHa);
   const body = {
     attribution:
-      "Island outlines from OpenStreetMap land polygons (osmdata.openstreetmap.de), (c) OpenStreetMap contributors, ODbL, plus land OSM lacks (handTraced) from data/sources/hand-traced-islands.json, found on Sentinel-2 imagery (contains modified Copernicus Sentinel data). Ring is [lat, lon] pairs, closed. piers are bridge piers OSM maps as land: water passes between them, so only the boat route reads them.",
+      "Island outlines from OpenStreetMap land polygons (osmdata.openstreetmap.de), (c) OpenStreetMap contributors, ODbL, plus land OSM lacks (handTraced) from data/sources/hand-traced-islands.json and imagery-islands.json, found on Sentinel-2 imagery (contains modified Copernicus Sentinel data). Ring is [lat, lon] pairs, closed. piers are bridge piers OSM maps as land: water passes between them, so only the boat route reads them.",
     piers,
     islands,
   };
   fs.writeFileSync(OUT, `${JSON.stringify(body)}\n`);
+  // OSM may have mended a ring since: then what was traced in its place may overlap it, and both need another look.
+  for (const [index, drop] of imagery.dropped.entries()) if (!found.has(index)) console.log(`No OSM ring matches the dropped one at ${drop.lat}, ${drop.lon} (${drop.areaHa} ha): check it`);
+  console.log(`${found.size} OSM rings dropped, ${imagery.traced.length} rings traced from imagery added`);
   console.log(`${piers.length} bridge piers kept apart`);
   console.log(`${traced.length} hand-traced rings added`);
   console.log(`${islands.length} islands written to ${path.relative(process.cwd(), OUT)}`);
+}
+
+/** A dropped OSM ring is found again by the middle of its box, within this many degrees, and its area, within 5 %. */
+const DROP_NEAR_DEG = 0.0003;
+
+type Traced = { areaHa: number; ring: [number, number][]; handTraced: true; wooded?: true };
+
+/** data/sources/imagery-islands.json: land traced from the imagery, and the OSM rings it shows are not land as drawn. */
+function readImagery(): { traced: Traced[]; dropped: { lat: number; lon: number; areaHa: number }[] } {
+  const file = path.join(process.cwd(), "data", "sources", "imagery-islands.json");
+  if (!fs.existsSync(file)) return { traced: [], dropped: [] };
+  const { islands, dropped } = JSON.parse(fs.readFileSync(file, "utf8")) as { islands: { ring: [number, number][]; wooded?: boolean }[]; dropped: { lat: number; lon: number; areaHa: number }[] };
+  const traced = islands.map(({ ring, wooded }, index) => {
+    const problem = ringProblem(ring);
+    if (problem) throw new Error(`imagery-islands.json: island ${index} ring ${problem}`);
+    return { areaHa: round(areaHa(ring), 2), ring, handTraced: true as const, ...(wooded ? { wooded: true as const } : {}) };
+  });
+  return { traced, dropped };
 }
 
 type Box = { south: number; west: number; north: number; east: number };

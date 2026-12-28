@@ -198,6 +198,24 @@
       "north": 4.2245,
       "east": 72.8715,
       "note": "Water inside the rim, behind the reef 1 km east of Ukulhas; the openings either side of that reef have their own rows."
+    },
+    {
+      "name": "South Malé: crescent reef north of Lhohi",
+      "wayId": "671807056",
+      "south": 3.8885,
+      "west": 73.362,
+      "north": 3.893,
+      "east": 73.366,
+      "note": "Reef flat with a shallow pool, right across on the imagery; the crest walk read a 2.8 km mouth over it. The opening is south of the reef."
+    },
+    {
+      "name": "Rasdhoo: east reef flat north of Rasdhoo Madivaru",
+      "wayId": "671807123",
+      "south": 4.267,
+      "west": 73.0005,
+      "north": 4.281,
+      "east": 73.009,
+      "note": "Unbroken reef flat on the imagery and in the Atlas; the crest walk read three mouths over breaks in the mapped crest. The pass is south-west of it."
     }
   ],
   "reefs": [

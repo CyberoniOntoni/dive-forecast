@@ -8,8 +8,12 @@ import { readDataFileIfPresent } from "./data-files";
  * them; the wind blows on over them.
  */
 export type ShoalKind = "reef" | "shallow";
-/** `pools` are the holes in the shoal of a grid cell or more, for the boat route; the sea state takes it as solid. */
-export type Shoal = { kind: ShoalKind; ring: RimRing; pools?: RimRing[] };
+/**
+ * `pools` are the holes in the shoal of a grid cell or more, for the boat route; the sea state takes it as solid.
+ * `joined` are the places in the list of the shoals that are the same reef as this one, traced on imagery beside them:
+ * where they line up the sea state cuts the swell once.
+ */
+export type Shoal = { kind: ShoalKind; ring: RimRing; pools?: RimRing[]; joined?: number[] };
 
 /**
  * Share of the swell height left after crossing a shoal. A reef top breaks swell as the atoll's rim does. Sand a few
@@ -40,15 +44,20 @@ export function parseShoals(text: string): Shoal[] {
   if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { shoals?: unknown }).shoals)) {
     throw new Error("shoals.json: shoals is not a list");
   }
-  return (parsed as { shoals: unknown[] }).shoals.map((item, index) => {
-    const { kind, ring, pools } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const items = (parsed as { shoals: unknown[] }).shoals;
+  return items.map((item, index) => {
+    const { kind, ring, pools, joined } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
     if (kind !== "reef" && kind !== "shallow") throw new Error(`shoals.json: shoal ${index} has no valid kind`);
     const problem = ringProblem(ring);
     if (problem) throw new Error(`shoals.json: shoal ${index} ring ${problem}`);
-    if (pools === undefined) return { kind, ring: ring as RimRing };
+    if (joined !== undefined && !(Array.isArray(joined) && joined.every((at) => Number.isInteger(at) && at >= 0 && at < items.length && at !== index))) {
+      throw new Error(`shoals.json: shoal ${index} joined is not a list of other shoals`);
+    }
+    const base = { kind, ring: ring as RimRing, ...(joined === undefined ? {} : { joined: joined as number[] }) } satisfies Shoal;
+    if (pools === undefined) return base;
     if (!Array.isArray(pools)) throw new Error(`shoals.json: shoal ${index} pools is not a list`);
     const poolProblem = pools.map(ringProblem).find(Boolean);
     if (poolProblem) throw new Error(`shoals.json: shoal ${index} pool ${poolProblem}`);
-    return { kind, ring: ring as RimRing, pools: pools as RimRing[] };
+    return { ...base, pools: pools as RimRing[] };
   });
 }

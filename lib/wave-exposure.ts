@@ -69,8 +69,11 @@ export type SiteExposure = { swell: number[]; wind: number[]; rayWind: number[];
 /** An island in the ray tracer: its outline, and whether trees on it shelter the water behind from the wind. */
 export type ExposureIsland = { ring: RimRing; wooded: boolean };
 
-/** A shoal in the ray tracer: its outline and box, and the share of the swell height that crosses it. Make with exposureShoal. */
-export type ExposureShoal = { ring: RimRing; transmission: number } & RingBox;
+/**
+ * A shoal in the ray tracer: its outline and box, and the share of the swell height that crosses it. Make with
+ * exposureShoal. `joined` are the shoals that are one reef with it: it cuts only what they leave.
+ */
+export type ExposureShoal = { ring: RimRing; transmission: number; joined?: readonly ExposureShoal[] } & RingBox;
 
 /** A shoal for the ray tracer, with the box read off its ring (the tracer's reach test uses the box). */
 export function exposureShoal(ring: RimRing, transmission: number): ExposureShoal {
@@ -137,7 +140,7 @@ export function siteExposure(
           shoal.east > site.lon - shoalLon &&
           shoal.west < site.lon + shoalLon,
       )
-      .map(({ ring, transmission }) => ({ points: ring.map(([lat, lon]) => project(lat, lon)), transmission })),
+      .map((shoal) => ({ points: shoal.ring.map(([lat, lon]) => project(lat, lon)), shoal })),
   );
   const byRay = segmentsByRay(segments);
   const gaps = openings
@@ -271,7 +274,7 @@ type Shore = { share: number; km: number };
 type Shadows = { land: Float32Array; shores: Map<number, Shore[]>; shoals: Map<number, ShoalCrossing[]> };
 
 /** A shoal across part of one arc: the share of the swell that arc keeps past it, and how far off it starts, km. */
-type ShoalCrossing = { keeps: number; km: number };
+type ShoalCrossing = { keeps: number; km: number; shoal: ExposureShoal };
 
 /**
  * The arcs an outline spans seen from the site (in ARC_STEP_DEG units, `from` to `to`; it may straddle north), or null
@@ -318,7 +321,7 @@ function* coveredArcs(points: readonly Vec[], { from, to }: { from: number; to: 
 /** What islands and shoals cast across the horizon, arc by arc. */
 function horizonShadows(
   islands: readonly { points: Vec[]; wooded: boolean }[],
-  shoalOutlines: readonly { points: Vec[]; transmission: number }[],
+  shoalOutlines: readonly { points: Vec[]; shoal: ExposureShoal }[],
 ): Shadows {
   const land = new Float32Array(ARCS);
   const found = new Map<number, Shore[]>();
@@ -331,13 +334,14 @@ function horizonShadows(
       if (trees && edgeKm !== Number.POSITIVE_INFINITY) pushAt(found, at, { share: covered, km: edgeKm });
     }
   }
-  // A shoal the site sits on is skipped too: its swell is what crossed the shoals round it.
+  // A shoal the site sits on is skipped too: its swell is what crossed the shoals round it. The pieces joined to it
+  // still count: a reef can be a km across, and a piece between the spot and the sea shelters it.
   const shoals = new Map<number, ShoalCrossing[]>();
-  for (const { points, transmission } of shoalOutlines) {
+  for (const { points, shoal } of shoalOutlines) {
     const span = arcSpan(points, SHOAL_REACH_KM);
     if (!span) continue;
     for (const { at, covered, edgeKm } of coveredArcs(points, span)) {
-      if (edgeKm !== Number.POSITIVE_INFINITY) pushAt(shoals, at, { keeps: 1 - covered * (1 - transmission), km: edgeKm });
+      if (edgeKm !== Number.POSITIVE_INFINITY) pushAt(shoals, at, { keeps: 1 - covered * (1 - shoal.transmission), km: edgeKm, shoal });
     }
   }
   // Nearest shore first; a farther one only adds the part of the arc the nearer ones leave open.
@@ -388,8 +392,12 @@ function withShadows(
     const at = (((index * ARCS_PER_RAY + offset) % ARCS) + ARCS) % ARCS;
     let keeps = 1 - land[at];
     pastLand += keeps;
-    for (const shoal of shoals.get(at) ?? []) {
-      if (shoal.km > ownReefKm && (ray.fetchKm == null || shoal.km < ray.fetchKm)) keeps *= shoal.keeps;
+    const crossed = (shoals.get(at) ?? []).filter(({ km }) => km > ownReefKm && (ray.fetchKm == null || km < ray.fetchKm));
+    for (const { keeps: past, shoal } of crossed) {
+      // Pieces of one reef cut the swell once: this one only what its joined pieces on the arc leave.
+      let cut = 1;
+      if (shoal.joined) for (const other of crossed) if (shoal.joined.includes(other.shoal)) cut *= other.keeps;
+      keeps *= Math.min(1, past / cut);
     }
     open += keeps;
     let calmed = 0;

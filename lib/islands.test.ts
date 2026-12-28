@@ -28,15 +28,44 @@ describe("parseIslands", () => {
     expect(() => parseIslands(JSON.stringify({ islands: [{ areaHa: 1, ring: [...RING.slice(0, 3), [4, 73.6]] }] }))).toThrow(/not closed/);
   });
 
-  it("keeps the handTraced tag, and hand-traced reclaimed land never counts as wooded", () => {
+  it("keeps the handTraced tag, and traced land counts as wooded only where marked", () => {
     const [traced, osm] = parseIslands(
       JSON.stringify({ islands: [{ areaHa: 30, ring: RING, handTraced: true }, { areaHa: 30, ring: RING, handTraced: "yes" }] }),
     );
     expect(traced).toEqual({ areaHa: 30, ring: RING, handTraced: true });
     expect(osm).toEqual({ areaHa: 30, ring: RING });
     expect(isWooded(traced)).toBe(false);
+    const [green] = parseIslands(JSON.stringify({ islands: [{ areaHa: 30, ring: RING, handTraced: true, wooded: true }] }));
+    expect(isWooded(green)).toBe(true);
     expect(isWooded(osm)).toBe(true);
     expect(isWooded({ areaHa: 0.5, ring: RING as [number, number][] })).toBe(false);
+  });
+});
+
+describe("islands checked on imagery", () => {
+  const { islands, dropped } = JSON.parse(fs.readFileSync("data/sources/imagery-islands.json", "utf8")) as {
+    islands: { ring: RimRing }[];
+    dropped: { lat: number; lon: number; areaHa: number }[];
+  };
+
+  it("leaves out the OSM rings that are reef or wet sand, and holds what was traced", () => {
+    const land = readIslands();
+    const middle = (ring: RimRing) => [0, 1].map((axis) => (Math.min(...ring.map((point) => point[axis])) + Math.max(...ring.map((point) => point[axis]))) / 2);
+    for (const drop of dropped) {
+      const same = land.filter(({ areaHa, ring, handTraced }) => {
+        const [lat, lon] = middle(ring);
+        return !handTraced && Math.abs(lat - drop.lat) < 0.0003 && Math.abs(lon - drop.lon) < 0.0003 && Math.abs(areaHa - drop.areaHa) <= 0.05 * drop.areaHa;
+      });
+      expect(same, `${drop.lat}, ${drop.lon}`).toEqual([]);
+    }
+    const starts = new Set(land.map(({ ring }) => ring.join(" ")));
+    expect(islands.filter(({ ring }) => !starts.has(ring.join(" ")))).toEqual([]);
+  });
+
+  it("has Naifaru as a town that stops the wind, and the ground filled in west of it in 2026", () => {
+    const land = readIslands();
+    expect(land.some((island) => isWooded(island) && pointInRing(5.4443, 73.3651, island.ring))).toBe(true);
+    for (const [lat, lon] of [[5.4455, 73.3612], [5.444, 73.361], [4.032, 73.5327]]) expect(land.some(({ ring }) => pointInRing(lat, lon, ring)), `${lat}, ${lon}`).toBe(true);
   });
 });
 

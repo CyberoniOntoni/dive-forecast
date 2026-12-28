@@ -298,6 +298,9 @@ export function exposureShoals(): ExposureShoal[] {
   const read = readShoals();
   if (shoalsMemo?.read === read) return shoalsMemo.shoals;
   const shoals = read.map(({ kind, ring }) => exposureShoal(ring, SHOAL_TRANSMISSION[kind]));
+  read.forEach(({ joined }, index) => {
+    if (joined) shoals[index].joined = joined.map((at) => shoals[at]);
+  });
   shoalsMemo = { read, shoals };
   return shoals;
 }
