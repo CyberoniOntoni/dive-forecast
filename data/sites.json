@@ -1576,8 +1576,6 @@
       "diveTopM": 15,
       "diveMaxM": 35,
       "depthSourceUrl": "https://www.seasketch.org/maldives/app/overlays",
-      "atlasWidthM": 1440,
-      "atlasWidthConfidence": "checked",
       "channelLeads": [
         {
           "channel": "gaadhoo-koa-sea-seek",
@@ -1598,7 +1596,7 @@
       "gridDepthMeanM": 31,
       "gridDepthMaxM": 44,
       "gridDepthConfidence": "low",
-      "gapWidthM": 471
+      "gapWidthM": 1000
     },
     {
       "id": "hans-hass-place",

@@ -1143,6 +1143,19 @@
       "gridWidthM": 4690,
       "gridDepthMeanM": 51,
       "gridDepthMaxM": 66
+    },
+    {
+      "name": "North Malé south rim: Gaadhoo Koa, between Malé and Hulhulé under the bridge",
+      "traced": "2026-12-28",
+      "wayId": "671807044",
+      "lat": 4.1732,
+      "lon": 73.52353,
+      "widthM": 1000,
+      "note": "Open water under the Sinamalé Bridge, from the edge of the reef flat that runs 190 m east of Malé to Hulhulé's south tip: 1.0 km deeper than 5 m on the Rasheed 2021 grid along the bridge, and on the bridge's 2011 feasibility study. The outline walk measures 1195 m, over Malé's reef flat. Esri World Imagery, zoom 17.",
+      "replacesMouth": true,
+      "gridWidthM": 890,
+      "gridDepthMeanM": 25,
+      "gridDepthMaxM": 36
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { decodeRing } from "./atlas-overlays";
 import { planRoute, type BoatRoute, type RouteGap, type RouteShapes } from "./boat-route";
 import type { LatLon } from "./geometry";
-import { readIslands } from "./islands";
+import { readIslands, readPiers } from "./islands";
 import { readOpenings } from "./openings";
 import { allRims, CHANNEL_RIM_REACH_KM, nearestRimWithin, type RimRing } from "./rim";
 import { readRouteReefs } from "./rim-reefs";
@@ -22,7 +22,7 @@ import type { Site } from "./types";
 /** How far either side of the outline point nearest a pass site its crossing counts as open, metres. */
 const PASS_OPEN_M = 150;
 
-let shapeCache: { islands: RimRing[]; blockers: RouteShapes["blockers"]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
+let shapeCache: { islands: RimRing[]; piers: RimRing[]; blockers: RouteShapes["blockers"]; rims: RimRing[]; reefs: RimRing[][]; gaps: RouteGap[] } | null = null;
 
 /** A planned route with the forecast current along it (null when that could not be read). */
 export type BoatTrip = BoatRoute & { current: RouteCurrent | null };
@@ -80,6 +80,7 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
   if (!shapeCache) {
     shapeCache = {
       islands: readIslands().map((island) => island.ring),
+      piers: readPiers(),
       blockers: readShoals().map(({ kind, ring, pools = [] }) => ({ rings: [ring, ...pools], sand: kind === "shallow" })),
       rims: [...allRims().values()],
       reefs: readRouteReefs().map((rings) => rings.map(decodeRing)),
@@ -94,14 +95,14 @@ function routeShapes(sites: readonly Site[]): RouteShapes {
       })),
     };
   }
-  const { islands, blockers, rims, reefs, gaps } = shapeCache;
+  const { islands, piers, blockers, rims, reefs, gaps } = shapeCache;
   // A pass dive site is a way through its outline even where the crest map shows no gap. The reach is the one the
   // forecast uses to tie a pass to its outline, so a pass the coarse outline puts inside the lagoon still opens it.
   const passes = passSites(sites).flatMap((site) => {
     const foot = nearestRimWithin(site, rims, CHANNEL_RIM_REACH_KM);
     return foot ? [{ lat: foot.lat, lon: foot.lon, widthM: PASS_OPEN_M * 2, shallow: false }] : [];
   });
-  return { islands, blockers, rims, reefs, gaps: [...gaps, ...passes] };
+  return { islands, piers, blockers, rims, reefs, gaps: [...gaps, ...passes] };
 }
 
 /**

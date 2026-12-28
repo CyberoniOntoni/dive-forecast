@@ -5445,21 +5445,6 @@
         "north-male"
       ],
       "wayId": "671807044",
-      "lat": 4.17126,
-      "lon": 73.52069,
-      "widthM": 471,
-      "alongM": 250,
-      "reefFlatBridges": false,
-      "sites": [
-        "maldive-victory"
-      ],
-      "fromOutline": true
-    },
-    {
-      "atollIds": [
-        "north-male"
-      ],
-      "wayId": "671807044",
       "lat": 4.24591,
       "lon": 73.54957,
       "widthM": 732,
@@ -9377,6 +9362,22 @@
       "handTraced": true,
       "rimLat": 6.53949,
       "rimLon": 73.05887
+    },
+    {
+      "atollIds": [
+        "north-male"
+      ],
+      "wayId": "671807044",
+      "lat": 4.1732,
+      "lon": 73.52353,
+      "widthM": 1000,
+      "reefFlatBridges": false,
+      "sites": [
+        "maldive-victory"
+      ],
+      "handTraced": true,
+      "rimLat": 4.17148,
+      "rimLon": 73.52445
     }
   ],
   "openCoast": [
