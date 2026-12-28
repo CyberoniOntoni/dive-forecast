@@ -276,6 +276,10 @@ describe("siteExposure with islands", () => {
     expect(swell(near, far)).toBeLessThan(swell(near) - 0.01);
     expect(swell(near, joined)).toBeCloseTo(swell(near), 3);
     expect(swell(joined)).toBeCloseTo(swell(far), 6);
+    // On either piece, the other is the reef under the site.
+    const on = (lon: number, ...shoals: ReturnType<typeof exposureShoal>[]) => siteExposure({ ...lagoon, lon }, [OWN], [EAST_GAP], [], shoals).swell;
+    expect(on(73.572, near, joined)).toEqual(on(73.572));
+    expect(on(73.564, near, joined)).toEqual(on(73.564));
     // A piece off to the side of the other still casts its own shadow.
     const beside = { ...exposureShoal(square(4.0085, 73.564, 0.004), 0.15), joined: [near] };
     expect(swell(near, beside)).toBeLessThan(swell(near));

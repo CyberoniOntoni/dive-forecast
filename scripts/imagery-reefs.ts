@@ -14,3 +14,13 @@ export function readImageryReefs(root: string = process.cwd()): ImageryReef[] {
   if (!fs.existsSync(file)) return [];
   return (JSON.parse(fs.readFileSync(file, "utf8")) as { reefs: ImageryReef[] }).reefs;
 }
+
+/**
+ * The shallows left where data/sources/imagery-islands.json drops an OpenStreetMap island, in no reef or shoal list otherwise:
+ * reef, sand and washed-away islands under water, some of it several metres down. Only for the boat route, which keeps off them. No file or list means none.
+ */
+export function readImageryShallows(root: string = process.cwd()): number[][][] {
+  const file = path.join(root, "data", "sources", "imagery-reefs.json");
+  if (!fs.existsSync(file)) return [];
+  return (JSON.parse(fs.readFileSync(file, "utf8")) as { shallows?: number[][][] }).shallows ?? [];
+}

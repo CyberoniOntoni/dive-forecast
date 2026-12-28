@@ -7,7 +7,7 @@ import { readShoals } from "../lib/shoals";
 import { clipRing } from "../lib/ring-clip";
 import { readCatalog } from "../lib/store";
 import { readClosedGaps } from "./closed-gaps";
-import { readImageryReefs } from "./imagery-reefs";
+import { readImageryReefs, readImageryShallows } from "./imagery-reefs";
 
 /**
  * Builds data/rim-reefs.json for the map's current-flow layer: the reef tops along each atoll's rim, from the Allen
@@ -157,6 +157,7 @@ function main(): void {
     zones.push({ rings: [ring, ...holes.map((flat) => decodeRing(flat))], top: true });
     if (!shoals.has(shoalKey(ring))) others.push([outer, ...holes]);
   }
+  others.push(...readImageryShallows());
   const pins = readCatalog().sites;
   const lagoon = new Map<string, number[][][]>();
   const banks = new Map<string, number[][][]>();

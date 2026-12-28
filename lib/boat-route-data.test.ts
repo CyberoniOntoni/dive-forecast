@@ -54,6 +54,17 @@ describe("boat route on the real reefs", () => {
     }
   });
 
+  it("goes round the shallows left where a false island was taken off the map", () => {
+    const sites = readCatalog().sites;
+    // A ring reef in Noonu with 2 km of deep pool, which OpenStreetMap has as land.
+    const ring = planLeg({ lat: 5.6932, lon: 73.25 }, { lat: 5.6932, lon: 73.305 }, sites);
+    expect(ring).toMatchObject({ routed: true, crossesReef: false });
+    expect(ring.points.length).toBeGreaterThan(2);
+    // A sand island in North Malé that has washed away since 2024: never straight over it unwarned.
+    const bank = planLeg({ lat: 4.697, lon: 73.5125 }, { lat: 4.6885, lon: 73.5155 }, sites);
+    expect(bank.crossesReef || bank.lengthKm > 1.3).toBe(true);
+  });
+
   it("takes the pass in front of it where the gap was measured well inside the outline", () => {
     const sites = readCatalog().sites;
     const named = (name: string) => sites.find((item) => item.name === name)!;

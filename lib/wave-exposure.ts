@@ -338,8 +338,9 @@ function horizonShadows(
   }
   // A shoal the site sits on is skipped too, with any joined to it: its swell is what crossed the shoals round it.
   const shoals = new Map<number, ShoalCrossing[]>();
+  const under = shoalOutlines.flatMap(({ shoal }) => (pointInRing(site.lat, site.lon, shoal.ring) ? [shoal] : []));
   for (const { points, shoal } of shoalOutlines) {
-    if (shoal.joined?.some(({ ring }) => pointInRing(site.lat, site.lon, ring))) continue;
+    if (under.some((own) => shoal.joined?.includes(own) || own.joined?.includes(shoal))) continue;
     const span = arcSpan(points, SHOAL_REACH_KM);
     if (!span) continue;
     for (const { at, covered, edgeKm } of coveredArcs(points, span)) {
