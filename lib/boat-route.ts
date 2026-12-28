@@ -28,7 +28,7 @@ export type RouteGap = LatLon & {
 export type RouteShapes = {
   /** Islands: never crossed, near an end too. An end on land or against it reaches the water the shortest way. */
   islands?: readonly RimRing[];
-  /** The bridge piers among the islands, once more: PIER_CLEAR_M round each is closed to the route too. */
+  /** The bridge piers among the islands, once more: the water close round each costs PIER_COST, so the route keeps off. */
   piers?: readonly RimRing[];
   /**
    * Lagoon reef and shallows, each its outer ring then its pools: the route never enters them while there is any other
@@ -73,6 +73,11 @@ const MARGIN_COST = 0.6;
 const ENDPOINT_COST = 4;
 /** Extra cost of a cell wholly on a rim reef top: a way round up to about this many times as long is taken instead. */
 const REEF_COST = 60;
+/** Water this near a bridge pier, km from a cell's centre, costs PIER_COST more a cell: open to a boat already there, and gone round by any other. */
+const PIER_CLEAR_KM = 0.06;
+const PIER_COST = 20;
+/** Every cell within PIER_CLEAR_KM of a pier lies within this of any of its corners (the piers are under 50 m long), km. */
+const PIER_REACH_KM = 0.15;
 /** What sand shallows count for against reef tops, when a route has to cross either. */
 const SAND_SHARE = 1 / 2;
 /** This much reef on a path counts as crossing it; less is a clipped corner. */
@@ -205,7 +210,7 @@ function planBetween(from: LatLon, to: LatLon, shapes: RouteShapes): BoatRoute {
     if (found.reefM < REEF_CROSSED_M || found.costKm <= shortestOutsideKm(from, to, padKm)) break;
   }
   const directKm = distanceKm(from, to);
-  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef, crossesLand: crossesLand(best.points, shapes) };
+  if (best) return { points: best.points, lengthKm: polylineKm(best.points), routed: true, gaps: best.gaps, directKm, crossesReef: best.crossesReef, crossesLand: crossesLand(best.points, shapes) || pierM(best.points, shapes.piers) > 0 };
   return { points: [[from.lat, from.lon], [to.lat, to.lon]], lengthKm: directKm, routed: false, gaps: [], directKm, crossesReef: false, crossesLand: false };
 }
 
@@ -271,7 +276,7 @@ function searchWater(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: numbe
   const clear = (cell: number) => grid.cutOf.has(cell) || grid.reef[cell] < ON_REEF_SHARE;
   const left = cells.findIndex(clear);
   const back = cells.findLastIndex(clear);
-  const points = routePoints(grid, cells, start, goal, shapes.gaps, islands);
+  const points = routePoints(grid, cells, start, goal, shapes.gaps, islands, shapes.piers);
   if (start !== from) points.unshift([from.lat, from.lon]);
   if (goal !== to) points.push([to.lat, to.lon]);
   const straight = cells.some((cell) => grid.cutOf.has(cell)) ? straightEnds(grid, points, shapes) : points;
@@ -308,31 +313,6 @@ type Flat = [number, number];
 function flatFrom([lat0, lon0]: readonly [number, number]): (at: readonly [number, number]) => Flat {
   const perLon = KM_PER_DEG_LON * 1000 * Math.cos((lat0 * Math.PI) / 180);
   return ([lat, lon]) => [(lon - lon0) * perLon, (lat - lat0) * KM_PER_DEG_LAT * 1000];
-}
-
-/**
- * How far the route keeps off a bridge pier, m. More than an end lies off its cell's centre (35 m at a corner), as the line
- * runs from the boat itself and not from the centre the cells were checked from.
- */
-const PIER_CLEAR_M = 35;
-const PIER_STEP_M = 5;
-
-/** Octagons holding every point within `metres` of a ring's edge, set every PIER_STEP_M along it. */
-function roundsAlong(ring: RimRing, metres: number): RimRing[] {
-  const perLat = KM_PER_DEG_LAT * 1000;
-  const perLon = KM_PER_DEG_LON * 1000 * Math.cos((ring[0][0] * Math.PI) / 180);
-  const reach = metres / Math.cos(Math.PI / 8);
-  return ring.slice(1).flatMap(([lat, lon], index) => {
-    const [lat0, lon0] = ring[index];
-    const steps = Math.max(1, Math.ceil(Math.hypot((lat - lat0) * perLat, (lon - lon0) * perLon) / PIER_STEP_M));
-    return Array.from({ length: steps }, (_, step): RimRing => {
-      const [atLat, atLon] = [lat0 + ((lat - lat0) * step) / steps, lon0 + ((lon - lon0) * step) / steps];
-      return Array.from({ length: 9 }, (_, corner): [number, number] => {
-        const turn = (corner % 8) * (Math.PI / 4);
-        return [atLat + (reach * Math.sin(turn)) / perLat, atLon + (reach * Math.cos(turn)) / perLon];
-      });
-    });
-  });
 }
 
 type FlatEdge = [Flat, Flat];
@@ -579,13 +559,6 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
     fillRing(grid, ring, LAND);
     traceRing(grid, ring, LAND);
   }
-  for (const pier of shapes.piers ?? []) {
-    for (const ring of roundsAlong(pier, PIER_CLEAR_M)) {
-      if (!boxesOverlap(boxOf(ring), box)) continue;
-      fillRing(grid, ring, LAND);
-      traceRing(grid, ring, LAND);
-    }
-  }
   for (const ring of shapes.rims) {
     if (boxesOverlap(boxOf(ring), box)) traceRing(grid, ring, RIM);
   }
@@ -605,6 +578,12 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
   openShoals(grid, shapes.blockers, (cell) => nearEnd.has(cell));
   for (const cell of nearEnd) openCell(grid, cell, RIM);
   openWaysOut(grid, from, to, islands);
+  for (const pier of shapes.piers ?? []) {
+    if (!boxesOverlap(boxOf(pier), box)) continue;
+    forCellsWithin(grid, atLatLon(pier[0]), PIER_REACH_KM / grid.cellKm + 1, (cell) => {
+      if (rimEdgeKm(atLatLon(cellLatLon(grid, cell)), pier) <= PIER_CLEAR_KM) grid.extra[cell] = Math.max(grid.extra[cell], PIER_COST);
+    });
+  }
   return grid;
 }
 
@@ -989,6 +968,18 @@ function landShare(from: LatLon, [lat, lon]: readonly [number, number], islands:
   return land / steps;
 }
 
+/** How much of a line runs over bridge piers, metres. */
+function pierM(points: readonly [number, number][], piers: readonly RimRing[] = []): number {
+  const near = piers.filter((pier) => boxesOverlap(boxOf(pier), boxOf(points)));
+  if (near.length === 0) return 0;
+  return points.slice(1).reduce((sum, to, index) => {
+    const from = atLatLon(points[index]);
+    return sum + landShare(from, to, near, PIER_STEP_M) * distanceKm(from, atLatLon(to)) * 1000;
+  }, 0);
+}
+/** The piers are about 13 m across: a line over one is seen at this step, m. */
+const PIER_STEP_M = 2;
+
 /** 1 for every clear cell a boat on `from` can get to without crossing anything that blocks. */
 function waterJoinedTo(grid: Grid, from: number): Uint8Array {
   const joined = new Uint8Array(grid.flags.length);
@@ -1214,7 +1205,7 @@ function pullStraight(grid: Grid, path: number[]): number[] {
  * The path as points, from one end to the other: pulled straight, but along the traced line itself through a cut, which
  * is narrower than a cell. From where the path first meets a cut to where it last leaves it, the line stands for it.
  */
-function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps: readonly RouteGap[], islands: readonly RimRing[]): [number, number][] {
+function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps: readonly RouteGap[], islands: readonly RimRing[], piers: readonly RimRing[] = []): [number, number][] {
   const start: [number, number] = [from.lat, from.lon];
   const goal: [number, number] = [to.lat, to.lon];
   const end = path.length - 1;
@@ -1265,6 +1256,14 @@ function routePoints(grid: Grid, path: number[], from: LatLon, to: LatLon, gaps:
   }
   if (open <= end) pull(open, end);
   points.push(goal);
+  // The first and last legs run from the ends themselves, not from the cells that were checked: by the end's own cell
+  // where straight there clips a pier.
+  const byCell = (outer: [number, number], inner: [number, number], cell: number) => {
+    const middle = cellLatLon(grid, cell);
+    return pierM([outer, middle, inner], piers) < pierM([outer, inner], piers) ? [middle] : [];
+  };
+  if (points.length > 1) points.splice(1, 0, ...byCell(start, points[1], path[0]));
+  if (points.length > 1) points.splice(-1, 0, ...byCell(goal, points[points.length - 2], path[end]));
   // An end on the line is its own foot on it.
   return points.filter((point, index) => index === 0 || index === points.length - 1 || !samePoint(point, points[index - 1]) && !samePoint(point, goal));
 }

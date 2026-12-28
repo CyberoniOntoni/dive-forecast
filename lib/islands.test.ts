@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readChannels } from "./channels";
 import { planLeg } from "./boat-route-data";
 import { isWooded, parseIslands, parsePiers, readIslands, readPiers } from "./islands";
-import { nearestRimPoint } from "./rim";
+import { nearestRimPoint, pointInRing } from "./rim";
 import { readCatalog } from "./store";
 
 const RING = [
@@ -76,5 +76,22 @@ describe("bridges", () => {
         }
       }
     }
+  });
+
+  it("takes a boat lying by a pier straight away from it, not over it or round the bridge", () => {
+    const { sites } = readCatalog();
+    const piers = readPiers();
+    const over = (points: [number, number][]) =>
+      points.slice(1).some(([lat, lon], index) =>
+        Array.from({ length: 1001 }, (_, step) => step / 1000).some((share) =>
+          piers.some((pier) => pointInRing(points[index][0] + (lat - points[index][0]) * share, points[index][1] + (lon - points[index][1]) * share, pier)),
+        ),
+      );
+    // 33 m from a pier, which the straight way to its first clear cell ran over.
+    expect(over(planLeg({ lat: 4.173568, lon: 73.525907 }, { lat: 4.16, lon: 73.53 }, sites).points)).toBe(false);
+    // 43 m from one, just seaward of the bridge: 1.3 km straight in, not 1.95 km out and round.
+    const { points, lengthKm } = planLeg({ lat: 4.17234, lon: 73.52449 }, { lat: 4.184, lon: 73.524 }, sites);
+    expect(over(points)).toBe(false);
+    expect(lengthKm).toBeLessThan(1.5);
   });
 });
