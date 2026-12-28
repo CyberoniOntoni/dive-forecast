@@ -20,6 +20,7 @@ export function isWooded(island: Island): boolean {
 }
 
 let loadedIslands: Island[] | null = null;
+let loadedPiers: RimRing[] | null = null;
 
 /**
  * The islands in data/islands.json. A missing file means no islands. Any other read or parse error, or an island of
@@ -34,6 +35,30 @@ export function readIslands(): Island[] {
   }
   loadedIslands = parseIslands(text);
   return loadedIslands;
+}
+
+/**
+ * The bridge piers in data/islands.json (`piers`): water and swell pass between them, so they are no islands, but a boat
+ * must not be sent into one. Only the boat route reads them. Errors as readIslands; a file without the list has none.
+ */
+export function readPiers(): RimRing[] {
+  if (loadedPiers) return loadedPiers;
+  const text = readDataFileIfPresent("islands.json");
+  loadedPiers = text === null ? [] : parsePiers(text);
+  return loadedPiers;
+}
+
+/** The bridge piers in an islands file's text, each a closed ring as an island's. */
+export function parsePiers(text: string): RimRing[] {
+  const parsed: unknown = JSON.parse(text);
+  if (!isRecord(parsed)) throw new Error("islands.json: not an object");
+  const { piers = [] } = parsed;
+  if (!Array.isArray(piers)) throw new Error("islands.json: piers is not a list");
+  return piers.map((ring: unknown, index: number) => {
+    const problem = ringProblem(ring);
+    if (problem) throw new Error(`islands.json: pier ${index} ring ${problem}`);
+    return ring as RimRing;
+  });
 }
 
 /** The islands in an islands file's text. Each needs a non-negative area and a closed ring of finite [lat, lon] pairs. */

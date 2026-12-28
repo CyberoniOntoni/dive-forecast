@@ -28,6 +28,8 @@ export type RouteGap = LatLon & {
 export type RouteShapes = {
   /** Islands: never crossed, near an end too. An end on land or against it reaches the water the shortest way. */
   islands?: readonly RimRing[];
+  /** The bridge piers among the islands, once more: PIER_CLEAR_M round each is closed to the route too. */
+  piers?: readonly RimRing[];
   /**
    * Lagoon reef and shallows, each its outer ring then its pools: the route never enters them while there is any other
    * way, except near either end, where they cost what reef does. `sand` is a few metres down, crossed before reef when there is none.
@@ -308,6 +310,23 @@ function flatFrom([lat0, lon0]: readonly [number, number]): (at: readonly [numbe
   return ([lat, lon]) => [(lon - lon0) * perLon, (lat - lat0) * KM_PER_DEG_LAT * 1000];
 }
 
+/**
+ * How far the route keeps off a bridge pier, m. More than an end lies off its cell's centre (35 m at a corner), as the line
+ * runs from the boat itself and not from the centre the cells were checked from.
+ */
+const PIER_CLEAR_M = 35;
+
+/** A small ring with every point moved out from its middle. */
+function grownRing(ring: RimRing, metres: number): RimRing {
+  const middle: [number, number] = [0, 1].map((axis) => ring.reduce((sum, point) => sum + point[axis], 0) / ring.length) as [number, number];
+  const flat = flatFrom(middle);
+  return ring.map(([lat, lon]) => {
+    const [x, y] = flat([lat, lon]);
+    const scale = 1 + metres / Math.max(1, Math.hypot(x, y));
+    return [middle[0] + (lat - middle[0]) * scale, middle[1] + (lon - middle[1]) * scale];
+  });
+}
+
 type FlatEdge = [Flat, Flat];
 
 /** How far a point lies from an edge, metres, and the nearest point on it. */
@@ -549,6 +568,12 @@ function buildGrid(from: LatLon, to: LatLon, shapes: RouteShapes, padKm: number)
   }
   const islands = (shapes.islands ?? []).filter((ring) => boxesOverlap(boxOf(ring), box));
   for (const ring of islands) {
+    fillRing(grid, ring, LAND);
+    traceRing(grid, ring, LAND);
+  }
+  for (const pier of shapes.piers ?? []) {
+    const ring = grownRing(pier, PIER_CLEAR_M);
+    if (!boxesOverlap(boxOf(ring), box)) continue;
     fillRing(grid, ring, LAND);
     traceRing(grid, ring, LAND);
   }

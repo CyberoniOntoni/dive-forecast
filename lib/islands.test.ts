@@ -1,7 +1,10 @@
 import fs from "fs";
 import { describe, expect, it } from "vitest";
 import { readChannels } from "./channels";
-import { isWooded, parseIslands, readIslands } from "./islands";
+import { planLeg } from "./boat-route-data";
+import { isWooded, parseIslands, parsePiers, readIslands, readPiers } from "./islands";
+import { pointInRing } from "./rim";
+import { readCatalog } from "./store";
 
 const RING = [
   [4, 73.5],
@@ -46,6 +49,30 @@ describe("bridges", () => {
       const under = readChannels().filter(({ lat, lon }) => lat >= box.south && lat <= box.north && lon >= box.west && lon <= box.east);
       expect(under, box.name).toHaveLength(1);
       expect(under[0].gapWidthM, box.name).toBeGreaterThan(900);
+    }
+  });
+
+  it("reads a file with no piers, and refuses a broken one", () => {
+    expect(parsePiers(JSON.stringify({ islands: [] }))).toEqual([]);
+    expect(() => parsePiers(JSON.stringify({ islands: [], piers: {} }))).toThrow(/piers is not a list/);
+    expect(() => parsePiers(JSON.stringify({ islands: [], piers: [RING.slice(0, 3)] }))).toThrow(/pier 0 ring/);
+  });
+
+  it("never draws a boat route through a pier", () => {
+    const piers = readPiers();
+    expect(piers).toHaveLength(5);
+    const { sites } = readCatalog();
+    for (let west = 0; west < 7; west += 1) {
+      const from = { lat: 4.163, lon: 73.517 + west * 0.002 };
+      const { points, routed } = planLeg(from, { lat: 4.184, lon: 73.524 }, sites);
+      expect(routed).toBe(true);
+      for (let index = 1; index < points.length; index += 1) {
+        const [[aLat, aLon], [bLat, bLon]] = [points[index - 1], points[index]];
+        for (let step = 0; step <= 1000; step += 1) {
+          const [lat, lon] = [aLat + ((bLat - aLat) * step) / 1000, aLon + ((bLon - aLon) * step) / 1000];
+          expect(piers.some((ring) => pointInRing(lat, lon, ring))).toBe(false);
+        }
+      }
     }
   });
 });

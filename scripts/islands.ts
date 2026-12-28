@@ -7,7 +7,7 @@ import { ringProblem } from "../lib/rim";
  * a shapefile of every coastline-closed land area). Keeps the rings in the Maldives, with their area, for the sea
  * state's shelter (lib/islands.ts). Then adds the land OSM still lacks, mostly reclaimed, from
  * data/sources/hand-traced-islands.json (found on our Sentinel-2 tiles and checked by eye), each tagged handTraced, and
- * leaves out what OSM draws as land but water flows round: the bridge piers in that file's "bridges" boxes.
+ * keeps apart, under piers, what OSM draws as land but water flows round: the bridge piers in that file's "bridges" boxes.
  *
  *   npm run islands -- <path to land_polygons.shp>
  */
@@ -45,18 +45,22 @@ function main(): void {
     }
   }
   const { traced, bridges } = readHandTraced();
-  // The piers of the Malé to Hulhulé bridge are coastline in OSM: as islands they closed half that channel.
-  const land = islands.filter(({ areaHa, ring }) => !(areaHa < PIER_MAX_HA && bridges.some((box) => ring.every(([lat, lon]) => lat >= box.south && lat <= box.north && lon >= box.west && lon <= box.east))));
-  const piers = islands.length - land.length;
+  // The piers of the Malé to Hulhulé bridge are coastline in OSM: as islands they closed half that channel. Kept apart,
+  // for the boat route alone.
+  const isPier = ({ areaHa, ring }: { areaHa: number; ring: [number, number][] }) =>
+    areaHa < PIER_MAX_HA && bridges.some((box) => ring.every(([lat, lon]) => lat >= box.south && lat <= box.north && lon >= box.west && lon <= box.east));
+  const piers = islands.filter(isPier).map(({ ring }) => ring);
+  const land = islands.filter((island) => !isPier(island));
   islands.splice(0, islands.length, ...land, ...traced);
   islands.sort((a, b) => b.areaHa - a.areaHa);
   const body = {
     attribution:
-      "Island outlines from OpenStreetMap land polygons (osmdata.openstreetmap.de), (c) OpenStreetMap contributors, ODbL, plus land OSM lacks (handTraced) from data/sources/hand-traced-islands.json, found on Sentinel-2 imagery (contains modified Copernicus Sentinel data). Ring is [lat, lon] pairs, closed.",
+      "Island outlines from OpenStreetMap land polygons (osmdata.openstreetmap.de), (c) OpenStreetMap contributors, ODbL, plus land OSM lacks (handTraced) from data/sources/hand-traced-islands.json, found on Sentinel-2 imagery (contains modified Copernicus Sentinel data). Ring is [lat, lon] pairs, closed. piers are bridge piers OSM maps as land: water passes between them, so only the boat route reads them.",
+    piers,
     islands,
   };
   fs.writeFileSync(OUT, `${JSON.stringify(body)}\n`);
-  console.log(`${piers} bridge piers left out`);
+  console.log(`${piers.length} bridge piers kept apart`);
   console.log(`${traced.length} hand-traced rings added`);
   console.log(`${islands.length} islands written to ${path.relative(process.cwd(), OUT)}`);
 }
