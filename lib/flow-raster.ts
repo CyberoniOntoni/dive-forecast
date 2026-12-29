@@ -92,6 +92,15 @@ export const SCREEN_EXPONENT = 0.6;
 /** A particle fades in over this long after it appears, and out over FADE_OUT_S before it goes, seconds. */
 const FADE_IN_S = 0.5;
 const FADE_OUT_S = 0.7;
+/** How long a particle lives, seconds: at least the first, at most both added. With FlowParticlesOptions.even they live longer, so a full trail is the rule. */
+const LIFE_S: readonly [number, number] = [2, 5];
+const EVEN_LIFE_S: readonly [number, number] = [4, 5];
+/** Water points looked at for an evenly placed particle: the one with the fewest particles round it is taken. */
+const EVEN_TRIES = 10;
+/** An evenly placed particle is not fed to a channel where this many are already in the same square. */
+const FEED_CROWD = 2;
+/** The drawn speed follows the water's over about this long, seconds, so a trail's colour melts over instead of flickering. */
+const TONE_S = 0.35;
 
 /** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
 export type FlowVector = { lat: number; lon: number; headingDeg: number; knots: number };
@@ -1383,6 +1392,15 @@ export function velocityAt(raster: FlowRaster, lat: number, lon: number, out: Fl
   return true;
 }
 
+export type FlowParticlesOptions = {
+  /**
+   * The web map's drawing: new particles go where the view has the fewest, so the trails lie evenly, and one stopped by
+   * a reef keeps its colour while its trail runs up to it. Off, particles are placed at random (the Android app's port
+   * and the golden file they share).
+   */
+  even?: boolean;
+};
+
 /**
  * Particles drifting through a set of rasters. Positions are lat/lon; each keeps a short trail of past positions.
  * A particle is reborn somewhere new when it runs out of life, leaves every raster, lands on an island, or would cross
@@ -1403,8 +1421,17 @@ export class FlowParticles {
   readonly filled: Uint16Array;
   private readonly rasterOf: Int16Array;
   private readonly velocity = new Float64Array(2);
+  /** The speed to colour each particle by, knots: `speed` eased over TONE_S. */
+  readonly tone: Float32Array;
+  private readonly even: boolean;
+  /** Particles per square of the view, about one each if they lay evenly; kept only with `even`. */
+  private crowd = new Uint16Array(0);
+  private crowdRows = 0;
+  private crowdColumns = 0;
 
-  constructor(count: number, trail: number, private readonly random: () => number = Math.random) {
+  constructor(count: number, trail: number, private readonly random: () => number = Math.random, options: FlowParticlesOptions = {}) {
+    this.even = options.even === true;
+    this.tone = new Float32Array(count);
     this.count = count;
     this.trail = trail;
     this.lat = new Float64Array(count);
@@ -1426,10 +1453,13 @@ export class FlowParticles {
   spawn(index: number, rasters: readonly FlowRaster[], view: { south: number; west: number; north: number; east: number }): void {
     this.filled[index] = 0;
     this.age[index] = 0;
-    this.life[index] = 2 + this.random() * 5;
+    const [least, more] = this.even ? EVEN_LIFE_S : LIFE_S;
+    this.life[index] = least + this.random() * more;
     this.rasterOf[index] = -1;
+    this.tone[index] = -1;
     if (this.random() < FEED_SHARE && this.feed(index, rasters, view)) return;
-    for (let attempt = 0; attempt < 6; attempt += 1) {
+    let fewest = Infinity;
+    for (let attempt = 0; attempt < (this.even ? EVEN_TRIES : 6); attempt += 1) {
       const lat = view.south + this.random() * (view.north - view.south);
       const lon = view.west + this.random() * (view.east - view.west);
       for (let at = 0; at < rasters.length; at += 1) {
@@ -1441,13 +1471,45 @@ export class FlowParticles {
         if (!rasters[at].regional && otherAtollSaysNotSea(rasters, at, lat, lon)) continue;
         // On the sea where two atolls' margins overlap, the nearer atoll's raster.
         const nearer = !rasters[at].regional && rasters[at].kind[cell] === KIND_SEA ? nearerAtollSea(rasters, at, lat, lon, 0) : -1;
+        const square = this.even ? this.squareOf(lat, lon, view) : -1;
+        const crowd = square >= 0 ? this.crowd[square] : 0;
+        if (crowd >= fewest) break;
+        fewest = crowd;
         this.lat[index] = lat;
         this.lon[index] = lon;
         this.rasterOf[index] = nearer >= 0 ? nearer : at;
-        this.pushTrail(index);
-        return;
+        break;
       }
+      if (fewest === 0) break;
     }
+    if (this.rasterOf[index] < 0) return;
+    this.pushTrail(index);
+    if (this.even) this.addToCrowd(this.lat[index], this.lon[index], view);
+  }
+
+  /** The square of the view a point is in, -1 outside it. */
+  private squareOf(lat: number, lon: number, view: { south: number; west: number; north: number; east: number }): number {
+    const row = Math.floor(((lat - view.south) / (view.north - view.south)) * this.crowdRows);
+    const column = Math.floor(((lon - view.west) / (view.east - view.west)) * this.crowdColumns);
+    return row >= 0 && row < this.crowdRows && column >= 0 && column < this.crowdColumns ? row * this.crowdColumns + column : -1;
+  }
+
+  private addToCrowd(lat: number, lon: number, view: { south: number; west: number; north: number; east: number }): void {
+    const square = this.squareOf(lat, lon, view);
+    if (square >= 0) this.crowd[square] += 1;
+  }
+
+  /** Counts the particles in each square of the view. */
+  private countCrowd(view: { south: number; west: number; north: number; east: number }, lonScale: number): void {
+    const wide = Math.max(1e-9, (view.east - view.west) / lonScale);
+    const high = Math.max(1e-9, view.north - view.south);
+    const side = Math.sqrt((wide * high) / Math.max(1, this.count));
+    this.crowdRows = Math.max(1, Math.round(high / side));
+    this.crowdColumns = Math.max(1, Math.round(wide / side));
+    const squares = this.crowdRows * this.crowdColumns;
+    if (this.crowd.length !== squares) this.crowd = new Uint16Array(squares);
+    else this.crowd.fill(0);
+    for (let index = 0; index < this.count; index += 1) if (this.rasterOf[index] >= 0) this.addToCrowd(this.lat[index], this.lon[index], view);
   }
 
   /** Places particle `index` upstream of a random channel in view; false when no channel is. */
@@ -1474,10 +1536,12 @@ export class FlowParticles {
         const lon = jet.lon + (along * jet.east - across * jet.north) / kmLon;
         const cell = cellAt(rasters[at], lat, lon);
         if (cell < 0 || landAt(rasters[at], lat, lon)) return false;
+        if (this.even && this.crowd[this.squareOf(lat, lon, view)] >= FEED_CROWD) return false;
         this.lat[index] = lat;
         this.lon[index] = lon;
         this.rasterOf[index] = at;
         this.pushTrail(index);
+        if (this.even) this.addToCrowd(lat, lon, view);
         return true;
       }
     }
@@ -1537,6 +1601,21 @@ export class FlowParticles {
     this.filled.fill(0);
   }
 
+  /** The rasters' new places in the list when it changes, `places[old]` (-1 gone): particles go on where they are. */
+  rebase(places: readonly number[]): void {
+    for (let index = 0; index < this.count; index += 1) {
+      const at = this.rasterOf[index];
+      if (at >= 0) this.rasterOf[index] = places[at] ?? -1;
+    }
+  }
+
+  /** Lets about this share of the particles fade out now, to be placed again where water has come into view. */
+  retire(share: number): void {
+    for (let index = 0; index < this.count; index += 1) {
+      if (this.random() < share) this.life[index] = Math.min(this.life[index], this.age[index] + FADE_OUT_S);
+    }
+  }
+
   /**
    * Moves every particle `seconds` on: `degPerKnotSecond` turns knots into degrees of latitude per second on screen
    * (the animation runs much faster than the water), longitude scaled for the latitude. `record` adds the new position
@@ -1550,6 +1629,8 @@ export class FlowParticles {
     record: boolean,
   ): void {
     const lonScale = 1 / Math.cos((((view.south + view.north) / 2) * Math.PI) / 180);
+    if (this.even) this.countCrowd(view, lonScale);
+    const melt = 1 - Math.exp(-seconds / TONE_S);
     for (let index = 0; index < this.count; index += 1) {
       const at = this.rasterOf[index];
       this.age[index] += seconds;
@@ -1566,6 +1647,7 @@ export class FlowParticles {
       }
       const speed = Math.hypot(this.velocity[0], this.velocity[1]);
       this.speed[index] = speed;
+      this.tone[index] = this.tone[index] < 0 ? speed : this.tone[index] + (speed - this.tone[index]) * melt;
       // The slow lagoon still creeps visibly, the order is kept.
       const screen = screenFactor(speed);
       const ve = this.velocity[0] * screen;
@@ -1602,6 +1684,7 @@ export class FlowParticles {
       if (handedShore || stopsBetween(raster, from, to) || intoOther || shoreBetween(raster, lat, lon, nextLat, nextLon)) {
         this.life[index] = Math.min(this.life[index], this.age[index] + FADE_OUT_S);
         this.speed[index] = 0;
+        if (this.even && record) this.pushTrail(index);
         continue;
       }
       if (nextLat < view.south || nextLat > view.north || nextLon < view.west || nextLon > view.east) {

@@ -1,4 +1,4 @@
-import type { Control, Layer, Map as LeafletMap } from "leaflet";
+import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
@@ -24,11 +24,13 @@ export type FlowLayer = {
 export const FLOW_MIN_ZOOM = 7;
 /** On-screen speed: pixels per second for one knot, at every zoom, so the flow reads the same zoomed in or out. */
 const PX_PER_KNOT = 22;
-/** Trail points kept per particle, one every TRAIL_EVERY_S: about 1 s of path. */
-const TRAIL = 16;
-const TRAIL_EVERY_S = 0.065;
+/** A full trail is this long, seconds of path. */
+const TRAIL_S = 2.6;
+/** Trail points are kept this often; the trail's end slides between them, so it draws in smoothly and never jumps. */
+const TRAIL_EVERY_S = 0.1;
+const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
 /** Screen area per particle, px². */
-const AREA_PER_PARTICLE = 1100;
+const AREA_PER_PARTICLE = 1000;
 const MIN_PARTICLES = 150;
 const MAX_PARTICLES = 1400;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
@@ -40,6 +42,19 @@ const RELOAD_MS = 5 * 60 * 1000;
 const MAX_LOADS = 2;
 /** Longest step a frame may take; a slow frame or a tab coming back does not throw the particles. */
 const MAX_STEP_S = 0.05;
+/** On a phone, frames closer together than this are skipped, ms: a 120 Hz screen draws the flow at 60, a 90 Hz one at 90. */
+const MIN_FRAME_MS = 9.5;
+/** The flow melts away before the map zooms or shows another hour, and in again once the new one is ready, ms. */
+const LEAVE_MS = 160;
+const ENTER_MS = 450;
+/** How long a new view waits for the atolls in it, ms, so they come in together with the sea. */
+const HOLD_MS = 700;
+/** When an atoll joins a flow already on screen, this share of the particles moves to where the crowd is thinnest. */
+const JOIN_SHARE = 0.35;
+/** The particles stay as they are while the number the view wants is within this share of them. */
+const COUNT_SLACK = 0.2;
+/** A move that leaves fewer than this share of the particles in view starts the flow again there. */
+const KEPT_SHARE = 0.4;
 
 /**
  * Speed classes for drawing (knots, lower bound): slack and drifting, mild, strong, very strong. The edges sit between
@@ -49,10 +64,10 @@ const MAX_STEP_S = 0.05;
  * (and the trails) can be told apart: grey slack, white mild, blue strong, red very strong.
  */
 export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; width: number; alpha: number }[] = [
-  { from: 0, label: "Slack", rgb: "150, 182, 194", width: 1, alpha: 0.4 },
-  { from: 0.4, label: "Mild", rgb: "238, 247, 249", width: 1.2, alpha: 0.58 },
-  { from: 2, label: "Strong", rgb: "120, 200, 255", width: 1.6, alpha: 0.78 },
-  { from: 3.5, label: "Very strong", rgb: "255, 140, 152", width: 2, alpha: 0.88 },
+  { from: 0, label: "Slack", rgb: "150, 182, 194", width: 1.1, alpha: 0.5 },
+  { from: 0.4, label: "Mild", rgb: "238, 247, 249", width: 1.5, alpha: 0.72 },
+  { from: 2, label: "Strong", rgb: "120, 200, 255", width: 1.9, alpha: 0.88 },
+  { from: 3.5, label: "Very strong", rgb: "255, 140, 152", width: 2.3, alpha: 0.95 },
 ];
 
 export function flowClass(knots: number): number {
@@ -65,8 +80,124 @@ export function flowClass(knots: number): number {
 export const FLOW_NOTE =
   "How the water moves this hour: through every reef gap and along the outer reefs from the forecast, the open sea from the ocean model. Inside the lagoon the flow is indicative only. Not for navigation.";
 
-/** Trail segments are drawn in this many fading steps from tail to head. */
-const FADE_STEPS = 5;
+/** A trail runs from nothing at its tail to full at its head in this many steps of width and brightness. */
+const FADE_STEPS = 16;
+/** Reduced motion's still lines: this many steps of this long, seconds, a trail's length in all. */
+const STILL_STEPS = 24;
+const STILL_STEP_S = TRAIL_S / STILL_STEPS;
+/** The tail's width as a share of the head's. */
+const TAIL_WIDTH = 0.3;
+/** Pieces of a trail shorter than this are drawn as one, px. */
+const LEAST_PIECE_PX = 1.5;
+/** How far neighbouring pieces of a trail overlap, px. */
+const SEAM_PX = 0.3;
+/** Within this of a class's edge, as a share of the edge, the colours of the two sides are mixed in BLEND_STEPS shades. */
+const BLEND_REACH = 0.12;
+const BLEND_STEPS = 3;
+
+type Tone = { rgb: string; width: number; alpha: number };
+
+/** What trails are drawn in, slowest first: each class's own colour, and between two classes the shades from one to the other. */
+export const FLOW_TONES: readonly Tone[] = FLOW_CLASSES.flatMap((style, index) => {
+  const next = FLOW_CLASSES[index + 1];
+  if (!next) return [style];
+  const mix = (a: number, b: number, share: number) => a + (b - a) * share;
+  const from = style.rgb.split(",").map(Number);
+  const to = next.rgb.split(",").map(Number);
+  const shades = Array.from({ length: BLEND_STEPS }, (_, step) => {
+    const share = (step + 1) / (BLEND_STEPS + 1);
+    return {
+      rgb: from.map((value, channel) => Math.round(mix(value, to[channel], share))).join(", "),
+      width: mix(style.width, next.width, share),
+      alpha: mix(style.alpha, next.alpha, share),
+    };
+  });
+  return [style, ...shades];
+});
+
+/** The tone a speed in knots is drawn in: its class's own but for a narrow band either side of the classes' edges. */
+export function flowTone(knots: number): number {
+  const own = flowClass(knots);
+  // The nearer edge of the class, if either is within reach.
+  for (const upper of [own, own + 1]) {
+    if (upper < 1 || upper >= FLOW_CLASSES.length) continue;
+    const edge = FLOW_CLASSES[upper].from;
+    const reach = edge * BLEND_REACH;
+    const share = (knots - (edge - reach)) / (2 * reach);
+    if (share <= 0 || share >= 1) continue;
+    const shade = Math.min(BLEND_STEPS - 1, Math.floor(share * BLEND_STEPS));
+    return (upper - 1) * (BLEND_STEPS + 1) + 1 + shade;
+  }
+  return own * (BLEND_STEPS + 1);
+}
+
+const eased = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * One frame's trails, sorted by tone and by how far along the trail each piece is, so a frame is a few dozen strokes
+ * however many trails there are.
+ */
+class Brush {
+  private readonly paths: (Path2D | null)[] = new Array(FLOW_TONES.length * FADE_STEPS).fill(null);
+  private readonly tips: (Path2D | null)[] = new Array(FLOW_TONES.length * FADE_STEPS).fill(null);
+  private last = -1;
+
+  /** Lifts the pen: the next piece starts a new trail. */
+  lift(): void {
+    this.last = -1;
+  }
+
+  private static at(tone: number, share: number): number {
+    return tone * FADE_STEPS + Math.max(0, Math.min(FADE_STEPS - 1, Math.floor(share * FADE_STEPS)));
+  }
+
+  private static width(at: number): number {
+    const share = ((at % FADE_STEPS) + 1) / FADE_STEPS;
+    return FLOW_TONES[Math.floor(at / FADE_STEPS)].width * (TAIL_WIDTH + (1 - TAIL_WIDTH) * share);
+  }
+
+  /** Rounds a trail's head off: half a disc ahead of its last piece, `heading` in radians on the canvas. */
+  tip(tone: number, share: number, x: number, y: number, heading: number): void {
+    const at = Brush.at(tone, share);
+    const path = (this.tips[at] ??= new Path2D());
+    const radius = Brush.width(at) / 2;
+    path.moveTo(x + radius * Math.cos(heading - Math.PI / 2), y + radius * Math.sin(heading - Math.PI / 2));
+    path.arc(x, y, radius, heading - Math.PI / 2, heading + Math.PI / 2);
+  }
+
+  /** A piece of a trail from one point to the next, `share` (0 to 1) of the way from its tail to its head. */
+  piece(tone: number, share: number, x0: number, y0: number, x1: number, y1: number): void {
+    const at = Brush.at(tone, share);
+    const path = (this.paths[at] ??= new Path2D());
+    if (at !== this.last) {
+      // Reaching a hair back into the piece before it, so no dark seam shows where the two meet.
+      const back = this.last < 0 ? 0 : SEAM_PX / Math.max(SEAM_PX, Math.hypot(x1 - x0, y1 - y0));
+      path.moveTo(x0 - (x1 - x0) * back, y0 - (y1 - y0) * back);
+    }
+    path.lineTo(x1, y1);
+    this.last = at;
+  }
+
+  paint(context: CanvasRenderingContext2D): void {
+    context.lineJoin = "round";
+    // Butt ends, so neighbouring pieces do not overlap and show as beads; the head has its own round tip.
+    context.lineCap = "butt";
+    for (let at = 0; at < this.paths.length; at += 1) {
+      const path = this.paths[at];
+      const tip = this.tips[at];
+      if (!path) continue;
+      const { rgb, alpha } = FLOW_TONES[Math.floor(at / FADE_STEPS)];
+      const share = ((at % FADE_STEPS) + 1) / FADE_STEPS;
+      const style = `rgba(${rgb}, ${(alpha * share ** 1.5).toFixed(3)})`;
+      context.lineWidth = Brush.width(at);
+      context.strokeStyle = style;
+      context.stroke(path);
+      if (!tip) continue;
+      context.fillStyle = style;
+      context.fill(tip);
+    }
+  }
+}
 
 
 function prefersReducedMotion(): boolean {
@@ -129,6 +260,13 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   let last = 0;
   let sinceTrail = 0;
   let zooming = false;
+  /** Whether the flow on the canvas is the view's own and shown; false from when it is sent away until the next is ready. */
+  let shown = false;
+  /** Until when the next flow waits for the atolls in view (HOLD_MS). */
+  let holdUntil = 0;
+  let wiping: ReturnType<typeof setTimeout> | null = null;
+  /** Where the canvas's corner was, and at what zoom, when a zoom began: the last frame scales with the map from there. */
+  let frozen: { corner: LatLng; zoom: number } | null = null;
   let buildQueue: string[] = [];
   let buildTimer: ReturnType<typeof setTimeout> | null = null;
   const shapes = new Map<string, Promise<FlowShapes | null>>();
@@ -193,6 +331,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
 
   const refreshActive = () => {
     const wanted = new Set(inView());
+    const before = active;
     active = [...rasters.values()].filter((raster): raster is FlowRaster => raster != null && wanted.has(raster.wayId));
     // The open sea last, so where an atoll's raster covers a point that one takes the particle.
     const sea = field ? oceanFor(field) : null;
@@ -207,7 +346,50 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       }
       if (sea.raster) active.push(sea.raster);
     }
-    particles?.reset();
+    if (!particles || !shown) return;
+    // The flow on screen goes on: only particles whose raster is gone are placed again, and some move to a new atoll.
+    particles.rebase(before.map((raster) => active.indexOf(raster)));
+    if (active.some((raster) => !raster.regional && !before.includes(raster))) particles.retire(JOIN_SHARE);
+  };
+
+  /** Atolls in view whose raster is still to come. */
+  const building = () => inView().some((wayId) => rasters.get(wayId) == null);
+
+  const setOpacity = (value: string, ms: number) => {
+    const pane = map.getPane(paneName);
+    if (!pane) return;
+    pane.style.transition = prefersReducedMotion() ? "none" : `opacity ${ms}ms ease-out`;
+    pane.style.opacity = value;
+  };
+
+  /** Sends the flow away; the last frame stays on the canvas while it melts. */
+  const leave = () => {
+    shown = false;
+    holdUntil = performance.now() + HOLD_MS;
+    setOpacity("0", LEAVE_MS);
+  };
+
+  const enter = () => {
+    if (shown) return;
+    shown = true;
+    setOpacity("1", ENTER_MS);
+  };
+
+  const keepCanvas = () => {
+    if (wiping) clearTimeout(wiping);
+    wiping = null;
+  };
+
+  /** Sends the flow away and wipes it: at once with reduced motion, where nothing should fade. */
+  const wipe = () => {
+    keepCanvas();
+    stop();
+    leave();
+    if (prefersReducedMotion()) return clear();
+    wiping = setTimeout(() => {
+      wiping = null;
+      clear();
+    }, LEAVE_MS);
   };
 
   /** Builds the next raster in the queue, one per tick, so the map does not stall on a big atoll. */
@@ -369,76 +551,105 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     return scale * (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI));
   };
 
-  /** Draws every particle's trail, grouped by speed class and fade step so it is a few strokes a frame. */
+  /** Draws every particle's trail: a hairline at its tail, widening and brightening to its head. */
   const drawParticles = (context: CanvasRenderingContext2D, flock: FlowParticles) => {
     const { scale, ox, oy } = projection();
-    const paths = FLOW_CLASSES.map(() => Array.from({ length: FADE_STEPS }, () => new Path2D()));
+    // Mercator's y is read off a parabola through the view's middle, under a pixel out at the corners of the widest view the
+    // flow is drawn in: a sine and a logarithm for every point of every trail took a third of the frame.
+    const view = viewBox();
+    const middle = (view.south + view.north) / 2;
+    const middleY = projectY(middle, scale) - oy;
+    const slope = -scale / 360 / Math.cos((middle * Math.PI) / 180);
+    const bend = (slope * Math.tan((middle * Math.PI) / 180) * Math.PI) / 360;
+    const xPerLon = scale / 360;
+    const x0 = 180 * xPerLon - ox;
+    const brush = new Brush();
     const trail = flock.trail;
     for (let index = 0; index < flock.count; index += 1) {
       const filled = flock.filled[index];
-      const shown = flock.opacity(index);
-      if (filled < 1 || shown <= 0) continue;
-      const group = paths[flowClass(flock.speed[index])];
+      const visible = eased(flock.opacity(index));
+      if (filled < 1 || visible <= 0) continue;
+      const tone = flowTone(flock.tone[index]);
       const head = flock.head[index];
-      // Oldest first, ending at the particle itself.
+      // Every point's age, seconds: the newest was kept sinceTrail ago, each older one TRAIL_EVERY_S before the next.
+      const length = Math.min(TRAIL_S, sinceTrail + (filled - 1) * TRAIL_EVERY_S);
+      if (length <= 0) continue;
+      const oldest = Math.min(filled - 1, Math.ceil((length - sinceTrail) / TRAIL_EVERY_S));
+      brush.lift();
       let x = 0;
       let y = 0;
-      for (let step = filled - 1; step >= -1; step -= 1) {
-        let lat: number;
-        let lon: number;
-        if (step === -1) {
-          lat = flock.lat[index];
-          lon = flock.lon[index];
-        } else {
-          const at = index * trail + ((head - step + trail) % trail);
-          lat = flock.trailLat[at];
-          lon = flock.trailLon[at];
-        }
-        const nx = projectX(lon, scale) - ox;
-        const ny = projectY(lat, scale) - oy;
-        if (step < filled - 1) {
-          // The tail fades, and the whole trail with the particle's own fade in and out.
-          const fade = Math.min(FADE_STEPS - 1, Math.floor(((filled - 1 - step) / filled) * shown * FADE_STEPS));
-          const path = group[fade];
-          path.moveTo(x, y);
-          path.lineTo(nx, ny);
+      let age = 0;
+      let heading = NaN;
+      let share = 0;
+      for (let step = oldest; step >= -1; step -= 1) {
+        const at = index * trail + ((head - step + trail) % trail);
+        const up = (step < 0 ? flock.lat[index] : flock.trailLat[at]) - middle;
+        const nx = x0 + (step < 0 ? flock.lon[index] : flock.trailLon[at]) * xPerLon;
+        const ny = middleY + up * (slope + up * bend);
+        const nextAge = step < 0 ? 0 : sinceTrail + step * TRAIL_EVERY_S;
+        if (step < oldest) {
+          // Slack water's points lie almost on one another: one piece does for several.
+          if (step >= 0 && age <= length && Math.abs(nx - x) + Math.abs(ny - y) < LEAST_PIECE_PX) continue;
+          // The trail ends part way along its oldest piece.
+          if (age > length) {
+            const cut = (age - length) / (age - nextAge);
+            x += (nx - x) * cut;
+            y += (ny - y) * cut;
+            age = length;
+          }
+          share = (1 - (age + nextAge) / 2 / length) * visible;
+          brush.piece(tone, share, x, y, nx, ny);
+          if (nx !== x || ny !== y) heading = Math.atan2(ny - y, nx - x);
         }
         x = nx;
         y = ny;
+        age = nextAge;
       }
+      if (!Number.isNaN(heading)) brush.tip(tone, share, x, y, heading);
     }
-    context.lineCap = "round";
-    context.lineJoin = "round";
-    FLOW_CLASSES.forEach((style, classIndex) => {
-      context.lineWidth = style.width;
-      paths[classIndex].forEach((path, fade) => {
-        // Eased, so most of the trail is faint and the head is bright.
-        const share = (fade + 1) / FADE_STEPS;
-        context.strokeStyle = `rgba(${style.rgb}, ${style.alpha * share * share})`;
-        context.stroke(path);
-      });
-    });
+    brush.paint(context);
+  };
+
+  /** Runs a new flock ahead by a trail's length, out of sight, so the flow comes in whole and not as a field of dots. */
+  const settle = (flock: FlowParticles, view: ReturnType<typeof viewBox>, degPerKnotSecond: number) => {
+    flock.reset();
+    sinceTrail = 0;
+    for (let step = 0; step < TRAIL; step += 1) flock.step(TRAIL_EVERY_S, active, view, degPerKnotSecond, true);
   };
 
   const tick = (now: number) => {
     frame = 0;
     if (!canvas || !on() || zooming || active.length === 0 || map.getZoom() < FLOW_MIN_ZOOM) {
-      clear();
+      if (!wiping && !zooming) clear();
       return;
     }
+    if (!shown && now < holdUntil && building()) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    keepCanvas();
     if (prefersReducedMotion()) {
       drawStill();
+      enter();
+      return;
+    }
+    if (last && now - last < MIN_FRAME_MS && smallScreen()) {
+      frame = requestAnimationFrame(tick);
       return;
     }
     const seconds = last ? Math.min(MAX_STEP_S, (now - last) / 1000) : 0;
     last = now;
     const count = particleCount();
-    if (!particles || particles.count !== count) particles = new FlowParticles(count, TRAIL);
+    // A phone's address bar sliding away changes the size a little: that is no reason to start the flow over.
+    const fresh = !particles || Math.abs(particles.count - count) > count * COUNT_SLACK;
+    if (!particles || fresh) particles = new FlowParticles(count, TRAIL, Math.random, { even: true });
     const view = viewBox();
     const height = map.getSize().y;
     const degPerKnotSecond = (PX_PER_KNOT * (view.north - view.south)) / Math.max(1, height);
+    if (fresh || !shown) settle(particles, view, degPerKnotSecond);
     sinceTrail += seconds;
     const record = sinceTrail >= TRAIL_EVERY_S;
+    // The point kept is the particle's place now, so its age starts from nothing.
     if (record) sinceTrail = 0;
     particles.step(seconds, active, view, degPerKnotSecond, record);
     L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
@@ -449,10 +660,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     drawParticles(context, particles);
+    enter();
     frame = requestAnimationFrame(tick);
   };
 
-  /** Reduced motion: still streamlines from a grid of seeds, each traced a second of animation forward. */
+  /** Reduced motion: still streamlines from a grid of seeds, each traced a trail's length forward. */
   const drawStill = () => {
     if (!canvas) return;
     L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
@@ -467,9 +679,9 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const degPerKnotSecond = (PX_PER_KNOT * (view.north - view.south)) / Math.max(1, size.y);
     const lonScale = 1 / Math.cos((((view.south + view.north) / 2) * Math.PI) / 180);
     const { scale, ox, oy } = projection();
-    const spacing = 26;
+    const spacing = 30;
     const velocity = new Float64Array(2);
-    context.lineCap = "round";
+    const brush = new Brush();
     for (let gridY = spacing / 2; gridY < size.y; gridY += spacing) {
       for (let gridX = spacing / 2; gridX < size.x; gridX += spacing) {
         // Seeds jittered by a fixed hash of their place, so the lines do not stand in rows and do not jump on a redraw.
@@ -487,12 +699,12 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         if (!raster) continue;
         const points: [number, number][] = [[projectX(lon, scale) - ox, projectY(lat, scale) - oy]];
         let speed = 0;
-        for (let step = 0; step < 20; step += 1) {
+        for (let step = 0; step < STILL_STEPS; step += 1) {
           if (!velocityAt(raster, lat, lon, velocity)) break;
           speed = Math.hypot(velocity[0], velocity[1]);
           const screen = screenFactor(speed);
-          const nextLat = lat + velocity[1] * screen * degPerKnotSecond * 0.05;
-          const nextLon = lon + velocity[0] * screen * degPerKnotSecond * lonScale * 0.05;
+          const nextLat = lat + velocity[1] * screen * degPerKnotSecond * STILL_STEP_S;
+          const nextLon = lon + velocity[0] * screen * degPerKnotSecond * lonScale * STILL_STEP_S;
           const from = cellAt(raster, lat, lon);
           const to = cellAt(raster, nextLat, nextLon);
           if (stopsBetween(raster, from, to) || shoreBetween(raster, lat, lon, nextLat, nextLon)) break;
@@ -501,18 +713,16 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           points.push([projectX(lon, scale) - ox, projectY(lat, scale) - oy]);
         }
         if (points.length < 2) continue;
-        const style = FLOW_CLASSES[flowClass(speed)];
-        const gradient = context.createLinearGradient(points[0][0], points[0][1], points[points.length - 1][0], points[points.length - 1][1]);
-        gradient.addColorStop(0, `rgba(${style.rgb}, 0)`);
-        gradient.addColorStop(1, `rgba(${style.rgb}, ${style.alpha})`);
-        context.strokeStyle = gradient;
-        context.lineWidth = style.width;
-        context.beginPath();
-        context.moveTo(points[0][0], points[0][1]);
-        for (const [px, py] of points.slice(1)) context.lineTo(px, py);
-        context.stroke();
+        const tone = flowTone(speed);
+        brush.lift();
+        for (let at = 1; at < points.length; at += 1) {
+          brush.piece(tone, (at - 0.5) / (points.length - 1), points[at - 1][0], points[at - 1][1], points[at][0], points[at][1]);
+        }
+        const [[fromX, fromY], [headX, headY]] = points.slice(-2);
+        brush.tip(tone, 1, headX, headY, Math.atan2(headY - fromY, headX - fromX));
       }
     }
+    brush.paint(context);
   };
 
   const start = () => {
@@ -546,8 +756,9 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       for (const item of FLOW_CLASSES) {
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
-        swatch.style.background = `rgb(${item.rgb})`;
-        swatch.style.height = `${Math.round(item.width * 3)}px`;
+        // A trail as the map draws it: from nothing to its colour, widening to a round head.
+        swatch.style.background = `linear-gradient(90deg, rgba(${item.rgb}, 0), rgb(${item.rgb}) 85%)`;
+        swatch.style.height = `${item.width * 1.8}px`;
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);
@@ -569,12 +780,24 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const onZoomStart = () => {
     zooming = true;
     stop();
-    if (canvas) canvas.style.visibility = "hidden";
+    frozen = { corner: map.containerPointToLatLng([0, 0]), zoom: map.getZoom() };
+    leave();
   };
+  /** Holds the last frame on the water while the map zooms: it grows or shrinks with the tiles as it melts away. */
+  const scaleWith = (center: LatLng, zoom: number) => {
+    if (!canvas || !frozen) return;
+    const pane = map.containerPointToLayerPoint([0, 0]);
+    const middle = map.getSize().divideBy(2);
+    const place = map.project(frozen.corner, zoom).subtract(map.project(center, zoom)).add(middle).add(pane);
+    L.DomUtil.setTransform(canvas, place, map.getZoomScale(zoom, frozen.zoom));
+  };
+  const onZoomAnim = (event: ZoomAnimEvent) => scaleWith(event.center, event.zoom);
+  const onZoom = () => scaleWith(map.getCenter(), map.getZoom());
   const onZoomEnd = () => {
     zooming = false;
-    if (canvas) canvas.style.visibility = "";
-    particles?.clearTrails();
+    frozen = null;
+    clear();
+    if (canvas) L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
     refresh();
   };
   const onResize = () => {
@@ -588,6 +811,15 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const onMoveEnd = () => {
     if (prefersReducedMotion()) {
       start();
+    } else if (shown && particles) {
+      // A jump elsewhere: the new view's flow comes in whole. A drag keeps the flow it has.
+      const view = viewBox();
+      const flock = particles;
+      let kept = 0;
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.lat[index] >= view.south && flock.lat[index] <= view.north && flock.lon[index] >= view.west && flock.lon[index] <= view.east) kept += 1;
+      }
+      if (kept < flock.count * KEPT_SHARE) leave();
     }
     refresh();
   };
@@ -598,12 +830,15 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       pane.style.zIndex = "450";
       pane.style.pointerEvents = "none";
     }
-    canvas = L.DomUtil.create("canvas", "dive-flow-canvas", map.getPane(paneName));
+    canvas = L.DomUtil.create("canvas", "dive-flow-canvas leaflet-zoom-animated", map.getPane(paneName));
     canvas.setAttribute("aria-hidden", "true");
     sizeCanvas();
+    leave();
     legend = buildLegend();
     legend.addTo(map);
     map.on("zoomstart", onZoomStart);
+    map.on("zoomanim", onZoomAnim);
+    map.on("zoom", onZoom);
     map.on("zoomend", onZoomEnd);
     map.on("moveend", onMoveEnd);
     map.on("resize", onResize);
@@ -614,10 +849,13 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
 
   layer.onRemove = () => {
     stop();
+    keepCanvas();
     // Switched on again, it asks at once: there is no timer left to do it.
     if (waiting) failed = false;
     stopWaiting();
     map.off("zoomstart", onZoomStart);
+    map.off("zoomanim", onZoomAnim);
+    map.off("zoom", onZoom);
     map.off("zoomend", onZoomEnd);
     map.off("moveend", onMoveEnd);
     map.off("resize", onResize);
@@ -644,7 +882,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       failed = false;
       stopWaiting();
       showTime();
-      clear();
+      wipe();
     }
     if (changedTime || changedArrows) {
       rasters = new Map();

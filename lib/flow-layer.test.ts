@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { gatesOf } from "./flow-layer";
-import type { FlowAtoll } from "./flow-wire";
+import { FLOW_CLASSES, FLOW_TONES, flowTone, gatesOf } from "./flow-layer";
+import { FLOW_KNOTS, type FlowAtoll } from "./flow-wire";
 
 const atoll = (extra: Partial<FlowAtoll>): FlowAtoll => ({ wayId: "1", atollId: "a", lagoon: null, ocean: [], channels: [], walls: [], ...extra });
 
@@ -37,5 +37,24 @@ describe("gatesOf", () => {
     expect(gates[1]).toEqual({ lat: 4.05, lon: 73.6, headingDeg: 90, knots: 0.32, widthKm: 0.3 });
     // A catalog channel in no gap keeps its own arrow.
     expect(gates[2]).toMatchObject({ lat: 3.95, headingDeg: 270, knots: 0.8, widthKm: 0.4 });
+  });
+});
+
+describe("flowTone", () => {
+  it("draws every forecast band in its own class's colour, the one the key shows", () => {
+    Object.values(FLOW_KNOTS).forEach((knots, index) => expect(FLOW_TONES[flowTone(knots)]).toBe(FLOW_CLASSES[index]));
+  });
+
+  it("never steps back a shade as the water speeds up, and mixes only close to a class's edge", () => {
+    let last = 0;
+    for (let knots = 0; knots <= 5; knots += 0.01) {
+      const tone = flowTone(knots);
+      expect(tone).toBeGreaterThanOrEqual(last);
+      expect(tone - last).toBeLessThanOrEqual(1);
+      last = tone;
+      const nearEdge = FLOW_CLASSES.some(({ from }) => from > 0 && Math.abs(knots - from) < from * 0.13);
+      if (!nearEdge) expect(FLOW_CLASSES).toContain(FLOW_TONES[tone]);
+    }
+    expect(last).toBe(FLOW_TONES.length - 1);
   });
 });

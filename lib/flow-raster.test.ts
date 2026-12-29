@@ -768,6 +768,34 @@ describe("FlowParticles", () => {
     expect(near(wide)).toBeGreaterThan(3 * near(narrow));
   });
 
+  it("lays particles more evenly over the view when asked to", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(0.1, 0)), { outline: RIM, islands: [] }, []);
+    const inside = { south: 3.93, west: 73.43, north: 4.07, east: 73.57 };
+    /** Squares of the view with no particle, of as many squares as there are particles. */
+    const empty = (even: boolean) => {
+      const flock = new FlowParticles(400, 4, seeded(17), { even });
+      for (let step = 0; step < 40; step += 1) flock.step(0.05, [raster], inside, degPerKnotSecond, true);
+      const taken = new Set<string>();
+      for (let index = 0; index < flock.count; index += 1) {
+        taken.add([Math.floor((flock.lat[index] - inside.south) / 0.007), Math.floor((flock.lon[index] - inside.west) / 0.007)].join());
+      }
+      return 400 - taken.size;
+    };
+    expect(empty(true)).toBeLessThan(empty(false) / 2);
+  });
+
+  it("goes on where it is when its raster moves in the list, and starts anew when it is gone", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(0.1, 0)), { outline: RIM, islands: [] }, []);
+    const flock = new FlowParticles(50, 4, seeded(19), { even: true });
+    flock.step(0.05, [raster], view, degPerKnotSecond, true);
+    const lat = Float64Array.from(flock.lat);
+    flock.rebase([1]);
+    expect(Array.from({ length: 50 }, (_, index) => flock.rasterOf_(index)).every((at) => at === 1)).toBe(true);
+    expect(flock.lat).toEqual(lat);
+    flock.rebase([0, -1]);
+    expect(Array.from({ length: 50 }, (_, index) => flock.rasterOf_(index)).every((at) => at === -1)).toBe(true);
+  });
+
   it("never places a particle on an island", () => {
     const raster = buildFlowRaster(atoll(uniformLagoon(0.3, 0.3)), { outline: RIM, islands: [ISLAND] }, []);
     const flock = new FlowParticles(500, 3, seeded(11));

@@ -24,9 +24,10 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
     DomUtil: { create: (_tag: string, cls: string) => element(cls), setPosition() {} },
     DomEvent: { disableClickPropagation() {}, disableScrollPropagation() {}, on() {} },
   };
+  const pane = element("pane");
   const map = {
     hasLayer: () => true,
-    getPane: () => element(),
+    getPane: () => pane,
     getZoom: () => 11,
     getSize: () => ({ x: 100, y: 100 }),
     getBounds: () => {
@@ -34,6 +35,7 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
       return { getSouth: () => 4, getNorth: () => 5, getWest: () => 73, getEast: () => 74 };
     },
     containerPointToLayerPoint: () => ({ x: 0, y: 0 }),
+    containerPointToLatLng: () => ({ lat: 5, lng: 73 }),
     on: (name: string, call: () => void) => heard.set(name, call),
   };
   const flow = flowLayer(L as never, map as never, { load, shapes: async () => null });
@@ -45,6 +47,7 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
       heard.get("zoomstart")?.();
       heard.get("zoomend")?.();
     },
+    opacity: () => (pane.style as { opacity?: string }).opacity,
     /** How often the drawing was wiped. */
     wiped: () => wiped,
     pick: (time: string) => flow.setArrows(time, new Map()),
@@ -167,13 +170,31 @@ describe("the flow layer's hour", () => {
     }
   });
 
-  it("wipes the last hour's flow at once: with reduced motion its lines stand still, and would stay under the new pins", async () => {
+  it("wipes the last hour's flow at once with reduced motion: its lines stand still, and would stay under the new pins", async () => {
+    vi.stubGlobal("window", { devicePixelRatio: 1, matchMedia: (query: string) => ({ matches: query.includes("reduced-motion") }) });
     const { pick, wiped } = mount((time) => (time === "2026-12-26T07:00" ? Promise.resolve(field(time)) : new Promise(() => {})));
     pick("2026-12-26T07:00");
     await settle();
     const before = wiped();
     pick("2026-12-26T12:00");
     expect(wiped()).toBeGreaterThan(before);
+  });
+
+  it("melts the last hour's flow away within a fifth of a second", async () => {
+    vi.useFakeTimers();
+    try {
+      const { pick, wiped, opacity } = mount((time) => (time === "2026-12-26T07:00" ? Promise.resolve(field(time)) : new Promise(() => {})));
+      pick("2026-12-26T07:00");
+      await vi.advanceTimersByTimeAsync(1000);
+      const before = wiped();
+      pick("2026-12-26T12:00");
+      expect(opacity()).toBe("0");
+      expect(wiped()).toBe(before);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(wiped()).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits when the server asks it to, then loads the hour by itself, and an hour that is ready meanwhile at once", async () => {
