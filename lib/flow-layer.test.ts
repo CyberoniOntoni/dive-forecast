@@ -45,14 +45,15 @@ describe("flowTone", () => {
     Object.values(FLOW_KNOTS).forEach((knots, index) => expect(FLOW_TONES[flowTone(knots)]).toBe(FLOW_CLASSES[index]));
   });
 
-  it("never steps back a shade as the water speeds up, and mixes only close to a class's edge", () => {
+  it("never steps back a shade as the water speeds up, and is in the next class's colour by its edge", () => {
     let last = 0;
-    for (let knots = 0; knots <= 5; knots += 0.01) {
+    for (let step = 0; step <= 500; step += 1) {
+      const knots = step / 100;
       const tone = flowTone(knots);
       expect(tone).toBeGreaterThanOrEqual(last);
       expect(tone - last).toBeLessThanOrEqual(1);
       last = tone;
-      const nearEdge = FLOW_CLASSES.some(({ from }) => from > 0 && Math.abs(knots - from) < from * 0.13);
+      const nearEdge = FLOW_CLASSES.some(({ from }) => from > 0 && knots < from && from - knots < from * 0.13);
       if (!nearEdge) expect(FLOW_CLASSES).toContain(FLOW_TONES[tone]);
     }
     expect(last).toBe(FLOW_TONES.length - 1);

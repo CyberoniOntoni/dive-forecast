@@ -100,7 +100,7 @@ const SHEEN_WIDTH = 4;
 const SHEEN_ALPHA = 0.12;
 /** How far neighbouring pieces of a trail overlap, px. */
 const SEAM_PX = 0.3;
-/** Within this of a class's edge, as a share of the edge, the colours of the two sides are mixed in BLEND_STEPS shades. */
+/** Within this short of the next class, as a share of its edge, the two colours are mixed in BLEND_STEPS shades. */
 const BLEND_REACH = 0.12;
 const BLEND_STEPS = 3;
 
@@ -124,20 +124,16 @@ export const FLOW_TONES: readonly Tone[] = FLOW_CLASSES.flatMap((style, index) =
   return [style, ...shades];
 });
 
-/** The tone a speed in knots is drawn in: its class's own but for a narrow band either side of the classes' edges. */
+/**
+ * The tone a speed in knots is drawn in: its class's own, but just short of the next class the shades toward it. At the
+ * edge itself it is the next class's in full, so fast water never looks slower than it is.
+ */
 export function flowTone(knots: number): number {
   const own = flowClass(knots);
-  // The nearer edge of the class, if either is within reach.
-  for (const upper of [own, own + 1]) {
-    if (upper < 1 || upper >= FLOW_CLASSES.length) continue;
-    const edge = FLOW_CLASSES[upper].from;
-    const reach = edge * BLEND_REACH;
-    const share = (knots - (edge - reach)) / (2 * reach);
-    if (share <= 0 || share >= 1) continue;
-    const shade = Math.min(BLEND_STEPS - 1, Math.floor(share * BLEND_STEPS));
-    return (upper - 1) * (BLEND_STEPS + 1) + 1 + shade;
-  }
-  return own * (BLEND_STEPS + 1);
+  const next = FLOW_CLASSES[own + 1];
+  const short = next ? (next.from - knots) / (next.from * BLEND_REACH) : 1;
+  const shade = short < 1 ? BLEND_STEPS - Math.min(BLEND_STEPS - 1, Math.floor(short * BLEND_STEPS)) : 0;
+  return own * (BLEND_STEPS + 1) + shade;
 }
 
 const eased = (t: number) => t * t * (3 - 2 * t);
@@ -583,7 +579,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       const filled = flock.filled[index];
       const fading = eased(flock.opacity(index));
       if (filled < 1 || fading <= 0) continue;
-      const tone = flowTone(flock.tone[index]);
       const head = flock.head[index];
       // Every point's age, seconds: the newest was kept sinceTrail ago, each older one TRAIL_EVERY_S before the next.
       const length = Math.min(TRAIL_S, sinceTrail + (filled - 1) * TRAIL_EVERY_S);
@@ -611,6 +606,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
             y += (ny - y) * cut;
             age = length;
           }
+          // Coloured by the water under this piece, not under its head, so a fast patch shows where it is.
+          const tone = flowTone(step < 0 ? flock.water[index] : flock.trailSpeed[at]);
           brush.piece(tone, swell(1 - (age + nextAge) / 2 / length) * visible * glint(nx + ox, ny + oy, seconds), x, y, nx, ny);
         }
         x = nx;

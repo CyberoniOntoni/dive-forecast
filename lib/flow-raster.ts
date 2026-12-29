@@ -99,8 +99,6 @@ const EVEN_LIFE_S: readonly [number, number] = [6, 5];
 const EVEN_TRIES = 10;
 /** An evenly placed particle is not fed to a channel where this many are already in the same square. */
 const FEED_CROWD = 2;
-/** The drawn speed follows the water's over about this long, seconds, so a trail's colour melts over instead of flickering. */
-const TONE_S = 0.35;
 
 /** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
 export type FlowVector = { lat: number; lon: number; headingDeg: number; knots: number };
@@ -1452,8 +1450,10 @@ export class FlowParticles {
   readonly filled: Uint16Array;
   private readonly rasterOf: Int16Array;
   private readonly velocity = new Float64Array(2);
-  /** The speed to colour each particle by, knots: `speed` eased over TONE_S. */
-  readonly tone: Float32Array;
+  /** The water's speed at each trail point, knots, so a trail can be coloured by the water it lies on. */
+  readonly trailSpeed: Float32Array;
+  /** The water's speed where each particle last moved, knots; -1 until its first step. Unlike `speed` it stays when a reef stops it. */
+  readonly water: Float32Array;
   private readonly even: boolean;
   private readonly eddies: boolean;
   private readonly push = new Float64Array(2);
@@ -1467,7 +1467,8 @@ export class FlowParticles {
   constructor(count: number, trail: number, private readonly random: () => number = Math.random, options: FlowParticlesOptions = {}) {
     this.even = options.even === true;
     this.eddies = options.eddies === true;
-    this.tone = new Float32Array(count);
+    this.trailSpeed = new Float32Array(count * trail);
+    this.water = new Float32Array(count);
     this.count = count;
     this.trail = trail;
     this.lat = new Float64Array(count);
@@ -1492,7 +1493,7 @@ export class FlowParticles {
     const [least, more] = this.even ? EVEN_LIFE_S : LIFE_S;
     this.life[index] = least + this.random() * more;
     this.rasterOf[index] = -1;
-    this.tone[index] = -1;
+    this.water[index] = -1;
     if (this.random() < FEED_SHARE && this.feed(index, rasters, view)) return;
     let fewest = Infinity;
     for (let attempt = 0; attempt < (this.even ? EVEN_TRIES : 6); attempt += 1) {
@@ -1609,6 +1610,7 @@ export class FlowParticles {
     this.head[index] = head;
     this.trailLat[index * this.trail + head] = this.lat[index];
     this.trailLon[index * this.trail + head] = this.lon[index];
+    this.trailSpeed[index * this.trail + head] = this.water[index];
     if (this.filled[index] < this.trail) this.filled[index] += 1;
   }
 
@@ -1659,7 +1661,6 @@ export class FlowParticles {
     const lonScale = 1 / Math.cos((((view.south + view.north) / 2) * Math.PI) / 180);
     if (this.even) this.countCrowd(view, lonScale);
     this.clock += seconds;
-    const melt = 1 - Math.exp(-seconds / TONE_S);
     for (let index = 0; index < this.count; index += 1) {
       const at = this.rasterOf[index];
       this.age[index] += seconds;
@@ -1676,7 +1677,9 @@ export class FlowParticles {
       }
       const speed = Math.hypot(this.velocity[0], this.velocity[1]);
       this.speed[index] = speed;
-      this.tone[index] = this.tone[index] < 0 ? speed : this.tone[index] + (speed - this.tone[index]) * melt;
+      // The point it was placed on gets its speed now that it is known.
+      if (this.water[index] < 0) this.trailSpeed[index * this.trail + this.head[index]] = speed;
+      this.water[index] = speed;
       // The slow lagoon still creeps visibly, the order is kept.
       const screen = screenFactor(speed);
       let ve = this.velocity[0] * screen;

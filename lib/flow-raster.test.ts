@@ -823,6 +823,26 @@ describe("FlowParticles", () => {
     expect(Math.abs(across) / west).toBeLessThan(0.08);
   });
 
+  it("keeps the water's speed at every point of a trail, also once a reef has stopped the particle", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(2, 0)), { outline: RIM, islands: [] }, []);
+    const flock = new FlowParticles(200, 6, seeded(41), { even: true });
+    let stopped = 0;
+    for (let step = 0; step < 200; step += 1) {
+      flock.step(0.05, [raster], view, degPerKnotSecond * 4, true);
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.rasterOf_(index) < 0 || flock.water[index] < 0) continue;
+        if (flock.speed[index] === 0 && flock.water[index] > 0) stopped += 1;
+        for (let back = 0; back < flock.filled[index]; back += 1) {
+          const at = index * flock.trail + ((flock.head[index] - back + flock.trail) % flock.trail);
+          const { east, north } = speedAt(raster, flock.trailLat[at], flock.trailLon[at]);
+          // The speed was read a step before the point was reached, 0.05 s of travel away.
+          expect(Math.abs(flock.trailSpeed[at] - Math.hypot(east, north))).toBeLessThan(0.25);
+        }
+      }
+    }
+    expect(stopped).toBeGreaterThan(0);
+  });
+
   it("goes on where it is when its raster moves in the list, and starts anew when it is gone", () => {
     const raster = buildFlowRaster(atoll(uniformLagoon(0.1, 0)), { outline: RIM, islands: [] }, []);
     const flock = new FlowParticles(50, 4, seeded(19), { even: true });
