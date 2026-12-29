@@ -37,7 +37,7 @@ const AREA_PER_PARTICLE = 800;
 const MIN_PARTICLES = 150;
 const MAX_PARTICLES = 1000;
 /** Over the water surface the strands only pick out where it runs: this share of them, and no sheen. */
-const OVER_WATER_SHARE = 0.6;
+const OVER_WATER_SHARE = 0.45;
 /**
  * The water's field: CSS pixels to a sample, how far past the view it reaches, as a share of the view, so a drag stays on it,
  * and the most samples, since taking them holds the page up.
@@ -45,8 +45,9 @@ const OVER_WATER_SHARE = 0.6;
 const FIELD_STEP_PX = 4;
 const FIELD_MARGIN = 0.25;
 const FIELD_MOST = 45_000;
-/** The water is soft, so it needs no more than this many of a sharp screen's pixels to a CSS pixel. */
-const WATER_RATIO = 1.5;
+/** The water needs no more than this many of a sharp screen's pixels to a CSS pixel, nor more than this many in all. */
+const WATER_RATIO = 2;
+const WATER_MOST = 3_000_000;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
 const MAX_PARTICLES_SMALL = 400;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
@@ -331,7 +332,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     canvas.style.width = `${size.x}px`;
     canvas.style.height = `${size.y}px`;
     if (waterCanvas) {
-      const soft = Math.min(WATER_RATIO, ratio);
+      const soft = Math.min(WATER_RATIO, ratio, Math.sqrt(WATER_MOST / Math.max(1, size.x * size.y)));
       waterCanvas.width = Math.round(size.x * soft);
       waterCanvas.height = Math.round(size.y * soft);
       waterCanvas.style.width = `${size.x}px`;
@@ -652,7 +653,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         age = nextAge;
       }
     }
+    // Over the water the strands are only its slicks: a little fainter, so the waves show through.
+    context.globalAlpha = water ? 0.7 : 1;
     brush.paint(context, !tired && !water);
+    context.globalAlpha = 1;
   };
 
   /** Runs a new flock ahead by a trail's length, out of sight, so the flow comes in whole and not as a field of dots. */
@@ -687,7 +691,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** Opens the water's canvas, where the browser can draw it and motion is welcome. */
   const fillSea = () => {
     if (!waterCanvas || tired || prefersReducedMotion()) return;
-    water = openWater(waterCanvas, FLOW_CLASSES.map(({ rgb, alpha, from }) => ({ rgb, strength: alpha, from })), PX_PER_KNOT);
+    water = openWater(waterCanvas, FLOW_CLASSES, PX_PER_KNOT);
     sampled = null;
   };
   /** Without the water the strands carry the picture alone, as many as before and with their sheen. */

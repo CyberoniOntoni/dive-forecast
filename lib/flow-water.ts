@@ -1,15 +1,17 @@
 /**
- * The sea of the map's current-flow layer as a moving water surface, drawn on the GPU (WebGL 1). Each pixel looks back
- * up the current that reaches it and gathers the ripples that current carries there, so the pattern streams along the
- * forecast's own field at its own pace; then the result is lit like water. Pure drawing: the field comes from
- * lib/flow-raster.ts through waterField, and lib/flow-layer.ts says when.
+ * The sea of the map's current-flow layer as a moving water surface, drawn on the GPU (WebGL 1): small waves that ride the
+ * forecast's own field at its own pace, lit as clear water is. Pure drawing: the field comes from lib/flow-raster.ts
+ * through waterField, and lib/flow-layer.ts says when.
  */
 import { rasterAt, SCREEN_EXPONENT, velocityAt, type FlowRaster } from "./flow-raster";
 
-/** The view's water for the shader: per texel the speed east and north and how much of it is water, one byte each. */
-export type WaterField = { columns: number; rows: number; bytes: Uint8Array };
+/**
+ * The view's water for the shader. `speed` holds each texel's knots east and north, two bytes each (a single byte's steps
+ * would show as grain in the waves), and nothing but zeros on land; `shore` how much of its neighbourhood is water.
+ */
+export type WaterField = { columns: number; rows: number; speed: Uint8Array; shore: Uint8Array };
 
-/** Speeds are kept as signed square roots, so slack water is not lost in the byte's steps; this is the most it holds, knots. */
+/** The fastest water the field holds, knots. */
 export const FIELD_KNOTS = 5;
 
 /** Samples the rasters over a box, `rows` from the north. Land is left empty, and so has no say in its neighbours' speed. */
@@ -19,33 +21,34 @@ export function waterField(
   columns: number,
   rows: number,
 ): WaterField {
-  const bytes = new Uint8Array(columns * rows * 4);
+  const speed = new Uint8Array(columns * rows * 4);
+  const shore = new Uint8Array(columns * rows);
   const velocity = [0, 0];
-  const code = (knots: number) => 128 + Math.round(127 * Math.sign(knots) * Math.sqrt(Math.min(1, Math.abs(knots) / FIELD_KNOTS)));
+  const write = (at: number, knots: number) => {
+    const code = 32768 + Math.round(32767 * Math.max(-1, Math.min(1, knots / FIELD_KNOTS)));
+    speed[at] = code >> 8;
+    speed[at + 1] = code & 255;
+  };
   for (let row = 0; row < rows; row += 1) {
     const lat = box.north - ((row + 0.5) / rows) * (box.north - box.south);
     for (let column = 0; column < columns; column += 1) {
       const lon = box.west + ((column + 0.5) / columns) * (box.east - box.west);
-      const cell = (row * columns + column) * 4;
-      bytes[cell] = 128;
-      bytes[cell + 1] = 128;
+      const cell = row * columns + column;
       const at = rasterAt(rasters, lat, lon);
       if (at < 0 || !velocityAt(rasters[at], lat, lon, velocity)) continue;
-      bytes[cell] = code(velocity[0]);
-      bytes[cell + 1] = code(velocity[1]);
-      bytes[cell + 2] = 255;
-      bytes[cell + 3] = 255;
+      write(cell * 4, velocity[0]);
+      write(cell * 4 + 2, velocity[1]);
+      shore[cell] = 255;
     }
   }
-  softenShore(bytes, columns, rows);
-  return { columns, rows, bytes };
+  softenShore(shore, columns, rows);
+  return { columns, rows, speed, shore };
 }
 
 /** Rounds the shore off: the rasters' cells are square, and their corners would show where the water ends. */
-function softenShore(bytes: Uint8Array, columns: number, rows: number): void {
-  const depth = new Float32Array(columns * rows);
+function softenShore(shore: Uint8Array, columns: number, rows: number): void {
+  const depth = Float32Array.from(shore);
   const pass = new Float32Array(columns * rows);
-  for (let at = 0; at < depth.length; at += 1) depth[at] = bytes[at * 4 + 2];
   const blur = (from: Float32Array, to: Float32Array, step: number, along: (at: number) => number, count: number) => {
     for (let at = 0; at < from.length; at += 1) {
       const place = along(at);
@@ -58,8 +61,7 @@ function softenShore(bytes: Uint8Array, columns: number, rows: number): void {
   };
   blur(depth, pass, 1, (at) => at % columns, columns);
   blur(pass, depth, columns, (at) => Math.floor(at / columns), rows);
-  // Kept beside the water share, which the speeds are read back by.
-  for (let at = 0; at < depth.length; at += 1) bytes[at * 4 + 3] = depth[at];
+  shore.set(depth);
 }
 
 /** What the shader is told each frame. Lengths are CSS pixels. */
@@ -75,10 +77,11 @@ export type WaterFrame = {
   field: { left: number; top: number; width: number; height: number };
 };
 
-/** Side of the noise the ripples start from, texels; it repeats, so its size is a power of two. */
-const NOISE = 256;
-/** Pixels to a texel of the noise: the width of the finest ripples. */
-const GRAIN_PX = 3;
+/** Side of the wave tile, texels; it repeats, so its size is a power of two. */
+const TILE = 256;
+/** Waves in the tile, and what a slope is multiplied by to fill its byte. */
+const WAVES = 34;
+const STEEP = 6;
 
 const VERTEX = `
 attribute vec2 corner;
@@ -94,126 +97,96 @@ precision highp float;
 varying vec2 at;
 uniform vec2 size;
 uniform vec4 box;
-uniform sampler2D field;
-// Knots east and south, how much of the point is water, and how far it is off the shore (0 to 1, over a few pixels).
-vec4 water(vec2 p) {
-  vec4 raw = texture2D(field, (p - box.xy) / box.zw);
-  vec2 root = (raw.rg * 255.0 - 128.0) / 127.0 / max(raw.b, 0.02);
-  root = clamp(root, -1.0, 1.0);
-  return vec4(vec2(root.x * abs(root.x), -root.y * abs(root.y)) * ${FIELD_KNOTS.toFixed(1)}, raw.b, smoothstep(0.5, 0.95, raw.a));
+uniform sampler2D speeds;
+uniform vec2 cells;
+// One texel's knots east and south and whether it is water: land's are left out, so they never slow the water beside it.
+vec3 texel(vec2 cell) {
+  vec4 raw = floor(texture2D(speeds, (cell + 0.5) / cells) * 255.0 + 0.5);
+  if (raw.r + raw.g < 0.5) return vec3(0.0);
+  vec2 knots = (vec2(raw.r * 256.0 + raw.g, raw.b * 256.0 + raw.a) - 32768.0) / 32767.0 * ${FIELD_KNOTS.toFixed(1)};
+  return vec3(knots.x, -knots.y, 1.0);
+}
+// The same between texels. Blended here and not by the graphics chip, which would round the two bytes apart.
+vec3 water(vec2 p) {
+  vec2 place = clamp((p - box.xy) / box.zw * cells - 0.5, vec2(0.0), cells - 1.001);
+  vec2 cell = floor(place);
+  vec2 f = place - cell;
+  vec3 sum = mix(mix(texel(cell), texel(cell + vec2(1.0, 0.0)), f.x), mix(texel(cell + vec2(0.0, 1.0)), texel(cell + 1.0), f.x), f.y);
+  return vec3(sum.xy / max(sum.z, 0.001), sum.z);
 }`;
 
-/** First pass: what the current carries to each pixel. Red the fine ripples, green the broad ones, blue the speed, alpha water. */
-const CARRY = `${FIELD}
+/**
+ * The surface: two sizes of wave, carried by the current under each pixel and running over it on their own, lit by a low
+ * sun from the north-west. Only what light does to clear water is drawn (glints, sky, shade), so the map stays the sea.
+ */
+const SURFACE = `${FIELD}
 uniform vec2 corner;
 uniform float seconds;
 uniform float pace;
-uniform sampler2D noise;
-const int STEPS = 34;
-// Every step back up the current is a little under a grain, so none is passed over and no comb shows where steps and
-// grains fall in line; in slack water it is this many seconds instead.
-const float STEP_PX = ${(GRAIN_PX * 0.77).toFixed(2)};
-const float SLACK_S = 0.35;
-// The water takes a fresh print of the noise this often, in slow water and in fast, and carries it along until the next.
-const float SLOW_PRINT_S = 4.2;
-const float FAST_PRINT_S = 1.5;
-// How much of what left a place 'age' seconds ago is seen: prints are short, so what they hold is seen to move and not
-// only to shimmer; a new one shows by and by, and an old one goes.
-float print(float turn, float seconds, float age, float every) {
-  float beat = 0.5 - 0.5 * cos(6.2832 * (turn + (seconds - age) / every));
-  float old = age / every;
-  return beat * beat * smoothstep(0.0, 0.3, old) * (1.0 - smoothstep(0.8, 1.3, old));
-}
-// Each patch of water takes its print at a time of its own, or the whole sea would beat as one.
-float turnAt(vec2 q) {
-  q = q / 100.0 - 0.5;
-  vec2 f = fract(q);
-  f = f * f * (3.0 - 2.0 * f);
-  return 1.3 * texture2D(noise, (floor(q) + 0.5 + f) / ${NOISE.toFixed(1)}).a;
-}
-void main() {
-  vec4 here = water(at);
-  float knots = length(here.xy);
-  if (here.z < 0.02) { gl_FragColor = vec4(0.0); return; }
-  // Slow eddies push the lines aside a little, more in open water than in a strong jet.
-  vec2 w = at + corner;
-  float sway = 9.0 * min(1.0, knots / 0.6) / (1.0 + knots * 0.35);
-  vec2 p = at + sway * vec2(sin(w.y / 47.0 + seconds * 0.45 + 1.3 * sin(w.x / 83.0)), cos(w.x / 53.0 - seconds * 0.38 + 1.4 * sin(w.y / 71.0)));
-  float fine = 0.0;
-  float broad = 0.0;
-  float full = 0.0;
-  float hurry = smoothstep(0.7, 2.0, knots);
-  float turn = turnAt(p + corner);
-  float age = 0.0;
-  vec2 run = here.xy;
-  for (int i = 0; i < STEPS; i++) {
-    vec2 q = p + corner;
-    // Past the shore the trace runs straight on, as the water did beside it, so the ripples stream out from under the reef.
-    vec4 v = water(p);
-    if (v.z > 0.6) run = v.xy;
-    // The far end tapers off, for no comb.
-    float window = mix(print(turn, seconds, age, SLOW_PRINT_S), print(turn, seconds, age, FAST_PRINT_S), hurry) * min(1.0, float(STEPS - i) / 9.0);
-    fine += texture2D(noise, q / ${(NOISE * GRAIN_PX).toFixed(1)}).r * window;
-    broad += texture2D(noise, q / ${(NOISE * GRAIN_PX * 3.4).toFixed(1)} + 0.37).b * window;
-    full += window;
-    float speed = max(length(run), 0.0001);
-    float px = pow(speed, ${SCREEN_EXPONENT}) * pace;
-    float stepS = min(STEP_PX / px, SLACK_S);
-    p -= run / speed * px * stepS;
-    age += stepS;
-  }
-  // The averages crowd round a half: spread them out again. A set not yet risen is calm.
-  float risen = smoothstep(0.0, 1.6, full);
-  full = max(full, 0.001);
-  fine = smoothstep(0.3, 0.72, fine / full) * risen;
-  broad = smoothstep(0.25, 0.75, broad / full) * risen;
-  gl_FragColor = vec4(fine, broad, sqrt(clamp(knots / ${FIELD_KNOTS.toFixed(1)}, 0.0, 1.0)), here.a);
-}`;
-
-/** Second pass: the ripples as a surface, lit from the north-west, in the colour of the water's speed. */
-const LIGHT = `
-precision highp float;
-varying vec2 at;
-uniform vec2 size;
-uniform vec2 corner;
-uniform float seconds;
-uniform sampler2D carried;
-uniform vec4 tones[4];
+uniform sampler2D waves;
+uniform sampler2D shores;
+uniform vec3 tones[4];
 uniform vec3 edges;
-vec4 seen(vec2 p) { return texture2D(carried, vec2(p.x, size.y - p.y) / size); }
-float height(vec4 c) { return c.r * (0.35 + 0.65 * c.g); }
+// Screen pixels a second.
+vec2 drift(vec2 knots) {
+  float speed = max(length(knots), 0.0001);
+  return knots / speed * pow(speed, ${SCREEN_EXPONENT}) * pace;
+}
+// Where the water at p was so long ago, by the current half way.
+vec2 back(vec2 p, vec2 v, float ago) {
+  vec3 mid = water(p - v * ago * 0.5);
+  return p - (mid.z > 0.6 ? drift(mid.xy) : v) * ago;
+}
+const mat2 TURN = mat2(0.79, 0.61, -0.61, 0.79);
+// Slopes east and south (xy) and height (z) of the waves that sit on the water at q; the small ones lie at an angle to the
+// large, and each runs its own way, so the surface never looks like a sheet being pulled along.
+vec3 swell(vec2 q, float jump) {
+  vec3 large = texture2D(waves, (q + seconds * vec2(1.2, 1.6)) / 260.0 + jump).xyz * 2.0 - 1.0;
+  vec3 small = texture2D(waves, (TURN * q + seconds * vec2(-2.6, -1.4)) / 104.0 + jump * 1.7).xyz * 2.0 - 1.0;
+  return vec3(large.xy + 0.8 * (small.xy * TURN), large.z + 0.5 * small.z);
+}
 void main() {
-  vec4 c = seen(at);
-  if (c.a < 0.004) { gl_FragColor = vec4(0.0); return; }
-  float knots = c.b * c.b * ${FIELD_KNOTS.toFixed(1)};
-  vec4 tone = mix(tones[0], tones[1], smoothstep(edges.x * 0.86, edges.x, knots));
+  float shore = smoothstep(0.5, 0.95, texture2D(shores, (at - box.xy) / box.zw).a);
+  vec3 here = water(at);
+  if (shore < 0.004 || here.z < 0.004) { gl_FragColor = vec4(0.0); return; }
+  float knots = length(here.xy);
+  vec2 v = drift(here.xy);
+  vec2 w = at + corner;
+  // The waves ride the current for a few seconds, then start again where they were: two sets, one fading as the other
+  // comes, and each patch of sea at a time of its own.
+  float every = 2.8;
+  float turn = texture2D(waves, w / 1900.0).a * 3.0;
+  float one = fract(seconds / every + turn);
+  float two = fract(one + 0.5);
+  float share = abs(1.0 - 2.0 * one);
+  vec3 a = swell(back(at, v, one * every) + corner, 0.0);
+  vec3 b = swell(back(at, v, two * every) + corner, 0.43);
+  // Two sets halfway are flatter than one: their height is given back.
+  vec3 wave = mix(a, b, share) / sqrt(share * share + (1.0 - share) * (1.0 - share));
+  // Slack water is glassy, fast water is rough, and gusts ruffle it in wide slow patches.
+  float gust = texture2D(waves, w / 830.0 + seconds * 0.002).a;
+  float rough = (0.13 + 0.2 * smoothstep(0.0, 1.2, knots) + 0.2 * smoothstep(1.2, 4.0, knots)) * (0.75 + 0.5 * gust);
+  vec3 normal = normalize(vec3(-wave.xy * rough, 1.0));
+  vec3 sun = normalize(vec3(-0.50, -0.62, 0.78));
+  // Seen from straight above: the half way between the eye and the sun.
+  float mirror = max(dot(normal, normalize(sun + vec3(0.0, 0.0, 1.0))), 0.0);
+  float glint = smoothstep(0.35, 1.0, pow(mirror, 170.0));
+  float sheen = pow(mirror, 26.0);
+  float shade = clamp(0.5 - dot(normal.xy, vec2(-0.63, -0.78)) * 1.6, 0.0, 1.0);
+  vec3 tone = mix(tones[0], tones[1], smoothstep(edges.x * 0.86, edges.x, knots));
   tone = mix(tone, tones[2], smoothstep(edges.y * 0.86, edges.y, knots));
   tone = mix(tone, tones[3], smoothstep(edges.z * 0.86, edges.z, knots));
-  float h = height(c);
-  vec2 slope = vec2(height(seen(at + vec2(1.0, 0.0))) - height(seen(at - vec2(1.0, 0.0))), height(seen(at + vec2(0.0, 1.0))) - height(seen(at - vec2(0.0, 1.0))));
-  vec3 normal = normalize(vec3(-slope * 6.0, 1.0));
-  vec2 w = at + corner;
-  // The sun breaks through in slow patches.
-  float cloud = 0.55 + 0.45 * sin(w.x / 131.0 + seconds * 0.33 + 1.7 * sin(w.y / 97.0 - seconds * 0.21));
-  float lean = dot(normal, normalize(vec3(-0.45, -0.6, 0.66)));
-  float shine = pow(clamp(lean, 0.0, 1.0), 14.0);
-  float glitter = smoothstep(0.86, 1.0, lean) * smoothstep(0.35, 0.8, h) * cloud;
-  float crest = smoothstep(0.25, 0.9, h);
-  float foam = smoothstep(1.7, 4.0, knots) * smoothstep(0.45, 0.85, h);
-  // Mild water is lagoon green, so it is never taken for strong; past that edge, its band's colour shows, and it glows a little.
   float fast = smoothstep(edges.y * 0.8, edges.y * 1.1, knots);
-  vec3 body = mix(vec3(0.26, 0.80, 0.84), tone.rgb, fast * 0.85);
-  vec3 lit = body * (crest * (0.72 + 0.43 * fast) + shine * 0.5 + fast * 0.2) * tone.a + vec3(0.88, 0.98, 1.0) * glitter * 0.9 * tone.a + mix(body, vec3(1.0), 0.45) * foam * 0.45;
+  vec3 body = mix(vec3(0.10, 0.42, 0.52), tone * 0.8, fast * 0.8);
+  float foam = smoothstep(1.7, 4.0, knots) * smoothstep(0.35, 0.8, wave.z);
+  vec3 lit = body * (0.12 + 0.2 * fast + 0.5 * sheen * (1.0 + 0.6 * fast)) + vec3(0.95, 0.99, 1.0) * glint * 0.8 + mix(tone, vec3(1.0), 0.6) * foam * 0.35;
   lit = min(lit, vec3(1.0));
-  // Added to the map like light: where the water is dark, the map shows through.
-  float cover = max(lit.r, max(lit.g, lit.b));
-  gl_FragColor = vec4(lit, cover) * c.a;
+  // The far side of a wave holds the light back, and the map with it.
+  float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.38);
+  gl_FragColor = vec4(lit, cover) * shore;
 }`;
 
-export type WaterTone = { rgb: string; strength: number; from: number };
-
-/** The ripples are gathered at one point to a CSS pixel, and at no more than this many: a big screen gets them a little softer. */
-const MOST_POINTS = 700_000;
+export type WaterTone = { rgb: string; from: number };
 
 type Program = { program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
 
@@ -262,9 +235,8 @@ function compile(gl: WebGLRenderingContext, fragment: string): Program | null {
 }
 
 function build(gl: WebGLRenderingContext, tones: readonly WaterTone[], pxPerKnot: number): Water | null {
-  const carry = compile(gl, CARRY);
-  const light = compile(gl, LIGHT);
-  if (!carry || !light) return null;
+  const surface = compile(gl, SURFACE);
+  if (!surface) return null;
   const corners = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, corners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -280,32 +252,20 @@ function build(gl: WebGLRenderingContext, tones: readonly WaterTone[], pxPerKnot
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     return made;
   };
-  const noise = texture(gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, grain());
+  const waves = texture(gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TILE, TILE, 0, gl.RGBA, gl.UNSIGNED_BYTE, waveTile());
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  const field = texture(gl.CLAMP_TO_EDGE);
-  const carried = texture(gl.CLAMP_TO_EDGE);
-  const target = gl.createFramebuffer();
-  let targetWidth = 0;
-  let targetHeight = 0;
+  const speeds = texture(gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const shores = texture(gl.CLAMP_TO_EDGE);
+  let cells = [1, 1];
   let filled = false;
 
-  const flatTones = new Float32Array(tones.flatMap((tone) => [...tone.rgb.split(",").map((part) => Number(part) / 255), tone.strength]));
-
-  const sizeTarget = (width: number, height: number) => {
-    if (width === targetWidth && height === targetHeight) return;
-    targetWidth = width;
-    targetHeight = height;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, carried);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, carried, 0);
-  };
+  const flatTones = new Float32Array(tones.flatMap((tone) => tone.rgb.split(",").map((part) => Number(part) / 255)));
 
   const clear = () => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
   };
@@ -313,41 +273,34 @@ function build(gl: WebGLRenderingContext, tones: readonly WaterTone[], pxPerKnot
   return {
     setField(next) {
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, field);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, next.columns, next.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, next.bytes);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.bindTexture(gl.TEXTURE_2D, speeds);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, next.columns, next.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, next.speed);
+      gl.bindTexture(gl.TEXTURE_2D, shores);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, next.columns, next.rows, 0, gl.ALPHA, gl.UNSIGNED_BYTE, next.shore);
+      cells = [next.columns, next.rows];
       filled = true;
     },
     draw(frame) {
       if (!filled || gl.isContextLost()) return;
-      const share = Math.min(1, Math.sqrt(MOST_POINTS / Math.max(1, frame.width * frame.height)));
-      sizeTarget(Math.max(1, Math.round(frame.width * share)), Math.max(1, Math.round(frame.height * share)));
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.viewport(0, 0, targetWidth, targetHeight);
-      gl.useProgram(carry.program);
-      gl.uniform2f(carry.at("size"), frame.width, frame.height);
-      gl.uniform2f(carry.at("corner"), frame.cornerX, frame.cornerY);
-      gl.uniform4f(carry.at("box"), frame.field.left, frame.field.top, frame.field.width, frame.field.height);
-      gl.uniform1f(carry.at("seconds"), frame.seconds);
-      gl.uniform1f(carry.at("pace"), pxPerKnot);
-      gl.uniform1i(carry.at("field"), 0);
-      gl.uniform1i(carry.at("noise"), 1);
-      gl.bindTexture(gl.TEXTURE_2D, field);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, noise);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-      gl.activeTexture(gl.TEXTURE0);
       clear();
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.useProgram(light.program);
-      gl.uniform2f(light.at("size"), frame.width, frame.height);
-      gl.uniform2f(light.at("corner"), frame.cornerX, frame.cornerY);
-      gl.uniform1f(light.at("seconds"), frame.seconds);
-      gl.uniform1i(light.at("carried"), 0);
-      gl.uniform4fv(light.at("tones[0]"), flatTones);
-      gl.uniform3f(light.at("edges"), tones[1].from, tones[2].from, tones[3].from);
-      gl.bindTexture(gl.TEXTURE_2D, carried);
+      gl.useProgram(surface.program);
+      gl.uniform2f(surface.at("size"), frame.width, frame.height);
+      gl.uniform2f(surface.at("corner"), frame.cornerX, frame.cornerY);
+      gl.uniform4f(surface.at("box"), frame.field.left, frame.field.top, frame.field.width, frame.field.height);
+      gl.uniform2f(surface.at("cells"), cells[0], cells[1]);
+      gl.uniform1f(surface.at("seconds"), frame.seconds);
+      gl.uniform1f(surface.at("pace"), pxPerKnot);
+      gl.uniform3fv(surface.at("tones[0]"), flatTones);
+      gl.uniform3f(surface.at("edges"), tones[1].from, tones[2].from, tones[3].from);
+      [speeds, shores, waves].forEach((bound, unit) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, bound);
+      });
+      gl.uniform1i(surface.at("speeds"), 0);
+      gl.uniform1i(surface.at("shores"), 1);
+      gl.uniform1i(surface.at("waves"), 2);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
     clear,
@@ -358,14 +311,44 @@ function build(gl: WebGLRenderingContext, tones: readonly WaterTone[], pxPerKnot
   };
 }
 
-/** The noise the ripples start from: how tall each is and when it rises, twice. The same on every visit. */
-function grain(): Uint8Array {
-  const bytes = new Uint8Array(NOISE * NOISE * 4);
+/**
+ * A square of sea that repeats without a seam: many small waves from all round, most from one side, added up, with their
+ * crests drawn sharp and their troughs flat as water's are. Slopes in red and green, height in blue, and in alpha a slow
+ * unevenness. The same on every visit.
+ */
+export function waveTile(): Uint8Array {
   let state = 20261230;
-  for (let index = 0; index < bytes.length; index += 1) {
-    state = (state * 48271) % 2147483647;
-    const value = state / 2147483647;
-    bytes[index] = Math.round(255 * value);
+  const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  const height = new Float32Array(TILE * TILE);
+  const slow = new Float32Array(TILE * TILE);
+  const add = (into: Float32Array, east: number, south: number, size: number) => {
+    // One turn of the wave, looked up: whole waves to the tile, so every texel falls on one of its steps.
+    const start = random() * 2 * Math.PI;
+    const turn = Float32Array.from({ length: TILE }, (_, step) => size * Math.sin((2 * Math.PI * step) / TILE + start));
+    for (let row = 0; row < TILE; row += 1) {
+      for (let column = 0; column < TILE; column += 1) into[row * TILE + column] += turn[(east * column + south * row) & (TILE - 1)];
+    }
+  };
+  for (let wave = 0; wave < WAVES; wave += 1) {
+    const count = 4 + 17 * (wave / WAVES) ** 1.3;
+    const toward = 0.9 + (random() + random() + random() - 1.5) * 2.2;
+    add(height, Math.round(count * Math.cos(toward)), Math.round(count * Math.sin(toward)), 1 / count ** 1.1);
+  }
+  for (const [east, south] of [[1, 2], [2, -1], [3, 1], [-1, 3]]) add(slow, east, south, 0.25);
+  let most = 0;
+  for (const at of height) most = Math.max(most, Math.abs(at));
+  for (let at = 0; at < height.length; at += 1) height[at] = (Math.exp((height[at] / most) * 1.6) - 1) / 1.8;
+  const bytes = new Uint8Array(TILE * TILE * 4);
+  const byte = (value: number) => Math.round(255 * Math.min(1, Math.max(0, value * 0.5 + 0.5)));
+  for (let row = 0; row < TILE; row += 1) {
+    for (let column = 0; column < TILE; column += 1) {
+      const at = row * TILE + column;
+      const read = (y: number, x: number) => height[((y + TILE) % TILE) * TILE + ((x + TILE) % TILE)];
+      bytes[at * 4] = byte((read(row, column + 1) - read(row, column - 1)) * STEEP);
+      bytes[at * 4 + 1] = byte((read(row + 1, column) - read(row - 1, column)) * STEEP);
+      bytes[at * 4 + 2] = byte(height[at]);
+      bytes[at * 4 + 3] = byte(slow[at]);
+    }
   }
   return bytes;
 }
