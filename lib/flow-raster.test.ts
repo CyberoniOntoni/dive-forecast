@@ -4,6 +4,7 @@ import {
   buildFlowRaster,
   buildSeaRaster,
   cellAt,
+  eddyAt,
   FlowParticles,
   KIND_LAGOON,
   KIND_LAND,
@@ -782,6 +783,44 @@ describe("FlowParticles", () => {
       return 400 - taken.size;
     };
     expect(empty(true)).toBeLessThan(empty(false) / 2);
+  });
+
+  it("lets the water wander on eddies that never turn it back and leave it heading where the field says", () => {
+    const push = [0, 0];
+    let east = 0;
+    let north = 0;
+    let most = 0;
+    let samples = 0;
+    for (let x = 0; x < 60; x += 0.7) {
+      for (let y = 0; y < 60; y += 0.7) {
+        eddyAt(x, y, 3, push);
+        east += push[0];
+        north += push[1];
+        most = Math.max(most, Math.hypot(push[0], push[1]));
+        samples += 1;
+      }
+    }
+    expect(most).toBeLessThanOrEqual(1);
+    expect(most).toBeGreaterThan(0.4);
+    expect(Math.hypot(east, north) / samples).toBeLessThan(0.05);
+
+    // The open sea heads west; every particle does, and together they keep its line.
+    const sea = buildSeaRaster(ringOf(4.0, 73.5, 14, -1, 0))!;
+    const wide = { south: 3.8, west: 73.3, north: 4.2, east: 73.9 };
+    const flock = new FlowParticles(300, 4, seeded(37), { even: true, eddies: true });
+    let west = 0;
+    let across = 0;
+    for (let step = 0; step < 200; step += 1) {
+      const before = [Float64Array.from(flock.lat), Float64Array.from(flock.lon), Float32Array.from(flock.age)];
+      flock.step(0.05, [sea], wide, degPerKnotSecond, true);
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.age[index] <= before[2][index] || flock.rasterOf_(index) < 0 || flock.speed[index] === 0) continue;
+        expect(flock.lon[index]).toBeLessThan(before[1][index]);
+        west += before[1][index] - flock.lon[index];
+        across += flock.lat[index] - before[0][index];
+      }
+    }
+    expect(Math.abs(across) / west).toBeLessThan(0.08);
   });
 
   it("goes on where it is when its raster moves in the list, and starts anew when it is gone", () => {

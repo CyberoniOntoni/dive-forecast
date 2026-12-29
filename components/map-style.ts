@@ -38,7 +38,7 @@ ${MAP_KEY_STYLE}
 .dive-flow-legend[data-open="true"] .dive-flow-chevron{transform:rotate(-135deg);margin-top:3px}
 .dive-flow-time{margin-left:4px;font-weight:500;color:color-mix(in srgb, var(--foam) 75%, transparent);font-variant-numeric:tabular-nums}
 .dive-flow-key{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;margin:2px 0 4px!important}
-.dive-flow-swatch{display:inline-block;flex:none;width:24px;border-radius:0 99px 99px 0;clip-path:polygon(0 38%,100% 0,100% 100%,0 62%)}
+.dive-flow-swatch{display:inline-block;flex:none;width:28px;border-radius:50%}
 .dive-flow-note{margin:2px 0 0!important;font-size:11px}
 .dive-flow-canvas{pointer-events:none}
 .dive-shelter-legend{min-width:210px;max-width:240px}

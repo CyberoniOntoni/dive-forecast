@@ -94,7 +94,7 @@ const FADE_IN_S = 0.5;
 const FADE_OUT_S = 0.7;
 /** How long a particle lives, seconds: at least the first, at most both added. With FlowParticlesOptions.even they live longer, so a full trail is the rule. */
 const LIFE_S: readonly [number, number] = [2, 5];
-const EVEN_LIFE_S: readonly [number, number] = [4, 5];
+const EVEN_LIFE_S: readonly [number, number] = [6, 5];
 /** Water points looked at for an evenly placed particle: the one with the fewest particles round it is taken. */
 const EVEN_TRIES = 10;
 /** An evenly placed particle is not fed to a channel where this many are already in the same square. */
@@ -1392,6 +1392,35 @@ export function velocityAt(raster: FlowRaster, lat: number, lon: number, out: Fl
   return true;
 }
 
+/**
+ * The eddies water carries: a few slow waves of swirl, each with its direction (radians), its length and its turn in
+ * time (radians a second). Lengths are in knot-seconds, the way a knot of flow goes on screen in a second, so they look
+ * the same at every zoom. What they add never piles water up or thins it out (each wave's push is square to it), and
+ * averages to nothing, so the water still heads where the forecast says.
+ */
+const EDDIES: readonly { east: number; north: number; turn: number; phase: number; share: number }[] = [
+  { angle: 0.4, length: 8.2, turn: 0.55, phase: 0.3, share: 0.34 },
+  { angle: 1.9, length: 6.1, turn: -0.7, phase: 2.1, share: 0.28 },
+  { angle: 3.3, length: 4.7, turn: 0.9, phase: 4.4, share: 0.22 },
+  { angle: 5.2, length: 3.3, turn: -1.2, phase: 1.2, share: 0.16 },
+].map(({ angle, length, ...rest }) => ({ ...rest, east: (Math.cos(angle) * 2 * Math.PI) / length, north: (Math.sin(angle) * 2 * Math.PI) / length }));
+/** The most the eddies turn the water aside, as a share of its own speed: mild water wanders, a strong jet holds its line. */
+const EDDY_SHARE = 0.75;
+const EDDY_CALM_KNOTS = 2.5;
+
+/** The eddies' push at a point (in knot-seconds) and time, east and north, each within about -1 to 1. */
+export function eddyAt(x: number, y: number, seconds: number, out: Float64Array | number[]): void {
+  let east = 0;
+  let north = 0;
+  for (const wave of EDDIES) {
+    const push = (wave.share * Math.cos(wave.east * x + wave.north * y + wave.turn * seconds + wave.phase)) / Math.hypot(wave.east, wave.north);
+    east -= push * wave.north;
+    north += push * wave.east;
+  }
+  out[0] = east;
+  out[1] = north;
+}
+
 export type FlowParticlesOptions = {
   /**
    * The web map's drawing: new particles go where the view has the fewest, so the trails lie evenly, and one stopped by
@@ -1399,6 +1428,8 @@ export type FlowParticlesOptions = {
    * and the golden file they share).
    */
   even?: boolean;
+  /** Eddies on top of the field (eddyAt), so the water wanders and curls the way water does. */
+  eddies?: boolean;
 };
 
 /**
@@ -1424,6 +1455,10 @@ export class FlowParticles {
   /** The speed to colour each particle by, knots: `speed` eased over TONE_S. */
   readonly tone: Float32Array;
   private readonly even: boolean;
+  private readonly eddies: boolean;
+  private readonly push = new Float64Array(2);
+  /** Seconds this flock has run, for the eddies' slow turn. */
+  private clock = 0;
   /** Particles per square of the view, about one each if they lay evenly; kept only with `even`. */
   private crowd = new Uint16Array(0);
   private crowdRows = 0;
@@ -1431,6 +1466,7 @@ export class FlowParticles {
 
   constructor(count: number, trail: number, private readonly random: () => number = Math.random, options: FlowParticlesOptions = {}) {
     this.even = options.even === true;
+    this.eddies = options.eddies === true;
     this.tone = new Float32Array(count);
     this.count = count;
     this.trail = trail;
@@ -1622,6 +1658,7 @@ export class FlowParticles {
   ): void {
     const lonScale = 1 / Math.cos((((view.south + view.north) / 2) * Math.PI) / 180);
     if (this.even) this.countCrowd(view, lonScale);
+    this.clock += seconds;
     const melt = 1 - Math.exp(-seconds / TONE_S);
     for (let index = 0; index < this.count; index += 1) {
       const at = this.rasterOf[index];
@@ -1642,8 +1679,14 @@ export class FlowParticles {
       this.tone[index] = this.tone[index] < 0 ? speed : this.tone[index] + (speed - this.tone[index]) * melt;
       // The slow lagoon still creeps visibly, the order is kept.
       const screen = screenFactor(speed);
-      const ve = this.velocity[0] * screen;
-      const vn = this.velocity[1] * screen;
+      let ve = this.velocity[0] * screen;
+      let vn = this.velocity[1] * screen;
+      if (this.eddies) {
+        eddyAt(lon / (lonScale * degPerKnotSecond), lat / degPerKnotSecond, this.clock, this.push);
+        const strength = (speed * screen * EDDY_SHARE) / (1 + speed / EDDY_CALM_KNOTS);
+        ve += this.push[0] * strength;
+        vn += this.push[1] * strength;
+      }
       const nextLat = lat + vn * degPerKnotSecond * seconds;
       const nextLon = lon + ve * degPerKnotSecond * lonScale * seconds;
       const from = cellAt(raster, lat, lon);
