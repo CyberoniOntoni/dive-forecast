@@ -9,7 +9,7 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
   const heard = new Map<string, () => void>();
   const made: { cls: string; textContent: string }[] = [];
   const element = (cls = "") => {
-    const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: () => ({ clearRect: () => (wiped += 1) }) };
+    const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: (kind: string) => kind !== "2d" ? null : ({ clearRect: () => (wiped += 1) }) };
     made.push(item);
     return item;
   };

@@ -1419,6 +1419,22 @@ export function eddyAt(x: number, y: number, seconds: number, out: Float64Array 
   out[1] = north;
 }
 
+/** The raster that draws the water at a point, by its place in the list; -1 on land and where there is none. */
+export function rasterAt(rasters: readonly FlowRaster[], lat: number, lon: number): number {
+  for (let at = 0; at < rasters.length; at += 1) {
+    const cell = cellAt(rasters[at], lat, lon);
+    if (cell < 0 || landAt(rasters[at], lat, lon)) continue;
+    // The open sea only where no atoll's raster is: over an atoll that one decides (an island there is land).
+    if (rasters[at].regional && coveredByAtoll(rasters, lat, lon)) return -1;
+    // Over a neighbour's reef, lagoon or island, that neighbour's raster decides.
+    if (!rasters[at].regional && otherAtollSaysNotSea(rasters, at, lat, lon)) continue;
+    // On the sea where two atolls' margins overlap, the nearer atoll's raster.
+    const nearer = !rasters[at].regional && rasters[at].kind[cell] === KIND_SEA ? nearerAtollSea(rasters, at, lat, lon, 0) : -1;
+    return nearer >= 0 ? nearer : at;
+  }
+  return -1;
+}
+
 export type FlowParticlesOptions = {
   /**
    * The web map's drawing: new particles go where the view has the fewest, so the trails lie evenly, and one stopped by
@@ -1499,24 +1515,15 @@ export class FlowParticles {
     for (let attempt = 0; attempt < (this.even ? EVEN_TRIES : 6); attempt += 1) {
       const lat = view.south + this.random() * (view.north - view.south);
       const lon = view.west + this.random() * (view.east - view.west);
-      for (let at = 0; at < rasters.length; at += 1) {
-        const cell = cellAt(rasters[at], lat, lon);
-        if (cell < 0 || landAt(rasters[at], lat, lon)) continue;
-        // The open sea only where no atoll's raster is: over an atoll that one decides (an island there is land).
-        if (rasters[at].regional && coveredByAtoll(rasters, lat, lon)) break;
-        // Over a neighbour's reef, lagoon or island, that neighbour's raster decides.
-        if (!rasters[at].regional && otherAtollSaysNotSea(rasters, at, lat, lon)) continue;
-        // On the sea where two atolls' margins overlap, the nearer atoll's raster.
-        const nearer = !rasters[at].regional && rasters[at].kind[cell] === KIND_SEA ? nearerAtollSea(rasters, at, lat, lon, 0) : -1;
-        const square = this.even ? this.squareOf(lat, lon, view) : -1;
-        const crowd = square >= 0 ? this.crowd[square] : 0;
-        if (crowd >= fewest) break;
-        fewest = crowd;
-        this.lat[index] = lat;
-        this.lon[index] = lon;
-        this.rasterOf[index] = nearer >= 0 ? nearer : at;
-        break;
-      }
+      const at = rasterAt(rasters, lat, lon);
+      if (at < 0) continue;
+      const square = this.even ? this.squareOf(lat, lon, view) : -1;
+      const crowd = square >= 0 ? this.crowd[square] : 0;
+      if (crowd >= fewest) continue;
+      fewest = crowd;
+      this.lat[index] = lat;
+      this.lon[index] = lon;
+      this.rasterOf[index] = at;
       if (fewest === 0) break;
     }
     if (this.rasterOf[index] < 0) return;
