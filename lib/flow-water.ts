@@ -75,6 +75,8 @@ export type WaterFrame = {
   cornerY: number;
   /** Where the field's box lies in the view. */
   field: { left: number; top: number; width: number; height: number };
+  /** The view's strands, drawn on a canvas of their own: the light the water shows. */
+  strands: HTMLCanvasElement;
 };
 
 /** Side of the wave tile, texels; it repeats, so its size is a power of two. */
@@ -127,6 +129,7 @@ uniform sampler2D waves;
 uniform sampler2D shores;
 uniform vec3 tones[4];
 uniform vec3 edges;
+uniform sampler2D strands;
 // Screen pixels a second.
 vec2 drift(vec2 knots) {
   float speed = max(length(knots), 0.0001);
@@ -177,11 +180,25 @@ void main() {
   tone = mix(tone, tones[2], smoothstep(edges.y * 0.86, edges.y, knots));
   tone = mix(tone, tones[3], smoothstep(edges.z * 0.86, edges.z, knots));
   float fast = smoothstep(edges.y * 0.8, edges.y * 1.1, knots);
-  vec3 body = mix(vec3(0.10, 0.42, 0.52), tone * 0.8, fast * 0.8);
-  vec3 lit = body * (0.12 + 0.1 * fast + 0.45 * sheen) + vec3(0.95, 0.99, 1.0) * glint * (0.55 - 0.25 * fast);
+  // The strands are light in the water: bent by the waves above it, spreading as it comes up, and it is there that the
+  // surface catches the sun, so the current is seen by what it does to the water and the still sea stays quiet.
+  // The bend is a long slow swell of its own: the waves' would tear a strand where the current shears.
+  vec2 bend = texture2D(waves, (w + seconds * vec2(4.0, 5.0)) / 520.0).xy * 2.0 - 1.0;
+  vec2 seen = at - bend * (3.2 - 1.6 * fast);
+  vec4 core = texture2D(strands, seen / size);
+  vec4 near = texture2D(strands, (seen + vec2(1.5, 0.6)) / size) + texture2D(strands, (seen + vec2(-0.6, 1.5)) / size)
+    + texture2D(strands, (seen + vec2(-1.5, -0.6)) / size) + texture2D(strands, (seen + vec2(0.6, -1.5)) / size);
+  vec4 wide = texture2D(strands, (seen + vec2(3.6, 1.0)) / size) + texture2D(strands, (seen + vec2(-1.0, 3.6)) / size)
+    + texture2D(strands, (seen + vec2(-3.6, -1.0)) / size) + texture2D(strands, (seen + vec2(1.0, -3.6)) / size);
+  vec4 soft = core * 0.4 + near * 0.15;
+  vec4 glow = near * 0.12 + wide * 0.13;
+  vec3 body = mix(vec3(0.08, 0.38, 0.50), tone * 0.7, fast * 0.7);
+  // White at its heart, sea-coloured where it spreads.
+  vec3 stream = soft.rgb * soft.a * (0.95 + 0.5 * sheen) + glow.rgb * vec3(0.42, 0.88, 1.0) * (0.6 + 0.6 * sheen);
+  vec3 lit = body * (0.08 + 0.08 * fast + 0.3 * sheen) + stream + vec3(0.95, 0.99, 1.0) * glint * (0.04 + 1.1 * min(glow.a, 0.6));
   lit = min(lit, vec3(1.0));
   // The far side of a wave holds the light back, and the map with it.
-  float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.3);
+  float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.24);
   gl_FragColor = vec4(lit, cover) * shore;
 }`;
 
@@ -259,6 +276,7 @@ function build(gl: WebGLRenderingContext, tones: readonly WaterTone[], pxPerKnot
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const shores = texture(gl.CLAMP_TO_EDGE);
+  const strands = texture(gl.CLAMP_TO_EDGE);
   let cells = [1, 1];
   let filled = false;
 
@@ -293,13 +311,18 @@ function build(gl: WebGLRenderingContext, tones: readonly WaterTone[], pxPerKnot
       gl.uniform1f(surface.at("pace"), pxPerKnot);
       gl.uniform3fv(surface.at("tones[0]"), flatTones);
       gl.uniform3f(surface.at("edges"), tones[1].from, tones[2].from, tones[3].from);
-      [speeds, shores, waves].forEach((bound, unit) => {
+      [speeds, shores, waves, strands].forEach((bound, unit) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, bound);
       });
       gl.uniform1i(surface.at("speeds"), 0);
       gl.uniform1i(surface.at("shores"), 1);
       gl.uniform1i(surface.at("waves"), 2);
+      gl.uniform1i(surface.at("strands"), 3);
+      // The last one bound: this frame's strands. A canvas is premultiplied already, and is taken as it is.
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame.strands);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
     clear,

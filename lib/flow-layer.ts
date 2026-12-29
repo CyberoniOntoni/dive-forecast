@@ -49,6 +49,8 @@ const FIELD_MOST = 45_000;
 /** The water needs no more than this many of a sharp screen's pixels to a CSS pixel, nor more than this many in all. */
 const WATER_RATIO = 2;
 const WATER_MOST = 3_000_000;
+/** The strands the water is lit by are soft too: at most this many pixels to a CSS pixel, as they are handed over every frame. */
+const STRAND_RATIO = 1.25;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
 const MAX_PARTICLES_SMALL = 400;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
@@ -157,7 +159,7 @@ const eased = (t: number) => t * t * (3 - 2 * t);
 /** Where along a strand, tail to head, it is widest and brightest. */
 const CREST = 0.66;
 /** Over the water they say which way it runs, so they are fullest close behind the head, with a long thin tail. */
-const CREST_OVER_WATER = 0.85;
+const CREST_OVER_WATER = 0.82;
 
 /** How full a strand is at `along` (0 its tail, 1 its head): it swells to its `crest` and slips away again ahead of it. */
 const swell = (along: number, crest: number) => eased(Math.max(0, Math.min(1, along < crest ? along / crest : (1 - along) / (1 - crest))));
@@ -165,8 +167,8 @@ const swell = (along: number, crest: number) => eased(Math.max(0, Math.min(1, al
 /** Light playing on the water: slow bright patches, a few hundred pixels wide, that drift over the strands. */
 const glint = (x: number, y: number, seconds: number, depth: number) => 1 - depth + depth * Math.sin(x / 83 + seconds * 0.5 + 1.6 * Math.sin(y / 67 - seconds * 0.35));
 
-/** Over the water slack and mild strands are this much wider and brighter, or the waves would hide them; strong ones show anyway. */
-const BOLD = [1.6, 1.25, 1, 1];
+/** Lit by the water the strands are streams of light: this much wider by class, and the faint ones brighter. */
+const BOLD = [2.1, 1.6, 1.35, 1.25];
 
 /**
  * One frame's trails, sorted by tone and by how full each piece is, so a frame is a few dozen strokes
@@ -333,13 +335,17 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const sizeCanvas = () => {
     if (!canvas) return;
     const size = map.getSize();
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const sharp = Math.min(2, window.devicePixelRatio || 1);
+    const soft = Math.min(WATER_RATIO, sharp, Math.sqrt(WATER_MOST / Math.max(1, size.x * size.y)));
+    // Lit by the water, the strands are only what it reads them from, and soft: the canvas itself is not shown.
+    const lit = water != null && !prefersReducedMotion();
+    const ratio = lit ? Math.min(STRAND_RATIO, soft) : sharp;
+    canvas.style.visibility = lit ? "hidden" : "";
     canvas.width = Math.round(size.x * ratio);
     canvas.height = Math.round(size.y * ratio);
     canvas.style.width = `${size.x}px`;
     canvas.style.height = `${size.y}px`;
     if (waterCanvas) {
-      const soft = Math.min(WATER_RATIO, ratio, Math.sqrt(WATER_MOST / Math.max(1, size.x * size.y)));
       waterCanvas.width = Math.round(size.x * soft);
       waterCanvas.height = Math.round(size.y * soft);
       waterCanvas.style.width = `${size.x}px`;
@@ -674,7 +680,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
 
   /** Draws the water under the strands. Its field is sampled again when the rasters change or a drag nears its edge. */
   const drawWater = (seconds: number, view: ReturnType<typeof viewBox>) => {
-    if (!water) return;
+    if (!water || !canvas) return;
     const size = map.getSize();
     const zoom = map.getZoom();
     const { scale, ox, oy } = projection();
@@ -691,7 +697,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const left = projectX(sampled.west, scale) - ox;
     const top = projectY(sampled.north, scale) - oy;
     const field = { left, top, width: projectX(sampled.east, scale) - ox - left, height: projectY(sampled.south, scale) - oy - top };
-    water.draw({ width: size.x, height: size.y, seconds: waterSeconds, cornerX: ox - anchor.x, cornerY: oy - anchor.y, field });
+    water.draw({ width: size.x, height: size.y, seconds: waterSeconds, cornerX: ox - anchor.x, cornerY: oy - anchor.y, field, strands: canvas });
   };
 
   /** Opens the water's canvas, where the browser can draw it and motion is welcome. */
@@ -699,12 +705,14 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (!waterCanvas || tired || prefersReducedMotion()) return;
     water = openWater(waterCanvas, FLOW_CLASSES, PX_PER_KNOT);
     sampled = null;
+    sizeCanvas();
   };
   /** Without the water the strands carry the picture alone, as many as before and with their sheen. */
   const drainSea = () => {
     water?.clear();
     water?.close();
     water = null;
+    sizeCanvas();
   };
 
   const tick = (now: number) => {
@@ -752,7 +760,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (record) sinceTrail = 0;
     particles.step(seconds, active, view, degPerKnotSecond, record);
     place();
-    drawWater(seconds, view);
     const context = canvas.getContext("2d");
     if (!context) return;
     const ratio = canvas.width / Math.max(1, map.getSize().x);
@@ -760,6 +767,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     drawParticles(context, particles);
+    drawWater(seconds, view);
     enter();
     frame = requestAnimationFrame(tick);
   };
@@ -911,6 +919,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     stop();
     water?.clear();
     if (!water) fillSea();
+    sizeCanvas();
     refresh();
   };
   const onMoveEnd = () => {
@@ -941,6 +950,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     L.DomEvent.on(waterCanvas, "webglcontextlost", (event: Event) => {
       event.preventDefault();
       water = null;
+      sizeCanvas();
     });
     L.DomEvent.on(waterCanvas, "webglcontextrestored", fillSea);
     fillSea();
