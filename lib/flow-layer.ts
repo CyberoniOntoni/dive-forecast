@@ -36,8 +36,9 @@ const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
 const AREA_PER_PARTICLE = 800;
 const MIN_PARTICLES = 150;
 const MAX_PARTICLES = 1000;
-/** Over the water surface the strands only pick out where it runs: this share of them, and no sheen. */
-const OVER_WATER_SHARE = 0.45;
+/** Over the water surface the strands only say which way it runs: this share of them (a small view needs more), and no sheen. */
+const OVER_WATER_SHARE = 0.5;
+const OVER_WATER_SHARE_SMALL = 0.75;
 /**
  * The water's field: CSS pixels to a sample, how far past the view it reaches, as a share of the view, so a drag stays on it,
  * and the most samples, since taking them holds the page up.
@@ -155,12 +156,17 @@ const eased = (t: number) => t * t * (3 - 2 * t);
 
 /** Where along a strand, tail to head, it is widest and brightest. */
 const CREST = 0.66;
+/** Over the water they say which way it runs, so they are fullest close behind the head, with a long thin tail. */
+const CREST_OVER_WATER = 0.85;
 
-/** How full a strand is at `along` (0 its tail, 1 its head): it swells to its crest and slips away again ahead of it. */
-const swell = (along: number) => eased(Math.max(0, Math.min(1, along < CREST ? along / CREST : (1 - along) / (1 - CREST))));
+/** How full a strand is at `along` (0 its tail, 1 its head): it swells to its `crest` and slips away again ahead of it. */
+const swell = (along: number, crest: number) => eased(Math.max(0, Math.min(1, along < crest ? along / crest : (1 - along) / (1 - crest))));
 
 /** Light playing on the water: slow bright patches, a few hundred pixels wide, that drift over the strands. */
-const glint = (x: number, y: number, seconds: number) => 0.74 + 0.26 * Math.sin(x / 83 + seconds * 0.5 + 1.6 * Math.sin(y / 67 - seconds * 0.35));
+const glint = (x: number, y: number, seconds: number, depth: number) => 1 - depth + depth * Math.sin(x / 83 + seconds * 0.5 + 1.6 * Math.sin(y / 67 - seconds * 0.35));
+
+/** Over the water slack and mild strands are this much wider and brighter, or the waves would hide them; strong ones show anyway. */
+const BOLD = [1.6, 1.25, 1, 1];
 
 /**
  * One frame's trails, sorted by tone and by how full each piece is, so a frame is a few dozen strokes
@@ -197,7 +203,7 @@ class Brush {
     this.last = at;
   }
 
-  paint(context: CanvasRenderingContext2D, rich: boolean): void {
+  paint(context: CanvasRenderingContext2D, rich: boolean, bold: boolean): void {
     context.lineJoin = "round";
     // Butt ends, so neighbouring pieces do not overlap and show as beads.
     context.lineCap = "butt";
@@ -208,8 +214,9 @@ class Brush {
         if (!path || (sheen && at % FADE_STEPS < SHEEN_FROM)) continue;
         const { rgb, alpha } = FLOW_TONES[Math.floor(at / FADE_STEPS)];
         const share = ((at % FADE_STEPS) + 1) / FADE_STEPS;
-        context.lineWidth = Brush.width(at) * (sheen ? SHEEN_WIDTH : 1);
-        context.strokeStyle = `rgba(${rgb}, ${(alpha * share ** 1.4 * (sheen ? SHEEN_ALPHA : 1)).toFixed(3)})`;
+        const lift = bold ? BOLD[Math.floor(at / FADE_STEPS / (BLEND_STEPS + 1))] : 1;
+        context.lineWidth = Brush.width(at) * lift * (sheen ? SHEEN_WIDTH : 1);
+        context.strokeStyle = `rgba(${rgb}, ${(Math.min(1, alpha * lift) * share ** 1.4 * (sheen ? SHEEN_ALPHA : 1)).toFixed(3)})`;
         context.stroke(path);
       }
     }
@@ -352,7 +359,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const size = map.getSize();
     const wanted = Math.round((size.x * size.y) / AREA_PER_PARTICLE);
     const most = smallScreen() ? MAX_PARTICLES_SMALL : MAX_PARTICLES;
-    return Math.max(MIN_PARTICLES, Math.round(Math.min(most, wanted) * (tired ? TIRED_SHARE : water ? OVER_WATER_SHARE : 1)));
+    return Math.max(MIN_PARTICLES, Math.round(Math.min(most, wanted) * (tired ? TIRED_SHARE : water ? (smallScreen() ? OVER_WATER_SHARE_SMALL : OVER_WATER_SHARE) : 1)));
   };
 
   /** The atolls whose raster reaches into the view. */
@@ -613,6 +620,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const seconds = last / 1000;
     const brush = new Brush();
     const trail = flock.trail;
+    const crest = water ? CREST_OVER_WATER : CREST;
+    const play = water ? 0.12 : 0.26;
     for (let index = 0; index < flock.count; index += 1) {
       const filled = flock.filled[index];
       const fading = eased(flock.opacity(index));
@@ -646,17 +655,14 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           }
           // Coloured by the water under this piece, not under its head, so a fast patch shows where it is.
           const tone = flowTone(step < 0 ? flock.water[index] : flock.trailSpeed[at]);
-          brush.piece(tone, swell(1 - (age + nextAge) / 2 / length) * visible * glint(nx + ox, ny + oy, seconds), x, y, nx, ny);
+          brush.piece(tone, swell(1 - (age + nextAge) / 2 / length, crest) * visible * glint(nx + ox, ny + oy, seconds, play), x, y, nx, ny);
         }
         x = nx;
         y = ny;
         age = nextAge;
       }
     }
-    // Over the water the strands are only its slicks: a little fainter, so the waves show through.
-    context.globalAlpha = water ? 0.7 : 1;
-    brush.paint(context, !tired && !water);
-    context.globalAlpha = 1;
+    brush.paint(context, !tired && !water, water != null);
   };
 
   /** Runs a new flock ahead by a trail's length, out of sight, so the flow comes in whole and not as a field of dots. */
@@ -815,7 +821,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         }
       }
     }
-    brush.paint(context, true);
+    brush.paint(context, true, false);
   };
 
   const start = () => {

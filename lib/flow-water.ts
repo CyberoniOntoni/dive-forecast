@@ -165,7 +165,7 @@ void main() {
   vec3 wave = mix(a, b, share) / sqrt(share * share + (1.0 - share) * (1.0 - share));
   // Slack water is glassy, fast water is rough, and gusts ruffle it in wide slow patches.
   float gust = texture2D(waves, w / 830.0 + seconds * 0.002).a;
-  float rough = (0.13 + 0.2 * smoothstep(0.0, 1.2, knots) + 0.2 * smoothstep(1.2, 4.0, knots)) * (0.75 + 0.5 * gust);
+  float rough = (0.13 + 0.16 * smoothstep(0.0, 1.2, knots) + 0.03 * smoothstep(1.2, 4.0, knots)) * (0.75 + 0.5 * gust);
   vec3 normal = normalize(vec3(-wave.xy * rough, 1.0));
   vec3 sun = normalize(vec3(-0.50, -0.62, 0.78));
   // Seen from straight above: the half way between the eye and the sun.
@@ -178,11 +178,10 @@ void main() {
   tone = mix(tone, tones[3], smoothstep(edges.z * 0.86, edges.z, knots));
   float fast = smoothstep(edges.y * 0.8, edges.y * 1.1, knots);
   vec3 body = mix(vec3(0.10, 0.42, 0.52), tone * 0.8, fast * 0.8);
-  float foam = smoothstep(1.7, 4.0, knots) * smoothstep(0.35, 0.8, wave.z);
-  vec3 lit = body * (0.12 + 0.2 * fast + 0.5 * sheen * (1.0 + 0.6 * fast)) + vec3(0.95, 0.99, 1.0) * glint * 0.8 + mix(tone, vec3(1.0), 0.6) * foam * 0.35;
+  vec3 lit = body * (0.12 + 0.1 * fast + 0.45 * sheen) + vec3(0.95, 0.99, 1.0) * glint * (0.55 - 0.25 * fast);
   lit = min(lit, vec3(1.0));
   // The far side of a wave holds the light back, and the map with it.
-  float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.38);
+  float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.3);
   gl_FragColor = vec4(lit, cover) * shore;
 }`;
 
