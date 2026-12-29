@@ -1,7 +1,7 @@
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
-import { openWater, waterField, type Water } from "./flow-water";
+import { fieldInParts, openWater, type Water } from "./flow-water";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
@@ -36,6 +36,9 @@ const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
 const AREA_PER_PARTICLE = 800;
 const MIN_PARTICLES = 150;
 const MAX_PARTICLES = 1000;
+/** Zoomed far out the whole country's sea is in view: this share of the strands there, or it is all lines. */
+const FAR_ZOOM = 9;
+const FAR_SHARE = 0.6;
 /** Over the water surface the strands only say which way it runs: this share of them (a small view needs more), and no sheen. */
 const OVER_WATER_SHARE = 0.5;
 const OVER_WATER_SHARE_SMALL = 0.75;
@@ -46,8 +49,11 @@ const OVER_WATER_SHARE_SMALL = 0.75;
 const FIELD_STEP_PX = 4;
 const FIELD_MARGIN = 0.25;
 const FIELD_MOST = 45_000;
+/** On screen a new field is made in parts, this many ms of each frame, while the water runs on the last one. */
+const FIELD_PART_MS = 3;
 /** The water needs no more than this many of a sharp screen's pixels to a CSS pixel, nor more than this many in all. */
 const WATER_RATIO = 2;
+const WATER_RATIO_SMALL = 1.5;
 const WATER_MOST = 3_000_000;
 /** The strands the water is lit by are soft too: at most this many pixels to a CSS pixel, as they are handed over every frame. */
 const STRAND_RATIO = 1.25;
@@ -62,7 +68,13 @@ const MAX_LOADS = 2;
 const MAX_STEP_S = 0.05;
 /** On a phone, frames closer together than this are skipped, ms: a 120 Hz screen draws the flow at 60, a 90 Hz one at 90. */
 const MIN_FRAME_MS = 9.5;
-/** Frames usually further apart than this, ms, and the flow is drawn lighter: this share of the strands, without the sheen. */
+/** With the map left alone this long, ms, frames come at half the pace: the drift looks the same and the battery lasts. */
+const REST_AFTER_MS = 20_000;
+const REST_FRAME_MS = 28;
+/**
+ * Frames usually further apart than this, ms, and the water is drawn coarser; if they still are, the flow is drawn without
+ * it, with this share of the strands and without their sheen.
+ */
 const TIRED_MS = 26;
 const TIRED_SHARE = 0.6;
 /** The flow melts away before the map zooms or shows another hour, and in again once the new one is ready, ms. */
@@ -121,6 +133,8 @@ const SEAM_PX = 0.3;
 /** Within this short of the next class, as a share of its edge, the two colours are mixed in BLEND_STEPS shades. */
 const BLEND_REACH = 0.12;
 const BLEND_STEPS = 3;
+
+type Box = { south: number; west: number; north: number; east: number };
 
 type Tone = { rgb: string; width: number; alpha: number };
 
@@ -258,8 +272,21 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   let waterCanvas: HTMLCanvasElement | null = null;
   let water: Water | null = null;
   let waterSeconds = 0;
-  /** The box the water's field was last sampled over, and the map place its pattern hangs from; null to sample it again. */
-  let sampled: { south: number; west: number; north: number; east: number } | null = null;
+  /** The box the water's field was last sampled over, and the map place its pattern hangs from; null before the first. */
+  let sampled: Box | null = null;
+  /** The rasters or the zoom changed since; and the field being made, with its box. */
+  let stale = true;
+  let making: { box: Box; part: ReturnType<typeof fieldInParts> } | null = null;
+  /** The water's pixels are cut to one a CSS pixel: the first thing to go when frames come late. */
+  let coarse = false;
+  /** When the map was last moved or shown another hour, for resting. */
+  let touched = 0;
+  const onMove = () => {
+    touched = performance.now();
+  };
+  /** Off while the map is scrolled out of the window: nobody sees it run. */
+  let inSight = true;
+  let sight: IntersectionObserver | null = null;
   let anchor: { zoom: number; x: number; y: number } | null = null;
   let legend: Control | null = null;
   let parts: { time: HTMLElement; note: HTMLElement } | null = null;
@@ -336,7 +363,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (!canvas) return;
     const size = map.getSize();
     const sharp = Math.min(2, window.devicePixelRatio || 1);
-    const soft = Math.min(WATER_RATIO, sharp, Math.sqrt(WATER_MOST / Math.max(1, size.x * size.y)));
+    const soft = Math.min(coarse ? 1 : smallScreen() ? WATER_RATIO_SMALL : WATER_RATIO, sharp, Math.sqrt(WATER_MOST / Math.max(1, size.x * size.y)));
     // Lit by the water, the strands are only what it reads them from, and soft: the canvas itself is not shown.
     const lit = water != null && !prefersReducedMotion();
     const ratio = lit ? Math.min(STRAND_RATIO, soft) : sharp;
@@ -365,7 +392,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const size = map.getSize();
     const wanted = Math.round((size.x * size.y) / AREA_PER_PARTICLE);
     const most = smallScreen() ? MAX_PARTICLES_SMALL : MAX_PARTICLES;
-    return Math.max(MIN_PARTICLES, Math.round(Math.min(most, wanted) * (tired ? TIRED_SHARE : water ? (smallScreen() ? OVER_WATER_SHARE_SMALL : OVER_WATER_SHARE) : 1)));
+    return Math.max(MIN_PARTICLES, Math.round(Math.min(most, wanted) * (tired ? TIRED_SHARE : water ? (smallScreen() ? OVER_WATER_SHARE_SMALL : OVER_WATER_SHARE) * (map.getZoom() <= FAR_ZOOM ? FAR_SHARE : 1) : 1)));
   };
 
   /** The atolls whose raster reaches into the view. */
@@ -401,7 +428,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       }
       if (sea.raster) active.push(sea.raster);
     }
-    sampled = null;
+    stale = true;
+    making = null;
     if (!particles || !shown) return;
     // The flow on screen goes on: only particles whose raster is gone are placed again, and some move to a new atoll.
     particles.rebase(before.map((raster) => active.indexOf(raster)));
@@ -678,20 +706,31 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     for (let step = 0; step < TRAIL; step += 1) flock.step(TRAIL_EVERY_S, active, view, degPerKnotSecond, true);
   };
 
-  /** Draws the water under the strands. Its field is sampled again when the rasters change or a drag nears its edge. */
+  /** Draws the water under the strands. Its field is made again when the rasters or the zoom change, or a drag nears its edge. */
   const drawWater = (seconds: number, view: ReturnType<typeof viewBox>) => {
     if (!water || !canvas) return;
     const size = map.getSize();
     const zoom = map.getZoom();
     const { scale, ox, oy } = projection();
-    if (!sampled || view.south < sampled.south || view.north > sampled.north || view.west < sampled.west || view.east > sampled.east) {
-      const high = (view.north - view.south) * FIELD_MARGIN;
-      const wide = (view.east - view.west) * FIELD_MARGIN;
-      sampled = { south: view.south - high, north: view.north + high, west: view.west - wide, east: view.east + wide };
-      const span = 1 + 2 * FIELD_MARGIN;
-      const reach = Math.min(span / FIELD_STEP_PX, Math.sqrt(FIELD_MOST / Math.max(1, size.x * size.y)));
-      water.setField(waterField(active, sampled, Math.round(size.x * reach), Math.round(size.y * reach)));
+    const high = (view.north - view.south) * FIELD_MARGIN;
+    const wide = (view.east - view.west) * FIELD_MARGIN;
+    // Made anew in good time: when a drag has used up half the margin.
+    const near = !sampled || view.south - high / 2 < sampled.south || view.north + high / 2 > sampled.north || view.west - wide / 2 < sampled.west || view.east + wide / 2 > sampled.east;
+    if ((stale || near) && !making) {
+      stale = false;
+      const box = { south: view.south - high, north: view.north + high, west: view.west - wide, east: view.east + wide };
+      const reach = Math.min((1 + 2 * FIELD_MARGIN) / FIELD_STEP_PX, Math.sqrt(FIELD_MOST / Math.max(1, size.x * size.y)));
+      making = { box, part: fieldInParts(active, box, Math.round(size.x * reach), Math.round(size.y * reach)) };
     }
+    if (making) {
+      const made = making.part(sampled && shown ? FIELD_PART_MS : Infinity);
+      if (made) {
+        water.setField(made);
+        sampled = making.box;
+        making = null;
+      }
+    }
+    if (!sampled) return;
     if (!anchor || anchor.zoom !== zoom || Math.abs(ox - anchor.x) + Math.abs(oy - anchor.y) > ANCHOR_REACH_PX) anchor = { zoom, x: ox, y: oy };
     waterSeconds += seconds;
     const left = projectX(sampled.west, scale) - ox;
@@ -705,6 +744,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (!waterCanvas || tired || prefersReducedMotion()) return;
     water = openWater(waterCanvas, FLOW_CLASSES, PX_PER_KNOT);
     sampled = null;
+    making = null;
     sizeCanvas();
   };
   /** Without the water the strands carry the picture alone, as many as before and with their sheen. */
@@ -717,6 +757,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
 
   const tick = (now: number) => {
     frame = 0;
+    if (!inSight) return;
     if (!canvas || !on() || zooming || active.length === 0 || map.getZoom() < FLOW_MIN_ZOOM) {
       if (!wiping && !zooming) clear();
       return;
@@ -735,10 +776,19 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       frame = requestAnimationFrame(tick);
       return;
     }
-    // A device that keeps missing frames gets fewer strands and no sheen, once, for as long as the map is open.
-    if (last && shown && !tired) {
+    const resting = now - touched > REST_AFTER_MS;
+    if (resting && last && now - last < REST_FRAME_MS) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    // A device that keeps missing frames gets coarser water, then none and fewer strands, for as long as the map is open.
+    if (last && shown && !tired && !resting) {
       pace += (Math.min(TIRED_MS * 2, now - last) - pace) * 0.02;
-      if (pace > TIRED_MS) {
+      if (pace > TIRED_MS && water && !coarse) {
+        coarse = true;
+        pace = 0;
+        sizeCanvas();
+      } else if (pace > TIRED_MS) {
         tired = true;
         drainSea();
         leave();
@@ -833,7 +883,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   };
 
   const start = () => {
-    if (frame || !on() || zooming) return;
+    if (frame || !inSight || !on() || zooming) return;
     last = 0;
     frame = requestAnimationFrame(tick);
   };
@@ -885,6 +935,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   };
 
   const onZoomStart = () => {
+    onMove();
     zooming = true;
     stop();
     frozen = { corner: map.containerPointToLatLng([0, 0]), zoom: map.getZoom() };
@@ -904,15 +955,17 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const onZoomEnd = () => {
     zooming = false;
     frozen = null;
-    // The field was sampled for the last zoom: closer in it would be coarse.
-    sampled = null;
+    // The field was made for the last zoom: closer in it would be coarse.
+    stale = true;
+    making = null;
     clear();
     place();
     refresh();
   };
   const onResize = () => {
     sizeCanvas();
-    sampled = null;
+    stale = true;
+    making = null;
     refresh();
   };
   const onMotionChange = () => {
@@ -964,7 +1017,16 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     map.on("zoomanim", onZoomAnim);
     map.on("zoom", onZoom);
     map.on("zoomend", onZoomEnd);
+    onMove();
+    map.on("move", onMove);
     map.on("moveend", onMoveEnd);
+    if (typeof IntersectionObserver === "function") {
+      sight = new IntersectionObserver((entries) => {
+        inSight = entries[entries.length - 1].isIntersecting;
+        if (inSight) start();
+      });
+      sight.observe(map.getContainer());
+    }
     map.on("resize", onResize);
     motion?.addEventListener?.("change", onMotionChange);
     refresh();
@@ -981,7 +1043,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     map.off("zoomanim", onZoomAnim);
     map.off("zoom", onZoom);
     map.off("zoomend", onZoomEnd);
+    map.off("move", onMove);
     map.off("moveend", onMoveEnd);
+    sight?.disconnect();
+    sight = null;
+    inSight = true;
     map.off("resize", onResize);
     motion?.removeEventListener?.("change", onMotionChange);
     if (buildTimer) clearTimeout(buildTimer);
@@ -1004,6 +1070,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const setArrows = (nextTime: string, next: FlowArrows) => {
     const changedTime = nextTime !== time;
     const changedArrows = !sameArrows(arrows, next);
+    if (changedTime) onMove();
     time = nextTime;
     arrows = next;
     if (changedTime) {

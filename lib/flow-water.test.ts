@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSeaRaster, cellAt, KIND_LAND, rasterAt, velocityAt, type FlowRaster } from "./flow-raster";
-import { FIELD_KNOTS, openWater, waterField, waveTile } from "./flow-water";
+import { FIELD_KNOTS, fieldInParts, openWater, waveTile } from "./flow-water";
 
 const BOX = { south: 3.5, west: 73, north: 4.5, east: 74 };
 const EAST = 0.5;
@@ -12,7 +12,18 @@ const sea = () =>
   ) as FlowRaster;
 const knots = (speed: Uint8Array, at: number) => ((speed[at] * 256 + speed[at + 1] - 32768) / 32767) * FIELD_KNOTS;
 
-describe("waterField", () => {
+const waterField = (...asked: Parameters<typeof fieldInParts>) => fieldInParts(...asked)(Infinity)!;
+
+describe("fieldInParts", () => {
+  it("comes to the same field a row at a time as all at once", () => {
+    const part = fieldInParts([sea()], BOX, 20, 10);
+    let calls = 1;
+    let field = part(-1);
+    for (; !field; calls += 1) field = part(-1);
+    expect(calls).toBe(10);
+    expect(field).toEqual(waterField([sea()], BOX, 20, 10));
+  });
+
   it("keeps each point's own speed and heading, north row first", () => {
     const raster = sea();
     const { speed, shore, columns, rows } = waterField([raster], BOX, 20, 10);

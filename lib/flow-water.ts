@@ -14,13 +14,16 @@ export type WaterField = { columns: number; rows: number; speed: Uint8Array; sho
 /** The fastest water the field holds, knots. */
 export const FIELD_KNOTS = 5;
 
-/** Samples the rasters over a box, `rows` from the north. Land is left empty, and so has no say in its neighbours' speed. */
-export function waterField(
+/**
+ * Samples the rasters over a box a few rows at a time, `rows` from the north, so a busy map never stops for it. Land is left
+ * empty, and so has no say in its neighbours' speed. Each call works for about `budget` ms and gives the field once whole.
+ */
+export function fieldInParts(
   rasters: readonly FlowRaster[],
   box: { south: number; west: number; north: number; east: number },
   columns: number,
   rows: number,
-): WaterField {
+): (budget: number) => WaterField | null {
   const speed = new Uint8Array(columns * rows * 4);
   const shore = new Uint8Array(columns * rows);
   const velocity = [0, 0];
@@ -29,20 +32,26 @@ export function waterField(
     speed[at] = code >> 8;
     speed[at + 1] = code & 255;
   };
-  for (let row = 0; row < rows; row += 1) {
-    const lat = box.north - ((row + 0.5) / rows) * (box.north - box.south);
-    for (let column = 0; column < columns; column += 1) {
-      const lon = box.west + ((column + 0.5) / columns) * (box.east - box.west);
-      const cell = row * columns + column;
-      const at = rasterAt(rasters, lat, lon);
-      if (at < 0 || !velocityAt(rasters[at], lat, lon, velocity)) continue;
-      write(cell * 4, velocity[0]);
-      write(cell * 4 + 2, velocity[1]);
-      shore[cell] = 255;
-    }
-  }
-  softenShore(shore, columns, rows);
-  return { columns, rows, speed, shore };
+  let row = 0;
+  return (budget) => {
+    const until = performance.now() + budget;
+    do {
+      const lat = box.north - ((row + 0.5) / rows) * (box.north - box.south);
+      for (let column = 0; column < columns; column += 1) {
+        const lon = box.west + ((column + 0.5) / columns) * (box.east - box.west);
+        const cell = row * columns + column;
+        const at = rasterAt(rasters, lat, lon);
+        if (at < 0 || !velocityAt(rasters[at], lat, lon, velocity)) continue;
+        write(cell * 4, velocity[0]);
+        write(cell * 4 + 2, velocity[1]);
+        shore[cell] = 255;
+      }
+      row += 1;
+    } while (row < rows && performance.now() < until);
+    if (row < rows) return null;
+    softenShore(shore, columns, rows);
+    return { columns, rows, speed, shore };
+  };
 }
 
 /** Rounds the shore off: the rasters' cells are square, and their corners would show where the water ends. */
@@ -135,11 +144,6 @@ vec2 drift(vec2 knots) {
   float speed = max(length(knots), 0.0001);
   return knots / speed * pow(speed, ${SCREEN_EXPONENT}) * pace;
 }
-// Where the water at p was so long ago, by the current half way.
-vec2 back(vec2 p, vec2 v, float ago) {
-  vec3 mid = water(p - v * ago * 0.5);
-  return p - (mid.z > 0.6 ? drift(mid.xy) : v) * ago;
-}
 const mat2 TURN = mat2(0.79, 0.61, -0.61, 0.79);
 // Slopes east and south (xy) and height (z) of the waves that sit on the water at q; the small ones lie at an angle to the
 // large, and each runs its own way, so the surface never looks like a sheet being pulled along.
@@ -162,8 +166,11 @@ void main() {
   float one = fract(seconds / every + turn);
   float two = fract(one + 0.5);
   float share = abs(1.0 - 2.0 * one);
-  vec3 a = swell(back(at, v, one * every) + corner, 0.0);
-  vec3 b = swell(back(at, v, two * every) + corner, 0.43);
+  // By the current on the way here, not only at the end of it.
+  vec3 mid = water(at - v * every * 0.35);
+  if (mid.z > 0.6) v = mix(v, drift(mid.xy), 0.5);
+  vec3 a = swell(w - v * one * every, 0.0);
+  vec3 b = swell(w - v * two * every, 0.43);
   // Two sets halfway are flatter than one: their height is given back.
   vec3 wave = mix(a, b, share) / sqrt(share * share + (1.0 - share) * (1.0 - share));
   // Slack water is glassy, fast water is rough, and gusts ruffle it in wide slow patches.
@@ -186,16 +193,17 @@ void main() {
   vec2 bend = texture2D(waves, (w + seconds * vec2(4.0, 5.0)) / 520.0).xy * 2.0 - 1.0;
   vec2 seen = at - bend * (3.2 - 1.6 * fast);
   vec4 core = texture2D(strands, seen / size);
-  vec4 near = texture2D(strands, (seen + vec2(1.5, 0.6)) / size) + texture2D(strands, (seen + vec2(-0.6, 1.5)) / size)
-    + texture2D(strands, (seen + vec2(-1.5, -0.6)) / size) + texture2D(strands, (seen + vec2(0.6, -1.5)) / size);
-  vec4 wide = texture2D(strands, (seen + vec2(3.6, 1.0)) / size) + texture2D(strands, (seen + vec2(-1.0, 3.6)) / size)
-    + texture2D(strands, (seen + vec2(-3.6, -1.0)) / size) + texture2D(strands, (seen + vec2(1.0, -3.6)) / size);
-  vec4 soft = core * 0.4 + near * 0.15;
-  vec4 glow = near * 0.12 + wide * 0.13;
+  vec4 near = texture2D(strands, (seen + vec2(2.4, 0.9)) / size) + texture2D(strands, (seen + vec2(-0.9, 2.4)) / size)
+    + texture2D(strands, (seen + vec2(-2.4, -0.9)) / size) + texture2D(strands, (seen + vec2(0.9, -2.4)) / size);
+  vec4 soft = core * 0.5 + near * 0.125;
+  vec4 glow = near * 0.22;
   vec3 body = mix(vec3(0.08, 0.38, 0.50), tone * 0.7, fast * 0.7);
   // White at its heart, sea-coloured where it spreads.
-  vec3 stream = soft.rgb * soft.a * (0.95 + 0.5 * sheen) + glow.rgb * vec3(0.42, 0.88, 1.0) * (0.6 + 0.6 * sheen);
-  vec3 lit = body * (0.08 + 0.08 * fast + 0.3 * sheen) + stream + vec3(0.95, 0.99, 1.0) * glint * (0.04 + 1.1 * min(glow.a, 0.6));
+  vec3 stream = soft.rgb * soft.a * (0.85 + 0.4 * sheen) + glow.rgb * vec3(0.42, 0.88, 1.0) * (0.6 + 0.45 * sheen);
+  // The light grows a little with the current; the brightest is held back, so none glares.
+  stream *= 0.95 + 0.2 * smoothstep(0.4, 2.2, knots);
+  stream /= 1.0 + 0.32 * max(stream.r, max(stream.g, stream.b));
+  vec3 lit = body * (0.08 + 0.08 * fast + 0.3 * sheen) + stream + vec3(0.95, 0.99, 1.0) * glint * (0.04 + 0.6 * min(glow.a, 0.6));
   lit = min(lit, vec3(1.0));
   // The far side of a wave holds the light back, and the map with it.
   float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.24);
