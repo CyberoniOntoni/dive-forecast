@@ -457,6 +457,9 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       askedAt = Date.now();
       // A reload that brings the same field keeps the rasters built for it.
       if (!field || !sameField(field, next)) {
+        // Its atolls are built one by one: the flow comes back once they are there, not lagoon by lagoon.
+        if (shown) wipe();
+        else holdUntil = performance.now() + HOLD_MS;
         field = next;
         rasters = new Map();
         active = [];
@@ -882,9 +885,9 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       failed = false;
       stopWaiting();
       showTime();
-      wipe();
     }
     if (changedTime || changedArrows) {
+      wipe();
       rasters = new Map();
       active = [];
       buildQueue = [];

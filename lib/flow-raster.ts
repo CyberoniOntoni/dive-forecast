@@ -1587,14 +1587,6 @@ export class FlowParticles {
     return this.rasterOf[index];
   }
 
-  /** Forgets every trail (after the map jumps), keeping the particles where they are. */
-  clearTrails(): void {
-    for (let index = 0; index < this.count; index += 1) {
-      this.filled[index] = 0;
-      if (this.rasterOf[index] >= 0) this.pushTrail(index);
-    }
-  }
-
   /** Forgets every particle's raster, so each is placed again (after the rasters change). */
   reset(): void {
     this.rasterOf.fill(-1);
