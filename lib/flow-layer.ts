@@ -56,7 +56,7 @@ const WATER_RATIO = 2;
 const WATER_RATIO_SMALL = 1.5;
 const WATER_MOST = 3_000_000;
 /** The strands the water is lit by are soft too: at most this many pixels to a CSS pixel, as they are handed over every frame. */
-const STRAND_RATIO = 1.25;
+const STRAND_RATIO = 0.8;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
 const MAX_PARTICLES_SMALL = 400;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
@@ -182,7 +182,7 @@ const swell = (along: number, crest: number) => eased(Math.max(0, Math.min(1, al
 const glint = (x: number, y: number, seconds: number, depth: number) => 1 - depth + depth * Math.sin(x / 83 + seconds * 0.5 + 1.6 * Math.sin(y / 67 - seconds * 0.35));
 
 /** Lit by the water the strands are streams of light: this much wider by class, and the faint ones brighter. */
-const BOLD = [2.1, 1.6, 1.35, 1.25];
+const BOLD = [4, 3.4, 2.9, 2.5];
 
 /**
  * One frame's trails, sorted by tone and by how full each piece is, so a frame is a few dozen strokes

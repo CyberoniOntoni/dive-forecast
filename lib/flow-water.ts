@@ -145,12 +145,13 @@ vec2 drift(vec2 knots) {
   return knots / speed * pow(speed, ${SCREEN_EXPONENT}) * pace;
 }
 const mat2 TURN = mat2(0.79, 0.61, -0.61, 0.79);
-// Slopes east and south (xy) and height (z) of the waves that sit on the water at q; the small ones lie at an angle to the
-// large, and each runs its own way, so the surface never looks like a sheet being pulled along.
+// Slopes east and south (xy) of the waves that sit on the water at q, and the light they gather (z): the bright web that
+// sun draws where two sets of waves cross. The small ones lie at an angle to the large, and each runs its own way, so the
+// surface never looks like a sheet being pulled along.
 vec3 swell(vec2 q, float jump) {
-  vec3 large = texture2D(waves, (q + seconds * vec2(1.2, 1.6)) / 260.0 + jump).xyz * 2.0 - 1.0;
-  vec3 small = texture2D(waves, (TURN * q + seconds * vec2(-2.6, -1.4)) / 104.0 + jump * 1.7).xyz * 2.0 - 1.0;
-  return vec3(large.xy + 0.8 * (small.xy * TURN), large.z + 0.5 * small.z);
+  vec3 large = texture2D(waves, (q + seconds * vec2(1.2, 1.6)) / 230.0 + jump).xyz * 2.0 - 1.0;
+  vec3 small = texture2D(waves, (TURN * q + seconds * vec2(-2.6, -1.4)) / 92.0 + jump * 1.7).xyz * 2.0 - 1.0;
+  return vec3(large.xy + 0.8 * (small.xy * TURN), 1.0 - min(1.0, abs(large.z - small.z * 0.8) * 3.4));
 }
 void main() {
   float shore = smoothstep(0.5, 0.95, texture2D(shores, (at - box.xy) / box.zw).a);
@@ -172,11 +173,12 @@ void main() {
   vec3 a = swell(w - v * one * every, 0.0);
   vec3 b = swell(w - v * two * every, 0.43);
   // Two sets halfway are flatter than one: their height is given back.
-  vec3 wave = mix(a, b, share) / sqrt(share * share + (1.0 - share) * (1.0 - share));
+  vec2 wave = mix(a.xy, b.xy, share) / sqrt(share * share + (1.0 - share) * (1.0 - share));
+  float web = mix(a.z * a.z * a.z, b.z * b.z * b.z, share);
   // Slack water is glassy, fast water is rough, and gusts ruffle it in wide slow patches.
   float gust = texture2D(waves, w / 830.0 + seconds * 0.002).a;
   float rough = (0.13 + 0.16 * smoothstep(0.0, 1.2, knots) + 0.03 * smoothstep(1.2, 4.0, knots)) * (0.75 + 0.5 * gust);
-  vec3 normal = normalize(vec3(-wave.xy * rough, 1.0));
+  vec3 normal = normalize(vec3(-wave * rough, 1.0));
   vec3 sun = normalize(vec3(-0.50, -0.62, 0.78));
   // Seen from straight above: the half way between the eye and the sun.
   float mirror = max(dot(normal, normalize(sun + vec3(0.0, 0.0, 1.0))), 0.0);
@@ -187,23 +189,19 @@ void main() {
   tone = mix(tone, tones[2], smoothstep(edges.y * 0.86, edges.y, knots));
   tone = mix(tone, tones[3], smoothstep(edges.z * 0.86, edges.z, knots));
   float fast = smoothstep(edges.y * 0.8, edges.y * 1.1, knots);
-  // The strands are light in the water: bent by the waves above it, spreading as it comes up, and it is there that the
-  // surface catches the sun, so the current is seen by what it does to the water and the still sea stays quiet.
-  // The bend is a long slow swell of its own: the waves' would tear a strand where the current shears.
-  vec2 bend = texture2D(waves, (w + seconds * vec2(4.0, 5.0)) / 520.0).xy * 2.0 - 1.0;
-  vec2 seen = at - bend * (3.2 - 1.6 * fast);
-  vec4 core = texture2D(strands, seen / size);
-  vec4 near = texture2D(strands, (seen + vec2(2.4, 0.9)) / size) + texture2D(strands, (seen + vec2(-0.9, 2.4)) / size)
-    + texture2D(strands, (seen + vec2(-2.4, -0.9)) / size) + texture2D(strands, (seen + vec2(0.9, -2.4)) / size);
-  vec4 soft = core * 0.5 + near * 0.125;
-  vec4 glow = near * 0.22;
+  // A strand is never drawn: it only says where the water moves, and there the waves catch the sun. So a current is a train
+  // of small sharp lights running with it, as on the sea, and still water stays quiet.
+  vec4 core = texture2D(strands, at / size);
+  vec4 near = texture2D(strands, (at + vec2(1.9, 0.8)) / size) + texture2D(strands, (at + vec2(-0.8, 1.9)) / size)
+    + texture2D(strands, (at + vec2(-1.9, -0.8)) / size) + texture2D(strands, (at + vec2(0.8, -1.9)) / size);
+  vec4 moving = core * 0.3 + near * 0.2;
+  float facet = pow(max(dot(normalize(vec3(-wave * (rough + 0.16), 1.0)), normalize(sun + vec3(0.0, 0.0, 1.0))), 0.0), 40.0);
   vec3 body = mix(vec3(0.08, 0.38, 0.50), tone * 0.7, fast * 0.7);
-  // White at its heart, sea-coloured where it spreads.
-  vec3 stream = soft.rgb * soft.a * (0.85 + 0.4 * sheen) + glow.rgb * vec3(0.42, 0.88, 1.0) * (0.6 + 0.45 * sheen);
-  // The light grows a little with the current; the brightest is held back, so none glares.
-  stream *= 0.95 + 0.2 * smoothstep(0.4, 2.2, knots);
-  stream /= 1.0 + 0.32 * max(stream.r, max(stream.g, stream.b));
-  vec3 lit = body * (0.08 + 0.08 * fast + 0.3 * sheen) + stream + vec3(0.95, 0.99, 1.0) * glint * (0.04 + 0.6 * min(glow.a, 0.6));
+  // Sea-coloured where it is faint, white only at its brightest, and that is held back, so none glares.
+  float caught = 0.16 + 0.66 * web + 0.85 * facet;
+  vec3 stream = moving.rgb * mix(vec3(0.62, 0.92, 1.0), vec3(1.0), smoothstep(0.5, 1.3, caught)) * caught;
+  stream /= 1.0 + 0.55 * max(stream.r, max(stream.g, stream.b));
+  vec3 lit = body * (0.08 + 0.08 * fast + 0.3 * sheen) + stream + vec3(0.95, 0.99, 1.0) * glint * (0.04 + 0.6 * min(moving.a, 0.6));
   lit = min(lit, vec3(1.0));
   // The far side of a wave holds the light back, and the map with it.
   float cover = max(max(lit.r, max(lit.g, lit.b)), smoothstep(0.55, 1.0, shade) * 0.24);
