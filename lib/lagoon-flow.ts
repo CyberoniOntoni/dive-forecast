@@ -7,7 +7,7 @@ import { STRENGTHS, type HourForecast, type Strength } from "./types";
  * the solved lagoon (lib/basin.ts, model 60) to keep the share of hours in each band the owner calibrated the model
  * before to (scripts/lagoon-calibrate.ts).
  */
-export const LAGOON_BANDS = { slack: 0.035, mild: 0.3, strong: 0.65 };
+export const LAGOON_BANDS = { slack: 0.015, mild: 0.13, strong: 0.35 };
 
 /**
  * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid

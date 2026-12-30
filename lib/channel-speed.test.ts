@@ -15,10 +15,10 @@ const run = (speedsMs: Map<string, number>, reports: Report[] = []) =>
 describe("a channel of a solved lagoon", () => {
   it("runs the way of its speed at its speed's band, whatever its own tide, push and section say", () => {
     for (const [speed, direction, strength] of [
-      [0.1, "incoming", "slack"],
-      [0.3, "incoming", "mild"],
-      [-0.8, "outgoing", "strong"],
-      [-1.5, "outgoing", "too_strong"],
+      [0.05, "incoming", "slack"],
+      [0.15, "incoming", "mild"],
+      [-0.4, "outgoing", "strong"],
+      [-0.8, "outgoing", "too_strong"],
     ] as const) {
       const shown = run(steady(speed)).filter((hour) => hour.time >= "2026-12-07T00" && hour.time < "2026-12-09T00");
       expect(shown.length).toBe(48);
@@ -48,11 +48,11 @@ describe("a channel of a solved lagoon", () => {
   it("is taught by a report as any channel is: stronger than forecast lifts the hours after it", () => {
     const report: Report = { id: "r", siteId: "s", time: "2026-12-08T03:00", direction: "incoming", strength: "too_strong", slopeM: null, userId: "u", filedAt: "2026-12-08T04:00:00Z" };
     const at = (list: ReturnType<typeof run>, time: string) => list.find((hour) => hour.time === time)!;
-    expect(at(run(steady(0.3)), "2026-12-08T04:00").strength).toBe("mild");
-    expect(["strong", "too_strong"]).toContain(at(run(steady(0.3), [report]), "2026-12-08T04:00").strength);
+    expect(at(run(steady(0.15)), "2026-12-08T04:00").strength).toBe("mild");
+    expect(["strong", "too_strong"]).toContain(at(run(steady(0.15), [report]), "2026-12-08T04:00").strength);
   });
 
-  it("names a speed as an outer wall does", () => {
+  it("names a speed at each band's edge by the band above it", () => {
     expect([0, CHANNEL_BANDS_MS.slack, CHANNEL_BANDS_MS.mild, CHANNEL_BANDS_MS.strong].map(channelStrength)).toEqual(["slack", "mild", "strong", "too_strong"]);
   });
 });

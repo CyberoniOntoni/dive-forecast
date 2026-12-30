@@ -1,11 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
-import { atollRing, clearRingMemo, ringSamples, RING_POINTS } from "./atoll-ring";
+import { approachPoints, atollRing, clearRingMemo, ringSamples, RING_POINTS } from "./atoll-ring";
 import { marineCacheDir, newSeriesReads } from "./marine";
 import { channelPushBearing, readChannels } from "./channels";
 import { kmBetween } from "./gap-distance";
-import { rimForAtoll } from "./rim";
+import { pointInRing, rimEdgeKm, rimForAtoll } from "./rim";
 import type { Atoll, MarineHour } from "./types";
 
 const catalog = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "sites.json"), "utf8")) as {
@@ -117,4 +117,18 @@ describe("ringSamples", () => {
     });
     expect(chordOff).toBe(true);
   });
+});
+
+it("reads the current an atoll stands in 15 km off its outline, all round it, never at another atoll", () => {
+  const outlined = catalog.atolls.filter((item) => rimForAtoll(item) != null);
+  for (const item of outlined) {
+    const ring = rimForAtoll(item)!;
+    const points = approachPoints(ring);
+    expect(points.length).toBeGreaterThanOrEqual(3);
+    for (const point of points) {
+      expect(rimEdgeKm(point, ring)).toBeGreaterThan(14);
+      expect(rimEdgeKm(point, ring)).toBeLessThan(16);
+      for (const other of outlined) expect(pointInRing(point.lat, point.lon, rimForAtoll(other)!)).toBe(false);
+    }
+  }
 });

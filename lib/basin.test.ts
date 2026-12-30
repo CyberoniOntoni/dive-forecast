@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openingSpeed, solveBasin, type BasinOpening, type HeadPlace } from "./basin";
+import { DISCHARGE, openingLengthM, pressureRound, solveBasin, type BasinOpening, type HeadPlace } from "./basin";
 import type { MarineHour } from "./types";
 
 /** Four days: a tide of `rangeM` and a steady current toward `towardDeg`, the sea standing `levelM` higher. */
@@ -40,9 +40,9 @@ describe("solveBasin", () => {
     const calm = 0.02;
     const basin = solve(sea(0.5, 90, 0, calm), sea(0.5, 90, 0, calm), [opening(WEST, 20000), opening(EAST, 20000)]);
     const [west, east] = [basin.speedsAt(WEST).get(MID)!, basin.speedsAt(EAST).get(MID)!];
-    expect(west).toBeGreaterThan(0.3);
-    expect(east).toBeLessThan(-0.3);
-    expect(west).toBeCloseTo(-east, 1);
+    // The pressure differs by 2 velocity heads from side to side, half of it over each opening: C × U.
+    expect(west).toBeCloseTo(DISCHARGE * 0.5, 1);
+    expect(east).toBeCloseTo(-DISCHARGE * 0.5, 1);
   });
 
   it("fills and empties through every opening together in a still sea", () => {
@@ -65,7 +65,30 @@ describe("solveBasin", () => {
     for (const current of [0, 1]) {
       const basin = solve(sea(current), sea(current), [opening(EAST, 60000)]);
       for (const [time, rise] of basin.riseMh) expect(basin.speedsAt(EAST).get(time)!).toBeCloseTo((rise * AREA_M2) / 3600 / 60000, 5);
+      // A 0.8 m tide rises 0.2 m/h at its fastest, and a lagoon this open follows it.
+      expect(Math.max(...basin.riseMh.values())).toBeGreaterThan(0.17);
+      expect(Math.max(...basin.riseMh.values())).toBeLessThan(0.23);
     }
+  });
+
+  it("turns after the level difference does: the water already moving has to be stopped first", () => {
+    const turns = (widthM: number) => {
+      const openings = [WEST, EAST].map((place) => ({ ...place, areaM2: 60000, widthM }));
+      const speeds = [...solve(sea(0, 90, 0, 0.1), sea(0, 90, 0, 0), openings).speedsAt(openings[0])];
+      const index = speeds.findIndex(([time, speed], at) => time >= MID && speed > 0 && speeds[at + 1][1] <= 0);
+      return index + speeds[index][1] / (speeds[index][1] - speeds[index + 1][1]);
+    };
+    // A wider opening has more water to stop (openingLengthM), so it turns later.
+    expect(openingLengthM(3000)).toBeGreaterThan(openingLengthM(100));
+    expect(turns(3000)).toBeGreaterThan(turns(100) + 0.05);
+  });
+
+  it("takes the current that pushes from the sea 15 km off where it is given, not from beside the reef", () => {
+    const calm = sea(0.1, 90, 0, 0.02);
+    const input = { areaM2: AREA_M2, ring: [at(WEST, calm), at(EAST, calm)], places: [at(WEST, calm), at(EAST, calm)], openings: [opening(WEST, 20000), opening(EAST, 20000)] };
+    const near = solveBasin(input)!.speedsAt(WEST).get(MID)!;
+    const far = solveBasin({ ...input, approach: Array.from({ length: 6 }, () => sea(0.6, 90, 0, 0.02)) })!.speedsAt(WEST).get(MID)!;
+    expect(far).toBeGreaterThan(near * 3);
   });
 
   it("gives an opening with no series of its own its neighbours' head, and one far from all of them the mean", () => {
@@ -85,9 +108,9 @@ describe("solveBasin", () => {
   });
 });
 
-it("drives an opening as fast as its level difference does, either way", () => {
-  // √(2 × 9.81 × 0.05) × 0.8
-  expect(openingSpeed(0.05)).toBeCloseTo(0.792, 3);
-  expect(openingSpeed(-0.05)).toBeCloseTo(-0.792, 3);
-  expect(openingSpeed(0)).toBeCloseTo(0);
+it("presses most where the current meets the atoll, less behind it, and draws water out where it runs past the sides", () => {
+  expect(pressureRound(0)).toBeGreaterThan(pressureRound(180));
+  expect(pressureRound(180)).toBeGreaterThan(pressureRound(90));
+  expect(pressureRound(90)).toBeLessThan(0);
+  expect(pressureRound(-60)).toBeCloseTo(pressureRound(60), 9);
 });

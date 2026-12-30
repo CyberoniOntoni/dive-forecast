@@ -199,8 +199,8 @@ describe("mainAxisDeg and lagoonStrength", () => {
   it("bands the lagoon flow index", () => {
     expect(lagoonStrength(0.01)).toBe("slack");
     expect(lagoonStrength(0.05)).toBe("mild");
-    expect(lagoonStrength(0.25)).toBe("mild");
-    expect(lagoonStrength(0.4)).toBe("strong");
+    expect(lagoonStrength(0.12)).toBe("mild");
+    expect(lagoonStrength(0.3)).toBe("strong");
     expect(lagoonStrength(0.7)).toBe("too_strong");
   });
 });

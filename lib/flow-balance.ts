@@ -23,8 +23,8 @@ const MOUTH_DEPTH_KM = 0.35;
 const MOUTH_DEPTH_RANGE_M: readonly [number, number] = [8, 80];
 /** Over this much of the raster's own edge, km, the sea goes over into the current the open-sea raster beyond draws. */
 const EDGE_KM = 2;
-/** The fastest a cell is drawn, knots: the map's top speed. Only single cells pass it, where water squeezes round a corner or out of a pool. */
-const TOP_KNOTS = 4;
+/** The fastest a cell is drawn, knots. Only single cells pass it, where water squeezes round a corner or out of a pool. */
+const TOP_KNOTS = 6;
 /** Pools holding less of a surplus than this are left to it, m³/s. */
 const POOL_MIN_M3S = 5;
 
@@ -301,10 +301,24 @@ function drainPools(
 }
 
 type Grid = { rows: number; columns: number; easeNorth: Float64Array; easeEast: Float64Array; open: Float64Array };
-type Level = Grid & { diagonal: Float64Array; x: Float64Array; b: Float64Array; r: Float64Array };
+/**
+ * A grid with a closed cell round it, so that every cell has four neighbours: cell (row, column) is at
+ * (row + 1) * stride + column + 1. `cells` are those water moves in, in order, and `parents` the coarser grid's cell each is in.
+ */
+type Level = {
+  stride: number;
+  cells: Int32Array;
+  parents: Int32Array;
+  easeNorth: Float64Array;
+  easeEast: Float64Array;
+  diagonal: Float64Array;
+  x: Float64Array;
+  b: Float64Array;
+  r: Float64Array;
+};
 
 /** Stops once what is left of the imbalance is this share of what it was, or after so many rounds. */
-const TOLERANCE = 1e-4;
+const TOLERANCE = 1e-3;
 const MAX_ROUNDS = 80;
 /** A coarse correction is this much too small on average, as each block of four cells moves as one. */
 const COARSE_GAIN = 1.6;
@@ -317,48 +331,56 @@ const COARSEST_SWEEPS = 20;
  * across the atoll in one round.
  */
 function solvePressure(grid: Grid, need: Float64Array): Float64Array {
-  const size = need.length;
+  const pressure = new Float64Array(need.length);
   const levels = coarsen(grid);
+  const [fine] = levels;
+  const { cells, stride } = fine;
+  const size = fine.x.length;
   const x = new Float64Array(size);
   const r = new Float64Array(size);
+  const own = (cell: number) => (Math.floor(cell / stride) - 1) * grid.columns + (cell % stride) - 1;
   let start = 0;
-  for (let cell = 0; cell < size; cell += 1) {
-    r[cell] = levels[0].diagonal[cell] > 0 ? -need[cell] : 0;
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = cells[index];
+    r[cell] = -need[own(cell)];
     start += r[cell] * r[cell];
   }
-  if (!(start > 0)) return x;
+  if (!(start > 0)) return pressure;
   const p = new Float64Array(size);
   const ap = new Float64Array(size);
   let rz = 0;
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    levels[0].b.set(r);
+    fine.b.set(r);
     cycle(levels, 0);
-    const z = levels[0].x;
+    const z = fine.x;
     let next = 0;
-    for (let cell = 0; cell < size; cell += 1) next += r[cell] * z[cell];
+    for (let index = 0; index < cells.length; index += 1) next += r[cells[index]] * z[cells[index]];
     const beta = round === 0 ? 0 : next / rz;
     rz = next;
-    for (let cell = 0; cell < size; cell += 1) p[cell] = z[cell] + beta * p[cell];
-    apply(levels[0], p, ap);
+    for (let index = 0; index < cells.length; index += 1) p[cells[index]] = z[cells[index]] + beta * p[cells[index]];
+    apply(fine, p, ap);
     let pap = 0;
-    for (let cell = 0; cell < size; cell += 1) pap += p[cell] * ap[cell];
+    for (let index = 0; index < cells.length; index += 1) pap += p[cells[index]] * ap[cells[index]];
     if (!(pap > 0)) break;
     const alpha = rz / pap;
     let left = 0;
-    for (let cell = 0; cell < size; cell += 1) {
+    for (let index = 0; index < cells.length; index += 1) {
+      const cell = cells[index];
       x[cell] += alpha * p[cell];
       r[cell] -= alpha * ap[cell];
       left += r[cell] * r[cell];
     }
     if (left <= TOLERANCE * TOLERANCE * start) break;
   }
-  return x;
+  for (let index = 0; index < cells.length; index += 1) pressure[own(cells[index])] = x[cells[index]];
+  return pressure;
 }
 
 function coarsen(grid: Grid): Level[] {
-  const levels: Level[] = [levelOf(grid)];
-  for (;;) {
-    const fine = levels[levels.length - 1];
+  const levels: Level[] = [];
+  for (let fine = grid; ; ) {
+    const level = levelOf(fine);
+    levels.push(level);
     if (fine.rows * fine.columns <= COARSEST_CELLS || fine.rows < 3 || fine.columns < 3) return levels;
     const rows = Math.ceil(fine.rows / 2);
     const columns = Math.ceil(fine.columns / 2);
@@ -373,59 +395,75 @@ function coarsen(grid: Grid): Level[] {
         if ((column & 1) === 1) coarse.easeEast[block] += fine.easeEast[cell];
       }
     }
-    levels.push(levelOf(coarse));
+    for (let index = 0; index < level.cells.length; index += 1) {
+      const row = Math.floor(level.cells[index] / level.stride) - 1;
+      const column = (level.cells[index] % level.stride) - 1;
+      level.parents[index] = ((row >> 1) + 1) * (columns + 2) + (column >> 1) + 1;
+    }
+    fine = coarse;
   }
 }
 
-function levelOf(grid: Grid): Level {
-  const { rows, columns, easeNorth, easeEast, open } = grid;
-  const size = rows * columns;
+function levelOf({ rows, columns, easeNorth: north, easeEast: east, open }: Grid): Level {
+  const stride = columns + 2;
+  const size = (rows + 2) * stride;
+  const easeNorth = new Float64Array(size);
+  const easeEast = new Float64Array(size);
   const diagonal = new Float64Array(size);
-  for (let cell = 0; cell < size; cell += 1) {
-    diagonal[cell] =
-      open[cell] + easeNorth[cell] + easeEast[cell] + (cell >= columns ? easeNorth[cell - columns] : 0) + (cell % columns !== 0 ? easeEast[cell - 1] : 0);
+  const list = new Int32Array(rows * columns);
+  let count = 0;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const from = row * columns + column;
+      const cell = (row + 1) * stride + column + 1;
+      easeNorth[cell] = north[from];
+      easeEast[cell] = east[from];
+      diagonal[cell] = open[from] + north[from] + east[from] + easeNorth[cell - stride] + easeEast[cell - 1];
+      if (diagonal[cell] > 0) {
+        list[count] = cell;
+        count += 1;
+      }
+    }
   }
-  return { ...grid, diagonal, x: new Float64Array(size), b: new Float64Array(size), r: new Float64Array(size) };
+  const zeros = () => new Float64Array(size);
+  return { stride, cells: list.slice(0, count), parents: new Int32Array(count), easeNorth, easeEast, diagonal, x: zeros(), b: zeros(), r: zeros() };
 }
 
-/** What a cell's neighbours give it: each open side's ease times the value across it. */
-function around({ rows, columns, easeNorth, easeEast }: Level, x: Float64Array, cell: number): number {
-  let sum = 0;
-  if (cell < (rows - 1) * columns) sum += easeNorth[cell] * x[cell + columns];
-  if (cell >= columns) sum += easeNorth[cell - columns] * x[cell - columns];
-  const column = cell % columns;
-  if (column !== columns - 1) sum += easeEast[cell] * x[cell + 1];
-  if (column !== 0) sum += easeEast[cell - 1] * x[cell - 1];
-  return sum;
+function apply({ stride, cells, easeNorth, easeEast, diagonal }: Level, x: Float64Array, out: Float64Array): void {
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = cells[index];
+    out[cell] =
+      diagonal[cell] * x[cell] -
+      (easeNorth[cell] * x[cell + stride] + easeNorth[cell - stride] * x[cell - stride] + easeEast[cell] * x[cell + 1] + easeEast[cell - 1] * x[cell - 1]);
+  }
 }
 
-function apply(level: Level, x: Float64Array, out: Float64Array): void {
-  for (let cell = 0; cell < x.length; cell += 1) out[cell] = level.diagonal[cell] > 0 ? level.diagonal[cell] * x[cell] - around(level, x, cell) : 0;
+/** Each cell in turn at what its neighbours and its need ask of it. */
+function sweep({ stride, cells, easeNorth, easeEast, diagonal, x, b }: Level, back: boolean): void {
+  for (let step = 0; step < cells.length; step += 1) {
+    const cell = cells[back ? cells.length - 1 - step : step];
+    x[cell] =
+      (b[cell] + easeNorth[cell] * x[cell + stride] + easeNorth[cell - stride] * x[cell - stride] + easeEast[cell] * x[cell + 1] + easeEast[cell - 1] * x[cell - 1]) /
+      diagonal[cell];
+  }
 }
 
-/** Solves level `at` for its `b` roughly, into its `x`: one sweep down, the coarser grids, the same sweep back. */
+/** Solves level `at` for its `b` roughly, into its `x`: one sweep, the coarser grids, the same sweep back. */
 function cycle(levels: readonly Level[], at: number): void {
   const level = levels[at];
-  const { x, b, r, diagonal, columns } = level;
-  const size = x.length;
+  const { cells, parents, x, b, r } = level;
   x.fill(0);
-  const sweeps = at === levels.length - 1 ? COARSEST_SWEEPS : 1;
-  for (let sweep = 0; sweep < sweeps; sweep += 1) {
-    for (let cell = 0; cell < size; cell += 1) if (diagonal[cell] > 0) x[cell] = (b[cell] + around(level, x, cell)) / diagonal[cell];
+  if (at === levels.length - 1) {
+    for (let time = 0; time < COARSEST_SWEEPS; time += 1) sweep(level, false);
+    for (let time = 0; time < COARSEST_SWEEPS; time += 1) sweep(level, true);
+    return;
   }
-  if (at < levels.length - 1) {
-    const coarse = levels[at + 1];
-    coarse.b.fill(0);
-    apply(level, x, r);
-    for (let cell = 0; cell < size; cell += 1) {
-      if (diagonal[cell] > 0) coarse.b[(Math.floor(cell / columns) >> 1) * coarse.columns + ((cell % columns) >> 1)] += b[cell] - r[cell];
-    }
-    cycle(levels, at + 1);
-    for (let cell = 0; cell < size; cell += 1) {
-      if (diagonal[cell] > 0) x[cell] += COARSE_GAIN * coarse.x[(Math.floor(cell / columns) >> 1) * coarse.columns + ((cell % columns) >> 1)];
-    }
-  }
-  for (let sweep = 0; sweep < sweeps; sweep += 1) {
-    for (let cell = size - 1; cell >= 0; cell -= 1) if (diagonal[cell] > 0) x[cell] = (b[cell] + around(level, x, cell)) / diagonal[cell];
-  }
+  sweep(level, false);
+  apply(level, x, r);
+  const coarse = levels[at + 1];
+  coarse.b.fill(0);
+  for (let index = 0; index < cells.length; index += 1) coarse.b[parents[index]] += b[cells[index]] - r[cells[index]];
+  cycle(levels, at + 1);
+  for (let index = 0; index < cells.length; index += 1) x[cells[index]] += COARSE_GAIN * coarse.x[parents[index]];
+  sweep(level, true);
 }

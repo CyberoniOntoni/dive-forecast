@@ -205,8 +205,8 @@ export function solvedLagoon(
  * deeper than the few metres of a reef flat, and it is no pass.
  */
 const OPEN_RIM_DEPTH_M = 15;
-/** With fewer of the APPROACH_POINTS than this, their mean is one side's current. */
-const MIN_APPROACH_POINTS = 4;
+/** With fewer of the approachPoints than this, their mean is one side's current. */
+const MIN_APPROACH_POINTS = 3;
 
 /**
  * A pin's inward bearing as its own forecast resolves it, on its own atoll's ocean point and outline, for a pin of

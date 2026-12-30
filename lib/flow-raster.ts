@@ -620,7 +620,7 @@ export function buildFlowRaster(
   const hasAcross = reef.some((point) => point.across != null);
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
-  // A solved lagoon's flow is in real knots already.
+  // A solved lagoon's flow comes in the same drawn knots as its openings already.
   const scale = atoll.rim ? 1 : lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
   const nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT;
   const nearLon = OCEAN_NEAR_KM / frame.kmLon;

@@ -1,7 +1,7 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
 import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type SeriesReads } from "./marine";
-import { pointInRing, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
+import { flowLayerRims, pointInRing, rimEdgeKm, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
 /** Points spaced evenly round an atoll's outline. Their mean residual level stands for the lagoon's. */
@@ -88,15 +88,21 @@ export const APPROACH_POINTS = 6;
  * 25 Dec 2026 the points round it averaged 0.25 m/s at 3 km, 0.53 at 15 and 0.60 at 25.
  */
 const APPROACH_KM = 15;
+/** A point nearer another atoll than this, or inside it, has that atoll's slowed water instead of the open sea's, km. */
+const APPROACH_CLEAR_KM = 3;
 
-/** The points the approaching current is read at: on lines from the atoll's middle, evenly turned, APPROACH_KM off its outline. */
+/**
+ * The points the approaching current is read at: on lines from the atoll's middle, evenly turned, APPROACH_KM off its
+ * outline, but for those at another atoll (3 of them are left at Vattaru, 4 to 6 elsewhere).
+ */
 export function approachPoints(ring: RimRing): { lat: number; lon: number }[] {
   if (ring.length < 4) return [];
   const lat = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
   const lon = ring.reduce((sum, point) => sum + point[1], 0) / ring.length;
   const eastKm = KM_PER_DEG_LON * Math.cos((lat * Math.PI) / 180);
   const outline = ring.map((point) => [(point[0] - lat) * KM_PER_DEG_LAT, (point[1] - lon) * eastKm] as const);
-  return Array.from({ length: APPROACH_POINTS }, (_, index) => {
+  const others = [...flowLayerRims().values()].filter((other) => other !== ring);
+  const points = Array.from({ length: APPROACH_POINTS }, (_, index) => {
     const turn = (2 * Math.PI * index) / APPROACH_POINTS;
     const [north, east] = [Math.cos(turn), Math.sin(turn)];
     // The farthest place on the line that is within APPROACH_KM of an outline point: just past it all are farther.
@@ -107,6 +113,7 @@ export function approachPoints(ring: RimRing): { lat: number; lon: number }[] {
     }, APPROACH_KM);
     return { lat: lat + (reach * north) / KM_PER_DEG_LAT, lon: lon + (reach * east) / eastKm };
   });
+  return points.filter((point) => !others.some((other) => pointInRing(point.lat, point.lon, other) || rimEdgeKm(point, other) < APPROACH_CLEAR_KM));
 }
 
 /** Hours of full coverage needed before a ring with points missing at an hour is filled in from the others. */

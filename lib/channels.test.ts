@@ -171,8 +171,8 @@ describe("the forecast of a channel", () => {
     const atoll = atolls.find((item) => item.id === "gaafu-dhaalu")!;
     const channel = readChannels().find((item) => item.lat === 0.2155 && item.inwardDeg === 5)!;
     const ways = [];
-    // A steady current from the south-west, then from the north-east: Fiyoaree is on the south-west side.
-    for (const toward of [40, 220]) {
+    // A steady current from the south-west, which meets its side, then one that runs past it and draws water out.
+    for (const toward of [40, 310]) {
       clearLagoonMemo();
       const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.7, currentDirectionDeg: toward }));
       const fetched = { ok: true as const, hours, fetchedAt: Date.now(), stale: false };

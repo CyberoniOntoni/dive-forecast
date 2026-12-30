@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readCatalog } from "./store";
-import { clearLagoonMemo, driftLenders, loadSite, openingAreaM2, outlineChannels, reportTideForSite } from "./load-site";
+import type { Channel } from "./channels";
+import { clearLagoonMemo, driftLenders, loadSite, openingAreaM2, reportTideForSite } from "./load-site";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
+import { rimForAtoll } from "./rim";
 import { withHarmonicTide } from "./harmonic-tide";
 import type { Atoll, MarineHour, Site } from "./types";
 
@@ -177,20 +178,18 @@ describe("shared drift at a channel site", () => {
     expect(driftLenders(site, [site, at("outside", 12.2)], atoll)).toHaveLength(0);
   });
 
-  it("moves a lagoon site by the current at one channel far round the rim", async () => {
-    // A real outline (North Malé), so the lagoon model runs; every point but the lender's has a calm sea.
+  it("moves a lagoon site by the current the atoll stands in, 15 km off", async () => {
+    // A real outline (North Malé), so the lagoon model runs; every point but those 15 km off has a calm sea.
     const northMale: Atoll = { ...atoll, id: "north-male", rimSourceUrl: "https://www.openstreetmap.org/way/671807044", oceanLat: 4.45451, oceanLon: 73.7604 };
     const lagoon: Site = { ...site, id: "lagoon-site", atollId: northMale.id, siteType: "lagoon", lat: 4.40, lon: 73.55, inwardBearingDeg: undefined };
     const mates = [lagoon];
-    // One of the outline's own channels: what it lets in leaves through the others, whose own sea is calm.
-    const lenderPoint = outlineChannels(northMale, mates)[0].point;
-    const isLender = (lat: number, lon: number) =>
-      Math.abs(lat - lenderPoint.lat) < 1e-9 && Math.abs(lon - lenderPoint.lon) < 1e-9;
+    const offshore = AtollRing.approachPoints(rimForAtoll(northMale)!);
+    const isOffshore = (lat: number, lon: number) => offshore.some((point) => Math.abs(lat - point.lat) < 1e-9 && Math.abs(lon - point.lon) < 1e-9);
     const run = async (current: number) => {
       clearLagoonMemo();
       vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours: series(0, 0), fetchedAt: Date.now(), stale: false });
       vi.mocked(Marine.fetchMarine).mockImplementation(async (lat, lon) =>
-        isLender(lat, lon)
+        isOffshore(lat, lon)
           ? { ok: true, hours: series(current, 220), fetchedAt: Date.now(), stale: false }
           : { ok: true, hours: series(0, 0), fetchedAt: Date.now(), stale: false },
       );
@@ -205,8 +204,12 @@ describe("shared drift at a channel site", () => {
   });
 });
 
-it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {
-  const { atolls, sites } = readCatalog();
-  const { channel } = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).find((item) => item.channel && item.channel.depthM == null)!;
-  expect(openingAreaM2(channel!)).toBe(channel!.widthM * 26);
+it("sizes an opening by its mean depth, else by the mean's share of its floor, and takes no satellite floor for one", () => {
+  const channel = (depths: Partial<Channel>) => ({ widthM: 1000, ...depths }) as Channel;
+  expect(openingAreaM2(channel({ depthM: 24, depthFrom: "grid", floorM: 40, floorFrom: "grid" }))).toBe(24_000);
+  // How deep it is dived is its floor, not its mean.
+  expect(openingAreaM2(channel({ depthM: 30, depthFrom: "dive", floorM: 40, floorFrom: "grid" }))).toBeCloseTo(26_000);
+  // A satellite reading stops short of a deep floor: as an unread one, 30 m.
+  expect(openingAreaM2(channel({ floorM: 8, floorFrom: "satellite" }))).toBeCloseTo(19_500);
+  expect(openingAreaM2(channel({}))).toBeCloseTo(19_500);
 });

@@ -734,13 +734,18 @@ function bandAt(absSlope: number, stats: TideStats, grading: Grading): Strength 
 }
 
 /**
- * Bands on a channel's own speed, m/s, averaged over its section: the outer walls' (ALONG_REEF_BANDS_MS), so one speed
- * has one name in a pass and along a wall. A pass's core runs faster than its mean.
+ * Bands on a channel's own speed, m/s, averaged over its section, which is well under what divers meet in its core.
+ * `mild` ends where Kandooma's section stood (about 0.3 m/s) on the two dives of 22 Sep 2026 its diver called strong,
+ * at 2.7 and 3.5 kn; the other two keep near a tenth of hours slack and a few in a hundred very strong. Lower than the
+ * walls' bands (ALONG_REEF_BANDS_MS), whose speed is the water's own beside the diver.
  */
-export const CHANNEL_BANDS_MS = ALONG_REEF_BANDS_MS;
+export const CHANNEL_BANDS_MS = { slack: 0.08, mild: 0.25, strong: 0.65 };
 
 export function channelStrength(speedMs: number): Strength {
-  return alongReefStrength(speedMs);
+  if (speedMs < CHANNEL_BANDS_MS.slack) return "slack";
+  if (speedMs < CHANNEL_BANDS_MS.mild) return "mild";
+  if (speedMs < CHANNEL_BANDS_MS.strong) return "strong";
+  return "too_strong";
 }
 
 /**

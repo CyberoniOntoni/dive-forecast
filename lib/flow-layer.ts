@@ -115,9 +115,9 @@ const KEPT_SHARE = 0.4;
  */
 export const FLOW_CLASSES: readonly { from: number; label: string; heart: string; glow: string }[] = [
   { from: 0, label: "Slack", heart: "150, 200, 255", glow: "50, 115, 255" },
-  { from: 0.4, label: "Mild", heart: "220, 243, 255", glow: "38, 142, 255" },
-  { from: 2, label: "Strong", heart: "240, 254, 255", glow: "70, 205, 255" },
-  { from: 3.5, label: "Very strong", heart: "255, 236, 242", glow: "255, 84, 140" },
+  { from: 0.55, label: "Mild", heart: "220, 243, 255", glow: "38, 142, 255" },
+  { from: 1.8, label: "Strong", heart: "240, 254, 255", glow: "70, 205, 255" },
+  { from: 4.6, label: "Very strong", heart: "255, 236, 242", glow: "255, 84, 140" },
 ];
 
 export function flowClass(knots: number): number {

@@ -23,7 +23,7 @@ internal object FlowBalance {
   private const val MOUTH_DEPTH_MIN_M = 8.0
   private const val MOUTH_DEPTH_MAX_M = 80.0
   private const val EDGE_KM = 2.0
-  private const val TOP_KNOTS = 4.0
+  private const val TOP_KNOTS = 6.0
   private const val POOL_MIN_M3S = 5.0
   /** The web's Math.SQRT2. */
   private const val SQRT2 = 1.4142135623730951
@@ -117,7 +117,7 @@ internal object FlowBalance {
       }
     }
     drainPools(kind, rows, columns, easeNorth, easeEast, open, need)
-    val pressure = solvePressure(Level(rows, columns, easeNorth, easeEast, open), need)
+    val pressure = solvePressure(Grid(rows, columns, easeNorth, easeEast, open), need)
 
     fun speed(flux: Double, sideM: Double) = (flux * KNOTS_PER_MS) / (sideM * cellM)
     val north = DoubleArray(size)
@@ -280,123 +280,172 @@ internal object FlowBalance {
     }
   }
 
-  private const val TOLERANCE = 1e-4
+  private const val TOLERANCE = 1e-3
   private const val MAX_ROUNDS = 80
   private const val COARSE_GAIN = 1.6
   private const val COARSEST_CELLS = 64
   private const val COARSEST_SWEEPS = 20
 
-  private class Level(val rows: Int, val columns: Int, val easeNorth: DoubleArray, val easeEast: DoubleArray, val open: DoubleArray) {
-    val size = rows * columns
-    val diagonal =
-      DoubleArray(size) { cell ->
-        open[cell] + easeNorth[cell] + easeEast[cell] + (if (cell >= columns) easeNorth[cell - columns] else 0.0) + (if (cell % columns != 0) easeEast[cell - 1] else 0.0)
-      }
+  private class Grid(val rows: Int, val columns: Int, val easeNorth: DoubleArray, val easeEast: DoubleArray, val open: DoubleArray)
+
+  /**
+   * A grid with a closed cell round it, so that every cell has four neighbours: cell (row, column) is at
+   * (row + 1) * stride + column + 1. [cells] are those water moves in, in order, and [parents] the coarser grid's cell
+   * each is in.
+   */
+  private class Level(grid: Grid) {
+    val stride = grid.columns + 2
+    private val size = (grid.rows + 2) * stride
+    val easeNorth = DoubleArray(size)
+    val easeEast = DoubleArray(size)
+    val diagonal = DoubleArray(size)
     val x = DoubleArray(size)
     val b = DoubleArray(size)
     val r = DoubleArray(size)
+    val cells: IntArray
+    val parents: IntArray
 
-    /** What a cell's neighbours give it: each open side's ease times the value across it. */
-    fun around(values: DoubleArray, cell: Int): Double {
-      var sum = 0.0
-      if (cell < (rows - 1) * columns) sum += easeNorth[cell] * values[cell + columns]
-      if (cell >= columns) sum += easeNorth[cell - columns] * values[cell - columns]
-      val column = cell % columns
-      if (column != columns - 1) sum += easeEast[cell] * values[cell + 1]
-      if (column != 0) sum += easeEast[cell - 1] * values[cell - 1]
-      return sum
-    }
-
-    fun apply(values: DoubleArray, out: DoubleArray) {
-      for (cell in 0 until size) out[cell] = if (diagonal[cell] > 0) diagonal[cell] * values[cell] - around(values, cell) else 0.0
+    init {
+      val list = IntArray(grid.rows * grid.columns)
+      var count = 0
+      for (row in 0 until grid.rows) {
+        for (column in 0 until grid.columns) {
+          val from = row * grid.columns + column
+          val cell = (row + 1) * stride + column + 1
+          easeNorth[cell] = grid.easeNorth[from]
+          easeEast[cell] = grid.easeEast[from]
+          diagonal[cell] = grid.open[from] + easeNorth[cell] + easeEast[cell] + easeNorth[cell - stride] + easeEast[cell - 1]
+          if (diagonal[cell] > 0) {
+            list[count] = cell
+            count += 1
+          }
+        }
+      }
+      cells = list.copyOf(count)
+      parents = IntArray(count)
     }
   }
 
   /** Conjugate gradients, each round first smoothed over ever coarser grids (lib/flow-balance.ts solvePressure). */
-  private fun solvePressure(grid: Level, need: DoubleArray): DoubleArray {
-    val size = need.size
+  private fun solvePressure(grid: Grid, need: DoubleArray): DoubleArray {
+    val pressure = DoubleArray(need.size)
     val levels = coarsen(grid)
+    val fine = levels[0]
+    val cells = fine.cells
+    val size = fine.x.size
     val x = DoubleArray(size)
     val r = DoubleArray(size)
+    fun own(cell: Int) = (cell / fine.stride - 1) * grid.columns + cell % fine.stride - 1
     var start = 0.0
-    for (cell in 0 until size) {
-      r[cell] = if (grid.diagonal[cell] > 0) -need[cell] else 0.0
+    for (cell in cells) {
+      r[cell] = -need[own(cell)]
       start += r[cell] * r[cell]
     }
-    if (!(start > 0)) return x
+    if (start <= 0) return pressure
     val p = DoubleArray(size)
     val ap = DoubleArray(size)
     var rz = 0.0
     for (round in 0 until MAX_ROUNDS) {
-      r.copyInto(grid.b)
+      r.copyInto(fine.b)
       cycle(levels, 0)
-      val z = grid.x
+      val z = fine.x
       var next = 0.0
-      for (cell in 0 until size) next += r[cell] * z[cell]
+      for (cell in cells) next += r[cell] * z[cell]
       val beta = if (round == 0) 0.0 else next / rz
       rz = next
-      for (cell in 0 until size) p[cell] = z[cell] + beta * p[cell]
-      grid.apply(p, ap)
+      for (cell in cells) p[cell] = z[cell] + beta * p[cell]
+      apply(fine, p, ap)
       var pap = 0.0
-      for (cell in 0 until size) pap += p[cell] * ap[cell]
-      if (!(pap > 0)) break
+      for (cell in cells) pap += p[cell] * ap[cell]
+      if (pap <= 0) break
       val alpha = rz / pap
       var left = 0.0
-      for (cell in 0 until size) {
+      for (cell in cells) {
         x[cell] += alpha * p[cell]
         r[cell] -= alpha * ap[cell]
         left += r[cell] * r[cell]
       }
       if (left <= TOLERANCE * TOLERANCE * start) break
     }
-    return x
+    for (cell in cells) pressure[own(cell)] = x[cell]
+    return pressure
   }
 
-  private fun coarsen(grid: Level): List<Level> {
-    val levels = arrayListOf(grid)
+  private fun coarsen(grid: Grid): List<Level> {
+    val levels = ArrayList<Level>()
+    var fine = grid
     while (true) {
-      val fine = levels.last()
-      if (fine.size <= COARSEST_CELLS || fine.rows < 3 || fine.columns < 3) return levels
+      val level = Level(fine)
+      levels.add(level)
+      if (fine.rows * fine.columns <= COARSEST_CELLS || fine.rows < 3 || fine.columns < 3) return levels
       val rows = (fine.rows + 1) / 2
       val columns = (fine.columns + 1) / 2
-      val easeNorth = DoubleArray(rows * columns)
-      val easeEast = DoubleArray(rows * columns)
-      val open = DoubleArray(rows * columns)
+      val coarse = Grid(rows, columns, DoubleArray(rows * columns), DoubleArray(rows * columns), DoubleArray(rows * columns))
       for (row in 0 until fine.rows) {
         for (column in 0 until fine.columns) {
           val cell = row * fine.columns + column
           val block = (row shr 1) * columns + (column shr 1)
-          open[block] += fine.open[cell]
-          if (row and 1 == 1) easeNorth[block] += fine.easeNorth[cell]
-          if (column and 1 == 1) easeEast[block] += fine.easeEast[cell]
+          coarse.open[block] += fine.open[cell]
+          // Only the sides between two blocks: those inside one join cells that move as one.
+          if (row and 1 == 1) coarse.easeNorth[block] += fine.easeNorth[cell]
+          if (column and 1 == 1) coarse.easeEast[block] += fine.easeEast[cell]
         }
       }
-      levels += Level(rows, columns, easeNorth, easeEast, open)
+      for (index in level.cells.indices) {
+        val row = level.cells[index] / level.stride - 1
+        val column = level.cells[index] % level.stride - 1
+        level.parents[index] = ((row shr 1) + 1) * (columns + 2) + (column shr 1) + 1
+      }
+      fine = coarse
     }
   }
 
-  /** Solves level [at] for its b roughly, into its x: one sweep down, the coarser grids, the same sweep back. */
-  private fun cycle(levels: List<Level>, at: Int) {
-    val level = levels[at]
+  private fun apply(level: Level, x: DoubleArray, out: DoubleArray) {
+    val stride = level.stride
+    val easeNorth = level.easeNorth
+    val easeEast = level.easeEast
+    val diagonal = level.diagonal
+    for (cell in level.cells) {
+      out[cell] =
+        diagonal[cell] * x[cell] -
+          (easeNorth[cell] * x[cell + stride] + easeNorth[cell - stride] * x[cell - stride] + easeEast[cell] * x[cell + 1] + easeEast[cell - 1] * x[cell - 1])
+    }
+  }
+
+  /** Each cell in turn at what its neighbours and its need ask of it. */
+  private fun sweep(level: Level, back: Boolean) {
+    val stride = level.stride
+    val cells = level.cells
+    val easeNorth = level.easeNorth
+    val easeEast = level.easeEast
+    val diagonal = level.diagonal
     val x = level.x
     val b = level.b
-    val diagonal = level.diagonal
-    val columns = level.columns
-    x.fill(0.0)
-    val sweeps = if (at == levels.size - 1) COARSEST_SWEEPS else 1
-    repeat(sweeps) { for (cell in 0 until level.size) if (diagonal[cell] > 0) x[cell] = (b[cell] + level.around(x, cell)) / diagonal[cell] }
-    if (at < levels.size - 1) {
-      val coarse = levels[at + 1]
-      coarse.b.fill(0.0)
-      level.apply(x, level.r)
-      for (cell in 0 until level.size) {
-        if (diagonal[cell] > 0) coarse.b[((cell / columns) shr 1) * coarse.columns + ((cell % columns) shr 1)] += b[cell] - level.r[cell]
-      }
-      cycle(levels, at + 1)
-      for (cell in 0 until level.size) {
-        if (diagonal[cell] > 0) x[cell] += COARSE_GAIN * coarse.x[((cell / columns) shr 1) * coarse.columns + ((cell % columns) shr 1)]
-      }
+    for (step in cells.indices) {
+      val cell = cells[if (back) cells.size - 1 - step else step]
+      x[cell] =
+        (b[cell] + easeNorth[cell] * x[cell + stride] + easeNorth[cell - stride] * x[cell - stride] + easeEast[cell] * x[cell + 1] + easeEast[cell - 1] * x[cell - 1]) /
+          diagonal[cell]
     }
-    repeat(sweeps) { for (cell in level.size - 1 downTo 0) if (diagonal[cell] > 0) x[cell] = (b[cell] + level.around(x, cell)) / diagonal[cell] }
+  }
+
+  /** Solves level [at] for its `b` roughly, into its `x`: one sweep, the coarser grids, the same sweep back. */
+  private fun cycle(levels: List<Level>, at: Int) {
+    val level = levels[at]
+    val cells = level.cells
+    level.x.fill(0.0)
+    if (at == levels.size - 1) {
+      repeat(COARSEST_SWEEPS) { sweep(level, back = false) }
+      repeat(COARSEST_SWEEPS) { sweep(level, back = true) }
+      return
+    }
+    sweep(level, back = false)
+    apply(level, level.x, level.r)
+    val coarse = levels[at + 1]
+    coarse.b.fill(0.0)
+    for (index in cells.indices) coarse.b[level.parents[index]] += level.b[cells[index]] - level.r[cells[index]]
+    cycle(levels, at + 1)
+    for (index in cells.indices) level.x[cells[index]] += COARSE_GAIN * coarse.x[level.parents[index]]
+    sweep(level, back = true)
   }
 }
