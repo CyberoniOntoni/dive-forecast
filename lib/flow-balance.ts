@@ -18,6 +18,8 @@ const LAGOON_DEPTH_M = 40;
 const SEA_DEPTH_M = 60;
 /** A cell side on the outline belongs to the opening whose edge is nearest, up to this far, km. */
 const MOUTH_REACH_KM = 0.4;
+/** An opening with no such side takes the nearest ones up to this far from its edge, km. */
+const FAR_MOUTH_KM = 1.5;
 /** The water this near an opening's mouth is as deep as the opening, km. */
 const MOUTH_DEPTH_KM = 0.35;
 const MOUTH_DEPTH_RANGE_M: readonly [number, number] = [8, 80];
@@ -173,32 +175,32 @@ export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[]
   }
 
   function findMouths(of: FlowRaster, list: readonly Opening[], lonKm: number, sideM: number): { mouths: Mouth[]; lengths: number[]; widths: number[] } {
-    const found: Mouth[] = [];
-    const sums = list.map(() => 0);
-    const northSums = list.map(() => 0);
-    const eastSums = list.map(() => 0);
+    const sides: Mouth[] = [];
+    const places: { lat: number; lon: number }[] = [];
+    const awayKm = (opening: Opening, { lat, lon }: { lat: number; lon: number }) => {
+      const dy = (opening.lat - lat) * KM_PER_DEG_LAT;
+      const dx = (opening.lon - lon) * lonKm;
+      return Math.sqrt(dx * dx + dy * dy) - opening.halfKm;
+    };
     const add = (cell: number, other: number, northward: boolean) => {
       const a = of.kind[cell];
       const b = of.kind[other];
       if (a === b || a === KIND_LAND || b === KIND_LAND) return;
-      const lat = south + (Math.floor(cell / columns) + (northward ? 1 : 0.5)) * stepLat;
-      const lon = west + ((cell % columns) + (northward ? 0.5 : 1)) * stepLon;
+      const place = {
+        lat: south + (Math.floor(cell / columns) + (northward ? 1 : 0.5)) * stepLat,
+        lon: west + ((cell % columns) + (northward ? 0.5 : 1)) * stepLon,
+      };
       let best = -1;
       let bestKm = MOUTH_REACH_KM;
       list.forEach((opening, index) => {
-        const dy = (opening.lat - lat) * KM_PER_DEG_LAT;
-        const dx = (opening.lon - lon) * lonKm;
-        const km = Math.sqrt(dx * dx + dy * dy) - opening.halfKm;
+        const km = awayKm(opening, place);
         if (km < bestKm) {
           best = index;
           bestKm = km;
         }
       });
-      if (best < 0) return;
-      const inward = b === KIND_LAGOON ? 1 : -1;
-      found.push({ northward, at: cell, inward, lengthM: sideM, opening: best });
-      (northward ? northSums : eastSums)[best] += inward * sideM;
-      sums[best] += sideM;
+      sides.push({ northward, at: cell, inward: b === KIND_LAGOON ? 1 : -1, lengthM: sideM, opening: best });
+      places.push(place);
     };
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) {
@@ -206,6 +208,36 @@ export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[]
         if (row + 1 < rows) add(cell, cell + columns, true);
         if (column + 1 < columns) add(cell, cell + 1, false);
       }
+    }
+    // An opening left with no side (its traced middle lies off the outline, or its neighbours are nearer to every side)
+    // takes the nearest ones, as many as it is wide, from no neighbour more than half of what that had: its water has to
+    // cross somewhere, or the lagoon would gain or lose what the solution never gave it.
+    const had = list.map((_, index) => sides.filter(({ opening }) => opening === index).length);
+    const left = [...had];
+    list.forEach((opening, index) => {
+      if (had[index] > 0) return;
+      const near = places
+        .map((place, side) => ({ side, km: awayKm(opening, place) }))
+        .filter(({ km }) => km < FAR_MOUTH_KM)
+        .sort((a, b) => a.km - b.km || a.side - b.side);
+      const wanted = Math.max(1, Math.round((2000 * opening.halfKm) / sideM));
+      let taken = 0;
+      for (const { side } of near) {
+        if (taken >= wanted) break;
+        const owner = sides[side].opening;
+        if (owner >= 0 && (had[owner] === 0 || 2 * (left[owner] - 1) < had[owner])) continue;
+        if (owner >= 0) left[owner] -= 1;
+        sides[side].opening = index;
+        taken += 1;
+      }
+    });
+    const found = sides.filter(({ opening }) => opening >= 0);
+    const sums = list.map(() => 0);
+    const northSums = list.map(() => 0);
+    const eastSums = list.map(() => 0);
+    for (const { northward, inward, opening } of found) {
+      (northward ? northSums : eastSums)[opening] += inward * sideM;
+      sums[opening] += sideM;
     }
     // The sides follow the grid, so on a slant they add up to more than the mouth is wide; their sum as a vector is its
     // width. Round a corner that sum falls short, but no straight mouth's sides are more than √2 times it.

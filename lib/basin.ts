@@ -149,6 +149,38 @@ function openingHead(place: HeadPlace, ringMean: ReadonlyMap<string, number>, ri
   return heads;
 }
 
+/**
+ * The places' heads with no edge inside the week: series fetched on different days start and end a day apart, and where
+ * one stopped its neighbours' heads would step to a mix without it. Past its end a head goes on as over its last 25
+ * hours (two tides), from the level it ends on, and before its start likewise. A place that ends more than CARRY_HOURS
+ * before the last is left out of the whole week instead.
+ */
+function carried(places: readonly { place: HeadPlace; heads: Map<string, number> }[], times: readonly string[]): { place: HeadPlace; heads: ReadonlyMap<string, number> }[] {
+  const ends = places.map(({ heads }) => times.findLastIndex((time) => heads.has(time)));
+  const latest = Math.max(...ends);
+  return places.flatMap(({ place, heads }, index) => {
+    const last = ends[index];
+    if (last < 0 || last < latest - CARRY_HOURS) return [];
+    const first = times.findIndex((time) => heads.has(time));
+    const whole = new Map(heads);
+    /** Goes on from the hour at `edge`, `way` 1 past the end and -1 before the start. */
+    const goOn = (edge: number, way: 1 | -1, until: number) => {
+      const from = heads.get(times[edge])!;
+      const cycleAgo = heads.get(times[edge - way * CYCLE_HOURS]);
+      for (let step = 1; edge + way * step !== until; step += 1) {
+        const like = heads.get(times[edge + way * (((step - 1) % CYCLE_HOURS) + 1 - CYCLE_HOURS)]);
+        whole.set(times[edge + way * step], cycleAgo == null || like == null ? from : from + like - cycleAgo);
+      }
+    };
+    goOn(last, 1, times.length);
+    goOn(first, -1, -1);
+    return [{ place, heads: whole }];
+  });
+}
+const CYCLE_HOURS = 25;
+/** As long as a lender's drift is held past its end (lib/drift-smoothing.ts DRIFT_EDGE_HOLD_HOURS). */
+const CARRY_HOURS = 48;
+
 /** The tide on the hour: tideLevels runs half an hour ahead, so the mean with the hour before. Null at the first. */
 function onTheHour(hours: readonly MarineHour[]): (number | null)[] {
   const levels = tideLevels(hours);
@@ -189,8 +221,9 @@ export function solveBasin(input: {
   const ringMean = meanByTime(ring.map(({ hours }) => byTime(hours, meanSeaLevels(hours))));
   const ringTide = meanByTime(ring.map(({ hours }) => byTime(hours, onTheHour(hours))));
   const current = approachCurrent(input.approach?.length ? input.approach : ring.map(({ hours }) => hours));
-  const known = input.places.map((place) => ({ place, heads: openingHead(place, ringMean, ringTide) })).filter(({ heads }) => heads.size > 0);
-  const times = [...ringTide.keys()].filter((time) => current.has(time) && known.some(({ heads }) => heads.has(time))).sort();
+  const heard = input.places.map((place) => ({ place, heads: openingHead(place, ringMean, ringTide) })).filter(({ heads }) => heads.size > 0);
+  const times = [...ringTide.keys()].filter((time) => current.has(time) && heard.some(({ heads }) => heads.has(time))).sort();
+  const known = carried(heard, times);
   if (times.length === 0) return null;
 
   const windAt = new Map(input.wind?.hours.map((hour) => [hour.time, hour]));

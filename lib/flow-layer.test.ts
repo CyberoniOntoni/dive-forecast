@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STRENGTH_KNOTS } from "./route-current";
 import { FLOW_CLASSES, flowClass, gatesOf, stirred } from "./flow-layer";
 import { FLOW_KNOTS, type FlowAtoll } from "./flow-wire";
 
@@ -59,6 +60,8 @@ it("draws a solved gap's core at its site's band where a report has moved that f
 describe("the look of a speed", () => {
   it("draws every forecast band in its own class's colour, the one the key shows", () => {
     expect(Object.values(FLOW_KNOTS).map(flowClass)).toEqual([0, 1, 2, 3]);
+    // The boat route reckons with the same speeds, but for slack.
+    expect({ ...STRENGTH_KNOTS, slack: FLOW_KNOTS.slack }).toEqual(FLOW_KNOTS);
     FLOW_CLASSES.forEach(({ from }, index) => expect(flowClass(from)).toBe(index));
   });
 

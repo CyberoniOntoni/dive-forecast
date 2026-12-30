@@ -1,7 +1,7 @@
 import { resolveBearing } from "./bearing";
 import { rimAreaKm2, rimForAtoll, rimWayId, type RimRing } from "./rim";
 import { inFlightPerRequest } from "./cloudflare";
-import { approachPoints, atollRing, atollRingLevel, type RingSample } from "./atoll-ring";
+import { mostlyStale, approachPoints, atollRing, atollRingLevel, type RingSample } from "./atoll-ring";
 import {
   alongReefHours,
   alongReportReading,
@@ -92,9 +92,9 @@ const LAGOON_MEMO_MS = 10 * 60 * 1000;
 /**
  * An outline's lagoon solved as one body of water, and its openings with their flows for the lagoon model. `basin` is
  * null and `sources` empty while its ring has no level yet. `reads` is what the fetches read (every caller adds it to
- * its own options.reads).
+ * its own options.reads), and `stale` says that its ring, its channels or the sea 15 km off are mostly old series.
  */
-export type Lagoon = { basin: Basin | null; sources: LagoonSource[]; rim: OpenRimFlow[]; reads: SeriesReads };
+export type Lagoon = { basin: Basin | null; sources: LagoonSource[]; rim: OpenRimFlow[]; reads: SeriesReads; stale: boolean };
 /** A stretch of open rim with the depth its size was taken at and its speed by hour, m/s, positive in. */
 export type OpenRimFlow = OpenStretch & { depthM: number; speeds: ReadonlyMap<string, number> };
 const lagoonMemo = new Map<string, { at: number } & Lagoon>();
@@ -135,19 +135,16 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
   const reads = newSeriesReads();
   const own = { ...options, reads };
   const load = (async (): Promise<Lagoon> => {
-    const none: Lagoon = { basin: null, sources: [], rim: [], reads };
+    const none: Lagoon = { basin: null, sources: [], rim: [], reads, stale: false };
     const outline = rimForAtoll(canonical);
     const ring = await atollRing(canonical, own);
     if (!outline || ring.level.length === 0) return none;
     let pending = (ring.pending ?? 0) > 0;
     const channels = outlineChannels(atoll, mates).filter((item) => item.channel != null);
-    const seriesAt = async (point: { lat: number; lon: number }): Promise<readonly MarineHour[] | null> => {
-      // One whose last fetch failed is not waited on again (skipFailed): with every channel round a shared outline
-      // (about 80 at Ari) a page in an outage would otherwise wait on each. Its neighbours' heads stand in.
-      const marine = await fetchMarine(point.lat, point.lon, { ...own, skipFailed: true });
-      if (!marine.ok && marine.pending) pending = true;
-      return marine.ok && !marineSeriesStale(marine.hours) ? marine.hours : null;
-    };
+    // One whose last fetch failed is not waited on again (skipFailed): with every channel round a shared outline
+    // (about 80 at Ari) a page in an outage would otherwise wait on each. Its neighbours' heads stand in.
+    const seriesAt = (point: { lat: number; lon: number }) => fetchMarine(point.lat, point.lon, { ...own, skipFailed: true });
+    const usable = (marine: MarineFetch) => (marine.ok && !marineSeriesStale(marine.hours) ? marine.hours : null);
     // The same point, and so the same cached series, as the sea state's local chop. The past window has no wind.
     const centre = ringCentre(outline);
     const windPoint = snapToWaveGrid(centre);
@@ -157,6 +154,7 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
       options.past ? null : fetchWind(windPoint.lat, windPoint.lon, { ...options, reads: undefined }),
     ]);
     // On its first fetch: what is saved without it is made again soon. Its age says nothing of the ocean model's run.
+    if ([...series, ...approach].some((marine) => !marine.ok && marine.pending)) pending = true;
     if (wind && !wind.ok && wind.pending) {
       pending = true;
       reads.incomplete = true;
@@ -164,12 +162,12 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
     const solved = solvedLagoon(
       { rim: outline, wayId: rimWayId(canonical) },
       { samples: ring.samples, series: ring.series.map((hours) => (hours && !marineSeriesStale(hours) ? hours : null)) },
-      channels.map((channel, index) => ({ ...channel, hours: series[index] })),
-      approach,
+      channels.map((channel, index) => ({ ...channel, hours: usable(series[index]) })),
+      approach.map(usable),
       wind?.ok && !wind.stale ? { hours: wind.hours, centre, depthM: canonical.lagoonMeanDepthM } : undefined,
     );
     if (!solved) return none;
-    const lagoon: Lagoon = { ...solved, reads };
+    const lagoon: Lagoon = { ...solved, reads, stale: ring.stale === true || mostlyStale(series) || mostlyStale(approach) };
     if (!pending) lagoonMemo.set(memoKey, { at: Date.now(), ...lagoon });
     return lagoon;
   })().finally(() => lagoonLoading.delete(flightKey));
@@ -187,7 +185,7 @@ export function solvedLagoon(
   channels: readonly (Pick<OutlineChannel, "site" | "pushDeg" | "channel"> & { hours: readonly MarineHour[] | null })[],
   approach: readonly (readonly MarineHour[] | null)[],
   wind?: LagoonWind,
-): Omit<Lagoon, "reads"> | null {
+): Omit<Lagoon, "reads" | "stale"> | null {
   const seaRound = ring.samples.flatMap((sample, index): HeadPlace[] => {
     const hours = ring.series[index];
     return hours ? [{ ...sample.on, pushDeg: sample.pushDeg, hours }] : [];
@@ -273,10 +271,10 @@ async function lagoonLoad(
   atoll: Atoll,
   marineHours: readonly MarineHour[],
   options: FetchOptions,
-): Promise<{ hours: HourForecast[]; axisDeg: number } | null> {
+): Promise<{ hours: HourForecast[]; axisDeg: number; stale: boolean } | null> {
   const rim = rimForAtoll(atoll);
   if (!rim) return null;
-  const { sources } = await lagoonOf(atoll, mates, options);
+  const { sources, stale } = await lagoonOf(atoll, mates, options);
   if (sources.length === 0) return null;
   const sinkKey = `${atoll.rimSourceUrl}|${site.id}|${site.lat}|${site.lon}`;
   let sink = sinkMemo.get(sinkKey);
@@ -290,7 +288,7 @@ async function lagoonLoad(
     return level == null ? [] : [{ time: hour.time, levelM: level }];
   });
   const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM));
-  return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg };
+  return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg, stale };
 }
 
 /** Whether a head across the atoll drives the site at all: a channel in an atoll of its own. */
@@ -400,11 +398,11 @@ async function channelDrive(
   route: ForecastRoute,
   options: FetchOptions,
   solved = true,
-): Promise<{ hours: MarineHour[]; speedsMs?: ReadonlyMap<string, number>; ringLevel?: RingLevel[] }> {
+): Promise<{ hours: MarineHour[]; speedsMs?: ReadonlyMap<string, number>; ringLevel?: RingLevel[]; stale?: boolean }> {
   if (solved && atoll && route === "channel" && rimForAtoll(atoll)) {
-    const { basin } = await lagoonOf(atoll, mates, options);
+    const { basin, stale } = await lagoonOf(atoll, mates, options);
     const speedsMs = basin?.speedsAt({ lat: site.lat, lon: site.lon, pushDeg: ownPushDeg(site, mates, atoll, marine.bearing), widthM: site.channelWidthM ?? site.gapWidthM });
-    if (speedsMs && speedsMs.size > 0) return { hours: marine.hours, speedsMs };
+    if (speedsMs && speedsMs.size > 0) return { hours: marine.hours, speedsMs, stale };
   }
   const hours = atoll && crossesRim(site, mates) && !marine.fromFallback ? await sharedDriftHours(site, mates, atoll, marine.bearing, marine.hours, options) : marine.hours;
   return { hours, ringLevel: marine.noHead ? undefined : await ringLevelFor(route, atoll, options) };
@@ -457,7 +455,7 @@ export async function loadSite(
   // A curved channel's outgoing heading is told at the pin (HP Reef), so it comes from the pin, not its opening.
   const outgoingBearingDeg = (followTarget(site, mates) ?? site).outgoingBearingDeg ?? null;
   if (!marine.ok) return { ...unavailableLoad(marine.bearing, marine.bearingSource, siteType, route), outgoingBearingDeg };
-  const loaded = (forecastRoute: ForecastRoute, alongHeadingDeg: number | null, hours: HourForecast[]): SiteLoad => ({
+  const loaded = (forecastRoute: ForecastRoute, alongHeadingDeg: number | null, hours: HourForecast[], old = false): SiteLoad => ({
     bearing: marine.bearing,
     bearingSource: marine.bearingSource,
     siteType,
@@ -466,7 +464,8 @@ export async function loadSite(
     outgoingBearingDeg,
     hours,
     unavailable: false,
-    stale: marine.stale,
+    // What the lagoon was solved from counts as the site's own series does.
+    stale: marine.stale || old,
     fetchedAt: marine.fetchedAt,
   });
   const axis = route.axisDeg;
@@ -483,7 +482,7 @@ export async function loadSite(
   }
   if (route.route === "lagoon" && atoll) {
     const lagoon = await lagoonLoad(flow, mates, atoll, marine.hours, options);
-    if (lagoon) return loaded("lagoon", lagoon.axisDeg, onAxis(lagoon.hours, lagoon.axisDeg, "lagoon"));
+    if (lagoon) return loaded("lagoon", lagoon.axisDeg, onAxis(lagoon.hours, lagoon.axisDeg, "lagoon"), lagoon.stale);
   }
   // A channel, or a lagoon site whose atoll has no outline or ring yet. Inside the lagoon it is never that sure.
   const allowHigh = replayAllowsHigh() && route.route !== "lagoon";
@@ -499,13 +498,13 @@ export async function loadSite(
     });
   const hours = run(drive);
   const { speedsMs } = drive;
-  if (!speedsMs || marine.hours.every(({ time }) => speedsMs.has(time) || time === marine.hours[0].time)) return loaded("channel", null, hours);
+  if (!speedsMs || marine.hours.every(({ time }) => speedsMs.has(time) || time === marine.hours[0].time)) return loaded("channel", null, hours, drive.stale);
   // Hours the lagoon is not solved for (this series reaches a day the ring's does not yet) run the channel by itself.
   const known = new Set(hours.map((hour) => hour.time));
   const alone = run(await channelDrive(flow, mates, atoll, marine, route.route, options, false))
     .filter(({ time }) => !known.has(time))
     .map((hour): HourForecast => ({ ...hour, confidence: "low" }));
-  return loaded("channel", null, [...hours, ...alone].sort((a, b) => a.time.localeCompare(b.time)));
+  return loaded("channel", null, [...hours, ...alone].sort((a, b) => a.time.localeCompare(b.time)), drive.stale);
 }
 
 

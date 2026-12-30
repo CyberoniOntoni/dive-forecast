@@ -30,7 +30,8 @@ import type { Site } from "../lib/types";
  *
  * Floor, for the size of its opening in the solved lagoon where no mean depth is known (channelDepthM, lib/load-site.ts),
  * the first there is: the owner's (data/sources/channel-floors.json); the deeper of how deep it is dived and the grid's
- * floor (scripts/gap-floors.py) where that is SATURATED_M or more, up to GRID_FLOOR_CAP_M; the grid's shallower one, as "satellite".
+ * floor (scripts/gap-floors.py) where that is SATURATED_M or more, up to GRID_FLOOR_CAP_M ("grid" wherever there is one, a dive
+ * alone being only the least it can be); the grid's shallower one, as "satellite".
  *
  * Needs the grid (README, data/sources/rasheed-2021/) and python3 with netCDF4. Rerun after `atoll-openings`,
  * `outline-gaps` or adding sites; then `sample-floors`, and bump FORECAST_MODEL_VERSION.
@@ -176,7 +177,7 @@ function floorOf(sites: readonly Site[], gridFloorM: number | undefined, ownerFl
   if (known.length > 0) return { floorM: Math.max(...known), floorFrom: "owner" };
   const dived = Math.max(0, ...sites.map((site) => site.diveMaxM ?? 0));
   const charted = gridFloorM != null && gridFloorM >= SATURATED_M ? Math.min(gridFloorM, GRID_FLOOR_CAP_M) : 0;
-  if (Math.max(dived, charted) > 0) return charted > dived ? { floorM: charted, floorFrom: "grid" } : { floorM: dived, floorFrom: "dive" };
+  if (Math.max(dived, charted) > 0) return { floorM: Math.max(charted, dived), floorFrom: charted > 0 ? "grid" : "dive" };
   return gridFloorM != null ? { floorM: gridFloorM, floorFrom: "satellite" } : {};
 }
 

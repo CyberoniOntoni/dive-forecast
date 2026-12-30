@@ -51,6 +51,15 @@ describe("balanceFlow", () => {
     for (const lon of [73.45, 73.5, 73.55]) expect(eastward(raster, lon) / through).toBeCloseTo(1, 1);
   });
 
+  it("still lets its water across at an opening whose middle lies off the outline, or whose sides all lie nearer a neighbour", () => {
+    // A narrow pass a kilometre outside the reef, and one inside the wide stretch of open rim beside it.
+    const off = build([{ ...IN, lon: 73.39, widthKm: 0.2 }, OUT]);
+    expect(eastward(off, 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(1, 1);
+    const still = [{ lat: 4, lon: 73.4, lengthM: 3000, depthM: 15, knots: 0 }];
+    const hidden = build([{ ...IN, widthKm: 0.2 }, OUT], still);
+    expect(eastward(hidden, 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(1, 1);
+  });
+
   it("spreads a pass's water over the whole lagoon where only the tide takes it up", () => {
     // Half of the lagoon lies east of the middle, so half of what comes in on the west side crosses it.
     const raster = build([IN]);

@@ -22,6 +22,7 @@ internal object FlowBalance {
   private const val LAGOON_DEPTH_M = 40.0
   private const val SEA_DEPTH_M = 60.0
   private const val MOUTH_REACH_KM = 0.4
+  private const val FAR_MOUTH_KM = 1.5
   private const val MOUTH_DEPTH_KM = 0.35
   private const val MOUTH_DEPTH_MIN_M = 8.0
   private const val MOUTH_DEPTH_MAX_M = 80.0
@@ -165,10 +166,14 @@ internal object FlowBalance {
   private fun findMouths(raster: FlowRaster, list: List<Opening>, kmLon: Double, sideM: Double): Mouths {
     val rows = raster.rows
     val columns = raster.columns
-    val found = ArrayList<Mouth>()
-    val sums = DoubleArray(list.size)
-    val northSums = DoubleArray(list.size)
-    val eastSums = DoubleArray(list.size)
+    val sides = ArrayList<Mouth>()
+    val lats = ArrayList<Double>()
+    val lons = ArrayList<Double>()
+    fun awayKm(opening: Opening, lat: Double, lon: Double): Double {
+      val dy = (opening.lat - lat) * KM_PER_DEG_LAT
+      val dx = (opening.lon - lon) * kmLon
+      return sqrt(dx * dx + dy * dy) - opening.halfKm
+    }
     fun add(cell: Int, other: Int, northward: Boolean) {
       val a = raster.kind[cell]
       val b = raster.kind[other]
@@ -178,19 +183,15 @@ internal object FlowBalance {
       var best = -1
       var bestKm = MOUTH_REACH_KM
       list.forEachIndexed { index, opening ->
-        val dy = (opening.lat - lat) * KM_PER_DEG_LAT
-        val dx = (opening.lon - lon) * kmLon
-        val km = sqrt(dx * dx + dy * dy) - opening.halfKm
+        val km = awayKm(opening, lat, lon)
         if (km < bestKm) {
           best = index
           bestKm = km
         }
       }
-      if (best < 0) return
-      val inward = if (b == FlowField.KIND_LAGOON) 1 else -1
-      found += Mouth(northward, cell, inward, sideM, best)
-      (if (northward) northSums else eastSums)[best] += inward * sideM
-      sums[best] += sideM
+      sides += Mouth(northward, cell, if (b == FlowField.KIND_LAGOON) 1 else -1, sideM, best)
+      lats += lat
+      lons += lon
     }
     for (row in 0 until rows) {
       for (column in 0 until columns) {
@@ -198,6 +199,38 @@ internal object FlowBalance {
         if (row + 1 < rows) add(cell, cell + columns, true)
         if (column + 1 < columns) add(cell, cell + 1, false)
       }
+    }
+    // An opening left with no side takes the nearest ones, as many as it is wide, from no neighbour more than half of
+    // what that had (lib/flow-balance.ts findMouths).
+    val had = IntArray(list.size)
+    for (side in sides) if (side.opening >= 0) had[side.opening] += 1
+    val left = had.copyOf()
+    list.forEachIndexed { index, opening ->
+      if (had[index] > 0) return@forEachIndexed
+      val near =
+        sides.indices
+          .map { it to awayKm(opening, lats[it], lons[it]) }
+          .filter { it.second < FAR_MOUTH_KM }
+          .sortedWith(compareBy({ it.second }, { it.first }))
+      val wanted = max(1, floor(2000 * opening.halfKm / sideM + 0.5).toInt())
+      var taken = 0
+      for ((at, _) in near) {
+        if (taken >= wanted) break
+        val side = sides[at]
+        val owner = side.opening
+        if (owner >= 0 && (had[owner] == 0 || 2 * (left[owner] - 1) < had[owner])) continue
+        if (owner >= 0) left[owner] -= 1
+        sides[at] = Mouth(side.northward, side.at, side.inward, side.lengthM, index)
+        taken += 1
+      }
+    }
+    val found = sides.filter { it.opening >= 0 }
+    val sums = DoubleArray(list.size)
+    val northSums = DoubleArray(list.size)
+    val eastSums = DoubleArray(list.size)
+    for (mouth in found) {
+      (if (mouth.northward) northSums else eastSums)[mouth.opening] += mouth.inward * sideM
+      sums[mouth.opening] += sideM
     }
     val widths = DoubleArray(list.size) { max(sums[it] / SQRT2, sqrt(northSums[it] * northSums[it] + eastSums[it] * eastSums[it])) }
     return Mouths(found, sums, widths)

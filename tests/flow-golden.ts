@@ -83,7 +83,7 @@ export function flowGolden(input: FlowGoldenInput) {
 
 /**
  * The same outline and arrows in a solved lagoon (balanceFlow): each gap with a section, the first one's report turning
- * it round, and one open stretch between the second gap and the third.
+ * it round, and an open stretch between the second gap and the third.
  */
 export function flowGoldenSolved(input: FlowGoldenInput) {
   const outline = input.shapes.outline;
@@ -91,7 +91,12 @@ export function flowGoldenSolved(input: FlowGoldenInput) {
     lat, lon, widthM, headingDeg, knots, siteIds, areaM2: Math.round(widthM * (20 + 5 * index)), meanKnots: Math.round(knots * 27) / 100, inward: index % 2 === 0,
   }));
   const [lat, lon] = outline[Math.floor(outline.length * 0.55)];
-  const rim: FlowRim[] = [{ lat, lon, lengthM: 900, depthM: 15, knots: -0.4 }];
+  // The second stretch's middle lies a kilometre off the outline, so it has to reach for its water's way across.
+  const corner = outline.reduce((most, point) => (point[1] > most[1] ? point : most));
+  const rim: FlowRim[] = [
+    { lat, lon, lengthM: 900, depthM: 15, knots: -0.4 },
+    { lat: corner[0], lon: corner[1] + 0.009, lengthM: 300, depthM: 25, knots: 0.8 },
+  ];
   const atoll: FlowAtoll = { ...input.atoll, gaps, rim };
   const arrows = new Map(input.arrows.map(({ id, ...arrow }) => [id, arrow]));
   const gates = gatesOf(atoll, arrows);

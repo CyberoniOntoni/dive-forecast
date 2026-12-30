@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flowField } from "./flow-field";
-import { clearLagoonMemo, flowSite, lagoonOf, outlineAtolls } from "./load-site";
+import { clearRingMemo } from "./atoll-ring";
+import { clearLagoonMemo, flowSite, lagoonOf, loadSite, outlineAtolls } from "./load-site";
 import { LAGOON_REF_DEPTH_M } from "./lagoon-flow";
 import * as Marine from "./marine";
 import { rimAreaKm2, rimForAtoll } from "./rim";
@@ -92,6 +93,18 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
     const blown = await ask();
     expect(blown.incomplete).toBe(false);
     expect(blown.speeds).not.toEqual(without.speeds);
+  });
+
+  it("says a channel's forecast is old when most of the series its lagoon is solved from are, though its own is not", async () => {
+    const atoll = catalog.atolls.find(({ id }) => id === "north-male")!;
+    const channel = catalog.sites.find((site) => site.atollId === atoll.id && crossesRim(site, catalog.sites))!;
+    for (const stale of [false, true]) {
+      clearLagoonMemo();
+      clearRingMemo();
+      vi.mocked(Marine.fetchMarine).mockResolvedValue({ ok: true, hours: monsoon, fetchedAt: Date.now(), stale });
+      expect((await loadSite(channel, catalog.sites, atoll, [])).stale).toBe(stale);
+    }
+    clearRingMemo();
   });
 
   it("draws every outline on the map's flow field, each gap with a heading and a speed", async () => {

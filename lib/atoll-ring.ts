@@ -1,6 +1,6 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
-import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type SeriesReads } from "./marine";
+import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { flowLayerRims, pointInRing, rimEdgeKm, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
@@ -246,6 +246,8 @@ export type AtollRing = {
   series: (MarineHour[] | null)[];
   level: RingLevel[];
   pending?: number;
+  /** Whether half or more of its samples' series are old ones (a refresh failed or a model run was missed). */
+  stale?: boolean;
   /** What its samples' fetches read; every caller adds it to its own options.reads, memo hits too. */
   reads?: SeriesReads;
 };
@@ -288,7 +290,7 @@ async function loadRing(atoll: Atoll, options: FetchOptions): Promise<AtollRing>
       const usable = series.filter((hours): hours is MarineHour[] => hours != null);
       const pending = fetched.filter((result) => !result.ok && result.pending).length;
       const level = usable.length >= MIN_RING_POINTS ? ringLevelFromSeries(series) : [];
-      const ring: AtollRing = { samples, series, level, pending, reads };
+      const ring: AtollRing = { samples, series, level, pending, stale: mostlyStale(fetched), reads };
       if (pending === 0) memo.set(key, { at: Date.now(), ring });
       // Drops only an older ring: a full one a parallel load (the other wait mode) stored meanwhile stays.
       else if ((memo.get(key)?.at ?? 0) < started) memo.delete(key);
@@ -297,6 +299,12 @@ async function loadRing(atoll: Atoll, options: FetchOptions): Promise<AtollRing>
     .finally(() => loading.delete(flightKey));
   loading.set(flightKey, load);
   return load;
+}
+
+/** Whether half or more of the series these fetches gave are old: what is worked out from them all is then old too. */
+export function mostlyStale(fetched: readonly MarineFetch[]): boolean {
+  const given = fetched.filter((result) => result.ok);
+  return given.length > 0 && 2 * given.filter((result) => result.stale).length >= given.length;
 }
 
 /** The atoll's ring level: empty when it has none. */

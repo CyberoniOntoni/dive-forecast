@@ -45,6 +45,22 @@ describe("solveBasin", () => {
     expect(east).toBeCloseTo(-DISCHARGE * 0.5, 1);
   });
 
+  it("runs on as it did where one place's series ends a day or starts a day apart from its neighbours'", () => {
+    // Two places a kilometre apart on the west side, the opening's own sea standing 4 cm higher.
+    const near = { ...WEST, lat: 4.01 };
+    const own = sea(0.4, 90, 0.04);
+    const run = (hours: MarineHour[]) => {
+      const ring = [at(WEST, sea(0.4)), at(EAST, sea(0.4))];
+      return solveBasin({ areaM2: AREA_M2, ring, places: [at(WEST, hours), at(near, sea(0.4)), at(EAST, sea(0.4))], openings: [opening(WEST, 20000), opening(EAST, 20000)] })!.speedsAt(WEST);
+    };
+    const whole = run(own);
+    for (const cut of [own.slice(0, -24), own.slice(24)]) {
+      const speeds = run(cut);
+      expect(speeds.size).toBe(whole.size);
+      for (const [time, speed] of speeds) expect(Math.abs(speed - whole.get(time)!)).toBeLessThan(0.03);
+    }
+  });
+
   it("fills and empties through every opening together in a still sea", () => {
     const basin = solve(sea(0), sea(0), [opening(WEST, 20000), opening(EAST, 20000)]);
     for (const [time, rise] of basin.riseMh) {
