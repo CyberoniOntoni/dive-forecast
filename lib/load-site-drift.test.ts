@@ -276,11 +276,12 @@ describe("a small lagoon", () => {
       const pushes: number[] = [];
       for (const channel of channels) {
         vi.mocked(Marine.siteMarineHours).mockResolvedValue(channel === channels[1] ? at(deg) : fresh);
-        pushes.push((await reportTideForSite(channel.site, sites, rasdhoo, series(0, 0)[48].time))!.throughflowM!);
+        pushes.push((await reportTideForSite(channel.site, sites, rasdhoo, series(0, 0)[12].time))!.throughflowM!);
       }
       return pushes;
     };
     const pushes = await run(60);
+    expect(pushes.every((push) => typeof push === "number")).toBe(true);
     expect(net(pushes)).toBeCloseTo(0, 6);
     expect(await run(290)).toEqual(pushes);
   });
