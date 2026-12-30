@@ -61,6 +61,29 @@ describe("solveBasin", () => {
     }
   });
 
+  it("keeps a side's own head past the end of its series, with no step, however far the other side's reaches", () => {
+    // Hardly a tide, the west standing higher, by the same all week or by more each day.
+    const flat = sea(0.4, 90, 0, 0.02);
+    const run = (west: MarineHour[]) => {
+      const ring = [at(WEST, flat), at(EAST, flat)];
+      return [...solveBasin({ areaM2: AREA_M2, ring, places: [at(WEST, west), at(EAST, flat)], openings: [opening(WEST, 20000), opening(EAST, 20000)] })!.speedsAt(WEST).values()];
+    };
+    const steady = sea(0.4, 90, 0.05, 0.02);
+    const whole = run(steady);
+    run(steady.slice(0, -60)).forEach((speed, index) => expect(Math.abs(speed - whole[index])).toBeLessThan(0.02));
+    const rising = flat.map((hour, index) => ({ ...hour, seaLevelM: hour.seaLevelM! + 0.03 * (index / 24) }));
+    const most = (speeds: number[]) => Math.max(...speeds.slice(4).map((speed, index) => Math.abs(speed - speeds[index + 3])));
+    expect(most(run(rising.slice(0, -40)))).toBeLessThan(most(run(rising)) + 0.01);
+  });
+
+  it("gives a fragment of a series no say in the hours it does not have", () => {
+    const run = (extra: HeadPlace[]) => {
+      const ring = [at(WEST, sea(0.4)), at(EAST, sea(0.4))];
+      return solveBasin({ areaM2: AREA_M2, ring, places: [...ring, ...extra], openings: [opening(WEST, 20000), opening(EAST, 20000)] })!.speedsAt(WEST).get(MID);
+    };
+    expect(run([at(WEST, sea(0.4, 90, 0.3).slice(-20))])).toBe(run([]));
+  });
+
   it("fills and empties through every opening together in a still sea", () => {
     const basin = solve(sea(0), sea(0), [opening(WEST, 20000), opening(EAST, 20000)]);
     for (const [time, rise] of basin.riseMh) {

@@ -101,8 +101,13 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
     for (const stale of [false, true]) {
       clearLagoonMemo();
       clearRingMemo();
-      vi.mocked(Marine.fetchMarine).mockResolvedValue({ ok: true, hours: monsoon, fetchedAt: Date.now(), stale });
-      expect((await loadSite(channel, catalog.sites, atoll, [])).stale).toBe(stale);
+      const fetchedAt = stale ? 1 : Date.now();
+      vi.mocked(Marine.fetchMarine).mockImplementation(async (_lat, _lon, options) => {
+        Marine.addSeriesReads(options?.reads, { oldest: fetchedAt, incomplete: false });
+        return { ok: true, hours: monsoon, fetchedAt, stale };
+      });
+      const shown = await loadSite(channel, catalog.sites, atoll, []);
+      expect([shown.stale, shown.fetchedAt === 1]).toEqual([stale, stale]);
     }
     clearRingMemo();
   });

@@ -97,7 +97,7 @@ internal object FlowBalance {
     for (mouth in mouths) {
       val opening = openings[mouth.opening]
       val share = (opening.inflowM3s * mouth.lengthM) / found.lengths[mouth.opening]
-      (if (mouth.northward) fluxNorth else fluxEast)[mouth.at] = mouth.inward * share
+      (if (mouth.northward) fluxNorth else fluxEast)[mouth.at] += mouth.inward * share
       if (!counted[mouth.opening]) inflow += opening.inflowM3s
       counted[mouth.opening] = true
     }
@@ -223,6 +223,7 @@ internal object FlowBalance {
         sides[at] = Mouth(side.northward, side.at, side.inward, side.lengthM, index)
         taken += 1
       }
+      near.firstOrNull()?.takeIf { taken == 0 }?.let { (at, _) -> sides += sides[at].let { Mouth(it.northward, it.at, it.inward, it.lengthM, index) } }
     }
     val found = sides.filter { it.opening >= 0 }
     val sums = DoubleArray(list.size)

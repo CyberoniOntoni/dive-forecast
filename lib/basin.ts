@@ -149,37 +149,43 @@ function openingHead(place: HeadPlace, ringMean: ReadonlyMap<string, number>, ri
   return heads;
 }
 
+type Heard = { place: HeadPlace; heads: ReadonlyMap<string, number>; /** How far an hour counts, 1 while the place has a head of its own. */ share(hour: number): number };
+
 /**
  * The places' heads with no edge inside the week: series fetched on different days start and end a day apart, and where
  * one stopped its neighbours' heads would step to a mix without it. Past its end a head goes on as over its last 25
- * hours (two tides), from the level it ends on, and before its start likewise. A place that ends more than CARRY_HOURS
- * before the last is left out of the whole week instead.
+ * hours (two tides), less what it rose over them, and before its start likewise, while it gives way over FADE_HOURS to
+ * the places near it that have one. It never goes quite to nothing, so a side with no other keeps a head of its own. A
+ * place with under a cycle of hours says too little to go on from, and counts only where no other has more.
  */
-function carried(places: readonly { place: HeadPlace; heads: Map<string, number> }[], times: readonly string[]): { place: HeadPlace; heads: ReadonlyMap<string, number> }[] {
-  const ends = places.map(({ heads }) => times.findLastIndex((time) => heads.has(time)));
-  const latest = Math.max(...ends);
-  return places.flatMap(({ place, heads }, index) => {
-    const last = ends[index];
-    if (last < 0 || last < latest - CARRY_HOURS) return [];
+function carried(all: readonly { place: HeadPlace; heads: ReadonlyMap<string, number> }[], times: readonly string[]): Heard[] {
+  const whole = all.filter(({ heads }) => heads.size > CYCLE_HOURS);
+  if (whole.length === 0) return all.map((item) => ({ ...item, share: () => 1 }));
+  return whole.map(({ place, heads }) => {
     const first = times.findIndex((time) => heads.has(time));
-    const whole = new Map(heads);
+    const last = times.findLastIndex((time) => heads.has(time));
+    const filled = new Map(heads);
     /** Goes on from the hour at `edge`, `way` 1 past the end and -1 before the start. */
-    const goOn = (edge: number, way: 1 | -1, until: number) => {
-      const from = heads.get(times[edge])!;
+    const goOn = (edge: number, way: 1 | -1) => {
+      const from = heads.get(times[edge]);
       const cycleAgo = heads.get(times[edge - way * CYCLE_HOURS]);
-      for (let step = 1; edge + way * step !== until; step += 1) {
-        const like = heads.get(times[edge + way * (((step - 1) % CYCLE_HOURS) + 1 - CYCLE_HOURS)]);
-        whole.set(times[edge + way * step], cycleAgo == null || like == null ? from : from + like - cycleAgo);
+      if (from === undefined) return;
+      for (let step = 1; times[edge + way * step] !== undefined; step += 1) {
+        const into = ((step - 1) % CYCLE_HOURS) + 1;
+        const like = heads.get(times[edge + way * (into - CYCLE_HOURS)]);
+        const off = cycleAgo === undefined || like === undefined ? 0 : like - cycleAgo - ((from - cycleAgo) * into) / CYCLE_HOURS;
+        filled.set(times[edge + way * step], from + off);
       }
     };
-    goOn(last, 1, times.length);
-    goOn(first, -1, -1);
-    return [{ place, heads: whole }];
+    goOn(last, 1);
+    goOn(first, -1);
+    return { place, heads: filled, share: (hour) => Math.max(FAINT, 1 - Math.max(0, hour - last, first - hour) / FADE_HOURS) };
   });
 }
 const CYCLE_HOURS = 25;
 /** As long as a lender's drift is held past its end (lib/drift-smoothing.ts DRIFT_EDGE_HOLD_HOURS). */
-const CARRY_HOURS = 48;
+const FADE_HOURS = 48;
+const FAINT = 1e-3;
 
 /** The tide on the hour: tideLevels runs half an hour ahead, so the mean with the hour before. Null at the first. */
 function onTheHour(hours: readonly MarineHour[]): (number | null)[] {
@@ -231,25 +237,26 @@ export function solveBasin(input: {
     const near = known.map(({ place }) => driftWeight(distanceKm(place, at), place.pushDeg - at.pushDeg));
     const far = known.map(({ place }) => Math.exp(-distanceKm(place, at) / FAR_KM));
     const heads = new Map<string, number>();
-    for (const time of times) {
+    times.forEach((time, hour) => {
       const { eastMs, northMs } = current.get(time)!;
       const toward = (Math.atan2(eastMs, northMs) * 180) / Math.PI;
       const pressure = (eastMs * eastMs + northMs * northMs) / (2 * GRAVITY);
       const blend = (weights: readonly number[]) => {
         let sum = 0;
         let total = 0;
-        known.forEach(({ place, heads: own }, index) => {
+        known.forEach(({ place, heads: own, share }, index) => {
           const value = weights[index] > 0 ? own.get(time) : undefined;
           if (value === undefined) return;
           // The pressure where it is felt, so that neighbours share it as they share the level.
-          sum += weights[index] * (value + pressure * pressureRound(place.pushDeg - toward));
-          total += weights[index];
+          const weight = weights[index] * share(hour);
+          sum += weight * (value + pressure * pressureRound(place.pushDeg - toward));
+          total += weight;
         });
         return total > 0 ? sum / total : null;
       };
       const blowing = windAt.get(time);
       heads.set(time, (blend(near) ?? blend(far)!) - (blowing ? windSetUpM(at, blowing, input.wind!) : 0));
-    }
+    });
     return heads;
   };
 

@@ -55,6 +55,10 @@ describe("balanceFlow", () => {
     // A narrow pass a kilometre outside the reef, and one inside the wide stretch of open rim beside it.
     const off = build([{ ...IN, lon: 73.39, widthKm: 0.2 }, OUT]);
     expect(eastward(off, 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(1, 1);
+    // Three narrow cuts within one cell side of each other share it.
+    const third = { ...IN, widthKm: 0.1, areaM2: 8000 };
+    const cuts = build([third, { ...third, lat: 4.0003 }, { ...third, lat: 3.9997 }, OUT]);
+    expect(eastward(cuts, 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(1, 1);
     const still = [{ lat: 4, lon: 73.4, lengthM: 3000, depthM: 15, knots: 0 }];
     const hidden = build([{ ...IN, widthKm: 0.2 }, OUT], still);
     expect(eastward(hidden, 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(1, 1);

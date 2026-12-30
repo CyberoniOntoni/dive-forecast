@@ -109,7 +109,7 @@ export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[]
   const counted = openings.map(() => false);
   for (const { northward, at, inward, lengthM, opening } of mouths) {
     const share = (openings[opening].inflowM3s * lengthM) / lengths[opening];
-    (northward ? fluxNorth : fluxEast)[at] = inward * share;
+    (northward ? fluxNorth : fluxEast)[at] += inward * share;
     if (!counted[opening]) inflow += openings[opening].inflowM3s;
     counted[opening] = true;
   }
@@ -230,6 +230,8 @@ export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[]
         sides[side].opening = index;
         taken += 1;
       }
+      // Nothing to spare: it shares the nearest side.
+      if (taken === 0 && near.length > 0) sides.push({ ...sides[near[0].side], opening: index });
     });
     const found = sides.filter(({ opening }) => opening >= 0);
     const sums = list.map(() => 0);
