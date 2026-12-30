@@ -639,7 +639,7 @@ object FlowField {
     val raster = emptyRaster(atoll.wayId, padded(Box(south, north, west, east), SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS)
     raster.jets =
       channels
-        .filter { it.band >= FEED_MIN_KNOTS }
+        .filter { it.band * (if (it.areaM2 != null) FlowBalance.SECTION_TO_CORE else 1.0) >= FEED_MIN_KNOTS }
         .map { FlowJet(it.lat, it.lon, sin(it.headingDeg * PI / 180), cos(it.headingDeg * PI / 180), widthOf(it)) }
     val rows = raster.rows
     val columns = raster.columns

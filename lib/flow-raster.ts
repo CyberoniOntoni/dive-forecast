@@ -22,7 +22,7 @@
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
-import { balanceFlow, showCores } from "./flow-balance";
+import { balanceFlow, SECTION_TO_CORE, showCores } from "./flow-balance";
 import { decodeRing } from "./atlas-overlays";
 import { decodeVectors, type FlowAtoll, type FlowReef } from "./flow-wire";
 import type { RimRing } from "./rim";
@@ -557,6 +557,8 @@ function emptyRaster(wayId: string, box: Box, frame: Frame, cellKm: number, maxC
 }
 
 const bandOf = (channel: FlowChannel) => channel.bandKnots ?? channel.knots;
+/** As fast as a channel is drawn: a solved one's knots are its section's mean (SECTION_TO_CORE). */
+const coreKnots = (channel: FlowChannel) => bandOf(channel) * (channel.areaM2 != null ? SECTION_TO_CORE : 1);
 const widthOf = (channel: FlowChannel) =>
   Math.max(CHANNEL_KM_RANGE[0], Math.min(CHANNEL_KM_RANGE[1], channel.widthKm > 0 ? channel.widthKm : DEFAULT_CHANNEL_KM));
 
@@ -586,7 +588,7 @@ export function buildFlowRaster(
   const frame = frameAt((south + north) / 2);
   const raster = emptyRaster(atoll.wayId, padded({ south, north, west, east }, SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS);
   raster.jets = channels
-    .filter((site) => bandOf(site) >= FEED_MIN_KNOTS)
+    .filter((site) => coreKnots(site) >= FEED_MIN_KNOTS)
     .map((site) => ({
       lat: site.lat,
       lon: site.lon,

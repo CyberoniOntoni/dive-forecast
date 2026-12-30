@@ -100,6 +100,17 @@ describe("solveBasin", () => {
     expect(north).toBeGreaterThan(basin.speedsAt(EAST).get(MID)!);
   });
 
+  it("does not step where some of the ring's series end before the others", () => {
+    // The west side stands 10 cm higher; its series end a day before the east's.
+    const [west, east] = [sea(0.3, 90, 0.1), sea(0.3)];
+    const place = { ring: [at(WEST, west), at(WEST, west), at(EAST, east), at(EAST, east)], places: [at(WEST, west), at(EAST, east)] };
+    const run = (cut: number) =>
+      solveBasin({ areaM2: AREA_M2, ...place, ring: place.ring.map((item, index) => (index < 2 ? { ...item, hours: item.hours.slice(0, 96 - cut) } : item)), openings: [opening(WEST, 20000), opening(EAST, 20000)] })!.speedsAt(EAST);
+    const [whole, short] = [run(0), run(24)];
+    for (const [time, speed] of short) expect(Math.abs(speed - whole.get(time)!)).toBeLessThan(0.05);
+    expect(short.size).toBe(whole.size);
+  });
+
   it("is null with no opening, no ring or no series", () => {
     const place = at(WEST, sea(0.5));
     expect(solveBasin({ areaM2: AREA_M2, ring: [place], places: [place], openings: [] })).toBeNull();

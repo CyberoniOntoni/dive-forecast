@@ -15,6 +15,7 @@
  * and nothing made the water in equal the water out: the speeds shown would have filled a lagoon by 0.6 to 8 m an hour
  * where the tide lifts it 0.17 at most. HYDRODYNAMICS_PLAN.md § 4.15 has the tests.
  */
+import { meanOfPoints } from "./atoll-ring";
 import { driftWeight } from "./drift-smoothing";
 import { inwardDriftMs, meanSeaLevels, parseWall, tideLevels } from "./forecast";
 import { distanceKm } from "./geometry";
@@ -118,19 +119,8 @@ function onTheHour(hours: readonly MarineHour[]): (number | null)[] {
   });
 }
 
-/** The mean over the series that have each hour; an hour fewer than half of them have is left out. */
-function meanByTime(series: readonly ReadonlyMap<string, number>[]): Map<string, number> {
-  const sums = new Map<string, { sum: number; count: number }>();
-  for (const values of series) {
-    for (const [time, value] of values) {
-      const entry = sums.get(time) ?? { sum: 0, count: 0 };
-      entry.sum += value;
-      entry.count += 1;
-      sums.set(time, entry);
-    }
-  }
-  return new Map([...sums].filter(([, { count }]) => count * 2 >= series.length).map(([time, { sum, count }]) => [time, sum / count]));
-}
+/** The mean over the points at each hour a third of them have, the others filled in from those (meanOfPoints). */
+const meanByTime = (points: readonly ReadonlyMap<string, number>[]): Map<string, number> => meanOfPoints(points, Math.ceil(points.length / 3));
 
 const byTime = (hours: readonly MarineHour[], values: readonly (number | null)[]): Map<string, number> =>
   new Map(hours.flatMap(({ time }, index) => (values[index] == null ? [] : [[time, values[index] as number] as const])));

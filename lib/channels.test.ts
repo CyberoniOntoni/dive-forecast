@@ -181,8 +181,13 @@ describe("the forecast of a channel", () => {
       const shown = (await loadSite(channelSite(channel, atoll.id), sites, atoll, [])).hours!;
       const opening = (await lagoonOf(atoll, sites, {})).sources.find((source) => source.siteId === channel.id)!;
       expect(shown.length).toBeGreaterThan(0);
-      for (const hour of shown) expect(hour.direction).toBe(opening.flow.get(hour.time)! > 0 ? "incoming" : "outgoing");
-      ways.push(new Set(shown.map((hour) => hour.direction)));
+      const solved = shown.filter((hour) => opening.flow.has(hour.time));
+      expect(solved.length).toBeGreaterThan(60);
+      for (const hour of solved) expect(hour.direction).toBe(opening.flow.get(hour.time)! > 0 ? "incoming" : "outgoing");
+      // An hour the lagoon is not solved for is still shown, from the channel by itself, and never sure.
+      expect(shown.length).toBeGreaterThan(solved.length);
+      for (const hour of shown) if (!opening.flow.has(hour.time)) expect(hour.confidence).toBe("low");
+      ways.push(new Set(solved.map((hour) => hour.direction)));
     }
     expect(ways).toEqual([new Set(["incoming"]), new Set(["outgoing"])]);
   });

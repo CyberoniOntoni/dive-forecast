@@ -282,7 +282,7 @@ internal object FlowBalance {
   }
 
   /** What divers meet in a pass over the mean speed of its section (lib/flow-balance.ts SECTION_TO_CORE). */
-  private const val SECTION_TO_CORE = 3.65
+  const val SECTION_TO_CORE = 3.65
   private const val CORE_KM_MIN = 0.6
   private const val CORE_KM_MAX = 1.5
 

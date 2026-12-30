@@ -9,6 +9,7 @@ import {
   straitHours,
   forecastHours,
   feedCoversWindow,
+  headStartsBy,
   headWindowAt,
   tideLevels,
   residualRangeAt,
@@ -384,8 +385,9 @@ async function channelDrive(
   marine: Extract<CheckedMarine, { ok: true }>,
   route: ForecastRoute,
   options: FetchOptions,
+  solved = true,
 ): Promise<{ hours: MarineHour[]; speedsMs?: ReadonlyMap<string, number>; ringLevel?: RingLevel[] }> {
-  if (atoll && route === "channel" && rimForAtoll(atoll)) {
+  if (solved && atoll && route === "channel" && rimForAtoll(atoll)) {
     const { basin } = await lagoonOf(atoll, mates, options);
     const speedsMs = basin?.speedsAt({ lat: site.lat, lon: site.lon, pushDeg: ownPushDeg(site, mates, atoll, marine.bearing), widthM: site.channelWidthM ?? site.gapWidthM });
     if (speedsMs && speedsMs.size > 0) return { hours: marine.hours, speedsMs };
@@ -472,15 +474,24 @@ export async function loadSite(
   // A channel, or a lagoon site whose atoll has no outline or ring yet. Inside the lagoon it is never that sure.
   const allowHigh = replayAllowsHigh() && route.route !== "lagoon";
   const drive = await channelDrive(flow, mates, atoll, marine, route.route, options);
-  const hours = forecastHours({
-    ...drive,
-    inwardBearingDeg: marine.bearing,
-    reports: axisReportsOnBearing(reports, marine.bearing),
-    headMissing: drive.ringLevel == null && hasHead(route.route, atoll) && rimForAtoll(atoll) != null,
-    ...sectionInput(flow),
-    ...(allowHigh ? {} : { allowHighConfidence: false }),
-  });
-  return loaded("channel", null, hours);
+  const run = (by: typeof drive) =>
+    forecastHours({
+      ...by,
+      inwardBearingDeg: marine.bearing,
+      reports: axisReportsOnBearing(reports, marine.bearing),
+      headMissing: by.ringLevel == null && hasHead(route.route, atoll) && rimForAtoll(atoll) != null,
+      ...sectionInput(flow),
+      ...(allowHigh ? {} : { allowHighConfidence: false }),
+    });
+  const hours = run(drive);
+  const { speedsMs } = drive;
+  if (!speedsMs || marine.hours.every(({ time }) => speedsMs.has(time) || time === marine.hours[0].time)) return loaded("channel", null, hours);
+  // Hours the lagoon is not solved for (this series reaches a day the ring's does not yet) run the channel by itself.
+  const known = new Set(hours.map((hour) => hour.time));
+  const alone = run(await channelDrive(flow, mates, atoll, marine, route.route, options, false))
+    .filter(({ time }) => !known.has(time))
+    .map((hour): HourForecast => ({ ...hour, confidence: "low" }));
+  return loaded("channel", null, [...hours, ...alone].sort((a, b) => a.time.localeCompare(b.time)));
 }
 
 
@@ -536,7 +547,12 @@ export async function reportTideForSite(
     slopeWindowM,
     rangeM: residualRangeAt(marine.hours, time),
     throughflowM: speedsMs ? 0 : throughflowAt(hours, time, marine.bearing),
-    windowKnown: ring && ring.length > 0 ? feedCoversWindow(marine.hours, time, ring) : slopeWindowM[0] != null,
+    // A solved channel's flow rests on the harmonic tide and is known wherever it has a speed.
+    windowKnown: speedsMs
+      ? slopeWindowM[0] != null && headStartsBy(time, speedsMs)
+      : ring && ring.length > 0
+        ? feedCoversWindow(marine.hours, time, ring)
+        : slopeWindowM[0] != null,
   };
 }
 

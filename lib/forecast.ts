@@ -270,7 +270,7 @@ function opposite(direction: Direction): Direction {
 export function forecastHours(input: ForecastInput): HourForecast[] {
   const hours = currentForNudge(input.hours);
   const speeds = input.speedsMs;
-  const grading: Grading = speeds ? "speed" : { constriction: constrictionFactor(input.channelWidthM, input.channelDepthM) };
+  const grading: Grading = { speed: speeds != null, constriction: constrictionFactor(input.channelWidthM, input.channelDepthM) };
   // The tide alone: the level shown under the slider and the day's range.
   const residual = tideSeries(hours);
   // Tide with the head, combined with the through-flow (combineDrives): everything that decides direction and strength reads its slope.
@@ -724,11 +724,11 @@ function seriesBounds(times: readonly number[]): { first: number; last: number }
  * How an hour's net flow becomes a band: "speed" for a channel of a solved lagoon, whose flow is a real speed
  * (channelStrength), whatever the day's peak; else against the day's own envelope, widened by the section's narrowing.
  */
-type Grading = "speed" | { constriction: number };
+type Grading = { speed: boolean; constriction: number };
 
 /** The band of a net flow this size, slope units. Null where the day's envelope is unknown. */
 function bandAt(absSlope: number, stats: TideStats, grading: Grading): Strength | null {
-  if (grading === "speed") return channelStrength(absSlope / SLOPE_PER_MS);
+  if (grading.speed) return channelStrength(absSlope / SLOPE_PER_MS);
   const envelope = envelopeFor(stats, grading.constriction);
   return envelope == null || stats.maxAbs == null ? null : hourlyStrength(absSlope, stats.maxAbs, envelope);
 }
@@ -1332,8 +1332,18 @@ function gradedStoredBand(item: ClassifiedReport, offset: number, grading: Gradi
     typeof value === "number" ? Math.abs(netAt(item, value, index - WINDOW_HALF_HOURS)) : 0,
   );
   const stats: TideStats = { range, maxAbs: Math.max(...nets), maxAbsTide: Math.max(...tides) };
-  return bandAt(Math.abs(netAt(item, slope, offset)), stats, grading);
+  return bandAt(Math.abs(netAt(item, slope, offset)), stats, { ...grading, speed: savedAsSpeed(item.report) });
 }
+
+/**
+ * Whether the flow saved with a report is a solved channel's speed (speedHeads), not a tide slope with a push and head
+ * of its own: the two are graded apart. Such a report has no through-flow beside it (reportTideForSite).
+ */
+function savedAsSpeed({ predicted, throughflowM }: Report): boolean {
+  return predicted != null && modelVersionNumber(predicted.modelVersion) >= FIRST_SOLVED_VERSION && throughflowM === 0;
+}
+
+const FIRST_SOLVED_VERSION = 60;
 
 function laggedSlopeBand(
   item: ClassifiedReport,
@@ -1634,6 +1644,12 @@ export function headWindowAt(
  * site's point, which leaves the window's first head hours 0. Beyond this the long past window is read instead.
  */
 export const RING_START_GAP_HOURS = 2;
+
+/** Whether a solved channel has speeds from at most RING_START_GAP_HOURS into the report window round `time`. */
+export function headStartsBy(time: string, speeds: ReadonlyMap<string, number>): boolean {
+  const start = Math.round((parseWall(time) - WINDOW_HALF_HOURS * HOUR_MS) / HOUR_MS) * HOUR_MS;
+  return [...speeds.keys()].some((hour) => parseWall(hour) <= start + RING_START_GAP_HOURS * HOUR_MS);
+}
 
 /**
  * Whether the feed's own tide (residualLevels) reaches the start of the report window round `time`, and the ring's

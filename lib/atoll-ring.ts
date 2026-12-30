@@ -149,39 +149,51 @@ export function ringLevelFromSeries(series: readonly (readonly MarineHour[] | nu
         if (level != null) byTime.set(hour.time, level);
       });
       return byTime;
-    })
-    // A fragment (a partial response, or all its sea levels missing) is no ring point either: kept, it would leave
-    // fewer than MIN_FIT_HOURS where every point has data, and so no fill for any hour. A real series has days.
-    .filter((byTime) => byTime.size >= MIN_FIT_HOURS);
+    });
+  return [...meanOfPoints(points, MIN_RING_POINTS)].map(([time, levelM]) => ({ time, levelM }));
+}
+
+/**
+ * The mean of the points' values at every hour at least `minPoints` of them have, in time order, as if all had it: at an
+ * hour with some missing it is predicted from the others, each taken from its own mean over the hours all have, since a
+ * point may stand higher than the rest the whole week. A fragment (a partial response, or all
+ * its values missing) is no point: kept, it would leave fewer than MIN_FIT_HOURS where every point has data, and so no
+ * fill for any hour. A real series has days.
+ */
+export function meanOfPoints(all: readonly ReadonlyMap<string, number>[], minPoints: number): Map<string, number> {
+  const points = all.filter((byTime) => byTime.size >= MIN_FIT_HOURS);
   const times = [...new Set(points.flatMap((byTime) => [...byTime.keys()]))].sort();
   const full = times.filter((time) => points.every((byTime) => byTime.has(time)));
   const meanOf = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const normals = full.length >= MIN_FIT_HOURS ? points.map((byTime) => meanOf(full.map((time) => byTime.get(time)!))) : null;
   const fits = new Map<string, number[] | null>();
-  const fitFor = (present: readonly number[]): number[] | null => {
+  const fitFor = (present: readonly number[], normal: readonly number[]): number[] | null => {
     const key = present.join(",");
-    if (!fits.has(key)) {
-      fits.set(
-        key,
-        full.length >= MIN_FIT_HOURS
-          ? leastSquares(
-              full.map((time) => present.map((index) => points[index].get(time)!)),
-              full.map((time) => meanOf(points.map((byTime) => byTime.get(time)!))),
-            )
-          : null,
+    let fit = fits.get(key);
+    if (fit === undefined) {
+      const round = meanOf(normal);
+      fit = leastSquares(
+        full.map((time) => present.map((index) => points[index].get(time)! - normal[index])),
+        full.map((time) => meanOf(points.map((byTime) => byTime.get(time)!)) - round),
       );
+      fits.set(key, fit);
     }
-    return fits.get(key)!;
+    return fit;
   };
-  const levels: RingLevel[] = [];
+  const means = new Map<string, number>();
   for (const time of times) {
     const present = points.flatMap((byTime, index) => (byTime.has(time) ? [index] : []));
-    if (present.length < MIN_RING_POINTS) continue;
-    const values = present.map((index) => points[index].get(time)!);
-    const weights = present.length < points.length ? fitFor(present) : null;
-    const levelM = weights && weights.reduce((sum, weight) => sum + Math.abs(weight), 0) <= MAX_WEIGHT_SUM ? values.reduce((sum, value, at) => sum + weights[at] * value, 0) : meanOf(values);
-    levels.push({ time, levelM });
+    if (present.length < minPoints) continue;
+    if (present.length === points.length || !normals) {
+      means.set(time, meanOf(present.map((index) => points[index].get(time)!)));
+      continue;
+    }
+    const off = present.map((index) => points[index].get(time)! - normals[index]);
+    const weights = fitFor(present, normals);
+    const held = weights != null && weights.reduce((sum, weight) => sum + Math.abs(weight), 0) <= MAX_WEIGHT_SUM;
+    means.set(time, meanOf(normals) + (held ? off.reduce((sum, value, at) => sum + weights[at] * value, 0) : meanOf(off)));
   }
-  return levels;
+  return means;
 }
 
 /**

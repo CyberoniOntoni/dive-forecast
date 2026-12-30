@@ -459,6 +459,15 @@ describe("reef tops as the walls", () => {
     expect(build({ ...gap, knots: 0.2 }).jets).toHaveLength(0);
   });
 
+  it("feeds particles into a solved channel by its core's speed, not by its section's mean", () => {
+    const still = atoll(uniformLagoon(0.2, 0), ringOf(4.0, 73.5, 14, 0, 0));
+    // A mild channel: 0.2 kn through the whole section, 0.7 in the core divers meet.
+    const mild: FlowChannel = { lat: 4.0, lon: 73.6, headingDeg: 270, knots: 0.2, widthKm: 0.4, areaM2: 8000 };
+    const jets = (gate: FlowChannel) => buildFlowRaster(still, { outline: RIM, islands: [], reefs }, [gate]).jets;
+    expect(jets(mild)).toHaveLength(1);
+    expect(jets({ ...mild, knots: 0.05 })).toHaveLength(0);
+  });
+
   it("turns the water along the reef at a wall's pin even where no reef top is mapped", () => {
     // The same open stretch, with a wall pin there running north at 0.8 knots.
     const wall = { lat: 3.985, lon: 73.602, headingDeg: 0, knots: 0.8 };
