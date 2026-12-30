@@ -54,8 +54,9 @@ describe("GET /api/v1/flow", () => {
           ocean: [{ lat: 3.7, lon: 73.2, east: 0.4, north: -0.1 }],
           channels: [{ id: "kandooma-thila", widthM: 300 }],
           walls: ["cocoa-corner"],
-          gaps: [{ lat: 3.9, lon: 73.5, widthM: 250, headingDeg: 270, knots: 1.6, siteIds: ["kandooma-thila"] }],
+          gaps: [{ lat: 3.9, lon: 73.5, widthM: 250, headingDeg: 270, knots: 1.6, siteIds: ["kandooma-thila"], areaM2: 6000, meanKnots: 0.6, inward: false }],
           reef: [{ lat: 3.95, lon: 73.55, knots: -0.8 }],
+          rim: [{ lat: 3.85, lon: 73.4, lengthM: 900, depthM: 15, knots: -0.3 }],
         },
         {
           wayId: "42",

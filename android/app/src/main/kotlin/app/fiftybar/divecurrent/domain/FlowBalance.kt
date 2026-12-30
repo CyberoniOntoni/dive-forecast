@@ -284,11 +284,12 @@ internal object FlowBalance {
   /** What divers meet in a pass over the mean speed of its section (lib/flow-balance.ts SECTION_TO_CORE). */
   const val SECTION_TO_CORE = 3.65
   private const val CORE_KM_MIN = 0.6
+  private const val STILL_KNOTS = 0.05
   private const val CORE_KM_MAX = 1.5
 
   /**
    * Draws the core of each solved channel at what divers meet there, fading to the water's mean speed away from its gap,
-   * never faster than the channel's own core (lib/flow-balance.ts showCores).
+   * never faster than the channel's own core, or at the band's speed a report moved it to (lib/flow-balance.ts showCores).
    */
   fun showCores(raster: FlowRaster, channels: List<FlowChannel>) {
     val rows = raster.rows
@@ -296,10 +297,13 @@ internal object FlowBalance {
     val kmLon = raster.stepLat / raster.stepLon * KM_PER_DEG_LAT
     val gain = DoubleArray(rows * columns) { 1.0 }
     val core = DoubleArray(rows * columns)
+    val depth = DoubleArray(rows * columns)
     for (channel in channels) {
       if (channel.areaM2 == null) continue
       val fadeKm = min(CORE_KM_MAX, max(CORE_KM_MIN, channel.widthKm))
       val reachKm = channel.widthKm / 2 + fadeKm
+      val coreKnots = channel.coreKnots ?: (SECTION_TO_CORE * channel.knots)
+      val most = if (channel.coreKnots == null) SECTION_TO_CORE else channel.coreKnots / max(channel.knots, STILL_KNOTS)
       val firstRow = max(0, floor((channel.lat - reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
       val lastRow = min(rows - 1, floor((channel.lat + reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
       val firstColumn = max(0, floor((channel.lon - reachKm / kmLon - raster.west) / raster.stepLon).toInt())
@@ -312,8 +316,11 @@ internal object FlowBalance {
           val dx = (raster.west + (column + 0.5) * raster.stepLon - channel.lon) * kmLon
           val away = max(0.0, sqrt(dx * dx + dy * dy) - channel.widthKm / 2) / fadeKm
           if (away >= 1) continue
-          gain[cell] = max(gain[cell], 1 + (SECTION_TO_CORE - 1) * (1 - away * away * (3 - 2 * away)))
-          core[cell] = max(core[cell], SECTION_TO_CORE * channel.knots)
+          val inside = 1 - away * away * (3 - 2 * away)
+          if (inside < depth[cell] || (inside == depth[cell] && coreKnots <= core[cell])) continue
+          depth[cell] = inside
+          gain[cell] = 1 + (most - 1) * inside
+          core[cell] = coreKnots
         }
       }
     }
@@ -323,7 +330,7 @@ internal object FlowBalance {
       val east = raster.vEast[cell].toDouble()
       val speed = sqrt(north * north + east * east)
       if (!(speed > 0)) continue
-      val factor = max(1.0, min(min(gain[cell] * speed, core[cell]), TOP_KNOTS) / speed)
+      val factor = if (gain[cell] < 1) gain[cell] else max(1.0, min(min(gain[cell] * speed, core[cell]), TOP_KNOTS) / speed)
       raster.vNorth[cell] = (north * factor).toFloat()
       raster.vEast[cell] = (east * factor).toFloat()
     }

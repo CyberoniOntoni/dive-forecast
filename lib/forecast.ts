@@ -281,13 +281,16 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   const flow = speeds ? speedSeries(hours, residual, speeds) : flowSeries(residual, netExtras(residual, throughOnly, head));
   const tau = input.headTauHours ?? ATOLL_HEAD_TAU_HOURS;
   // With the head switched off (an infinite or no tau, as headSeries takes it) nothing is missing.
-  const unknownHead =
-    speeds || !(tau > 0) || !Number.isFinite(tau)
+  const unknownHead = speeds
+    ? new Set(hours.filter(({ time }) => !speeds.has(time)).map(({ time }) => time))
+    : !(tau > 0) || !Number.isFinite(tau)
       ? new Set<string>()
       : input.headMissing
         ? new Set(hours.map((hour) => hour.time))
         : headUnknownTimes(hours, feedTide, input.ringLevel);
-  const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
+  // What the model said of a channel by itself is no measure of its solved speed's clock or size: once such a report has
+  // left the series, where it is read against the speeds, it has nothing more to teach.
+  const classified = (input.reports ?? []).map((report) => classifyReport(report, hours)).filter((item) => !speeds || item.seriesIndex >= 0 || item.report.solvedFlow);
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
   for (const item of classified) {
@@ -313,6 +316,8 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     grading,
   );
   if (unknownHead.size === 0) return forecast;
+  // An hour with no speed has no forecast here (loadSite runs the channel by itself there).
+  if (speeds) return forecast.filter(({ time }) => speeds.has(time));
   // An hour's call is read from the flow `offset` hours away when reports shift the clock (settledHours), so it is
   // headless when either hour is.
   const indexByTime = new Map(hours.map((hour, index) => [hour.time, index]));
@@ -754,13 +759,17 @@ export function channelStrength(speedMs: number): Strength {
  */
 const SLOPE_PER_MS = SLACK_SLOPE_M / CHANNEL_BANDS_MS.slack;
 
-/** The speeds as a level series whose change from the hour before is that hour's flow (as flowSeries makes it). */
+/**
+ * The speeds as a level series whose change from the hour before is that hour's flow (as flowSeries makes it). The hour
+ * before a first speed holds the level it starts from, or that first hour would read the next one's change.
+ */
 function speedSeries(hours: readonly MarineHour[], residual: readonly (number | null)[], speeds: ReadonlyMap<string, number>): (number | null)[] {
   let added = 0;
   return hours.map(({ time }, index) => {
     const speed = speeds.get(time);
     added += (speed ?? 0) * SLOPE_PER_MS;
-    return residual[index] == null || speed == null ? null : added;
+    if (residual[index] == null) return null;
+    return speed != null || speeds.has(hours[index + 1]?.time) ? added : null;
   });
 }
 
@@ -1337,13 +1346,9 @@ function gradedStoredBand(item: ClassifiedReport, offset: number, grading: Gradi
 
 /**
  * Whether the flow saved with a report is a solved channel's speed (speedHeads), not a tide slope with a push and head
- * of its own: the two are graded apart. Such a report has no through-flow beside it (reportTideForSite).
+ * of its own: the two are graded apart.
  */
-function savedAsSpeed({ predicted, throughflowM }: Report): boolean {
-  return predicted != null && modelVersionNumber(predicted.modelVersion) >= FIRST_SOLVED_VERSION && throughflowM === 0;
-}
-
-const FIRST_SOLVED_VERSION = 60;
+const savedAsSpeed = ({ solvedFlow }: Report): boolean => solvedFlow === true;
 
 function laggedSlopeBand(
   item: ClassifiedReport,

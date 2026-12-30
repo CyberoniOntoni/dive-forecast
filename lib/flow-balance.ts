@@ -310,20 +310,28 @@ function drainPools(
   }
 }
 
+/** A solved channel's mean is taken as at least this, knots, when a report's band is drawn over it. */
+const STILL_KNOTS = 0.05;
+
 /**
  * Draws the core of each solved channel at what divers meet there: the balanced water in and by the gap runs
  * SECTION_TO_CORE times faster, fading to its mean speed away from it, and never faster than the channel's own core, so
- * the current along the reef outside is left as it is. The way it runs does not change.
+ * the current along the reef outside is left as it is. The way it runs does not change. A channel whose forecast a
+ * report has moved to another band (coreKnots) is drawn at that band's speed instead, slower too. Where two channels
+ * reach a cell, the one it is deeper in draws it.
  */
 export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]): void {
   const { rows, columns, kind, south, west, stepLat, stepLon } = raster;
   const kmLon = (stepLat / stepLon) * KM_PER_DEG_LAT;
   const gain = new Float64Array(rows * columns).fill(1);
   const core = new Float64Array(rows * columns);
+  const depth = new Float64Array(rows * columns);
   for (const channel of channels) {
     if (channel.areaM2 == null) continue;
     const fadeKm = Math.min(CORE_KM[1], Math.max(CORE_KM[0], channel.widthKm));
     const reachKm = channel.widthKm / 2 + fadeKm;
+    const coreKnots = channel.coreKnots ?? SECTION_TO_CORE * channel.knots;
+    const most = channel.coreKnots == null ? SECTION_TO_CORE : channel.coreKnots / Math.max(channel.knots, STILL_KNOTS);
     const firstRow = Math.max(0, Math.floor((channel.lat - reachKm / KM_PER_DEG_LAT - south) / stepLat));
     const lastRow = Math.min(rows - 1, Math.floor((channel.lat + reachKm / KM_PER_DEG_LAT - south) / stepLat));
     const firstColumn = Math.max(0, Math.floor((channel.lon - reachKm / kmLon - west) / stepLon));
@@ -336,9 +344,11 @@ export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]):
         const dx = (west + (column + 0.5) * stepLon - channel.lon) * kmLon;
         const away = Math.max(0, Math.sqrt(dx * dx + dy * dy) - channel.widthKm / 2) / fadeKm;
         if (away >= 1) continue;
-        const own = 1 + (SECTION_TO_CORE - 1) * (1 - away * away * (3 - 2 * away));
-        gain[cell] = Math.max(gain[cell], own);
-        core[cell] = Math.max(core[cell], SECTION_TO_CORE * channel.knots);
+        const inside = 1 - away * away * (3 - 2 * away);
+        if (inside < depth[cell] || (inside === depth[cell] && coreKnots <= core[cell])) continue;
+        depth[cell] = inside;
+        gain[cell] = 1 + (most - 1) * inside;
+        core[cell] = coreKnots;
       }
     }
   }
@@ -346,7 +356,7 @@ export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]):
     if (gain[cell] === 1) continue;
     const speed = Math.sqrt(raster.vNorth[cell] * raster.vNorth[cell] + raster.vEast[cell] * raster.vEast[cell]);
     if (!(speed > 0)) continue;
-    const factor = Math.max(1, Math.min(gain[cell] * speed, core[cell], TOP_KNOTS) / speed);
+    const factor = gain[cell] < 1 ? gain[cell] : Math.max(1, Math.min(gain[cell] * speed, core[cell], TOP_KNOTS) / speed);
     raster.vNorth[cell] *= factor;
     raster.vEast[cell] *= factor;
   }

@@ -509,6 +509,8 @@ export type ReportTide = {
    * slope. Not saved.
    */
   windowKnown: boolean;
+  /** Whether headWindowM makes the tide slopes up to a solved channel's speed (Report.solvedFlow). */
+  solvedFlow?: boolean;
 };
 
 /** Hours of a report's saved tide that are known: its slope window's, plus one for the day's range. */
@@ -546,6 +548,7 @@ export async function reportTideForSite(
     headWindowM: headWindowAt(hours, time, ring, speedsMs),
     slopeWindowM,
     rangeM: residualRangeAt(marine.hours, time),
+    ...(speedsMs ? { solvedFlow: true } : {}),
     throughflowM: speedsMs ? 0 : throughflowAt(hours, time, marine.bearing),
     // A solved channel's flow rests on the harmonic tide and is known wherever it has a speed.
     windowKnown: speedsMs
@@ -681,8 +684,12 @@ export function openingAreaM2(channel: Channel): number {
   return channel.widthM * channelDepthM(channel);
 }
 
-/** Its section's mean depth, metres: as published or read across it on the grid, else its floor's share. */
+/**
+ * Its section's mean depth, metres: as published or read across it on the grid, else its floor's share. A dive only
+ * shows the floor is at least that deep, as a satellite reading does, so one short of the typical floor says nothing.
+ */
 export function channelDepthM({ depthM, depthFrom, floorM, floorFrom }: Channel): number {
   if (depthM != null && depthFrom !== "dive") return depthM;
-  return MEAN_OF_FLOOR * (floorM != null && floorFrom !== "satellite" ? floorM : TYPICAL_FLOOR_M);
+  if (floorM == null || floorFrom === "satellite") return MEAN_OF_FLOOR * TYPICAL_FLOOR_M;
+  return MEAN_OF_FLOOR * (floorFrom === "dive" ? Math.max(floorM, TYPICAL_FLOOR_M) : floorM);
 }

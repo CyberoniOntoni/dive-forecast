@@ -88,7 +88,7 @@ export function flowGolden(input: FlowGoldenInput) {
 export function flowGoldenSolved(input: FlowGoldenInput) {
   const outline = input.shapes.outline;
   const gaps: FlowGap[] = input.atoll.gaps!.map(({ lat, lon, widthM, headingDeg, knots, siteIds }, index) => ({
-    lat, lon, widthM, headingDeg, knots, siteIds, areaM2: Math.round(widthM * (20 + 5 * index)), inward: index % 2 === 0,
+    lat, lon, widthM, headingDeg, knots, siteIds, areaM2: Math.round(widthM * (20 + 5 * index)), meanKnots: Math.round(knots * 27) / 100, inward: index % 2 === 0,
   }));
   const [lat, lon] = outline[Math.floor(outline.length * 0.55)];
   const rim: FlowRim[] = [{ lat, lon, lengthM: 900, depthM: 15, knots: -0.4 }];

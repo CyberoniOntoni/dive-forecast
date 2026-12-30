@@ -1,3 +1,4 @@
+import { SECTION_TO_CORE } from "./flow-balance";
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
@@ -1202,8 +1203,8 @@ function sameField(a: FlowFieldView, b: FlowFieldView): boolean {
     return (
       atoll.wayId === other.wayId &&
       atoll.lagoon?.vectors === other.lagoon?.vectors &&
-      JSON.stringify([atoll.lagoon && { ...atoll.lagoon, vectors: "" }, atoll.ocean, atoll.channels, atoll.walls, atoll.gaps, atoll.reef]) ===
-        JSON.stringify([other.lagoon && { ...other.lagoon, vectors: "" }, other.ocean, other.channels, other.walls, other.gaps, other.reef])
+      JSON.stringify([atoll.lagoon && { ...atoll.lagoon, vectors: "" }, atoll.ocean, atoll.channels, atoll.walls, atoll.gaps, atoll.reef, atoll.rim]) ===
+        JSON.stringify([other.lagoon && { ...other.lagoon, vectors: "" }, other.ocean, other.channels, other.walls, other.gaps, other.reef, other.rim])
     );
   });
 }
@@ -1235,7 +1236,9 @@ export function gatesOf(atoll: FlowAtoll, arrows: FlowArrows): FlowChannel[] {
     gap.siteIds.forEach((id) => inGap.add(id));
     const own = gap.siteIds.map((id) => arrows.get(id)).find((arrow) => arrow != null);
     let headingDeg = gap.headingDeg;
-    let knots = gap.knots;
+    const solved = gap.areaM2 != null && gap.meanKnots != null;
+    let knots = solved ? gap.meanKnots! : gap.knots;
+    let core: { coreKnots?: number } = {};
     let inward = gap.inward;
     if (own) {
       const turn = (((own.headingDeg - gap.headingDeg) % 360) + 540) % 360 - 180;
@@ -1243,11 +1246,13 @@ export function gatesOf(atoll: FlowAtoll, arrows: FlowArrows): FlowChannel[] {
         headingDeg = (gap.headingDeg + 180) % 360;
         inward = !inward;
       }
-      // An arrow has a band's speed; a solved gap's own is the water it carries, and turned round by a report it carries as much.
-      if (gap.areaM2 == null) knots = own.knots;
+      // An arrow has a band's speed; a solved gap's own is the water it carries, and turned round by a report it carries
+      // as much. Where a report has moved the forecast to another band, its core is drawn at that band's speed.
+      if (!solved) knots = own.knots;
+      else if (flowClass(own.knots) !== flowClass(knots * SECTION_TO_CORE)) core = { coreKnots: own.knots };
     }
     const band = !own && gap.bandKnots != null ? { bandKnots: gap.bandKnots } : {};
-    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...band, ...(gap.areaM2 != null ? { areaM2: gap.areaM2, inward } : {}) };
+    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...(solved ? { areaM2: gap.areaM2, inward, ...core } : band) };
   });
   for (const { id, widthM } of atoll.channels) {
     if (inGap.has(id)) continue;

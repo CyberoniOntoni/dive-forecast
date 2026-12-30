@@ -41,11 +41,19 @@ describe("gatesOf", () => {
 });
 
 it("keeps a solved gap's own water under its site's arrow, turned round when a report says it runs the other way", () => {
-  const solved = atoll({ gaps: [{ lat: 4, lon: 73.6, widthM: 900, headingDeg: 270, knots: 0.7, areaM2: 18000, inward: true, siteIds: ["pass"] }] });
+  const solved = atoll({ gaps: [{ lat: 4, lon: 73.6, widthM: 900, headingDeg: 270, knots: 3, meanKnots: 0.7, areaM2: 18000, inward: true, siteIds: ["pass"] }] });
   const run = (headingDeg: number) => gatesOf(solved, new Map([["pass", { lat: 4, lon: 73.6, headingDeg, knots: 3 }]]))[0];
   expect(gatesOf(solved, new Map())[0]).toMatchObject({ headingDeg: 270, knots: 0.7, areaM2: 18000, inward: true });
   expect(run(280)).toMatchObject({ headingDeg: 270, knots: 0.7, inward: true });
   expect(run(90)).toMatchObject({ headingDeg: 90, knots: 0.7, areaM2: 18000, inward: false });
+});
+
+it("draws a solved gap's core at its site's band where a report has moved that from the solved one", () => {
+  const solved = atoll({ gaps: [{ lat: 4, lon: 73.6, widthM: 900, headingDeg: 270, knots: 1.2, meanKnots: 0.39, areaM2: 18000, inward: true, siteIds: ["pass"] }] });
+  const gate = (knots: number) => gatesOf(solved, new Map([["pass", { lat: 4, lon: 73.6, headingDeg: 270, knots }]]))[0];
+  expect(gate(FLOW_KNOTS.mild).coreKnots).toBeUndefined();
+  expect(gate(FLOW_KNOTS.too_strong)).toMatchObject({ knots: 0.39, coreKnots: FLOW_KNOTS.too_strong });
+  expect(gate(FLOW_KNOTS.slack)).toMatchObject({ knots: 0.39, coreKnots: FLOW_KNOTS.slack });
 });
 
 describe("the look of a speed", () => {

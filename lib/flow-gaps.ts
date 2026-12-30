@@ -58,30 +58,19 @@ export function gapFlows(channels: readonly ChannelHours[], channelSites: readon
   return channels.flatMap(({ channel, inwardDeg, hours, speedMs, depthM }): FlowGap[] => {
     const hour = hours.find((item) => item.time === time);
     if (!hour) return [];
-    if (speedMs != null && depthM != null) {
-      return [
-        {
-          lat: round(channel.lat, 5),
-          lon: round(channel.lon, 5),
-          widthM: Math.round(channel.gapWidthM),
-          headingDeg: Math.round(speedMs >= 0 ? inwardDeg : (inwardDeg + 180) % 360) % 360,
-          knots: round(Math.abs(speedMs) * KNOTS_PER_MS, 2),
-          siteIds: siteIds.get(channel.id) ?? [],
-          areaM2: Math.round(channel.widthM * depthM),
-          inward: speedMs >= 0,
-        },
-      ];
-    }
     const knots = FLOW_KNOTS[hour.strength];
     const share = wideGapShare(channel.gapWidthM);
+    const solved = speedMs != null && depthM != null;
+    const inward = solved ? speedMs >= 0 : hour.direction === "incoming";
     return [{
       lat: round(channel.lat, 5),
       lon: round(channel.lon, 5),
       widthM: Math.round(channel.gapWidthM),
-      headingDeg: Math.round(hour.direction === "incoming" ? inwardDeg : (inwardDeg + 180) % 360) % 360,
+      headingDeg: Math.round(inward ? inwardDeg : (inwardDeg + 180) % 360) % 360,
       knots: round(knots * share, 2),
       siteIds: siteIds.get(channel.id) ?? [],
       ...(share < 1 ? { bandKnots: round(knots, 2) } : {}),
+      ...(solved ? { areaM2: Math.round(channel.widthM * depthM), meanKnots: round(Math.abs(speedMs) * KNOTS_PER_MS, 2), inward } : {}),
     }];
   });
 }

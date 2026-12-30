@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHANNEL_BANDS_MS, channelStrength, forecastHours, headStartsBy, headWindowAt, residualSlopeWindow } from "./forecast";
+import { CHANNEL_BANDS_MS, channelStrength, classifyReport, reportHead, forecastHours, headStartsBy, headWindowAt, residualSlopeWindow } from "./forecast";
 import type { MarineHour, Report } from "./types";
 
 const hours: MarineHour[] = Array.from({ length: 96 }, (_, index) => ({
@@ -59,16 +59,41 @@ describe("a channel of a solved lagoon", () => {
     expect(["strong", "too_strong"]).toContain(at(run(steady(0.15), [report]), "2026-12-08T04:00").strength);
   });
 
-  it("grades a report from before the lagoon was solved on its tide slope, not as a speed", () => {
+  it("shows the first solved hour its own speed, not the next one's, and no hour without one", () => {
+    const speeds = new Map([...steady(-0.3)].slice(30));
+    speeds.set(hours[30].time, 0.3);
+    const shown = run(speeds);
+    expect(shown[0]).toMatchObject({ time: hours[30].time, direction: "incoming", strength: "strong" });
+    expect(shown[1].direction).toBe("outgoing");
+  });
+
+  it("reads a report near the series' start with the flow saved with it, where the hours before have no speed", () => {
+    // Ebbing all day; the saved head holds it so through the flood. Read on the bare tide slope, those hours turn.
+    const speeds = new Map([...steady(-0.4)].slice(1));
+    const time = hours[3].time;
+    const slopes = Array.from({ length: 13 }, () => 0.15);
+    const report = (id: string): Report => ({
+      id, siteId: "s", time, direction: "outgoing", strength: "strong", userId: id, filedAt: `${time}:00Z`,
+      slopeM: 0.15, slopeWindowM: slopes, headWindowM: slopes.map(() => -0.15 - 0.5), rangeM: 0.8, throughflowM: 0, solvedFlow: true,
+    });
+    const item = { ...classifyReport(report("a"), hours) };
+    const unknown = new Set(hours.filter(({ time: at }) => !speeds.has(at)).map(({ time: at }) => at));
+    expect(reportHead(item, hours, hours.map(() => -0.7), unknown).slice(0, 5)).toEqual([-0.65, -0.65, -0.65, -0.65, -0.7]);
+    expect(new Set(run(speeds, [report("a"), report("b")]).map((hour) => hour.direction))).toEqual(new Set(["outgoing"]));
+  });
+
+  it("learns no clock, size or confidence from old reports of the channel by itself, but does from solved ones", () => {
     // The steepest hour of a tide with a push of 0.2, from a week outside this series: strong on that day's envelope, as
     // it was seen, and very strong if read as a speed (over 0.9 m/s).
-    const old = (id: string, version: string): Report => ({
+    const old = (id: string, solvedFlow?: true): Report => ({
       id, siteId: "s", time: "2026-11-20T10:00", direction: "incoming", strength: "strong", userId: id, filedAt: "2026-11-20T12:00:00Z",
       slopeM: 0.12, slopeWindowM: Array(13).fill(0.12), headWindowM: Array(13).fill(0), rangeM: 0.4, throughflowM: 0.2,
-      predicted: { direction: "incoming", strength: "strong", confidence: "low", modelVersion: version, nudge: false },
+      predicted: { direction: "incoming", strength: "strong", confidence: "low", modelVersion: "tide/59", nudge: false },
+      ...(solvedFlow ? { solvedFlow } : {}),
     } as unknown as Report);
     const bands = (reports: Report[]) => run(steady(0.4), reports).map((hour) => hour.strength);
-    expect(bands([old("a", "tide/59"), old("b", "tide/59"), old("c", "tide/59")])).toEqual(bands([]));
+    expect(bands([old("a"), old("b"), old("c")])).toEqual(bands([]));
+    expect(bands([old("a", true), old("b", true), old("c", true)])).not.toEqual(bands([]));
   });
 
   it("names a speed at each band's edge by the band above it", () => {

@@ -62,10 +62,12 @@ export type FlowGap = {
   /** Only on a gap slowed for its width (wideGapShare in lib/flow-gaps.ts): its speed before that, knots. */
   bandKnots?: number;
   /**
-   * The size of its section, m², where its lagoon was solved as one body of water (lib/basin.ts): `knots` is then the
-   * section's mean speed, not a band's, and the two give the water it carries. The map makes the flow round it add up.
+   * The size of its section, m², where its lagoon was solved as one body of water (lib/basin.ts), and the section's mean
+   * speed, knots: the two give the water it carries, and the map makes the flow round it add up. `knots` stays the
+   * band's speed there too, since app builds up to 1.0.12 read nothing else.
    */
   areaM2?: number;
+  meanKnots?: number;
   /** With areaM2: whether the water runs in. */
   inward?: boolean;
 };

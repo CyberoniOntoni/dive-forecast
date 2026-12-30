@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { constrictionFactor, sectionInput } from "./forecast";
+import type { Channel } from "./channels";
+import { channelDepthM } from "./load-site";
 import type { Catalog } from "./types";
 
 const catalog = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "sites.json"), "utf8")) as Catalog;
@@ -126,4 +128,12 @@ describe("catalog depths", () => {
       }
     }
   });
+});
+
+it("takes a channel's dive depth as its floor only where it is deeper than channels run anyway", () => {
+  const depth = (floorM: number | undefined, floorFrom: "dive" | "owner" | "grid" | "satellite" | undefined) => channelDepthM({ floorM, floorFrom } as Channel);
+  // A dive to 18 m says the floor is at least that deep, no more than a channel nobody has read.
+  expect(depth(18, "dive")).toBe(depth(undefined, undefined));
+  expect(depth(40, "dive")).toBeGreaterThan(depth(18, "dive"));
+  expect(depth(18, "owner")).toBeLessThan(depth(18, "dive"));
 });

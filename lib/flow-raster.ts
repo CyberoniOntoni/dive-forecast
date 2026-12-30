@@ -111,6 +111,8 @@ export type FlowChannel = FlowVector & {
   /** Its section, m², and whether it runs in, where its lagoon was solved (FlowGap.areaM2): `knots` is then the section's mean. */
   areaM2?: number;
   inward?: boolean;
+  /** In a solved lagoon: how fast its core is drawn, where that is not SECTION_TO_CORE times its mean (a report moved its forecast). */
+  coreKnots?: number;
 };
 /** A wall site's forecast this hour: where its arrow points, as a unit vector, and its band speed. */
 type FlowWall = { lat: number; lon: number; east: number; north: number; knots: number };
@@ -558,7 +560,7 @@ function emptyRaster(wayId: string, box: Box, frame: Frame, cellKm: number, maxC
 
 const bandOf = (channel: FlowChannel) => channel.bandKnots ?? channel.knots;
 /** As fast as a channel is drawn: a solved one's knots are its section's mean (SECTION_TO_CORE). */
-const coreKnots = (channel: FlowChannel) => bandOf(channel) * (channel.areaM2 != null ? SECTION_TO_CORE : 1);
+const coreKnots = (channel: FlowChannel) => channel.coreKnots ?? bandOf(channel) * (channel.areaM2 != null ? SECTION_TO_CORE : 1);
 const widthOf = (channel: FlowChannel) =>
   Math.max(CHANNEL_KM_RANGE[0], Math.min(CHANNEL_KM_RANGE[1], channel.widthKm > 0 ? channel.widthKm : DEFAULT_CHANNEL_KM));
 

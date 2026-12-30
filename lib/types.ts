@@ -252,6 +252,11 @@ export type Report = {
    */
   headWindowM?: number[] | null;
   /**
+   * The saved slopes and head add up to the speed of a channel in a solved lagoon (lib/basin.ts, since model 60), graded
+   * as a speed. Absent where they are a tide slope, push and head of the channel's own, graded on the day's envelope.
+   */
+  solvedFlow?: boolean;
+  /**
    * At a wall whose current runs along the reef: the compass heading "incoming" meant when the report was filed
    * (inward bearing + 90°). Saved so the report keeps its meaning if the site's bearing changes. Absent elsewhere.
    */

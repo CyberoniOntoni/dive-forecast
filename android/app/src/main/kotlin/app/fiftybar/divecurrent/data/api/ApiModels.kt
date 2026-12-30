@@ -663,8 +663,9 @@ data class ApiFlowGap(
   val siteIds: List<String> = emptyList(),
   /** Only on a gap slowed for its width: its speed before that, knots. */
   val bandKnots: Double? = null,
-  /** The size of its section, m², in a solved lagoon: [knots] is then the section's mean speed, not a band's. */
+  /** The size of its section, m², and that section's mean speed, knots, in a solved lagoon; [knots] is a band's. */
   val areaM2: Double? = null,
+  val meanKnots: Double? = null,
   /** With [areaM2]: whether the water runs in. */
   val inward: Boolean? = null,
 )

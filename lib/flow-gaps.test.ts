@@ -68,12 +68,12 @@ describe("gapFlows", () => {
   it("runs a channel of a solved lagoon at its own speed and section, whatever its band or width", () => {
     const solved = (speedMs: number) =>
       gapFlows([{ channel: { ...channel, gapWidthM: 4000, widthM: 500 }, inwardDeg: 230, hours, speedMs, depthM: 30 }], [], "t1")[0];
-    expect(solved(0.5)).toMatchObject({ headingDeg: 230, knots: 0.97, areaM2: 15000, inward: true });
-    expect(solved(-0.5)).toMatchObject({ headingDeg: 50, knots: 0.97, areaM2: 15000, inward: false });
-    expect(solved(0.5).bandKnots).toBeUndefined();
+    // Apps from before read `knots`: the band's speed, less for the width, as ever.
+    expect(solved(0.5)).toMatchObject({ headingDeg: 230, knots: 1.5, bandKnots: 3, meanKnots: 0.97, areaM2: 15000, inward: true });
+    expect(solved(-0.5)).toMatchObject({ headingDeg: 50, meanKnots: 0.97, areaM2: 15000, inward: false });
     // Its core draws in the class of the band its pins show, on either side of each band's edge.
     for (const edge of Object.values(CHANNEL_BANDS_MS)) {
-      for (const speed of [edge * 0.96, edge * 1.04]) expect(flowClass(SECTION_TO_CORE * solved(speed).knots)).toBe(STRENGTHS.indexOf(channelStrength(speed)));
+      for (const speed of [edge * 0.96, edge * 1.04]) expect(flowClass(SECTION_TO_CORE * solved(speed).meanKnots!)).toBe(STRENGTHS.indexOf(channelStrength(speed)));
     }
   });
 

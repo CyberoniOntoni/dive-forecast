@@ -95,6 +95,14 @@ describe("balanceFlow", () => {
 });
 
 describe("showCores", () => {
+  it("draws the core at the band a report moved the forecast to, faster or slower, and carries the same water", () => {
+    const [plain, fast, slow] = [undefined, 4, 0.1].map((coreKnots) => build([{ ...IN, knots: 0.4, coreKnots }, { ...OUT, knots: 0.4 }]));
+    const inPass = (raster: FlowRaster) => Math.hypot(raster.vEast[at(raster, 4, 73.4)], raster.vNorth[at(raster, 4, 73.4)]);
+    expect(inPass(fast)).toBeGreaterThan(inPass(plain) * 1.5);
+    expect(inPass(slow)).toBeLessThan(0.2);
+    for (const raster of [fast, slow]) expect(eastward(raster, 73.5)).toBeCloseTo(eastward(plain, 73.5), 0);
+  });
+
   it("draws a pass at what divers meet in its core, and leaves the lagoon and the sea away from it at the water's own speed", () => {
     const raster = build([IN, OUT]);
     const speed = (lat: number, lon: number) => Math.hypot(raster.vEast[at(raster, lat, lon)], raster.vNorth[at(raster, lat, lon)]);
