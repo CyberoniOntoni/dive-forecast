@@ -307,6 +307,8 @@ export function pointFetcher<T>(source: PointSource<T>) {
   const askedFor = perRequest(() => new Set<string>());
   /** On a worker: when this isolate last read each point from R2 (plain times, shared across requests). */
   const r2ReadAt = new Map<string, number>();
+  /** On a worker: each point's series in the shared file, when the file was saved, and when the next one is due (importSeries). */
+  const inSharedFile = new Map<string, { fetchedAt: number; savedAt: number; nextRunAt: number }>();
 
   /**
    * When a series on a known model run becomes due: once a newer run is ready, once a new Maldives day has shifted the
@@ -357,10 +359,16 @@ export function pointFetcher<T>(source: PointSource<T>) {
     if (overdue(copy)) await revalidate(lat, lon, CACHE_TTL_MS);
   }
 
-  /** Whether R2 was read for the point in this request, or by this isolate since the top of the clock hour. */
+  /**
+   * Whether R2 was read for the point in this request, or by this isolate since the top of the clock hour, or the shared
+   * file's series is still as new as R2's (importSeries).
+   */
   function checkedR2Lately(name: string, now = Date.now()): boolean {
     const hourStart = Math.floor(now / R2_RECHECK_EVERY_MS) * R2_RECHECK_EVERY_MS;
-    return readFromR2().has(name) || (r2ReadAt.get(name) ?? -Infinity) >= hourStart;
+    if (readFromR2().has(name) || (r2ReadAt.get(name) ?? -Infinity) >= hourStart) return true;
+    // Judged here, not when the file was read: an isolate may not have known the newest run yet then.
+    const inFile = inSharedFile.get(name);
+    return inFile != null && now < inFile.nextRunAt && !isDue(inFile, CACHE_TTL_MS, inFile.savedAt);
   }
 
   /** Notes the cell a series came from, and keeps the cell's newest series. */
@@ -615,13 +623,14 @@ export function pointFetcher<T>(source: PointSource<T>) {
 
   /**
    * On a worker: takes in many points' series read in one go (lib/series-bundle.ts), keeping any newer one this isolate
-   * has. `current`: they are what the last warm-up left in R2, so each point counts as read from R2 this clock hour.
+   * has. A series that was not due when the file was saved, by the last warm-up, stays as new as R2's until the next one
+   * (`nextRunAt`): no page refreshes it sooner (WARM_UP_GRACE_MS). One the warm-up failed to refresh may have been fetched
+   * by a page since, so R2 is still checked before it is used, and so is every due one when `nextRunAt` is past.
    */
-  function importSeries(points: Iterable<[string, CachedSeries<T>]>, current: boolean): void {
-    const now = Date.now();
+  function importSeries(points: Iterable<[string, CachedSeries<T>]>, savedAt: number, nextRunAt: number): void {
     for (const [name, series] of points) {
       remember(name, newest(remembered.get(name), series));
-      if (current) r2ReadAt.set(name, now);
+      inSharedFile.set(name, { fetchedAt: series.fetchedAt, savedAt, nextRunAt });
     }
   }
 

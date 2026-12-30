@@ -6,6 +6,8 @@ const objects = new Map<string, string>();
 const reads: string[] = [];
 const background: Promise<unknown>[] = [];
 let failRead = false;
+/** When the newest ocean model run was ready. */
+let runReadyAt = 0;
 let context: object | null = null;
 vi.mock("@opennextjs/cloudflare", () => ({
   getCloudflareContext: () => {
@@ -26,6 +28,8 @@ function newRequest() {
   context = {
     env: {
       APP_URL: "https://example.test",
+      // With it a warm-up runs, and pages leave due series to it.
+      AUTH_SECRET: "s",
       DATA: {
         get: async (key: string) => {
           reads.push(key);
@@ -74,10 +78,11 @@ beforeEach(async () => {
   objects.clear();
   edge.clear();
   failRead = false;
-  // The newest run was ready before the series were fetched.
+  // Before the series were fetched.
+  runReadyAt = WARMED - 8 * HOUR;
   vi.stubGlobal("fetch", async (url: unknown) =>
     String(url).includes("meta.json")
-      ? new Response(JSON.stringify({ last_run_availability_time: (WARMED - 8 * HOUR) / 1000 }))
+      ? new Response(JSON.stringify({ last_run_availability_time: (runReadyAt - 10 * MINUTE) / 1000 }))
       : new Response("down", { status: 500 }),
   );
   vi.stubGlobal("caches", {
@@ -105,7 +110,7 @@ describe("the series file", () => {
     expect(JSON.parse(objects.get(KEY)!).hours).toHaveLength(2);
   });
 
-  it("is read once an hour, and from the data centre's copy only while that is the last run's", async () => {
+  it("is read once per warm-up, and from the data centre's copy only while that is the last run's", async () => {
     await warmUp();
     vi.setSystemTime(WARMED + 20 * MINUTE);
     const first = await newIsolate();
@@ -117,8 +122,8 @@ describe("the series file", () => {
     // Another isolate in the same data centre and hour.
     await (await newIsolate()).loadSeriesBundle();
     expect(reads).toEqual([]);
-    // The next hour, its copy is the run before's.
-    vi.setSystemTime(WARMED + 70 * MINUTE);
+    // Three minutes after the next run started, its copy is the run before's.
+    vi.setSystemTime(WARMED + 61 * MINUTE);
     await (await newIsolate()).loadSeriesBundle();
     expect(reads).toEqual([KEY]);
   });
@@ -133,6 +138,36 @@ describe("the series file", () => {
     await isolate.loadSeriesBundle();
     expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: WARMED });
     expect(await isolate.fetchMarine(6.1, 73.3, { wait: false })).toMatchObject({ ok: true });
+  });
+
+  it("checks no point of the file again until the next warm-up, though a newer run has made them due", async () => {
+    await warmUp();
+    vi.setSystemTime(WARMED + 40 * MINUTE);
+    runReadyAt = WARMED + 10 * MINUTE;
+    const isolate = await newIsolate();
+    await isolate.loadSeriesBundle();
+    const [lat, lon] = POINTS[0];
+    expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ ok: true });
+    expect(reads).toEqual([KEY]);
+    // Past the next run's start the point's own object may be newer.
+    vi.setSystemTime(WARMED + 60 * MINUTE);
+    newRequest();
+    store(lat, lon, isolate.marineCacheName(lat, lon), WARMED + 59 * MINUTE);
+    await isolate.loadSeriesBundle();
+    expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: WARMED + 59 * MINUTE });
+  });
+
+  it("checks a point the warm-up failed to refresh, which a page may have fetched since", async () => {
+    // The newest run was ready before the warm-up, but this point is still on the run before.
+    runReadyAt = WARMED - 30 * MINUTE;
+    const [lat, lon] = POINTS[0];
+    store(lat, lon, (await import("./marine")).marineCacheName(lat, lon), WARMED - 2 * HOUR);
+    await warmUp();
+    vi.setSystemTime(WARMED + 20 * MINUTE);
+    const isolate = await newIsolate();
+    store(lat, lon, isolate.marineCacheName(lat, lon), WARMED + 15 * MINUTE);
+    await isolate.loadSeriesBundle();
+    expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: WARMED + 15 * MINUTE });
   });
 
   it("checks due points one by one when the last warm-up was missed", async () => {

@@ -16,8 +16,10 @@ import { windPoints } from "./wind";
  */
 const BUNDLE_KEY = "series-bundle/v1.json";
 const HOUR_MS = 60 * 60 * 1000;
-/** The warm-up runs at :50: a file saved since this long before the hour is the last run's. */
-const RUN_BEFORE_HOUR_MS = 15 * 60 * 1000;
+/** The warm-up starts at this minute of the hour (wrangler.jsonc). */
+const RUN_MINUTE_MS = 50 * 60 * 1000;
+/** How soon the file is looked for again while the last run's is not there: the run is under way, or was missed. */
+const RETRY_MS = 5 * 60 * 1000;
 const EDGE_SECONDS = 75 * 60;
 
 type Row = { time: string };
@@ -32,27 +34,27 @@ type Source = {
   prefix: string;
   readHours: (parsed: { hours?: unknown }) => Row[] | null;
   exportSeries: () => [string, CachedSeries<Row>][];
-  importSeries: (points: Iterable<[string, CachedSeries<Row>]>, current: boolean) => void;
+  importSeries: (points: Iterable<[string, CachedSeries<Row>]>, savedAt: number, nextRunAt: number) => void;
 };
 const sources = () => [marinePoints, windPoints] as unknown as Source[];
 
-/** The clock hour this isolate last read the file in: a plain number, shared across requests. */
-let loadedHour: number | null = null;
+/** When this isolate reads the file again: a plain number, shared across requests. */
+let readAgainAt = -Infinity;
 /** Per request on a worker (perRequest): the read under way. */
 const loading = inFlightPerRequest<void>();
 
 /**
- * Takes in the last warm-up's series, once per clock hour and isolate. Nothing on Node, whose files are at hand. A
+ * Takes in the last warm-up's series, once per run and isolate. Nothing on Node, whose files are at hand. A
  * failure leaves the points to be read one by one.
  */
 export async function loadSeriesBundle(now = Date.now()): Promise<void> {
   const env = workerEnv();
-  const hour = Math.floor(now / HOUR_MS);
-  if (!env || loadedHour === hour) return;
+  if (!env || now < readAgainAt) return;
   const running = loading().get(BUNDLE_KEY);
   if (running) return running;
   const load = (async () => {
-    const isCurrent = (bundle: Bundle) => bundle.savedAt >= hour * HOUR_MS - RUN_BEFORE_HOUR_MS;
+    const lastRunAt = Math.floor((now - RUN_MINUTE_MS) / HOUR_MS) * HOUR_MS + RUN_MINUTE_MS;
+    const isCurrent = (bundle: Bundle) => bundle.savedAt >= lastRunAt;
     let bundle = parseBundle(await edgeRead(BUNDLE_KEY));
     // The data centre's copy may be the run before's: R2 has the last one.
     if (!bundle || !isCurrent(bundle)) {
@@ -60,8 +62,8 @@ export async function loadSeriesBundle(now = Date.now()): Promise<void> {
       bundle = parseBundle(text);
       if (text && bundle) edgeWrite(BUNDLE_KEY, text, EDGE_SECONDS);
     }
-    if (bundle) takeIn(bundle, isCurrent(bundle));
-    loadedHour = hour;
+    if (bundle) takeIn(bundle);
+    readAgainAt = bundle && isCurrent(bundle) ? lastRunAt + HOUR_MS : now + RETRY_MS;
   })().catch((error: unknown) => console.warn("Failed to read the series file", error));
   // Kept for the whole request, so a read that failed is not tried again in it.
   loading().set(BUNDLE_KEY, load);
@@ -114,7 +116,8 @@ function indexed<T>() {
   return { items, add };
 }
 
-function takeIn(bundle: Bundle, current: boolean): void {
+function takeIn(bundle: Bundle): void {
+  const nextRunAt = Math.floor((bundle.savedAt - RUN_MINUTE_MS) / HOUR_MS + 1) * HOUR_MS + RUN_MINUTE_MS;
   for (const source of sources()) {
     // Points with the same hours share one list, as points of one cell do when they share a fetch.
     const lists = new Map<number, Row[] | null>();
@@ -128,7 +131,7 @@ function takeIn(bundle: Bundle, current: boolean): void {
       const series: CachedSeries<Row> = cell ? { fetchedAt, hours, cell, cellCheckedAt: cellCheckedAt ?? fetchedAt } : { fetchedAt, hours };
       return [[name, series] as [string, CachedSeries<Row>]];
     });
-    source.importSeries(points, current);
+    source.importSeries(points, bundle.savedAt, nextRunAt);
   }
 }
 
