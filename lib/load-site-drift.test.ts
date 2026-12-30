@@ -263,6 +263,28 @@ describe("a small lagoon", () => {
     expect(await rasdhooPushes({ stale: true })).toEqual(fresh);
   });
 
+  it("keeps the balance when one channel's series is too old to last the week, whose current no channel then reads", async () => {
+    const { atolls, sites } = readCatalog();
+    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
+    const channels = outlineChannels(rasdhoo, sites);
+    const fresh = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
+    const at = (deg: number) => ({ ...fresh, stale: true, hours: series(0.3, deg).slice(0, -72) });
+    const run = async (deg: number) => {
+      vi.mocked(Marine.fetchMarine).mockImplementation(async (lat, lon) =>
+        lat === channels[1].point.lat && lon === channels[1].point.lon ? at(deg) : fresh,
+      );
+      const pushes: number[] = [];
+      for (const channel of channels) {
+        vi.mocked(Marine.siteMarineHours).mockResolvedValue(channel === channels[1] ? at(deg) : fresh);
+        pushes.push((await reportTideForSite(channel.site, sites, rasdhoo, series(0, 0)[48].time))!.throughflowM!);
+      }
+      return pushes;
+    };
+    const pushes = await run(60);
+    expect(net(pushes)).toBeCloseTo(0, 6);
+    expect(await run(290)).toEqual(pushes);
+  });
+
   it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {
     const { atolls, sites } = readCatalog();
     const opening = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).find(({ channel }) => channel && channel.depthM == null)!;

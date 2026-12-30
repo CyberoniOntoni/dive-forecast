@@ -191,6 +191,13 @@ describe("lessMeanPush", () => {
     expect(pushes.reduce((sum, push, index) => sum + push * list[index].areaM2, 0)).toBeCloseTo(0, 6);
   });
 
+  it("keeps a gap in a channel's current a gap, which the forecast fills with its nearest drift, not still water", () => {
+    const gappy = channels[0].hours.map((item, index) => (index > 20 ? { ...item, currentVelocityMs: null, currentDirectionDeg: null } : item));
+    const hours = lessMeanPush(gappy, channels[0].pushDeg, [{ ...channels[0], hours: gappy }, channels[1], channels[2]]);
+    expect(hours[10].currentVelocityMs).not.toBeNull();
+    expect(hours[30].currentVelocityMs).toBeNull();
+  });
+
   it("leaves the push as it is where channels with under half of the openings have a series", () => {
     const alone = [channels[0], { ...channels[1], hours: [] }, { ...channels[2], hours: [] }];
     expect(lessMeanPush(channels[0].hours, channels[0].pushDeg, alone)).toEqual(channels[0].hours);

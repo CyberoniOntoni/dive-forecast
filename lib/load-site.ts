@@ -13,6 +13,7 @@ import {
   tideLevels,
   residualRangeAt,
   residualSlopeWindow,
+  parseWall,
   sectionInput,
   throughflowAt,
 } from "./forecast";
@@ -35,7 +36,7 @@ import { stampOf } from "./map-inputs";
 import { channelPushBearing, channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
-import { driftWeight, lessMeanPush, PUSH_SHARE_MAX_KM, pushedOnBearing, smoothedDriftHours, type LagoonChannel } from "./drift-smoothing";
+import { DRIFT_EDGE_HOLD_HOURS, driftWeight, lessMeanPush, PUSH_SHARE_MAX_KM, pushedOnBearing, smoothedDriftHours, type LagoonChannel } from "./drift-smoothing";
 import { distanceKm } from "./geometry";
 import { seawardKmFor } from "./seaward-floor";
 import type {
@@ -624,9 +625,9 @@ export function lendsDrift(marine: MarineFetch): marine is Extract<MarineFetch, 
  * the atoll's ocean point (fromFallback) shares nothing, as that is another place's current.
  *
  * A small lagoon's pushes must add up to nothing, so each channel there reads the same series at the same weights as
- * the mean does: stale ones lend too (when a model run is missed they are all as old as the channel's own), and one on
- * the ocean point has no current of its own but takes its neighbours', the ocean point's standing in only while too few
- * channels have one for a mean. The one path for a channel's own forecast and for its opening in the lagoon flow.
+ * the mean does (lagoonSeries): stale ones lend too, as when a model run is missed they are all as old as the channel's
+ * own, but not one too old to last the week. A channel whose own is left out, or that is on the ocean point, takes its
+ * neighbours' current; the series it came with stands in only while too few channels have one for a mean. The one path for a channel's own forecast and for its opening in the lagoon flow.
  */
 async function sharedDriftHours(
   site: Site,
@@ -655,28 +656,38 @@ async function sharedDriftHours(
       return { channel, hours: theirs.ok ? theirs.hours : [], fresh: lendsDrift(theirs) };
     }),
   );
-  const ownCurrent = small && marine.fromFallback ? withoutCurrent(marine.hours) : marine.hours;
+  const lend = (hours: readonly MarineHour[], channel: OutlineChannel) => ({
+    weight: driftWeight(distanceKm(channel.site, site), channel.pushDeg - ownPush),
+    hours: pushedOnBearing(hours, bearing, channel.pushDeg),
+  });
+  if (!small) return { hours: smoothedDriftHours(own, lent.filter((item) => item.fresh).map(({ channel, hours }) => lend(hours, channel))), pending };
+  const [ownSeries, ...series] = lagoonSeries([marine.fromFallback ? [] : marine.hours, ...lent.map((item) => item.hours)]);
   const shared = smoothedDriftHours(
-    pushedOnBearing(ownCurrent, bearing, ownPush),
-    lent
-      .filter((item) => small || item.fresh)
-      .map(({ channel, hours }) => ({
-        weight: driftWeight(distanceKm(channel.site, site), channel.pushDeg - ownPush),
-        hours: pushedOnBearing(hours, bearing, channel.pushDeg),
-      })),
+    ownSeries.length > 0 ? own : withoutCurrent(own),
+    lent.map(({ channel }, index) => lend(series[index], channel)),
   );
-  if (!small) return { hours: shared, pending };
   // The channel itself counts when it is one of the outline's own; a pin added in the app, in no gap, only reads the mean.
   const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
-  const channels = [...(listed ? [{ channel: listed, hours: ownCurrent }] : []), ...lent].map(lagoonChannel);
+  const channels = [...(listed ? [lagoonChannel(listed, ownSeries)] : []), ...lent.map(({ channel }, index) => lagoonChannel(channel, series[index]))];
   const balanced = lessMeanPush(shared, bearing, channels);
-  return { hours: balanced.map((hour, index) => (hour.currentVelocityMs == null ? own[index] : hour)), pending };
+  return { hours: balanced.some((hour) => hour.currentVelocityMs != null) ? balanced : own, pending };
+}
+
+/**
+ * The series a small lagoon's channels may read, in the order given: one that has run out, or ends more than
+ * DRIFT_EDGE_HOLD_HOURS before the longest, is left empty, as past its end it lends for that long only and the push
+ * would jump where it stops. The same ones for every channel, which keeps their pushes in balance.
+ */
+function lagoonSeries(all: readonly (readonly MarineHour[])[]): (readonly MarineHour[])[] {
+  const ends = all.map((hours) => (hours.length > 0 && !marineSeriesStale(hours) ? parseWall(hours[hours.length - 1].time) : Number.NEGATIVE_INFINITY));
+  const last = Math.max(...ends);
+  return all.map((hours, index) => (ends[index] >= last - DRIFT_EDGE_HOLD_HOURS * 60 * 60 * 1000 && Number.isFinite(ends[index]) ? hours : []));
 }
 
 const withoutCurrent = (hours: readonly MarineHour[]): MarineHour[] =>
   hours.map((hour) => ({ ...hour, currentVelocityMs: null, currentDirectionDeg: null }));
 
-const lagoonChannel = ({ channel, hours }: { channel: OutlineChannel; hours: readonly MarineHour[] }): LagoonChannel => ({
+const lagoonChannel = (channel: OutlineChannel, hours: readonly MarineHour[]): LagoonChannel => ({
   lat: channel.site.lat,
   lon: channel.site.lon,
   hours,
@@ -690,12 +701,14 @@ const lagoonChannel = ({ channel, hours }: { channel: OutlineChannel; hours: rea
  */
 export async function rimCrossingHours(ring: AtollRing, atoll: Atoll, mates: readonly Site[], options: FetchOptions): Promise<AtollRing["series"]> {
   if (!drainsThroughChannels(atoll)) return ring.series;
-  const channels = await Promise.all(
-    outlineChannels(atoll, mates).map(async (channel) => {
-      const theirs = await fetchMarine(channel.point.lat, channel.point.lon, { ...options, skipFailed: true, tide: false });
-      return lagoonChannel({ channel, hours: theirs.ok ? theirs.hours : [] });
+  const listed = outlineChannels(atoll, mates);
+  const fetched = await Promise.all(
+    listed.map(async ({ point }) => {
+      const theirs = await fetchMarine(point.lat, point.lon, { ...options, skipFailed: true, tide: false });
+      return theirs.ok ? theirs.hours : [];
     }),
   );
+  const channels = lagoonSeries(fetched).map((hours, index) => lagoonChannel(listed[index], hours));
   return ring.series.map((hours, index) => hours && lessMeanPush(hours, ring.samples[index].pushDeg, channels));
 }
 
