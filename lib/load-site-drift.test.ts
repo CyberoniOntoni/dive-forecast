@@ -317,6 +317,9 @@ describe("a small lagoon", () => {
     expect(sum / channels.reduce((total, channel) => total + openingAreaM2(channel), 0)).toBeCloseTo(0, 6);
     vi.mocked(Marine.siteMarineHours).mockResolvedValue(fresh);
     expect(await loadSite(smallest.site, sites, goidhoo, [])).toMatchObject({ stale: true, fetchedAt: old.fetchedAt });
+    // No jump either where the old series have run out, the current being steady all week.
+    const pushAt = async (hour: number) => (await reportTideForSite(smallest.site, sites, goidhoo, series(0, 0)[hour].time))!.throughflowM!;
+    expect(await pushAt(series(0, 0).length - 8)).toBeCloseTo(await pushAt(12), 6);
   });
 
   it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {

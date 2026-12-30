@@ -104,7 +104,7 @@ export type LagoonChannel = { lat: number; lon: number; hours: readonly MarineHo
  * the week with no way out (Dec 2026). The mean is that of the shared pushes: each channel's own current weighted by
  * its share in all of them, so the pushes times the openings add up to nothing. At an hour a channel's series does not
  * have, it counts as a neighbour's does in smoothedDriftHours; where those with a current then make up less than half of
- * the openings, no mean is known and the push stays as it is. A channel with no current at any hour, its own or a
+ * the openings, the last mean known stands in, so the push does not jump where old series stop; before any, it stays as it is. A channel with no current at any hour, its own or a
  * neighbour's, then gets a still one: the others already balance without it, and the seasonal curve would push water in
  * on top. One that lacks some hours keeps the gap, which the forecast fills with its nearest drift.
  */
@@ -138,13 +138,14 @@ export function lessMeanPush(hours: readonly MarineHour[], bearing: number, chan
   };
   const toward = unit(bearing);
   const none = hours.every((hour) => !currentVector(hour));
+  let mean: number | null = null;
   return hours.map((hour) => {
     const currents = lenders.map((lender) => lender.lend?.(hour.time) ?? null);
     const shares = sharesOf(currents.map((current) => current != null));
-    if (!shares) return hour;
+    if (shares) mean = currents.reduce((sum, current, index) => sum + (current ? shares[index] * along(current, lenders[index].toward) : 0), 0);
+    if (mean == null) return hour;
     const own = currentVector(hour);
     if (!own) return none ? { ...hour, currentVelocityMs: 0, currentDirectionDeg: 0 } : hour;
-    const mean = currents.reduce((sum, current, index) => sum + (current ? shares[index] * along(current, lenders[index].toward) : 0), 0);
     return withCurrent(hour, { east: own.east - mean * toward.east, north: own.north - mean * toward.north });
   });
 }
