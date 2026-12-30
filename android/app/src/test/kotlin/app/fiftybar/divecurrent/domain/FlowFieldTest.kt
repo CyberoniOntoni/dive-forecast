@@ -4,6 +4,7 @@ import app.fiftybar.divecurrent.data.api.ApiFlowAtoll
 import app.fiftybar.divecurrent.data.api.ApiFlowBox
 import app.fiftybar.divecurrent.data.api.ApiFlowGap
 import app.fiftybar.divecurrent.data.api.ApiFlowOcean
+import app.fiftybar.divecurrent.data.api.ApiFlowRim
 import app.fiftybar.divecurrent.data.api.ApiFlowShapes
 import app.fiftybar.divecurrent.data.api.ApiJson
 import kotlin.math.PI
@@ -56,7 +57,10 @@ class FlowFieldTest {
   @Serializable
   private data class Output(val gates: List<FlowChannel>, val walls: List<Wall>, val raster: Raster, val sea: Raster, val particles: Particles)
 
-  @Serializable private data class Golden(val input: Input, val output: Output)
+  /** The same outline and arrows in a solved lagoon (FlowBalance): its gaps with their sections, and its open rim. */
+  @Serializable private data class Solved(val gaps: List<ApiFlowGap>, val rim: List<ApiFlowRim>, val gates: List<FlowChannel>, val raster: Raster)
+
+  @Serializable private data class Golden(val input: Input, val output: Output, val solved: Solved)
 
   private val golden: Golden by lazy {
     val text = javaClass.classLoader!!.getResource("flow-golden.json")!!.readText()
@@ -138,6 +142,14 @@ class FlowFieldTest {
       assertEquals(expected.north, actual.north, 1e-12)
       assertEquals(expected.widthKm, actual.widthKm, 1e-12)
     }
+  }
+
+  @Test
+  fun `makes a solved lagoon one body of water as the web does`() {
+    val atoll = golden.input.atoll.copy(gaps = golden.solved.gaps, rim = golden.solved.rim)
+    val solvedGates = FlowField.gatesOf(atoll, arrows)
+    assertEquals(golden.solved.gates.map { listOf(it.knots, it.headingDeg, it.areaM2, it.inward) }, solvedGates.map { listOf(it.knots, it.headingDeg, it.areaM2, it.inward) })
+    assertRaster("solved", golden.solved.raster, FlowField.buildFlowRaster(atoll, shapes, solvedGates, atoll.ocean, walls))
   }
 
   @Test

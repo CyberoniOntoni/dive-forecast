@@ -23,7 +23,7 @@ import { FORECAST_MODEL_VERSION } from "./forecast";
 import { marineCacheDir, seawardPoint } from "./marine";
 import { seawardKmFor } from "./seaward-floor";
 import { clearRingMemo, ringSamples } from "./atoll-ring";
-import { alongHeadingFor, flowSite } from "./load-site";
+import { alongHeadingFor, clearLagoonMemo, flowSite } from "./load-site";
 import { rimForAtoll } from "./rim";
 import { findSite, mutateStore, readCatalog, readStore, setStorePath } from "./store";
 import { newPhotoId, readPhotoBytes } from "./site-photos";
@@ -468,7 +468,7 @@ describe("addReport saves the prediction", () => {
     expect(fresh.predicted?.hindcast).toBeUndefined();
   });
 
-  it("reads a channel dive from yesterday morning from the long past window, where the week's series has its tide but no head", async () => {
+  it("keeps a channel dive from yesterday morning on the week's series, which has its tide and its solved flow back to its start", async () => {
     seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
     seedSyntheticSeries("kandooma-thila", "past_", "2026-09-11T00:00", 19 * 24);
     const ring = [
@@ -476,20 +476,23 @@ describe("addReport saves the prediction", () => {
       ...seedRing("kandooma-thila", "past_", "2026-09-11T00:00", 19 * 24),
     ];
     try {
-      // The week's series starts at midnight on the 26th: its harmonic tide covers 04:00 to 16:00, its feed only from noon.
+      // The week's series starts at midnight on the 26th: the dive's window, 04:00 to 16:00, is in it whole.
       const morning = await addReport({ siteId: "kandooma-thila", time: "2026-09-26T10:00", direction: "incoming", strength: "strong" });
       expect(morning.slopeWindowM?.every((slope) => typeof slope === "number")).toBe(true);
       expect(morning.headWindowM).toHaveLength(13);
-      expect(morning.predicted?.hindcast).toBe(true);
+      expect(morning.headWindowM?.every((head) => typeof head === "number")).toBe(true);
+      expect(morning.predicted?.hindcast).toBeUndefined();
     } finally {
       for (const file of ring) fs.rmSync(file, { force: true });
       clearRingMemo();
+      clearLagoonMemo();
     }
   });
 
   it("keeps a dive from yesterday morning on the week's series where no head is saved", async () => {
     // No ring level round the atoll: the harmonic tide is the whole of what is saved, and it reaches back to 04:00.
     clearRingMemo();
+    clearLagoonMemo();
     seedSyntheticSeries("kandooma-thila", "", "2026-09-26T00:00", 8 * 24);
     const fetchSpy = pastWindowFetch("2026-09-11T00:00", 19 * 24);
     vi.stubGlobal("fetch", fetchSpy);

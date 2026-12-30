@@ -1,14 +1,14 @@
 import { atollRing } from "./atoll-ring";
 import { lagoonSinkCells, lagoonVelocity, sinkAt, type LagoonSink, type LagoonSource } from "./lagoon-flow";
-import { channelId, channelOf, channelSite, readChannels } from "./channels";
-import { lagoonSources, loadSite, rimCrossingHours } from "./load-site";
+import { channelId, channelOf, channelPushBearing, channelSite, readChannels } from "./channels";
+import { channelDepthM, lagoonOf, loadSite } from "./load-site";
 import type { FetchOptions } from "./marine";
 import { flowLayerRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
 import { crossesRim, flowsAlongReef } from "./site-type";
 import { forecastReportsForFlows, listedSites, readCatalog } from "./store";
 import { gapFlows, reefFlows } from "./flow-gaps";
 import { readIslands } from "./islands";
-import { encodeVectors, KNOTS_PER_MS, lagoonKnots, type FlowAtoll, type FlowFieldView } from "./flow-wire";
+import { encodeVectors, KNOTS_PER_MS, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 import type { Atoll, MarineHour, Site } from "./types";
 
 type SeaIsland = { box: NonNullable<FlowFieldView["land"]>[number]; wayId: string | null };
@@ -92,7 +92,7 @@ const round = (value: number, places: number) => {
 };
 
 /**
- * The lagoon flow on the grid at `time`, in knots (lagoonKnots on the index's size, its heading kept). Null when
+ * The lagoon flow on the grid at `time`, in knots. Null when
  * any cell has fewer than half the rim openings for that hour (lagoonVelocity), which is then true of every cell.
  */
 export function lagoonFlowGrid(grid: LagoonGrid, sources: readonly LagoonSource[], time: string): FlowAtoll["lagoon"] {
@@ -101,10 +101,8 @@ export function lagoonFlowGrid(grid: LagoonGrid, sources: readonly LagoonSource[
   for (let index = 0; index < grid.points.length; index += 1) {
     const velocity = lagoonVelocity(grid.points[index], sources, time, grid.sinks[index]);
     if (!velocity) return null;
-    const size = Math.hypot(velocity.east, velocity.north);
-    const knots = lagoonKnots(size);
-    east.push(size > 0 ? (velocity.east / size) * knots : 0);
-    north.push(size > 0 ? (velocity.north / size) * knots : 0);
+    east.push(velocity.east * KNOTS_PER_MS);
+    north.push(velocity.north * KNOTS_PER_MS);
   }
   const { south, west, stepLat, stepLon, rows, columns } = grid;
   return { south, west, stepLat, stepLon, rows, columns, vectors: encodeVectors(east, north) };
@@ -145,14 +143,15 @@ export function atollRoles(atoll: Atoll, sites: readonly Site[]): Pick<FlowAtoll
 
 /**
  * One outline's flow. Atolls that share an outline (Gaafu Alif and Gaafu Dhaalu round Huvadhu) are one lagoon: the
- * first atoll's openings already hold the porous rim once and every channel round the outline (lagoonSources).
+ * first atoll's openings already hold every channel and open stretch round the outline (lagoonOf).
  */
 async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], time: string, options: FetchOptions): Promise<FlowAtoll | null> {
   const [first] = atolls;
   const rim = rimForAtoll(first);
   if (!rim) return null;
   const wayId = rimWayId(first);
-  const [ring, sources] = await Promise.all([atollRing(first, options), lagoonSources(first, sites, options)]);
+  const [ring, water] = await Promise.all([atollRing(first, options), lagoonOf(first, sites, options)]);
+  const { basin, sources } = water;
   const roles = atolls.map((atoll) => atollRoles(atoll, sites));
   const ocean = oceanPoints(ring.samples, ring.series, time);
   const lagoon = sources.length > 0 ? lagoonFlowGrid(lagoonGrid(rim, wayId), sources, time) : null;
@@ -164,7 +163,9 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
       .map(async (channel) => {
         // The lagoon's openings just asked for the same points: one that failed there is not waited on again.
         const loaded = await loadSite(channelSite(channel, first.id), sites, first, [], { ...options, skipFailed: true });
-        return loaded.bearing == null ? null : { channel, inwardDeg: loaded.bearing, hours: loaded.hours };
+        if (loaded.bearing == null) return null;
+        const speedMs = basin?.speedsAt({ lat: channel.lat, lon: channel.lon, pushDeg: channelPushBearing(channel, rim) ?? loaded.bearing }).get(time);
+        return { channel, inwardDeg: loaded.bearing, hours: loaded.hours, ...(speedMs != null ? { speedMs, depthM: channelDepthM(channel) } : {}) };
       }),
   );
   const gaps = gapFlows(
@@ -181,7 +182,15 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
     channels: roles.flatMap((role) => role.channels),
     walls: roles.flatMap((role) => role.walls),
     gaps,
-    reef: reefFlows(ring, time, !first.flowOnly, await rimCrossingHours(ring, first, sites, options)),
+    ...(basin
+      ? {
+          rim: water.rim.flatMap(({ lat, lon, lengthM, depthM, speeds }) => {
+            const speedMs = speeds.get(time);
+            return speedMs == null ? [] : [{ lat, lon, lengthM, depthM, knots: round(speedMs * KNOTS_PER_MS, 2) }];
+          }),
+        }
+      : {}),
+    reef: reefFlows(ring, time, !first.flowOnly, basin),
   };
 }
 

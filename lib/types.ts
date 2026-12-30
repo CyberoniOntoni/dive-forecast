@@ -208,6 +208,11 @@ export type ForecastInput = {
   headMissing?: boolean;
   /** Overrides ATOLL_HEAD_TAU_HOURS. For calibration. */
   headTauHours?: number;
+  /**
+   * The channel's speed by hour, m/s, positive in, from its lagoon solved as one body of water (lib/basin.ts). With it
+   * nothing else drives the channel: the ring level and the section are not read, and the bands are on the speed itself.
+   */
+  speedsMs?: ReadonlyMap<string, number>;
   reports?: readonly Report[];
   allowHighConfidence?: boolean;
   channelWidthM?: number;

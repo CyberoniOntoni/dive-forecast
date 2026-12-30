@@ -22,6 +22,7 @@
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
+import { balanceFlow } from "./flow-balance";
 import { decodeRing } from "./atlas-overlays";
 import { decodeVectors, type FlowAtoll, type FlowReef } from "./flow-wire";
 import type { RimRing } from "./rim";
@@ -107,6 +108,9 @@ export type FlowChannel = FlowVector & {
   widthKm: number;
   /** A gap slowed for its width: its speed before that, knots (FlowGap.bandKnots), which says whether it runs at all. */
   bandKnots?: number;
+  /** Its section, m², and whether it runs in, where its lagoon was solved (FlowGap.areaM2): `knots` is then the section's mean. */
+  areaM2?: number;
+  inward?: boolean;
 };
 /** A wall site's forecast this hour: where its arrow points, as a unit vector, and its band speed. */
 type FlowWall = { lat: number; lon: number; east: number; north: number; knots: number };
@@ -616,7 +620,8 @@ export function buildFlowRaster(
   const hasAcross = reef.some((point) => point.across != null);
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
-  const scale = lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
+  // A solved lagoon's flow is in real knots already.
+  const scale = atoll.rim ? 1 : lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
   const nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT;
   const nearLon = OCEAN_NEAR_KM / frame.kmLon;
   const seaPoints = ocean.filter(
@@ -699,6 +704,7 @@ export function buildFlowRaster(
     raster.openRim = true;
   }
   slideAroundLand(raster, frame);
+  if (atoll.rim) balanceFlow(raster, channels, atoll.rim);
   return raster;
 }
 

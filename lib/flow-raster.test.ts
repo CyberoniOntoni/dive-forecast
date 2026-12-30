@@ -17,9 +17,8 @@ import {
   type FlowRaster,
   type OceanPoint,
 } from "./flow-raster";
-import { decodeVectors, encodeVectors, FLOW_KNOTS, FLOW_QUANTUM_KN, lagoonKnots, nearestWallHour, type FlowAtoll } from "./flow-wire";
+import { decodeVectors, encodeVectors, FLOW_QUANTUM_KN, nearestWallHour, type FlowAtoll } from "./flow-wire";
 import type { RimRing } from "./rim";
-import { LAGOON_BANDS } from "./lagoon-flow";
 
 // A square atoll about 22 km across round 4°N 73.5°E, with an island in the middle of its south half.
 const RIM: RimRing = [
@@ -81,19 +80,6 @@ describe("flow wire", () => {
     // Past the byte's reach it holds at the top, keeping its sign.
     expect(back.east[3]).toBeCloseTo(127 * FLOW_QUANTUM_KN);
     expect(back.north[3]).toBeCloseTo(-127 * FLOW_QUANTUM_KN);
-  });
-
-  it("puts the lagoon's band edges between the map's band speeds", () => {
-    expect(lagoonKnots(0)).toBe(0);
-    expect(lagoonKnots(-1)).toBe(0);
-    // Each LAGOON_BANDS edge between FLOW_KNOTS' bands.
-    expect(lagoonKnots(LAGOON_BANDS.slack)).toBeGreaterThan(FLOW_KNOTS.slack);
-    expect(lagoonKnots(LAGOON_BANDS.slack)).toBeLessThan(FLOW_KNOTS.mild);
-    expect(lagoonKnots(LAGOON_BANDS.mild)).toBeGreaterThan(FLOW_KNOTS.mild);
-    expect(lagoonKnots(LAGOON_BANDS.mild)).toBeLessThan(FLOW_KNOTS.strong);
-    expect(lagoonKnots(LAGOON_BANDS.strong)).toBeGreaterThan(FLOW_KNOTS.strong);
-    expect(lagoonKnots(LAGOON_BANDS.strong)).toBeLessThan(FLOW_KNOTS.too_strong);
-    expect(lagoonKnots(9)).toBe(lagoonKnots(2));
   });
 
   it("rounds a wall time to the hour the map's pins show", () => {

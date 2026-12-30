@@ -528,6 +528,17 @@ Model 21 put the feed's tide on time; this replaces it with a tide that cannot d
 - **Not checked.** The east–west shape: all three gauges lie between 73.15 and 73.53° E. A gauge on an east or west rim (none is on UHSLC) or diver reports of slack times would test it. Replay (fixture scenarios, not dives): directions 35 of 40 (was 34), slack 78 minutes off (was 102); with M1 and L2 on a node-only correction it read 36 and 72, one low-confidence scenario at the turn of the tide.
 - `npm run tide-check` now times both tides and fails on the harmonic one. On 17 Dec 2026 (gauge data to about the end of October; the constants include those months, so this is close to in-sample): best lag 0 at all three, r 0.997 / 0.996 at Malé and Gan for the harmonic tide, 0.992 / 0.994 for the feed.
 
+### 4.15 One body of water per atoll (2026-12-30, model 60)
+
+The owner asked for water to move as it does in the real world. An audit of the code found where it did not: each channel was forecast alone, from its own tide slope and push, and graded against its own peak, so the channels of one lagoon together let in many times what the tide needs; the map then drew a collage of separate parts, with no step that made them add up.
+
+- **The test.** Lagoon rise implied by the flow drawn at 15:00 on 30 Dec 2026, against the tide's: Rasdhoo 7.9 m/h against 0.09; every atoll was 0.6 to 8. Solved together: equal to the tide's by construction.
+- **The solve.** § Across the rim in `FORECAST_MODEL.md`. The feed's own hourly level differences across an atoll made the match with the simulation worse and are left out (§4.13 found them to be mostly the ocean model's grid); the harmonic tide's are used at half.
+- **Against a simulation.** Huvadhoo, 25 and 26 Dec: the main way of a channel right for 84 % (model 59: 67 %), share of time running in off by 0.20 (0.24). The current's heads and the tide's share were picked on this same run, so it is a fit, not a test.
+- **Against dives.** 9 of the owner's 15 logged channel dives the right way (model 59: 10). Too few to tell the two apart.
+- **What it changes.** Channels turn less often. In the week of 30 Dec a channel turned 0.1 to 0.5 times a day in most atolls (0.3 to 1.6 on model 59), about once in Thiladhunmathi, Huvadhoo and Meemu, and 1.4 to 3.8 times in Goidhoo, Ihavandhippolhu and Vattaru: in the NE monsoon the mean current decides the side, and the tide mostly speeds the flow up or slows it. That is the first thing divers can confirm or refute.
+- **What would settle it:** depths for the 290 unmeasured channels, a second simulated atoll or fortnight that nothing was fitted to, and dives logged at the turn of the tide.
+
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 
 ### 5.1 The Opposite Neighbor Challenge

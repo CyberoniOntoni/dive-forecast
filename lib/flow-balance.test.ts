@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { buildFlowRaster, KIND_LAGOON, KIND_LAND, KIND_SEA, type FlowChannel, type FlowRaster } from "./flow-raster";
+import { encodeVectors, type FlowAtoll, type FlowRim } from "./flow-wire";
+import type { RimRing } from "./rim";
+
+// A square atoll about 22 km across round 4°N 73.5°E, reef all round but for its openings.
+const RIM: RimRing = [
+  [3.9, 73.4],
+  [3.9, 73.6],
+  [4.1, 73.6],
+  [4.1, 73.4],
+  [3.9, 73.4],
+];
+const KNOTS_PER_MS = 1.94384;
+
+const lagoon = {
+  south: 3.86,
+  west: 73.36,
+  stepLat: 0.05,
+  stepLon: 0.05,
+  rows: 6,
+  columns: 6,
+  vectors: encodeVectors(Array(36).fill(0.2), Array(36).fill(0.1)),
+};
+const ocean = [3.88, 4.12].flatMap((lat) => [73.38, 73.62].map((lon) => ({ lat, lon, east: 0.6, north: 0.2 })));
+const atoll = (rim?: FlowRim[]): FlowAtoll => ({ wayId: "1", atollId: "square", lagoon, ocean, channels: [], walls: [], ...(rim ? { rim } : {}) });
+
+/** A west pass running in and an east pass running out, 800 m wide and 30 m deep. */
+const pass = (lon: number, inward: boolean, knots: number): FlowChannel => ({ lat: 4, lon, headingDeg: 90, knots, widthKm: 0.8, areaM2: 24000, inward });
+const IN = pass(73.4, true, 1);
+const OUT = pass(73.6, false, 1);
+const build = (channels: FlowChannel[], rim: FlowRim[] = []) => buildFlowRaster(atoll(rim), { outline: RIM, islands: [] }, channels);
+
+const at = (raster: FlowRaster, lat: number, lon: number) =>
+  Math.floor((lat - raster.south) / raster.stepLat) * raster.columns + Math.floor((lon - raster.west) / raster.stepLon);
+/** The water crossing the lagoon eastward at a longitude, over its 40 m, m³/s. */
+function eastward(raster: FlowRaster, lon: number): number {
+  const side = raster.stepLat * 110570;
+  let sum = 0;
+  for (let lat = 3.9 + raster.stepLat / 2; lat < 4.1; lat += raster.stepLat) {
+    const cell = at(raster, lat, lon);
+    if (raster.kind[cell] === KIND_LAGOON) sum += (raster.vEast[cell] / KNOTS_PER_MS) * 40 * side;
+  }
+  return sum;
+}
+
+describe("balanceFlow", () => {
+  it("carries what comes in at one pass right across the lagoon and out at the other", () => {
+    const raster = build([IN, OUT]);
+    const through = 24000 / KNOTS_PER_MS;
+    for (const lon of [73.45, 73.5, 73.55]) expect(eastward(raster, lon) / through).toBeCloseTo(1, 1);
+  });
+
+  it("spreads a pass's water over the whole lagoon where only the tide takes it up", () => {
+    // Half of the lagoon lies east of the middle, so half of what comes in on the west side crosses it.
+    const raster = build([IN]);
+    expect(eastward(raster, 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(0.5, 1);
+    expect(eastward(raster, 73.55) / (24000 / KNOTS_PER_MS)).toBeCloseTo(0.25, 1);
+  });
+
+  it("lets water in along an open stretch of the rim as through a pass", () => {
+    const rim = [{ lat: 4.05, lon: 73.4, lengthM: 2000, depthM: 12, knots: 1 }];
+    expect(eastward(build([OUT], rim), 73.5) / (24000 / KNOTS_PER_MS)).toBeCloseTo(1, 1);
+  });
+
+  it("runs each pass its own way, whatever was drawn there", () => {
+    const raster = build([IN, OUT]);
+    const swapped = build([{ ...IN, inward: false }, { ...OUT, inward: true }]);
+    for (const lon of [73.4, 73.6]) {
+      expect(raster.vEast[at(raster, 4, lon)]).toBeGreaterThan(0.3);
+      expect(swapped.vEast[at(swapped, 4, lon)]).toBeLessThan(-0.3);
+    }
+  });
+
+  it("keeps land still, no cell past the map's top speed, and the sea at the edge as the open sea beyond draws it", () => {
+    const plain = buildFlowRaster(atoll(), { outline: RIM, islands: [] }, [IN, OUT]);
+    const raster = build([{ ...IN, areaM2: 200000 }, { ...OUT, areaM2: 200000 }]);
+    raster.kind.forEach((kind, cell) => {
+      const speed = Math.hypot(raster.vEast[cell], raster.vNorth[cell]);
+      if (kind === KIND_LAND) expect(speed).toBe(0);
+      expect(speed).toBeLessThanOrEqual(4.001);
+    });
+    const corner = raster.columns + 1;
+    expect(raster.kind[corner]).toBe(KIND_SEA);
+    expect(Math.hypot(raster.vEast[corner] - plain.vEast[corner], raster.vNorth[corner] - plain.vNorth[corner])).toBeLessThan(0.1);
+  });
+
+  it("leaves a raster no opening reaches as it was", () => {
+    const far = [{ ...IN, lat: 9 }];
+    const plain = buildFlowRaster(atoll(), { outline: RIM, islands: [] }, far);
+    const raster = build(far);
+    const cell = at(raster, 4, 73.7 - 0.02);
+    expect(raster.vEast[cell]).toBeCloseTo(plain.vEast[cell], 6);
+  });
+});

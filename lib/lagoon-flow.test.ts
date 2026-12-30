@@ -1,10 +1,8 @@
-import { reefFlows } from "./flow-gaps";
 import { describe, expect, it } from "vitest";
-import { ringSamples, type AtollRing } from "./atoll-ring";
+import { ringSamples } from "./atoll-ring";
 import { alongReportReading } from "./forecast";
 import { nowcastGlance } from "./nowcast-glance";
 import {
-  rimLessGaps,
   GRID_FLOOR_LIMIT_M,
   LAGOON_REF_DEPTH_M,
   lagoonDepthFactor,
@@ -13,11 +11,10 @@ import {
   lagoonStrength,
   lagoonVelocity,
   mainAxisDeg,
-  rimSources,
   type LagoonSource,
 } from "./lagoon-flow";
 import type { RimRing } from "./rim";
-import type { MarineHour, Report } from "./types";
+import type { Report } from "./types";
 
 // A square atoll about 22 km across, centred on 4°N 73.5°E.
 const RIM: RimRing = [
@@ -87,47 +84,6 @@ describe("lagoon flow from the rim's openings", () => {
   });
 });
 
-describe("rimSources", () => {
-  it("puts two openings per ring sample, each standing for its share of the perimeter", () => {
-    const samples = ringSamples(RIM);
-    const hours: MarineHour[] = Array.from({ length: 72 }, (_, index) => ({
-      time: `2026-09-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00`,
-      seaLevelM: 0.4 * Math.sin((2 * Math.PI * index) / 12.42),
-      currentVelocityMs: 0,
-      currentDirectionDeg: 0,
-    }));
-    const ring: AtollRing = {
-      samples,
-      series: samples.map(() => hours),
-      level: hours.map((hour) => ({ time: hour.time, levelM: 0 })),
-    };
-    const sources = rimSources(ring);
-    expect(sources).toHaveLength(2 * samples.length);
-    const total = sources.reduce((sum, item) => sum + item.weightKm, 0);
-    // The square's perimeter is about 88 km.
-    expect(total).toBeGreaterThan(80);
-    expect(total).toBeLessThan(95);
-  });
-
-  it("pushes the rim the way its side of the atoll faces, not on the outline's normal at the point", () => {
-    // A steady current no tide turns: across the normal it runs in, across the side it runs out.
-    const samples = ringSamples(RIM).map((sample) => ({ ...sample, inwardDeg: 0, pushDeg: 180 }));
-    const hours: MarineHour[] = Array.from({ length: 72 }, (_, index) => ({
-      time: `2026-09-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00`,
-      seaLevelM: 0,
-      currentVelocityMs: 0.5,
-      currentDirectionDeg: 0,
-    }));
-    const ring: AtollRing = { samples, series: samples.map(() => hours), level: hours.map((hour) => ({ time: hour.time, levelM: 0 })) };
-    const flows = rimSources(ring).flatMap((source) => [...source.flow.values()]);
-    expect(flows.length).toBeGreaterThan(0);
-    expect(flows.every((flow) => flow < 0)).toBe(true);
-    const across = reefFlows(ring, hours[36].time).map((reef) => reef.across!);
-    expect(across.length).toBe(samples.length);
-    expect(across.every((knots) => knots < 0)).toBe(true);
-  });
-});
-
 describe("lagoonHours", () => {
   it("projects on the flow's main axis and turns with the tide", () => {
     const times = Array.from({ length: 48 }, (_, index) => `2026-09-0${1 + Math.floor(index / 24)}T${String(index % 24).padStart(2, "0")}:00`);
@@ -193,7 +149,7 @@ describe("lagoon direction on a site's axis", () => {
   });
 
   it("counts only the part of the flow along the axis: a northward flow is very strong due north and slack nearly across", () => {
-    const flow = [source(3.9, 73.5, 0.6, 7)];
+    const flow = [source(3.9, 73.5, 1.4, 7)];
     const strength = (axisDeg: number) => lagoonHours({ lat: 3.92, lon: 73.5 }, flow, [{ time: TIME, levelM: 0 }], undefined, axisDeg).hours[0].strength;
     expect(strength(0)).toBe("too_strong");
     expect(strength(89)).toBe("slack");
@@ -243,9 +199,9 @@ describe("mainAxisDeg and lagoonStrength", () => {
   it("bands the lagoon flow index", () => {
     expect(lagoonStrength(0.01)).toBe("slack");
     expect(lagoonStrength(0.05)).toBe("mild");
-    expect(lagoonStrength(0.12)).toBe("mild");
-    expect(lagoonStrength(0.2)).toBe("strong");
-    expect(lagoonStrength(0.3)).toBe("too_strong");
+    expect(lagoonStrength(0.25)).toBe("mild");
+    expect(lagoonStrength(0.4)).toBe("strong");
+    expect(lagoonStrength(0.7)).toBe("too_strong");
   });
 });
 
@@ -294,12 +250,3 @@ describe("lagoon glance", () => {
   });
 });
 
-describe("rimLessGaps", () => {
-  const at = (lat: number, lon: number, weightKm: number, siteId?: string) => ({ lat, lon, weightKm, flow: new Map<string, number>(), siteId });
-  it("takes each gap's width off the nearest rim, spilling to the next, so a stretch counts once", () => {
-    const rim = [at(4, 73, 1), at(4, 73.05, 3), at(4, 73.2, 3)];
-    const kept = rimLessGaps(rim, [at(4, 73.001, 2.5, "pass"), at(4, 73.2, 0.5)]);
-    expect(kept.map((source) => source.weightKm)).toEqual([0, 1.5, 2.5]);
-    expect(kept.reduce((sum, source) => sum + source.weightKm, 0) + 3).toBeCloseTo(7);
-  });
-});

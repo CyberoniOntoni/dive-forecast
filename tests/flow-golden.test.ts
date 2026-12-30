@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { flowGolden, type FlowGoldenInput } from "./flow-golden";
+import { flowGolden, flowGoldenSolved, type FlowGoldenInput } from "./flow-golden";
 
 /**
  * The Android app's port of the current-flow field is checked against android/app/src/test/resources/flow-golden.json.
@@ -11,7 +11,8 @@ import { flowGolden, type FlowGoldenInput } from "./flow-golden";
 describe("the Android app's flow golden file", () => {
   it("still says what lib/flow-raster.ts builds from its inputs", () => {
     const file = path.join(process.cwd(), "android/app/src/test/resources/flow-golden.json");
-    const { input, output } = JSON.parse(fs.readFileSync(file, "utf8")) as { input: FlowGoldenInput; output: unknown };
+    const { input, output, solved } = JSON.parse(fs.readFileSync(file, "utf8")) as { input: FlowGoldenInput; output: unknown; solved: unknown };
     expect(JSON.parse(JSON.stringify(flowGolden(input)))).toEqual(output);
+    expect(JSON.parse(JSON.stringify(flowGoldenSolved(input)))).toEqual(solved);
   });
 });

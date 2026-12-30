@@ -1236,13 +1236,18 @@ export function gatesOf(atoll: FlowAtoll, arrows: FlowArrows): FlowChannel[] {
     const own = gap.siteIds.map((id) => arrows.get(id)).find((arrow) => arrow != null);
     let headingDeg = gap.headingDeg;
     let knots = gap.knots;
+    let inward = gap.inward;
     if (own) {
       const turn = (((own.headingDeg - gap.headingDeg) % 360) + 540) % 360 - 180;
-      if (Math.abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360;
-      knots = own.knots;
+      if (Math.abs(turn) > 90) {
+        headingDeg = (gap.headingDeg + 180) % 360;
+        inward = !inward;
+      }
+      // An arrow has a band's speed; a solved gap's own is the water it carries, and turned round by a report it carries as much.
+      if (gap.areaM2 == null) knots = own.knots;
     }
     const band = !own && gap.bandKnots != null ? { bandKnots: gap.bandKnots } : {};
-    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...band };
+    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...band, ...(gap.areaM2 != null ? { areaM2: gap.areaM2, inward } : {}) };
   });
   for (const { id, widthM } of atoll.channels) {
     if (inGap.has(id)) continue;

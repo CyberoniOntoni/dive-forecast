@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readCatalog } from "./store";
-import { clearLagoonMemo, drainsThroughChannels, driftLenders, loadSite, openingAreaM2, outlineChannels, reportTideForSite, rimCrossingHours } from "./load-site";
-import { ringSamples } from "./atoll-ring";
-import { rimForAtoll } from "./rim";
+import { clearLagoonMemo, driftLenders, loadSite, openingAreaM2, outlineChannels, reportTideForSite } from "./load-site";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
 import { withHarmonicTide } from "./harmonic-tide";
@@ -179,135 +177,36 @@ describe("shared drift at a channel site", () => {
     expect(driftLenders(site, [site, at("outside", 12.2)], atoll)).toHaveLength(0);
   });
 
-  it("gives a lagoon site's channel openings the same shared drift", async () => {
+  it("moves a lagoon site by the current at one channel far round the rim", async () => {
     // A real outline (North Malé), so the lagoon model runs; every point but the lender's has a calm sea.
     const northMale: Atoll = { ...atoll, id: "north-male", rimSourceUrl: "https://www.openstreetmap.org/way/671807044", oceanLat: 4.45451, oceanLon: 73.7604 };
     const lagoon: Site = { ...site, id: "lagoon-site", atollId: northMale.id, siteType: "lagoon", lat: 4.40, lon: 73.55, inwardBearingDeg: undefined };
     const mates = [lagoon];
-    // One of the outline's own channels: its current reaches the others only as lent drift, since each one's own series
-    // is calm.
+    // One of the outline's own channels: what it lets in leaves through the others, whose own sea is calm.
     const lenderPoint = outlineChannels(northMale, mates)[0].point;
     const isLender = (lat: number, lon: number) =>
       Math.abs(lat - lenderPoint.lat) < 1e-9 && Math.abs(lon - lenderPoint.lon) < 1e-9;
-    const run = async (lenderStale: boolean) => {
+    const run = async (current: number) => {
       clearLagoonMemo();
       vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours: series(0, 0), fetchedAt: Date.now(), stale: false });
       vi.mocked(Marine.fetchMarine).mockImplementation(async (lat, lon) =>
         isLender(lat, lon)
-          ? { ok: true, hours: series(1.5, 220), fetchedAt: Date.now(), stale: lenderStale }
+          ? { ok: true, hours: series(current, 220), fetchedAt: Date.now(), stale: false }
           : { ok: true, hours: series(0, 0), fetchedAt: Date.now(), stale: false },
       );
       return loadSite(lagoon, mates, northMale, []);
     };
-    const shared = await run(false);
-    const unshared = await run(true);
-    expect(shared.forecastRoute).toBe("lagoon");
-    expect(unshared.forecastRoute).toBe("lagoon");
-    expect(JSON.stringify(shared.hours)).not.toBe(JSON.stringify(unshared.hours));
+    const pushed = await run(1.5);
+    const calm = await run(0);
+    expect(pushed.forecastRoute).toBe("lagoon");
+    expect(calm.forecastRoute).toBe("lagoon");
+    expect(JSON.stringify(pushed.hours)).not.toBe(JSON.stringify(calm.hours));
     clearLagoonMemo();
   });
 });
 
-describe("a small lagoon", () => {
-  beforeEach(() => {
-    vi.mocked(Marine.siteMarineHours).mockReset();
-    vi.mocked(Marine.fetchMarine).mockReset();
-    vi.spyOn(Marine, "marineSeriesStale").mockReturnValue(false);
-  });
-
-  it("is Rasdhoo, Gaafaru, Goidhoo and Addu, and Fuvahmulah, which has no channels, not the big atolls nor a flow-only outline", () => {
-    const small = readCatalog().atolls.filter(drainsThroughChannels).map((item) => item.id).sort();
-    const fuvahmulah = readCatalog().atolls.find((item) => item.id === "fuvahmulah")!;
-    expect(outlineChannels(fuvahmulah, readCatalog().sites)).toEqual([]);
-    expect(small).toEqual(["addu", "fuvahmulah", "gaafaru", "goidhoo", "rasdhoo"]);
-  });
-
-  it("pushes no water in on balance: under one current some of Rasdhoo's channels run in on it and others out", async () => {
-    const rasdhoo = readCatalog().atolls.find((item) => item.id === "rasdhoo")!;
-    const { sites } = readCatalog();
-    const current = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
-    vi.mocked(Marine.siteMarineHours).mockResolvedValue(current);
-    vi.mocked(Marine.fetchMarine).mockResolvedValue(current);
-    const channels = outlineChannels(rasdhoo, sites);
-    const pushes = await Promise.all(
-      channels.map(async (channel) => (await reportTideForSite(channel.site, sites, rasdhoo, series(0, 0)[48].time))!.throughflowM!),
-    );
-    expect(Math.min(...pushes)).toBeLessThan(-0.005);
-    expect(Math.max(...pushes)).toBeGreaterThan(0.005);
-  });
-
-  /** The pushes at Rasdhoo's channels, every series the same; `failed` are those with none at their own point. */
-  const rasdhooPushes = async (lender: Partial<Extract<Marine.MarineFetch, { ok: true }>>, failed: (id: string) => boolean = () => false) => {
-    const { atolls, sites } = readCatalog();
-    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
-    const current = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
-    vi.mocked(Marine.fetchMarine).mockResolvedValue({ ...current, ...lender });
-    const pushes: number[] = [];
-    for (const { site: channel } of outlineChannels(rasdhoo, sites)) {
-      vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ...current, ...lender, ...(failed(channel.id) ? { fromFallback: true as const } : {}) });
-      pushes.push((await reportTideForSite(channel, sites, rasdhoo, series(0, 0)[48].time))!.throughflowM!);
-    }
-    return pushes;
-  };
-
-  /** The pushes times the openings, over the size of them all: what the current drives in on balance, m/h. */
-  const net = (pushes: readonly number[]) => {
-    const { atolls, sites } = readCatalog();
-    const areas = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).map(openingAreaM2);
-    return pushes.reduce((sum, push, index) => sum + push * areas[index], 0) / areas.reduce((sum, area) => sum + area, 0);
-  };
-
-  it("lets nothing in on balance, also when a model run is missed and every series is stale", async () => {
-    const fresh = await rasdhooPushes({});
-    expect(net(fresh)).toBeCloseTo(0, 6);
-    expect(await rasdhooPushes({ stale: true })).toEqual(fresh);
-  });
-
-  it("keeps the balance when one channel's series is too old to last the week, whose current no channel then reads", async () => {
-    const { atolls, sites } = readCatalog();
-    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
-    const channels = outlineChannels(rasdhoo, sites);
-    const fresh = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
-    const at = (deg: number) => ({ ...fresh, stale: true, hours: series(0.3, deg).slice(0, -72) });
-    const run = async (deg: number) => {
-      vi.mocked(Marine.fetchMarine).mockImplementation(async (lat, lon) =>
-        lat === channels[1].point.lat && lon === channels[1].point.lon ? at(deg) : fresh,
-      );
-      const pushes: number[] = [];
-      for (const channel of channels) {
-        vi.mocked(Marine.siteMarineHours).mockResolvedValue(channel === channels[1] ? at(deg) : fresh);
-        pushes.push((await reportTideForSite(channel.site, sites, rasdhoo, series(0, 0)[12].time))!.throughflowM!);
-      }
-      return pushes;
-    };
-    const pushes = await run(60);
-    expect(pushes.every((push) => typeof push === "number")).toBe(true);
-    expect(net(pushes)).toBeCloseTo(0, 6);
-    expect(await run(290)).toEqual(pushes);
-  });
-
-  it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {
-    const { atolls, sites } = readCatalog();
-    const opening = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).find(({ channel }) => channel && channel.depthM == null)!;
-    expect(openingAreaM2(opening)).toBe(opening.channel!.widthM * 26);
-  });
-
-  it("gives a channel with no series of its own its neighbours' push, less the mean", async () => {
-    const pushes = await rasdhooPushes({}, () => true);
-    expect(Math.min(...pushes)).toBeLessThan(-0.005);
-    expect(Math.max(...pushes)).toBeGreaterThan(0.005);
-  });
-
-  it("draws the open rim beside a channel crossed the channel's way, less the same mean", async () => {
-    const { atolls, sites } = readCatalog();
-    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
-    const hours = series(0.3, 290);
-    vi.mocked(Marine.fetchMarine).mockResolvedValue({ ok: true, hours, fetchedAt: Date.now(), stale: false });
-    const samples = ringSamples(rimForAtoll(rasdhoo)!);
-    const crossing = await rimCrossingHours({ level: [], samples, series: samples.map(() => hours) }, rasdhoo, sites, {});
-    const push = (list: MarineHour[], deg: number) => list[48].currentVelocityMs! * Math.cos(((list[48].currentDirectionDeg! - deg) * Math.PI) / 180);
-    const less = samples.map((sample, index) => push(hours, sample.pushDeg) - push(crossing[index]!, sample.pushDeg));
-    expect(Math.abs(less[0])).toBeGreaterThan(0.05);
-    for (const item of less) expect(item).toBeCloseTo(less[0], 6);
-  });
+it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {
+  const { atolls, sites } = readCatalog();
+  const { channel } = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).find((item) => item.channel && item.channel.depthM == null)!;
+  expect(openingAreaM2(channel!)).toBe(channel!.widthM * 26);
 });

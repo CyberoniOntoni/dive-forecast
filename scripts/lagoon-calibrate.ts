@@ -1,8 +1,7 @@
 import { ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { balancedSources, CHANNEL_WEIGHT_KM, channelSource, LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, openRimSources, rimLessGaps, rimSources, type LagoonSink } from "../lib/lagoon-flow";
-import { readIslands } from "../lib/islands";
-import { rimForAtoll, rimWayId, type RimRing } from "../lib/rim";
-import { outlineAtolls, outlineChannels } from "../lib/load-site";
+import { LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { rimForAtoll, rimWayId } from "../lib/rim";
+import { outlineAtolls, outlineChannels, solvedLagoon } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
 import type { MarineHour, Site } from "../lib/types";
 import { limited, longTidedSeries } from "./long-series";
@@ -12,29 +11,25 @@ import { limited, longTidedSeries } from "./long-series";
  *
  *   npm run lagoon-calibrate
  *
- * For each atoll: the porous rim from its ring points and the channel openings, then the lagoon current at every
- * lagoon site, hour by hour. The openings are the app's own: every channel by its width (lib/channels.ts), taken off the
- * rim beside it (rimLessGaps), without the drift channels share. It prints:
+ * For each atoll: its lagoon solved as the app solves it (solvedLagoon, lib/load-site.ts), then the lagoon current at
+ * every lagoon site, hour by hour. It prints:
  * 1. turns per day along each site's main axis (the tide should turn it);
  * 2. whether sites across one lagoon point different ways at once, and whether thilas near the rim run away from
  *    it on the flood;
  * 3. whether the 99-day mean flow crosses the lagoon with the season's drift (eastward in the SW monsoon);
- * 4. the spread of the flow index, to set LAGOON_BANDS, and the thilas near channels;
+ * 4. the spread of the speeds, to set LAGOON_BANDS, and the thilas near channels;
  * Reads and fills the same long-series cache as strength-calibrate.
  */
-/** LAGOON_TAU=Infinity switches the head across the atoll off for the openings, to see what drives the flow. */
-const TAU = process.env.LAGOON_TAU ? Number(process.env.LAGOON_TAU) : undefined;
 const KM_PER_DEG_LAT = 110.57;
 const KM_PER_DEG_LON = 111.32;
 
 type Atoll = {
   id: string;
   ring: AtollRing;
-  /** The atoll's outline, so its rim openings lose the stretches islands close (openRimSources), as in the app. */
-  rim: RimRing;
+  sources: LagoonSource[];
   sinks: Map<string, LagoonSink>;
   lagoon: Site[];
-  channels: { site: Site; bearing: number; weightKm: number; hours: MarineHour[] }[];
+  channels: { site: Site }[];
 };
 
 const quantile = (values: number[], q: number) => {
@@ -65,16 +60,13 @@ async function loadAtolls(): Promise<Atoll[]> {
     const usable = series.filter((hours): hours is MarineHour[] => hours != null);
     if (usable.length < 9) continue;
     const ring: AtollRing = { samples, series, level: ringLevelFromSeries(usable) };
-    const channels = (
-      await limited(
-        outlineChannels(atoll, catalog.sites).map(({ site, deg, point, channel }) => async () => {
-          const hours = await longTidedSeries(point.lat, point.lon);
-          return hours ? { site, bearing: deg, weightKm: channel ? channel.gapWidthM / 1000 : CHANNEL_WEIGHT_KM, hours } : null;
-        }),
-      )
-    ).filter((item): item is Atoll["channels"][number] => item != null);
+    const channels = await limited(
+      outlineChannels(atoll, catalog.sites).map((item) => async () => ({ ...item, hours: await longTidedSeries(item.point.lat, item.point.lon) })),
+    );
+    const solved = solvedLagoon({ rim, wayId: rimWayId(atoll) }, ring, channels);
+    if (!solved) continue;
     const sinks = new Map(lagoon.map((site) => [site.id, lagoonSink(site, rim)]));
-    atolls.push({ id: atoll.id, ring, rim, sinks, lagoon, channels });
+    atolls.push({ id: atoll.id, ring, sources: solved.sources, sinks, lagoon, channels });
   }
   return atolls;
 }
@@ -91,7 +83,6 @@ function floodHours(ring: AtollRing): Set<string> {
 
 async function main(): Promise<void> {
   const atolls = await loadAtolls();
-  const islands = readIslands().map((island) => island.ring);
   const sites = atolls.reduce((sum, atoll) => sum + atoll.lagoon.length, 0);
   console.log(`${atolls.length} atolls, ${sites} lagoon sites, ${atolls.reduce((s, a) => s + a.channels.length, 0)} channels.\n`);
   const turns: number[] = [];
@@ -104,12 +95,6 @@ async function main(): Promise<void> {
   const peaks: number[] = [];
   const nearChannel: string[] = [];
   for (const atoll of atolls) {
-    const porous = openRimSources(rimSources(atoll.ring, TAU), atoll.rim, islands);
-    // As lagoonSources builds them (lib/load-site.ts).
-    const channels = atoll.channels.map((item) =>
-      channelSource(item.site, item.hours, item.bearing, atoll.ring.level, item.weightKm, TAU),
-    );
-    const sources = balancedSources([...rimLessGaps(porous, channels), ...channels]);
     const times = atoll.ring.level.map((item) => item.time);
     const flood = floodHours(atoll.ring);
     const rimPoints = atoll.ring.samples.map((sample) => sample.on);
@@ -119,7 +104,7 @@ async function main(): Promise<void> {
     for (const site of atoll.lagoon) {
       const byTime = new Map<string, { east: number; north: number }>();
       for (const time of times) {
-        const u = lagoonVelocity(site, sources, time, atoll.sinks.get(site.id));
+        const u = lagoonVelocity(site, atoll.sources, time, atoll.sinks.get(site.id));
         if (u) byTime.set(time, u);
       }
       vectors.set(site.id, byTime);
@@ -185,7 +170,7 @@ async function main(): Promise<void> {
   console.log(`  2. sites across a lagoon pointing the same way (1 = all one way): median ${quantile(coherence, 0.5).toFixed(2)}`);
   console.log(`     thilas within 3 km of the rim running away from it at mid-flood: ${pct(awayHits / awayTotal)} of ${awayTotal} site-hours`);
   console.log(`  3. atolls whose 99-day mean lagoon flow heads east (SW monsoon): ${eastward} of ${atollCount}`);
-  console.log(`  4. flow index |v|: hourly p25 ${quantile(hourly, 0.25).toFixed(3)}, p50 ${quantile(hourly, 0.5).toFixed(3)}, p90 ${quantile(hourly, 0.9).toFixed(3)}`);
+  console.log(`  4. lagoon speed, m/s: hourly p25 ${quantile(hourly, 0.25).toFixed(3)}, p50 ${quantile(hourly, 0.5).toFixed(3)}, p90 ${quantile(hourly, 0.9).toFixed(3)}`);
   console.log(`     daily peak p50 ${quantile(peaks, 0.5).toFixed(3)}, p90 ${quantile(peaks, 0.9).toFixed(3)}, p97 ${quantile(peaks, 0.97).toFixed(3)}, p99 ${quantile(peaks, 0.99).toFixed(3)}`);
   const band = (v: number) => (v < LAGOON_BANDS.slack ? 0 : v < LAGOON_BANDS.mild ? 1 : v < LAGOON_BANDS.strong ? 2 : 3);
   const fractions = [0, 1, 2, 3].map((b) => hourly.filter((v) => band(v) === b).length / hourly.length);

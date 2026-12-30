@@ -632,6 +632,8 @@ data class ApiFlowAtoll(
   val gaps: List<ApiFlowGap> = emptyList(),
   /** The along-reef current at the ring points: positive runs with the inward normal turned 90° clockwise. */
   val reef: List<ApiFlowReef> = emptyList(),
+  /** The outline's open stretches, where its lagoon was solved as one body of water; null where it was not. */
+  val rim: List<ApiFlowRim>? = null,
 )
 
 /** Row 0 at the south, column 0 at the west, cell centres half a step in; [vectors] base64 signed byte pairs. */
@@ -661,7 +663,14 @@ data class ApiFlowGap(
   val siteIds: List<String> = emptyList(),
   /** Only on a gap slowed for its width: its speed before that, knots. */
   val bandKnots: Double? = null,
+  /** The size of its section, m², in a solved lagoon: [knots] is then the section's mean speed, not a band's. */
+  val areaM2: Double? = null,
+  /** With [areaM2]: whether the water runs in. */
+  val inward: Boolean? = null,
 )
+
+/** A stretch of open rim: its middle, length, the depth it was taken at and its speed, knots, positive in. */
+@Serializable data class ApiFlowRim(val lat: Double, val lon: Double, val lengthM: Double, val depthM: Double, val knots: Double)
 
 @Serializable data class ApiFlowReef(val lat: Double, val lon: Double, val knots: Double, val across: Double? = null)
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, flowSite, lagoonSources, outlineAtolls, outlineChannels } from "./load-site";
+import { clearLagoonMemo, driftLenders, flowSite, lagoonOf, outlineAtolls, outlineChannels } from "./load-site";
 import { readChannels } from "./channels";
 import * as Marine from "./marine";
 import { crossesRim } from "./site-type";
@@ -35,7 +35,7 @@ describe("a lagoon two atolls share", () => {
     expect(outlineAtolls(north).map((atoll) => atoll.id).sort()).toEqual(["north-ari", "south-ari"]);
     const channelsOf = (atollId: string) =>
       catalog.sites.filter((site) => site.atollId === atollId && crossesRim(site, catalog.sites)).map((site) => flowSite(site, catalog.sites).id);
-    const opened = new Set((await lagoonSources(north, catalog.sites, { wait: true })).flatMap((source) => source.siteId ?? []));
+    const opened = new Set((await lagoonOf(north, catalog.sites, { wait: true })).sources.flatMap((source) => source.siteId ?? []));
     // Before, North Ari's lagoon sites saw only North Ari's channels, while the map's flow layer joined both.
     expect(channelsOf("south-ari").length).toBeGreaterThan(0);
     for (const id of [...channelsOf("north-ari"), ...channelsOf("south-ari")]) expect(opened.has(id)).toBe(true);
@@ -45,7 +45,7 @@ describe("a lagoon two atolls share", () => {
     const catalog = readCatalog();
     const baa = catalog.atolls.find((atoll) => atoll.id === "baa")!;
     expect(outlineAtolls(baa)).toEqual([baa]);
-    const opened = (await lagoonSources(baa, catalog.sites, { wait: true })).flatMap((source) => source.siteId ?? []);
+    const opened = (await lagoonOf(baa, catalog.sites, { wait: true })).sources.flatMap((source) => source.siteId ?? []);
     const ofBaa = readChannels().filter((channel) => channel.atollIds.includes("baa"));
     expect(opened.length).toBeGreaterThan(0);
     // Each gap once, however many dive sites are in it.

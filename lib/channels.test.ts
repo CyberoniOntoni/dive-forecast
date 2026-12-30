@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { channelForPin, channelId, channelOf, channelSite, flowKey, insidePass, parseChannels, readChannels } from "./channels";
 import { constrictionFactor, sectionInput } from "./forecast";
-import { clearLagoonMemo, flowSite, lagoonSources, loadSite, outlineChannels } from "./load-site";
+import { clearLagoonMemo, flowSite, lagoonOf, loadSite, outlineChannels } from "./load-site";
 import * as Marine from "./marine";
 import { readDataFile } from "./data-files";
 import { readOpenings } from "./openings";
@@ -151,7 +151,7 @@ describe("the forecast of a channel", () => {
     // The lagoon opens on the same channels, by the same widths.
     const openings = async (mates: Site[]) => {
       clearLagoonMemo();
-      return (await lagoonSources(atollOf(own), mates, {})).map((source) => [source.siteId ?? "", source.weightKm]);
+      return (await lagoonOf(atollOf(own), mates, {})).sources.map((source) => [source.siteId ?? "", source.weightKm]);
     };
     expect(await openings(fewer)).toEqual(await openings(sites));
   });
@@ -167,17 +167,24 @@ describe("the forecast of a channel", () => {
     expect(await fallback(north)).toEqual(await fallback(south));
   });
 
-  it("is pushed the way its side of the atoll faces on the fallback ocean point too (Fiyoaree)", async () => {
-    // A steady current toward 100°: across the 5° axis it would push out, on the 31° its side faces it pushes in.
-    const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.7, currentDirectionDeg: 100 }));
-    vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ok: true, hours, fetchedAt: Date.now(), stale: false, fromFallback: true });
+  it("runs the way the solved lagoon sends it, on the fallback ocean point too, and turns with the current (Fiyoaree)", async () => {
     const atoll = atolls.find((item) => item.id === "gaafu-dhaalu")!;
     const channel = readChannels().find((item) => item.lat === 0.2155 && item.inwardDeg === 5)!;
-    const shown = await loadSite(channelSite(channel, atoll.id), sites, atoll, []);
-    expect(shown.hours!.length).toBeGreaterThan(0);
-    expect(shown.hours!.every((hour) => hour.direction === "incoming")).toBe(true);
-    const opening = (await lagoonSources(atoll, sites, {})).find((source) => source.siteId === channel.id)!;
-    expect([...opening.flow.values()].every((flow) => flow > 0)).toBe(true);
+    const ways = [];
+    // A steady current from the south-west, then from the north-east: Fiyoaree is on the south-west side.
+    for (const toward of [40, 220]) {
+      clearLagoonMemo();
+      const hours = seriesAt(0, 0).map((hour) => ({ ...hour, seaLevelM: 0, currentVelocityMs: 0.7, currentDirectionDeg: toward }));
+      const fetched = { ok: true as const, hours, fetchedAt: Date.now(), stale: false };
+      vi.mocked(Marine.fetchMarine).mockResolvedValue(fetched);
+      vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ...fetched, fromFallback: true });
+      const shown = (await loadSite(channelSite(channel, atoll.id), sites, atoll, [])).hours!;
+      const opening = (await lagoonOf(atoll, sites, {})).sources.find((source) => source.siteId === channel.id)!;
+      expect(shown.length).toBeGreaterThan(0);
+      for (const hour of shown) expect(hour.direction).toBe(opening.flow.get(hour.time)! > 0 ? "incoming" : "outgoing");
+      ways.push(new Set(shown.map((hour) => hour.direction)));
+    }
+    expect(ways).toEqual([new Set(["incoming"]), new Set(["outgoing"])]);
   });
 
   it("is pushed the same way at a pin added in the app beside it, in no gap (Lhaviyani's east rim)", async () => {

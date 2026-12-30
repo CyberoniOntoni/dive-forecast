@@ -1,24 +1,13 @@
-import type { AtollRing } from "./atoll-ring";
 import { pointInRing, type RimRing } from "./rim";
-import { kmBetween } from "./gap-distance";
-import { landBackedShares } from "./rim-land";
-import { netFlowSeries, parseWall } from "./forecast";
-import { distanceKm } from "./geometry";
-import { STRENGTHS, type HourForecast, type MarineHour, type Strength } from "./types";
+import { STRENGTHS, type HourForecast, type Strength } from "./types";
 
 /**
- * How much a known channel counts as an opening, in km of rim. The rim between channels leaks too, so each rim
- * point counts for the length of rim it stands for; a dive-site channel is a bigger, deeper gap on top of that.
- * Calibrated with the owner (scripts/lagoon-calibrate.ts, HYDRODYNAMICS_PLAN §4.10).
+ * Lagoon current, m/s over a floor LAGOON_REF_DEPTH_M deep: slack below `slack`, then mild, strong, and very strong from
+ * `strong` up. Lower than a channel's bands: a lagoon's drift a diver calls strong is a fraction of a pass's. Set for
+ * the solved lagoon (lib/basin.ts, model 60) to keep the share of hours in each band the owner calibrated the model
+ * before to (scripts/lagoon-calibrate.ts).
  */
-export const CHANNEL_WEIGHT_KM = 2;
-
-/**
- * Lagoon flow index, residual metres per hour of exchange spread over the lagoon: slack below `slack`, then mild,
- * strong, and very strong from `strong` up. Refit for model 46's openings (rimLessGaps) to keep the share of hours in each
- * band that 0.02 / 0.2 / 0.55 gave on the old ones over 99 days (scripts/lagoon-calibrate.ts, check 5).
- */
-export const LAGOON_BANDS = { slack: 0.015, mild: 0.13, strong: 0.29 };
+export const LAGOON_BANDS = { slack: 0.035, mild: 0.3, strong: 0.65 };
 
 /**
  * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid
@@ -46,8 +35,8 @@ const KM_PER_DEG_LAT = 110.57;
 const KM_PER_DEG_LON = 111.32;
 
 /**
- * An opening in the rim: where it is, how much rim it stands for, and its net flow (positive in) by hour. `siteId`
- * marks a channel's opening (channelSource); without it, a stretch of rim.
+ * An opening in the rim: where it is, how wide it would be at LAGOON_REF_DEPTH_M for its size, and its speed by hour,
+ * m/s, positive in (lib/basin.ts). `siteId` marks a channel's opening; without it, a stretch of open rim.
  */
 export type LagoonSource = {
   lat: number;
@@ -57,225 +46,12 @@ export type LagoonSource = {
   siteId?: string;
 };
 
-/** A stretch of rim (reef flat, open coast) rather than a channel: the openings that give the lagoon's water back. */
+/** A stretch of open rim rather than a channel. */
 export function isRimOpening(source: LagoonSource): boolean {
   return source.siteId == null;
 }
 
 type Point = { lat: number; lon: number };
-
-function flowByTime(hours: readonly MarineHour[], flow: readonly (number | null)[]): Map<string, number> {
-  const byTime = new Map<string, number>();
-  hours.forEach((hour, index) => {
-    const value = flow[index];
-    if (value != null && Number.isFinite(value)) byTime.set(hour.time, value);
-  });
-  return byTime;
-}
-
-/**
- * The porous rim: each ring sample on the outline and a midpoint between each pair of neighbours (halfway along the
- * outline, RingSample.between, since model 42; the chord's midpoint before, which round a curve lay inside), so 24 openings
- * for 12 samples, each standing for its share of the perimeter. A sample's flow is the channel model's net flow at
- * its sample point, pushed the way its side of the atoll faces, against the ring level; a midpoint takes the mean of its neighbours.
- * Samples with no series are left out with their midpoints.
- */
-export function rimSources(ring: AtollRing, headTauHours?: number): LagoonSource[] {
-  const count = ring.samples.length;
-  if (count < 3 || ring.level.length === 0) return [];
-  const flows = ring.samples.map((sample, index) => {
-    const hours = ring.series[index];
-    if (!hours) return null;
-    return flowByTime(
-      hours,
-      netFlowSeries({ hours, inwardBearingDeg: sample.pushDeg, ringLevel: ring.level, headTauHours }),
-    );
-  });
-  let perimeter = 0;
-  for (let index = 0; index < count; index += 1) perimeter += distanceKm(ring.samples[index].on, ring.samples[(index + 1) % count].on);
-  const weightKm = perimeter / (2 * count);
-  const sources: LagoonSource[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const here = flows[index];
-    if (!here) continue;
-    const point = ring.samples[index].on;
-    sources.push({ lat: point.lat, lon: point.lon, weightKm, flow: here });
-    const nextIndex = (index + 1) % count;
-    const next = flows[nextIndex];
-    if (!next) continue;
-    const between = ring.samples[index].between;
-    const mean = new Map<string, number>();
-    for (const [time, value] of here) {
-      const other = next.get(time);
-      if (other != null) mean.set(time, (value + other) / 2);
-    }
-    sources.push({ lat: between.lat, lon: between.lon, weightKm, flow: mean });
-  }
-  return sources;
-}
-
-/**
- * The porous rim's openings with land taken out: each one's weight scaled by the share of its stretch of rim that has
- * no island behind it (`landBackedShares`). Water does not cross the rim through an island, so a stretch backed by
- * land is closed. Without this, at Addu, whose west and south rims are one chain of islands and causeways, the
- * equatorial jet's drift "entered" through Hithadhoo and Gan and held the lagoon sites one way, strong, all week.
- * An opening that is all land keeps a zero weight, so it still counts as present for lagoonVelocity's half-the-
- * openings test. Returned in the order given.
- */
-export function openRimSources(sources: readonly LagoonSource[], rim: RimRing, islands: readonly RimRing[]): LagoonSource[] {
-  const backed = landBackedShares(rim, sources, islands);
-  return sources.map((source, index) => ({ ...source, weightKm: source.weightKm * (1 - backed[index]) }));
-}
-
-/**
- * The porous rim (rimSources, openRimSources) stands for every stretch of the outline not backed by land, the reef
- * gaps included, so once the gaps are openings of their own (lib/channels.ts) their width comes off the rim: each channel
- * opening's width is taken from the rim openings nearest it, the nearest first, the next taking what it has not
- * room for, so a stretch of rim is counted once, as reef flat or as gap. Returned in the order given; channel
- * openings unchanged.
- */
-export function rimLessGaps(rim: readonly LagoonSource[], openings: readonly LagoonSource[]): LagoonSource[] {
-  const left = rim.map((source) => source.weightKm);
-  for (const opening of openings) {
-    let owed = opening.weightKm;
-    const nearest = rim
-      .map((source, index) => ({ index, km: kmBetween(source, opening) }))
-      .filter((item) => left[item.index] > 0)
-      .sort((a, b) => a.km - b.km);
-    for (const { index } of nearest) {
-      if (!(owed > 0)) break;
-      const taken = Math.min(owed, left[index]);
-      left[index] -= taken;
-      owed -= taken;
-    }
-  }
-  return rim.map((source, index) => ({ ...source, weightKm: left[index] }));
-}
-
-/** Hours each side of an hour over which the lagoon's net exchange must come to nothing (balancedSources): 25 in all. */
-const BALANCE_HALF_HOURS = 12;
-const HOUR_MS = 60 * 60 * 1000;
-
-/** Which openings an hour has and which of them take the correction, as a key: one letter per opening, in order. */
-function presenceKey(openings: readonly LagoonSource[], time: string, takers: ReadonlySet<LagoonSource>): string {
-  return openings.map((source) => (!source.flow.has(time) ? "-" : takers.has(source) ? "T" : "p")).join("");
-}
-
-/**
- * The openings with the lagoon's water budget closed. Water in must equal water out over a tide or two, or the lagoon
- * would rise for good. Real atolls do this by setting up: windward reef flats and passes take water in, the lagoon
- * stands a few centimetres above the sea, and the lee passes carry it out (Rocas Atoll; Cocos Keeling; Callaghan et
- * al. 2006). The openings as modelled do not: catalog channel pins cluster on the east rims, each a 2 km opening
- * with the monsoon pushing in, and nothing on the lee carries their water out. In the first NE-monsoon week (6 Dec
- * 2026) the mean net exchange into North Malé was 0.42 of its tidal swing and into Baa 0.69.
- *
- * So each hour's correction is the net exchange of the openings present at that hour over the 25 clock hours
- * centred on it, per km of the rim openings among them, and the rim openings give it back: a uniform setup of the
- * lagoon, to first order, let out over the reef flats and unpinned gaps. Channel dive sites keep their own
- * model flow (before reports), so the lagoon no longer turns a channel opening against the channel's own model
- * (with the correction on the channels too, 2.8 % of North Malé's channel hours flipped in the first NE-monsoon
- * week). A channel page shifted by its reports, or a lagoon site summing every opening, can still differ. Only an hour with no rim opening present corrects the channels. The window reads only the
- * openings present at the hour corrected, and counts only if each of them has all 25 hours, so a channel whose series
- * ends early (series are refreshed at different times) neither counts its inflow after it ends nor is taken out of
- * the others. An hour whose window runs off the series (the first and last 12) takes the nearest full window, read
- * over its own openings all the same: a short window would not cancel the tide's own exchange, which a full 25
- * hours does. Returned in the order given; an hour with no full window for its openings, and every opening with no
- * weight, unchanged.
- */
-export function balancedSources(sources: readonly LagoonSource[]): LagoonSource[] {
-  const weighted = sources.filter((source) => source.weightKm > 0);
-  const times = [...new Set(weighted.flatMap((source) => [...source.flow.keys()]))].sort();
-  if (times.length === 0) return [...sources];
-  const ms = times.map((time) => parseWall(time));
-  const reach = BALANCE_HALF_HOURS * HOUR_MS;
-  // Each hour's ±12 h window as an index range of the sorted times.
-  const from: number[] = [];
-  const to: number[] = [];
-  for (let index = 0, lo = 0, hi = 0; index < times.length; index += 1) {
-    while (ms[index] - ms[lo] > reach) lo += 1;
-    if (hi < index) hi = index;
-    while (hi + 1 < times.length && ms[hi + 1] - ms[index] <= reach) hi += 1;
-    from.push(lo);
-    to.push(hi);
-  }
-  // Hours with the same openings present share one set of windows: worked out once per set.
-  const groups = new Map<string, { present: LagoonSource[]; takers: ReadonlySet<LagoonSource>; hours: number[] }>();
-  times.forEach((time, index) => {
-    const present = weighted.filter((source) => source.flow.has(time));
-    // The rim takes the correction; the channels keep their own forecast's flow, so a lagoon site by a channel never
-    // reads it running the other way from its page. Only with no rim present do the channels take it.
-    const rim = present.filter(isRimOpening);
-    const takers = new Set(rim.length > 0 ? rim : present);
-    const key = presenceKey(weighted, time, takers);
-    const group = groups.get(key) ?? { present, takers, hours: [] };
-    group.hours.push(index);
-    groups.set(key, group);
-  });
-  const offset = new Map<string, number>();
-  const takersAt = new Map<string, ReadonlySet<LagoonSource>>();
-  for (const { present, takers, hours } of groups.values()) {
-    // Net exchange of these openings over each centre's 25 clock hours, per km of those taking it; null unless all
-    // 25 have one.
-    // Worked out only for the centres asked about: each hour's own and, if that is not full, the nearest full one.
-    const known = new Map<number, number | null>();
-    const perKmAt = (center: number): number | null => {
-      if (!known.has(center)) known.set(center, windowPerKm(center));
-      return known.get(center) ?? null;
-    };
-    const windowPerKm = (center: number): number | null => {
-      if (to[center] - from[center] !== 2 * BALANCE_HALF_HOURS) return null;
-      let exchange = 0;
-      let weightKm = 0;
-      // Every opening present at the hour corrected must have all 25 hours here: an opening with part of a window
-      // would leave its tide uncancelled and lay the others' exchange on too few of its hours.
-      for (let other = from[center]; other <= to[center]; other += 1) {
-        for (const source of present) {
-          const value = source.flow.get(times[other]);
-          if (value == null) return null;
-          exchange += value * source.weightKm;
-          if (takers.has(source)) weightKm += source.weightKm;
-        }
-      }
-      return weightKm > 0 ? exchange / weightKm : null;
-    };
-    for (const index of hours) {
-      // The hour's own window, else the nearest full one (read over this hour's openings all the same).
-      let best: number | null = null;
-      for (let step = 0; step < times.length && best == null; step += 1) {
-        const candidates = [index - step, index + step].filter((at) => at >= 0 && at < times.length && perKmAt(at) != null);
-        if (candidates.length > 0) {
-          best = candidates.reduce((a, b) => (Math.abs(ms[b] - ms[index]) < Math.abs(ms[a] - ms[index]) ? b : a));
-        }
-      }
-      if (best != null) offset.set(times[index], perKmAt(best) as number);
-      takersAt.set(times[index], takers);
-    }
-  }
-  // Openings with no weight carry none of the exchange, so none of its correction: returned as they came.
-  return sources.map((source) =>
-    source.weightKm > 0
-      ? {
-          ...source,
-          flow: new Map(
-            [...source.flow].map(([time, value]) => [time, takersAt.get(time)?.has(source) ? value - (offset.get(time) ?? 0) : value]),
-          ),
-        }
-      : source,
-  );
-}
-
-/** A known channel as an opening: its own net flow from the channel model, weighted CHANNEL_WEIGHT_KM, stamped with its site id. */
-export function channelSource(
-  site: Point & { id: string },
-  hours: readonly MarineHour[],
-  inwardBearingDeg: number,
-  ringLevel: AtollRing["level"] | undefined,
-  weightKm: number = CHANNEL_WEIGHT_KM,
-  headTauHours?: number,
-): LagoonSource {
-  const flow = netFlowSeries({ hours: [...hours], inwardBearingDeg, ringLevel, headTauHours });
-  return { lat: site.lat, lon: site.lon, weightKm, flow: flowByTime(hours, flow), siteId: site.id };
-}
 
 /** Grid cells across the lagoon, for the rising or falling surface; at most about this many. */
 const SINK_CELLS = 1500;
