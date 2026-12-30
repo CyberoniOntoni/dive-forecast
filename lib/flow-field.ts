@@ -8,7 +8,7 @@ import { crossesRim, flowsAlongReef } from "./site-type";
 import { forecastReportsForFlows, listedSites, readCatalog } from "./store";
 import { gapFlows, reefFlows } from "./flow-gaps";
 import { readIslands } from "./islands";
-import { DRAWN_KNOTS_PER_MS, encodeVectors, KNOTS_PER_MS, type FlowAtoll, type FlowFieldView } from "./flow-wire";
+import { encodeVectors, KNOTS_PER_MS, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 import type { Atoll, MarineHour, Site } from "./types";
 
 type SeaIsland = { box: NonNullable<FlowFieldView["land"]>[number]; wayId: string | null };
@@ -92,7 +92,7 @@ const round = (value: number, places: number) => {
 };
 
 /**
- * The lagoon flow on the grid at `time`, in the knots the map draws. Null when
+ * The lagoon flow on the grid at `time`, in knots. Null when
  * any cell has fewer than half the rim openings for that hour (lagoonVelocity), which is then true of every cell.
  */
 export function lagoonFlowGrid(grid: LagoonGrid, sources: readonly LagoonSource[], time: string): FlowAtoll["lagoon"] {
@@ -101,8 +101,8 @@ export function lagoonFlowGrid(grid: LagoonGrid, sources: readonly LagoonSource[
   for (let index = 0; index < grid.points.length; index += 1) {
     const velocity = lagoonVelocity(grid.points[index], sources, time, grid.sinks[index]);
     if (!velocity) return null;
-    east.push(velocity.east * DRAWN_KNOTS_PER_MS);
-    north.push(velocity.north * DRAWN_KNOTS_PER_MS);
+    east.push(velocity.east * KNOTS_PER_MS);
+    north.push(velocity.north * KNOTS_PER_MS);
   }
   const { south, west, stepLat, stepLon, rows, columns } = grid;
   return { south, west, stepLat, stepLon, rows, columns, vectors: encodeVectors(east, north) };
@@ -186,7 +186,7 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
       ? {
           rim: water.rim.flatMap(({ lat, lon, lengthM, depthM, speeds }) => {
             const speedMs = speeds.get(time);
-            return speedMs == null ? [] : [{ lat, lon, lengthM, depthM, knots: round(speedMs * DRAWN_KNOTS_PER_MS, 2) }];
+            return speedMs == null ? [] : [{ lat, lon, lengthM, depthM, knots: round(speedMs * KNOTS_PER_MS, 2) }];
           }),
         }
       : {}),

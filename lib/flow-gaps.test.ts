@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ringSamples, type AtollRing } from "./atoll-ring";
 import { gapFlows, reefFlows, wideGapShare } from "./flow-gaps";
 import { channelForPin, readChannels } from "./channels";
+import { SECTION_TO_CORE } from "./flow-balance";
 import { OPEN_RIM_SHARE } from "./flow-raster";
-import { DRAWN_KNOTS_PER_MS, FLOW_KNOTS } from "./flow-wire";
+import { FLOW_KNOTS } from "./flow-wire";
 import { flowClass } from "./flow-layer";
 import { CHANNEL_BANDS_MS, channelStrength } from "./forecast";
 import type { RimRing } from "./rim";
@@ -67,12 +68,12 @@ describe("gapFlows", () => {
   it("runs a channel of a solved lagoon at its own speed and section, whatever its band or width", () => {
     const solved = (speedMs: number) =>
       gapFlows([{ channel: { ...channel, gapWidthM: 4000, widthM: 500 }, inwardDeg: 230, hours, speedMs, depthM: 30 }], [], "t1")[0];
-    expect(solved(0.5)).toMatchObject({ headingDeg: 230, knots: 3.55, areaM2: 15000, inward: true });
-    expect(solved(-0.5)).toMatchObject({ headingDeg: 50, knots: 3.55, areaM2: 15000, inward: false });
+    expect(solved(0.5)).toMatchObject({ headingDeg: 230, knots: 0.97, areaM2: 15000, inward: true });
+    expect(solved(-0.5)).toMatchObject({ headingDeg: 50, knots: 0.97, areaM2: 15000, inward: false });
     expect(solved(0.5).bandKnots).toBeUndefined();
-    // Drawn in the class of the band its pins show, on either side of each band's edge.
+    // Its core draws in the class of the band its pins show, on either side of each band's edge.
     for (const edge of Object.values(CHANNEL_BANDS_MS)) {
-      for (const speed of [edge * 0.96, edge * 1.04]) expect(flowClass(solved(speed).knots)).toBe(STRENGTHS.indexOf(channelStrength(speed)));
+      for (const speed of [edge * 0.96, edge * 1.04]) expect(flowClass(SECTION_TO_CORE * solved(speed).knots)).toBe(STRENGTHS.indexOf(channelStrength(speed)));
     }
   });
 
@@ -88,8 +89,8 @@ describe("reefFlows", () => {
   it("takes the water crossing the open rim from the solved lagoon, else from the tide there", () => {
     const basin = { riseMh: new Map(), speedsAt: () => new Map([["2026-09-02T10:00", -0.25]]) };
     const across = (solved: typeof basin | null) => reefFlows(ring(week(0, 0)), "2026-09-02T10:00", true, solved).map((point) => point.across!);
-    // As its channels are drawn, over the share of this the map runs open rim at (OPEN_RIM_SHARE).
-    for (const knots of across(basin)) expect(knots * OPEN_RIM_SHARE).toBeCloseTo(-0.25 * DRAWN_KNOTS_PER_MS, 1);
+    // Half a knot out, over the share of this the map runs open rim at (OPEN_RIM_SHARE).
+    for (const knots of across(basin)) expect(knots * OPEN_RIM_SHARE).toBeCloseTo(-0.49, 1);
     for (const knots of across(null)) expect(Object.values(FLOW_KNOTS)).toContain(Math.abs(knots));
   });
 

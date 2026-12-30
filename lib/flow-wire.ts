@@ -125,22 +125,8 @@ export const isFlowLimited = (error: unknown): boolean => error instanceof Error
  */
 export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 1.2, strong: 3, too_strong: 5 };
 
-/**
- * What divers meet in a pass over the mean speed of its whole section, the lagoon model's number: the core runs faster
- * than the edges and the floor, and over a thila faster again. Set so that a channel draws in the class of its band
- * (CHANNEL_BANDS_MS, lib/forecast.ts). Kandooma Thila on 22 Sep 2026 ran 2.7 and 3.5 kn where the section's mean was
- * about 0.6: 4.5 to 6.
- */
-const SECTION_TO_CORE = 3.65;
-
 /** Metres per second to knots. */
 export const KNOTS_PER_MS = 1.943844;
-/**
- * The knots the map draws for each m/s of a solved lagoon's water (lib/basin.ts): SECTION_TO_CORE times its true speed.
- * One factor for every opening and the lagoon between them, so what the map shows going in still equals what it shows
- * coming out.
- */
-export const DRAWN_KNOTS_PER_MS = SECTION_TO_CORE * KNOTS_PER_MS;
 
 /** The wall string for parseWall's milliseconds (its inverse). */
 const wallAtMs = (ms: number) => new Date(ms).toISOString().slice(0, 16);

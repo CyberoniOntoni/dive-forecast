@@ -3,6 +3,7 @@ package app.fiftybar.divecurrent.domain
 import app.fiftybar.divecurrent.data.api.ApiFlowRim
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -277,6 +278,54 @@ internal object FlowBalance {
       var sum = 0.0
       for (cell in cells) sum += need[cell]
       for (cell in cells) need[cell] -= sum / cells.size
+    }
+  }
+
+  /** What divers meet in a pass over the mean speed of its section (lib/flow-balance.ts SECTION_TO_CORE). */
+  private const val SECTION_TO_CORE = 3.65
+  private const val CORE_KM_MIN = 0.6
+  private const val CORE_KM_MAX = 1.5
+
+  /**
+   * Draws the core of each solved channel at what divers meet there, fading to the water's mean speed away from its gap,
+   * never faster than the channel's own core (lib/flow-balance.ts showCores).
+   */
+  fun showCores(raster: FlowRaster, channels: List<FlowChannel>) {
+    val rows = raster.rows
+    val columns = raster.columns
+    val kmLon = raster.stepLat / raster.stepLon * KM_PER_DEG_LAT
+    val gain = DoubleArray(rows * columns) { 1.0 }
+    val core = DoubleArray(rows * columns)
+    for (channel in channels) {
+      if (channel.areaM2 == null) continue
+      val fadeKm = min(CORE_KM_MAX, max(CORE_KM_MIN, channel.widthKm))
+      val reachKm = channel.widthKm / 2 + fadeKm
+      val firstRow = max(0, floor((channel.lat - reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
+      val lastRow = min(rows - 1, floor((channel.lat + reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
+      val firstColumn = max(0, floor((channel.lon - reachKm / kmLon - raster.west) / raster.stepLon).toInt())
+      val lastColumn = min(columns - 1, floor((channel.lon + reachKm / kmLon - raster.west) / raster.stepLon).toInt())
+      for (row in firstRow..lastRow) {
+        for (column in firstColumn..lastColumn) {
+          val cell = row * columns + column
+          if (raster.kind[cell] == FlowField.KIND_LAND) continue
+          val dy = (raster.south + (row + 0.5) * raster.stepLat - channel.lat) * KM_PER_DEG_LAT
+          val dx = (raster.west + (column + 0.5) * raster.stepLon - channel.lon) * kmLon
+          val away = max(0.0, sqrt(dx * dx + dy * dy) - channel.widthKm / 2) / fadeKm
+          if (away >= 1) continue
+          gain[cell] = max(gain[cell], 1 + (SECTION_TO_CORE - 1) * (1 - away * away * (3 - 2 * away)))
+          core[cell] = max(core[cell], SECTION_TO_CORE * channel.knots)
+        }
+      }
+    }
+    for (cell in gain.indices) {
+      if (gain[cell] == 1.0) continue
+      val north = raster.vNorth[cell].toDouble()
+      val east = raster.vEast[cell].toDouble()
+      val speed = sqrt(north * north + east * east)
+      if (!(speed > 0)) continue
+      val factor = max(1.0, min(min(gain[cell] * speed, core[cell]), TOP_KNOTS) / speed)
+      raster.vNorth[cell] = (north * factor).toFloat()
+      raster.vEast[cell] = (east * factor).toFloat()
     }
   }
 

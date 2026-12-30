@@ -93,3 +93,15 @@ describe("balanceFlow", () => {
     expect(raster.vEast[cell]).toBeCloseTo(plain.vEast[cell], 6);
   });
 });
+
+describe("showCores", () => {
+  it("draws a pass at what divers meet in its core, and leaves the lagoon and the sea away from it at the water's own speed", () => {
+    const raster = build([IN, OUT]);
+    const speed = (lat: number, lon: number) => Math.hypot(raster.vEast[at(raster, lat, lon)], raster.vNorth[at(raster, lat, lon)]);
+    // 1 knot over the section, up to 3.65 in its core, never past that.
+    expect(Math.max(...[-0.002, 0, 0.002].map((off) => speed(4 + off, 73.4)))).toBeGreaterThan(2);
+    for (let lon = 73.39; lon < 73.42; lon += 0.002) expect(speed(4, lon)).toBeLessThanOrEqual(3.66);
+    // 24,000 m² at 1 knot over a lagoon 22 km across and 40 m deep: hundredths of a knot in its middle.
+    expect(speed(4, 73.5)).toBeLessThan(0.1);
+  });
+});

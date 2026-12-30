@@ -28,6 +28,16 @@ const TOP_KNOTS = 6;
 /** Pools holding less of a surplus than this are left to it, m³/s. */
 const POOL_MIN_M3S = 5;
 
+/**
+ * What divers meet in a pass over the mean speed of its whole section, which is what the lagoon's solution gives: the
+ * core runs faster than the edges and the floor, and over a thila faster again. Set so that a channel draws in the class
+ * of its band (CHANNEL_BANDS_MS, lib/forecast.ts). Kandooma Thila on 22 Sep 2026 ran 2.7 and 3.5 kn where the
+ * section's mean was about 0.6: 4.5 to 6.
+ */
+export const SECTION_TO_CORE = 3.65;
+/** The core spreads out to the water's mean speed over the channel's width from its gap, within these, km. */
+const CORE_KM: readonly [number, number] = [0.6, 1.5];
+
 type Opening = { lat: number; lon: number; halfKm: number; inflowM3s: number; areaM2: number };
 /** One cell side on the outline between a sea and a lagoon cell. `inward` is 1 where north or east of it is the lagoon. */
 type Mouth = { northward: boolean; at: number; inward: number; lengthM: number; opening: number };
@@ -297,6 +307,48 @@ function drainPools(
     let sum = 0;
     for (const cell of pools[main].cells) sum += need[cell];
     for (const cell of pools[main].cells) need[cell] -= sum / pools[main].cells.length;
+  }
+}
+
+/**
+ * Draws the core of each solved channel at what divers meet there: the balanced water in and by the gap runs
+ * SECTION_TO_CORE times faster, fading to its mean speed away from it, and never faster than the channel's own core, so
+ * the current along the reef outside is left as it is. The way it runs does not change.
+ */
+export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]): void {
+  const { rows, columns, kind, south, west, stepLat, stepLon } = raster;
+  const kmLon = (stepLat / stepLon) * KM_PER_DEG_LAT;
+  const gain = new Float64Array(rows * columns).fill(1);
+  const core = new Float64Array(rows * columns);
+  for (const channel of channels) {
+    if (channel.areaM2 == null) continue;
+    const fadeKm = Math.min(CORE_KM[1], Math.max(CORE_KM[0], channel.widthKm));
+    const reachKm = channel.widthKm / 2 + fadeKm;
+    const firstRow = Math.max(0, Math.floor((channel.lat - reachKm / KM_PER_DEG_LAT - south) / stepLat));
+    const lastRow = Math.min(rows - 1, Math.floor((channel.lat + reachKm / KM_PER_DEG_LAT - south) / stepLat));
+    const firstColumn = Math.max(0, Math.floor((channel.lon - reachKm / kmLon - west) / stepLon));
+    const lastColumn = Math.min(columns - 1, Math.floor((channel.lon + reachKm / kmLon - west) / stepLon));
+    for (let row = firstRow; row <= lastRow; row += 1) {
+      for (let column = firstColumn; column <= lastColumn; column += 1) {
+        const cell = row * columns + column;
+        if (kind[cell] === KIND_LAND) continue;
+        const dy = (south + (row + 0.5) * stepLat - channel.lat) * KM_PER_DEG_LAT;
+        const dx = (west + (column + 0.5) * stepLon - channel.lon) * kmLon;
+        const away = Math.max(0, Math.sqrt(dx * dx + dy * dy) - channel.widthKm / 2) / fadeKm;
+        if (away >= 1) continue;
+        const own = 1 + (SECTION_TO_CORE - 1) * (1 - away * away * (3 - 2 * away));
+        gain[cell] = Math.max(gain[cell], own);
+        core[cell] = Math.max(core[cell], SECTION_TO_CORE * channel.knots);
+      }
+    }
+  }
+  for (let cell = 0; cell < gain.length; cell += 1) {
+    if (gain[cell] === 1) continue;
+    const speed = Math.sqrt(raster.vNorth[cell] * raster.vNorth[cell] + raster.vEast[cell] * raster.vEast[cell]);
+    if (!(speed > 0)) continue;
+    const factor = Math.max(1, Math.min(gain[cell] * speed, core[cell], TOP_KNOTS) / speed);
+    raster.vNorth[cell] *= factor;
+    raster.vEast[cell] *= factor;
   }
 }
 

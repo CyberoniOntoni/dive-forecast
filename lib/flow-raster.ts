@@ -22,7 +22,7 @@
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
-import { balanceFlow } from "./flow-balance";
+import { balanceFlow, showCores } from "./flow-balance";
 import { decodeRing } from "./atlas-overlays";
 import { decodeVectors, type FlowAtoll, type FlowReef } from "./flow-wire";
 import type { RimRing } from "./rim";
@@ -620,7 +620,7 @@ export function buildFlowRaster(
   const hasAcross = reef.some((point) => point.across != null);
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
-  // A solved lagoon's flow comes in the same drawn knots as its openings already.
+  // A solved lagoon's flow is in real knots already.
   const scale = atoll.rim ? 1 : lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
   const nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT;
   const nearLon = OCEAN_NEAR_KM / frame.kmLon;
@@ -704,7 +704,10 @@ export function buildFlowRaster(
     raster.openRim = true;
   }
   slideAroundLand(raster, frame);
-  if (atoll.rim) balanceFlow(raster, channels, atoll.rim);
+  if (atoll.rim) {
+    balanceFlow(raster, channels, atoll.rim);
+    showCores(raster, channels);
+  }
   return raster;
 }
 

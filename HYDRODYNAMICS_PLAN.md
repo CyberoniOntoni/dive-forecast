@@ -533,11 +533,22 @@ Model 21 put the feed's tide on time; this replaces it with a tide that cannot d
 The owner asked for water to move as it does in the real world. An audit of the code found where it did not: each channel was forecast alone, from its own tide slope and push, and graded against its own peak, so the channels of one lagoon together let in many times what the tide needs; the map then drew a collage of separate parts, with no step that made them add up.
 
 - **The test.** Lagoon rise implied by the flow drawn at 15:00 on 30 Dec 2026, against the tide's: Rasdhoo 7.9 m/h against 0.09; every atoll was 0.6 to 8. Solved together: equal to the tide's by construction.
-- **The solve.** § Across the rim in `FORECAST_MODEL.md`. The feed's own hourly level differences across an atoll made the match with the simulation worse and are left out (§4.13 found them to be mostly the ocean model's grid); the harmonic tide's are used at half.
-- **Against a simulation.** Huvadhoo, 25 and 26 Dec: the main way of a channel right for 84 % (model 59: 67 %), share of time running in off by 0.20 (0.24). The current's heads and the tide's share were picked on this same run, so it is a fit, not a test.
-- **Against dives.** 9 of the owner's 15 logged channel dives the right way (model 59: 10). Too few to tell the two apart.
-- **What it changes.** Channels turn less often. In the week of 30 Dec a channel turned 0.1 to 0.5 times a day in most atolls (0.3 to 1.6 on model 59), about once in Thiladhunmathi, Huvadhoo and Meemu, and 1.4 to 3.8 times in Goidhoo, Ihavandhippolhu and Vattaru: in the NE monsoon the mean current decides the side, and the tide mostly speeds the flow up or slows it. That is the first thing divers can confirm or refute.
-- **What would settle it:** depths for the 290 unmeasured channels, a second simulated atoll or fortnight that nothing was fitted to, and dives logged at the turn of the tide.
+- **The solve.** § Across the rim in `FORECAST_MODEL.md`. The feed's own hourly level differences across an atoll made the match with the simulation worse and are left out (§4.13 found them to be mostly the ocean model's grid).
+- **The first cut was not good enough.** It drove each opening at 0.8·√(2gh) by 3 velocity heads of the current beside it and half the tide's difference. Judged by each channel's main way it looked well ahead of model 59 on the Huvadhoo simulation (84 % against 67 %). Hour by hour it was level with it: 75 % against 74 % of hours the right way.
+- **What was wrong.** The simulation (25 and 26 Dec, 41 openings, its own level inside and outside each) showed four things. The lagoon really has one level, to 2 minutes and 2 cm. Its openings pass about half of √(2gh), not 0.8. They lag their level difference by up to an hour, as a body of water 1 to 5 km long would. And the current's pressure follows the whole atoll's shape in the current 15 km off, low on the sides it runs past, instead of the slowed current beside each opening. With those in, and the tide's difference in full:
+
+  | Huvadhoo simulation, hourly | right way | off by, m/s |
+  |---|---|---|
+  | model 59 | 74 % | 0.49 |
+  | first cut | 75 % | 0.39 |
+  | model 60 | 86 % | 0.27 |
+  | still water | | 0.41 |
+
+  The west side follows the simulation best (correlation of the tidal part 0.8 to 0.9), the south and east less. The result barely moves for C from 0.4 to 0.6, half or all of the tide's difference, or the pressure's two terms from (1, 2) to (1.5, 3).
+- **Against dives.** The owner's 15 logged channel dives, on HYCOM's archive, with nothing fitted to them: 12 the right way (first cut and model 59: 10). Vodamula on 25 Jul 2022 and Miyaru in Oct and Nov 2023 are the misses, two of the three at slack. Kandooma on 22 Sep 2026: outgoing both times, as logged.
+- **The sea level across North Malé.** Open-Meteo has the east side 11 to 12 cm higher in Dec 2026. HYCOM has 7 to 9 and satellite altimetry agrees on the side, so the step is real, and it holds the same channels one way for days. It is used at three quarters.
+- **What it changes.** Channels turn about as often as before (1.1 times a day on average), but where the monsoon presses hard, as at Vaavu and South Malé, only every second to fifth day.
+- **What would settle it:** the Huvadhoo simulation again at half the current and at none, which would show how hard the current really pushes; a second simulated atoll; and dives logged at the turn of the tide.
 
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 

@@ -749,7 +749,10 @@ object FlowField {
       raster.openRim = true
     }
     slideAroundLand(raster, frame)
-    atoll.rim?.let { FlowBalance.balance(raster, channels, it) }
+    atoll.rim?.let {
+      FlowBalance.balance(raster, channels, it)
+      FlowBalance.showCores(raster, channels)
+    }
     return raster
   }
 

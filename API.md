@@ -603,7 +603,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   mapped. Where the atoll's lagoon was solved as one body of water (model 60, 30 Dec 2026) it has `rim`, its stretches of open
   rim (`lat`, `lon`, `lengthM`, `depthM`, `knots` positive in; often empty), and its gaps have `areaM2`, their section, and
   `inward`: `knots` is then the section's mean speed, not a band's, a site's arrow only turns the gap round, `lagoon` is in
-  real knots, and the client makes the raster conserve water (`lib/flow-balance.ts`). App builds up to 1.0.12 leave these
+  real knots, and the client makes the raster conserve water and draws each channel's core faster than its mean (`balanceFlow` and `showCores` in `lib/flow-balance.ts`). App builds up to 1.0.12 leave these
   fields unread and draw the slower gaps as before. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
 - An outline whose series are not cached yet, or that failed to build, is left out and counted in `missing`: ask again after a while (the web
   waits 15 s). Such a field is sent `no-store`, and one asked for with no `time` is kept a minute; a whole field for

@@ -9,7 +9,7 @@ import { channelForPin, type Channel } from "./channels";
 import { alongReefHours, forecastHours } from "./forecast";
 import { OPEN_RIM_SHARE } from "./flow-raster";
 import type { Basin } from "./basin";
-import { DRAWN_KNOTS_PER_MS, FLOW_KNOTS, type FlowGap, type FlowReef } from "./flow-wire";
+import { FLOW_KNOTS, KNOTS_PER_MS, type FlowGap, type FlowReef } from "./flow-wire";
 import type { HourForecast, Site } from "./types";
 
 /**
@@ -65,7 +65,7 @@ export function gapFlows(channels: readonly ChannelHours[], channelSites: readon
           lon: round(channel.lon, 5),
           widthM: Math.round(channel.gapWidthM),
           headingDeg: Math.round(speedMs >= 0 ? inwardDeg : (inwardDeg + 180) % 360) % 360,
-          knots: round(Math.abs(speedMs) * DRAWN_KNOTS_PER_MS, 2),
+          knots: round(Math.abs(speedMs) * KNOTS_PER_MS, 2),
           siteIds: siteIds.get(channel.id) ?? [],
           areaM2: Math.round(channel.widthM * depthM),
           inward: speedMs >= 0,
@@ -110,7 +110,7 @@ export function reefFlows(ring: AtollRing, time: string, head = true, basin: Bas
       lon: round(sample.on.lon, 5),
       knots: (hour.direction === "incoming" ? 1 : -1) * FLOW_KNOTS[hour.strength],
       // The map runs open rim at OPEN_RIM_SHARE of this, a pass's band speed; a solved lagoon gives the water's own.
-      ...(speedMs != null ? { across: round((speedMs * DRAWN_KNOTS_PER_MS) / OPEN_RIM_SHARE, 2) } : {}),
+      ...(speedMs != null ? { across: round((speedMs * KNOTS_PER_MS) / OPEN_RIM_SHARE, 2) } : {}),
       ...(cross ? { across: (cross.direction === "incoming" ? 1 : -1) * FLOW_KNOTS[cross.strength] } : {}),
     });
   });
