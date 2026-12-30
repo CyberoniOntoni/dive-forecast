@@ -300,6 +300,25 @@ describe("a small lagoon", () => {
     expect(await run(290)).toEqual(pushes);
   });
 
+  it("keeps the balance, and says it is old, when one small channel's series comes back first after an outage", async () => {
+    const { atolls, sites } = readCatalog();
+    const goidhoo = atolls.find((item) => item.id === "goidhoo")!;
+    const channels = outlineChannels(goidhoo, sites);
+    const smallest = channels.reduce((a, b) => (openingAreaM2(b) < openingAreaM2(a) ? b : a));
+    const fresh = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
+    const old = { ...fresh, hours: fresh.hours.slice(0, -72), fetchedAt: fresh.fetchedAt - 72 * 60 * 60 * 1000, stale: true };
+    const isBack = (channel: (typeof channels)[number]) => channel === smallest;
+    vi.mocked(Marine.fetchMarine).mockImplementation(async (lat, lon) => (lat === smallest.point.lat && lon === smallest.point.lon ? fresh : old));
+    let sum = 0;
+    for (const channel of channels) {
+      vi.mocked(Marine.siteMarineHours).mockResolvedValue(isBack(channel) ? fresh : old);
+      sum += openingAreaM2(channel) * (await reportTideForSite(channel.site, sites, goidhoo, series(0, 0)[12].time))!.throughflowM!;
+    }
+    expect(sum / channels.reduce((total, channel) => total + openingAreaM2(channel), 0)).toBeCloseTo(0, 6);
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue(fresh);
+    expect(await loadSite(smallest.site, sites, goidhoo, [])).toMatchObject({ stale: true, fetchedAt: old.fetchedAt });
+  });
+
   it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {
     const { atolls, sites } = readCatalog();
     const opening = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).find(({ channel }) => channel && channel.depthM == null)!;

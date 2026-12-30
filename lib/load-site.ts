@@ -663,13 +663,16 @@ async function sharedDriftHours(
     hours: pushedOnBearing(hours, bearing, channel.pushDeg),
   });
   if (!small) return { hours: smoothedDriftHours(own, lent.filter((item) => item.fresh).map(({ channel, hours }) => lend(hours, channel))), pending, staleSince: null };
-  const [ownSeries, ...series] = lagoonSeries([marine.fromFallback ? [] : marine.hours, ...lent.map((item) => item.hours)]);
+  // The channel itself counts when it is one of the outline's own; a pin added in the app, in no gap, only reads the mean.
+  const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
+  const [ownSeries, ...series] = lagoonSeries(
+    [marine.fromFallback ? [] : marine.hours, ...lent.map((item) => item.hours)],
+    [listed ? openingAreaM2(listed) : 0, ...lent.map(({ channel }) => openingAreaM2(channel))],
+  );
   const shared = smoothedDriftHours(
     ownSeries.length > 0 ? own : withoutCurrent(own),
     lent.map(({ channel }, index) => lend(series[index], channel)),
   );
-  // The channel itself counts when it is one of the outline's own; a pin added in the app, in no gap, only reads the mean.
-  const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
   const channels = [...(listed ? [lagoonChannel(listed, ownSeries)] : []), ...lent.map(({ channel }, index) => lagoonChannel(channel, series[index]))];
   const balanced = lessMeanPush(shared, bearing, channels);
   if (!balanced.some((hour) => hour.currentVelocityMs != null)) return { hours: own, pending, staleSince: null };
@@ -680,11 +683,15 @@ async function sharedDriftHours(
 /**
  * The series a small lagoon's channels may read, in the order given: one that has run out, or ends more than
  * DRIFT_EDGE_HOLD_HOURS before the longest, is left empty, as past its end it lends for that long only and the push
- * would jump where it stops. The same ones for every channel, which keeps their pushes in balance.
+ * would jump where it stops. "Longest" is as far as half of the openings (`areasM2`) reach: while the feed comes back
+ * from an outage one new series must not empty all the old ones, which leaves no balance (lessMeanPush). The same ones
+ * for every channel, which keeps their pushes in balance.
  */
-function lagoonSeries(all: readonly (readonly MarineHour[])[]): (readonly MarineHour[])[] {
+function lagoonSeries(all: readonly (readonly MarineHour[])[], areasM2: readonly number[]): (readonly MarineHour[])[] {
   const ends = all.map((hours) => (hours.length > 0 && !marineSeriesStale(hours) ? parseWall(hours[hours.length - 1].time) : Number.NEGATIVE_INFINITY));
-  const last = Math.max(...ends);
+  const half = areasM2.reduce((sum, area) => sum + area, 0) / 2;
+  const reaching = (end: number) => ends.reduce((sum, other, index) => sum + (other >= end ? areasM2[index] : 0), 0);
+  const last = Math.max(...ends.filter((end) => reaching(end) >= half));
   return all.map((hours, index) => (ends[index] >= last - DRIFT_EDGE_HOLD_HOURS * 60 * 60 * 1000 && Number.isFinite(ends[index]) ? hours : []));
 }
 
@@ -712,7 +719,7 @@ export async function rimCrossingHours(ring: AtollRing, atoll: Atoll, mates: rea
       return theirs.ok ? theirs.hours : [];
     }),
   );
-  const channels = lagoonSeries(fetched).map((hours, index) => lagoonChannel(listed[index], hours));
+  const channels = lagoonSeries(fetched, listed.map(openingAreaM2)).map((hours, index) => lagoonChannel(listed[index], hours));
   return ring.series.map((hours, index) => hours && lessMeanPush(hours, ring.samples[index].pushDeg, channels));
 }
 
