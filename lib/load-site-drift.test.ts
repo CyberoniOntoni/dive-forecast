@@ -243,8 +243,10 @@ describe("a small lagoon", () => {
     const fresh = { ok: true as const, hours: series(0.6, 255), fetchedAt: Date.now(), stale: false };
     vi.mocked(Marine.siteMarineHours).mockResolvedValue(fresh);
     for (const stale of [false, true]) {
-      vi.mocked(Marine.fetchMarine).mockResolvedValue({ ...fresh, stale });
-      expect((await loadSite(channel, sites, rasdhoo, [])).stale).toBe(stale);
+      const fetchedAt = fresh.fetchedAt - (stale ? 40 : 1) * 60 * 60 * 1000;
+      vi.mocked(Marine.fetchMarine).mockResolvedValue({ ...fresh, stale, fetchedAt });
+      // With the old series' age, not its own.
+      expect(await loadSite(channel, sites, rasdhoo, [])).toMatchObject({ stale, fetchedAt: stale ? fetchedAt : fresh.fetchedAt });
     }
   });
 
