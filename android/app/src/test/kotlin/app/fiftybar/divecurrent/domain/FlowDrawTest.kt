@@ -16,8 +16,8 @@ class FlowDrawTest {
     assertEquals(2, FlowDraw.classOf(FlowDraw.KNOTS.getValue(Strength.Strong)))
     assertEquals(3, FlowDraw.classOf(FlowDraw.KNOTS.getValue(Strength.TooStrong)))
     // The edges themselves start the class above.
-    assertEquals(1, FlowDraw.classOf(0.4))
-    assertEquals(0, FlowDraw.classOf(0.399))
+    FlowDraw.CLASSES.forEachIndexed { index, item -> assertEquals(index, FlowDraw.classOf(item.fromKnots)) }
+    assertEquals(0, FlowDraw.classOf(0.549))
   }
 
   @Test

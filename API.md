@@ -592,7 +592,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   builds up to 1.0.10 read `knots` for those too, and draw that open rim a little slow). A gap with
   `siteIds` (its catalog channel sites, and pins added in the app where a report teaches it) takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
   gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 1.2, strong 3, very strong
-  4 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
+  5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
   90° clockwise, and `across` (absent in fields saved before 10 Dec 2026) the water crossing the outline there,
   positive inward: the channel model at that point, as a gap there would run. Across open rim (no reef top or island
   within 0.4 km of the outline) the part of the water crossing the outline is `across` and the gates' speeds along
