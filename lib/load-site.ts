@@ -156,7 +156,11 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
       Promise.all(approachPoints(outline).map(seriesAt)),
       options.past ? null : fetchWind(windPoint.lat, windPoint.lon, { ...options, reads: undefined }),
     ]);
-    if (wind && !wind.ok && wind.pending) pending = true;
+    // On its first fetch: what is saved without it is made again soon. Its age says nothing of the ocean model's run.
+    if (wind && !wind.ok && wind.pending) {
+      pending = true;
+      reads.incomplete = true;
+    }
     const solved = solvedLagoon(
       { rim: outline, wayId: rimWayId(canonical) },
       { samples: ring.samples, series: ring.series.map((hours) => (hours && !marineSeriesStale(hours) ? hours : null)) },

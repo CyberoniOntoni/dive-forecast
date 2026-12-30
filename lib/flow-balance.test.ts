@@ -103,6 +103,18 @@ describe("showCores", () => {
     for (const raster of [fast, slow]) expect(eastward(raster, 73.5)).toBeCloseTo(eastward(plain, 73.5), 0);
   });
 
+  it("leaves the current running past a pass along the reef as it was when a report moves the pass's band", () => {
+    const north = ocean.map((point) => ({ ...point, east: 0, north: 0.8 }));
+    const [plain, fast] = [undefined, 4].map((coreKnots) =>
+      buildFlowRaster({ ...atoll([]), ocean: north }, { outline: RIM, islands: [] }, [{ ...IN, knots: 0.1, coreKnots }, { ...OUT, knots: 0.1 }]),
+    );
+    const speed = (raster: FlowRaster, lon: number) => Math.hypot(raster.vEast[at(raster, 4, lon)], raster.vNorth[at(raster, 4, lon)]);
+    expect(speed(fast, 73.4)).toBeGreaterThan(2);
+    // Half a kilometre off the reef, inside the pass's fade.
+    expect(speed(plain, 73.394)).toBeGreaterThan(0.5);
+    expect(speed(fast, 73.394)).toBeLessThan(speed(plain, 73.394) * 1.3);
+  });
+
   it("draws a pass at what divers meet in its core, and leaves the lagoon and the sea away from it at the water's own speed", () => {
     const raster = build([IN, OUT]);
     const speed = (lat: number, lon: number) => Math.hypot(raster.vEast[at(raster, lat, lon)], raster.vNorth[at(raster, lat, lon)]);

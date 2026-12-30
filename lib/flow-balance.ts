@@ -317,13 +317,14 @@ const STILL_KNOTS = 0.05;
  * Draws the core of each solved channel at what divers meet there: the balanced water in and by the gap runs
  * SECTION_TO_CORE times faster, fading to its mean speed away from it, and never faster than the channel's own core, so
  * the current along the reef outside is left as it is. The way it runs does not change. A channel whose forecast a
- * report has moved to another band (coreKnots) is drawn at that band's speed instead, slower too. Where two channels
+ * report has moved to another band (coreKnots) is drawn at that band's speed instead, slower too, but only the water
+ * that runs along the gap: what runs past it along the reef is not the channel's (alongGap). Where two channels
  * reach a cell, the one it is deeper in draws it.
  */
 export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]): void {
   const { rows, columns, kind, south, west, stepLat, stepLon } = raster;
   const kmLon = (stepLat / stepLon) * KM_PER_DEG_LAT;
-  const gain = new Float64Array(rows * columns).fill(1);
+  const owner: (FlowChannel | undefined)[] = new Array(rows * columns);
   const core = new Float64Array(rows * columns);
   const depth = new Float64Array(rows * columns);
   for (const channel of channels) {
@@ -331,7 +332,6 @@ export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]):
     const fadeKm = Math.min(CORE_KM[1], Math.max(CORE_KM[0], channel.widthKm));
     const reachKm = channel.widthKm / 2 + fadeKm;
     const coreKnots = channel.coreKnots ?? SECTION_TO_CORE * channel.knots;
-    const most = channel.coreKnots == null ? SECTION_TO_CORE : channel.coreKnots / Math.max(channel.knots, STILL_KNOTS);
     const firstRow = Math.max(0, Math.floor((channel.lat - reachKm / KM_PER_DEG_LAT - south) / stepLat));
     const lastRow = Math.min(rows - 1, Math.floor((channel.lat + reachKm / KM_PER_DEG_LAT - south) / stepLat));
     const firstColumn = Math.max(0, Math.floor((channel.lon - reachKm / kmLon - west) / stepLon));
@@ -347,19 +347,33 @@ export function showCores(raster: FlowRaster, channels: readonly FlowChannel[]):
         const inside = 1 - away * away * (3 - 2 * away);
         if (inside < depth[cell] || (inside === depth[cell] && coreKnots <= core[cell])) continue;
         depth[cell] = inside;
-        gain[cell] = 1 + (most - 1) * inside;
+        owner[cell] = channel;
         core[cell] = coreKnots;
       }
     }
   }
-  for (let cell = 0; cell < gain.length; cell += 1) {
-    if (gain[cell] === 1) continue;
+  for (let cell = 0; cell < owner.length; cell += 1) {
+    const channel = owner[cell];
+    if (!channel) continue;
     const speed = Math.sqrt(raster.vNorth[cell] * raster.vNorth[cell] + raster.vEast[cell] * raster.vEast[cell]);
     if (!(speed > 0)) continue;
-    const factor = gain[cell] < 1 ? gain[cell] : Math.max(1, Math.min(gain[cell] * speed, core[cell], TOP_KNOTS) / speed);
+    const quicker = (most: number, knots: number) => Math.max(1, Math.min((1 + (most - 1) * depth[cell]) * speed, knots, TOP_KNOTS) / speed);
+    let factor = quicker(SECTION_TO_CORE, SECTION_TO_CORE * channel.knots);
+    if (channel.coreKnots != null) {
+      const most = channel.coreKnots / Math.max(channel.knots, STILL_KNOTS);
+      const moved = most < 1 ? 1 + (most - 1) * depth[cell] : quicker(most, channel.coreKnots);
+      factor += (moved - factor) * alongGap(raster.vNorth[cell] / speed, raster.vEast[cell] / speed, channel.headingDeg);
+    }
     raster.vNorth[cell] *= factor;
     raster.vEast[cell] *= factor;
   }
+}
+
+/** How far water running this way (a unit vector) runs along a gap: 1 within 45° of its line, down to 0 square across it. */
+function alongGap(north: number, east: number, headingDeg: number): number {
+  const heading = (headingDeg * Math.PI) / 180;
+  const along = north * Math.cos(heading) + east * Math.sin(heading);
+  return Math.min(1, 2 * along * along);
 }
 
 type Grid = { rows: number; columns: number; easeNorth: Float64Array; easeEast: Float64Array; open: Float64Array };

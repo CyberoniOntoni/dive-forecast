@@ -96,6 +96,36 @@ describe("a channel of a solved lagoon", () => {
     expect(bands([old("a", true), old("b", true), old("c", true)])).not.toEqual(bands([]));
   });
 
+  it("is never highly confident against a diver's report of the last week, even one that teaches it nothing", () => {
+    const report = (id: string, time: string, direction: "incoming" | "outgoing", solvedFlow?: true): Report => ({
+      id, siteId: "s", time, direction, strength: "strong", userId: id, filedAt: `${time}:00Z`,
+      slopeM: 0.12, slopeWindowM: Array(13).fill(0.12), headWindowM: Array(13).fill(solvedFlow ? 0.4 : 0), rangeM: 0.8, throughflowM: 0,
+      ...(solvedFlow ? { solvedFlow } : {}),
+    } as unknown as Report);
+    const agreeing = ["a", "b", "c", "d", "e"].map((id, day) => report(id, `2026-12-0${day + 1}T10:00`, "incoming", true));
+    const high = (reports: Report[]) => run(steady(0.4), reports).filter(({ confidence }) => confidence === "high").length;
+    expect(high(agreeing)).toBeGreaterThan(50);
+    expect(high([...agreeing, report("x", "2026-12-04T10:00", "outgoing")])).toBeLessThan(high(agreeing) / 2);
+  });
+
+  it("shows no slack where reports move the clock onto an hour with no speed", () => {
+    // Divers find it turning two hours before the speeds do: every hour reads the flow two hours on.
+    const speeds = new Map(hours.map(({ time }, index) => [time, 0.8 * Math.sin((2 * Math.PI * index) / 12.42)]));
+    const seen = [5, 11, 17, 24, 30, 36].map((index): Report => {
+      const speed = speeds.get(hours[index + 2].time)!;
+      return { id: `r${index}`, siteId: "s", time: hours[index].time, direction: speed > 0 ? "incoming" : "outgoing", strength: "strong", slopeM: 0.1, slopeWindowM: Array(13).fill(0.1), userId: `u${index}`, filedAt: `${hours[index].time}:00Z` };
+    });
+    const whole = run(speeds, seen);
+    const hole = 71;
+    speeds.delete(hours[hole].time);
+    const shown = run(speeds, seen);
+    const lost = whole.filter(({ time }) => !shown.some((hour) => hour.time === time)).map(({ time }) => hours.findIndex((hour) => hour.time === time));
+    expect(lost).toHaveLength(2);
+    expect(lost).toContain(hole);
+    expect(lost[0]).toBeLessThan(hole);
+    for (const { time, strength } of shown.filter((hour) => hour.time > hours[60].time)) expect(strength).toBe(whole.find((hour) => hour.time === time)!.strength);
+  });
+
   it("names a speed at each band's edge by the band above it", () => {
     expect([0, CHANNEL_BANDS_MS.slack, CHANNEL_BANDS_MS.mild, CHANNEL_BANDS_MS.strong].map(channelStrength)).toEqual(["slack", "mild", "strong", "too_strong"]);
   });

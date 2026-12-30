@@ -7,6 +7,9 @@ import { rimAreaKm2, rimForAtoll } from "./rim";
 import { crossesRim } from "./site-type";
 import { readCatalog } from "./store";
 import type { MarineHour } from "./types";
+import { fetchWind } from "./wind";
+
+vi.mock("./wind", () => ({ fetchWind: vi.fn(async () => ({ ok: false, unavailable: true })) }));
 
 vi.mock("./marine", async () => {
   const actual = await vi.importActual<typeof import("./marine")>("./marine");
@@ -73,6 +76,23 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
       for (const id of channels) expect(opened.has(id)).toBe(true);
     },
   );
+
+  it("solves a lagoon again, and marks what is made from it for another try, until its wind is in", async () => {
+    const atoll = catalog.atolls.find(({ id }) => id === "north-male")!;
+    const ask = async () => {
+      const reads = Marine.newSeriesReads();
+      const { sources } = await lagoonOf(atoll, catalog.sites, { wait: false, reads });
+      return { incomplete: reads.incomplete, speeds: sources.map(({ flow }) => flow.get(times[48])!) };
+    };
+    vi.mocked(fetchWind).mockResolvedValueOnce({ ok: false, unavailable: true, pending: true });
+    const without = await ask();
+    expect(without.incomplete).toBe(true);
+    const wind = times.map((time) => ({ time, speedMs: 10, fromDeg: 45 }));
+    vi.mocked(fetchWind).mockResolvedValueOnce({ ok: true, hours: wind, fetchedAt: Date.now(), stale: false });
+    const blown = await ask();
+    expect(blown.incomplete).toBe(false);
+    expect(blown.speeds).not.toEqual(without.speeds);
+  });
 
   it("draws every outline on the map's flow field, each gap with a heading and a speed", async () => {
     const field = await flowField(times[48], { wait: true });

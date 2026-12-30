@@ -290,10 +290,14 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
         : headUnknownTimes(hours, feedTide, input.ringLevel);
   // What the model said of a channel by itself is no measure of its solved speed's clock or size: once such a report has
   // left the series, where it is read against the speeds, it has nothing more to teach.
-  const classified = (input.reports ?? []).map((report) => classifyReport(report, hours)).filter((item) => !speeds || item.seriesIndex >= 0 || item.report.solvedFlow);
+  // It still keeps an hour it contradicts from high confidence.
+  const all = (input.reports ?? []).map((report) => classifyReport(report, hours));
+  const teaches = (item: ClassifiedReport) => !speeds || item.seriesIndex >= 0 || item.report.solvedFlow === true;
+  const classified = all.filter(teaches);
+  const untaught = all.filter((item) => !teaches(item));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
-  for (const item of classified) {
+  for (const item of all) {
     item.through = reportThroughflow(item, throughOnly);
     item.head = reportHead(item, hours, head, unknownHead, tau);
   }
@@ -311,13 +315,12 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     speedFactor,
     tides,
     classified,
+    untaught,
     reportBands,
     allowHighConfidence,
     grading,
   );
   if (unknownHead.size === 0) return forecast;
-  // An hour with no speed has no forecast here (loadSite runs the channel by itself there).
-  if (speeds) return forecast.filter(({ time }) => speeds.has(time));
   // An hour's call is read from the flow `offset` hours away when reports shift the clock (settledHours), so it is
   // headless when either hour is.
   const indexByTime = new Map(hours.map((hour, index) => [hour.time, index]));
@@ -328,6 +331,8 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     const shifted = shiftIndex(hours, index, offset);
     return shifted >= 0 && unknownHead.has(hours[shifted].time);
   };
+  // An hour with no speed has no forecast here (loadSite runs the channel by itself there).
+  if (speeds) return forecast.filter(({ time }) => !headless(time));
   return forecast.map((hour) => (headless(hour.time) ? { ...hour, confidence: "low" } : hour));
 }
 
@@ -856,6 +861,7 @@ function finishRuns(
   speedFactor: number,
   tides: readonly TideStats[],
   classified: readonly ClassifiedReport[],
+  untaught: readonly ClassifiedReport[],
   reportBands: ReadonlyMap<ClassifiedReport, Strength | null>,
   allowHighConfidence: boolean,
   grading: Grading,
@@ -872,6 +878,7 @@ function finishRuns(
       strength: pull.strength,
       confidence: confidenceFor({
         classified,
+        untaught,
         reportBands,
         hours,
         flow,
@@ -1062,6 +1069,8 @@ function fitSpeedFactor(
 
 function confidenceFor(input: {
   classified: readonly ClassifiedReport[];
+  /** Reports that teach a solved channel nothing: only their contradictions count. */
+  untaught: readonly ClassifiedReport[];
   reportBands: ReadonlyMap<ClassifiedReport, Strength | null>;
   hours: readonly MarineHour[];
   flow: readonly (number | null)[];
@@ -1087,7 +1096,7 @@ function confidenceFor(input: {
   // A report on the other tide is expected to be opposite and does not count. Nor does slack, which saw no flow.
   const hasRecentContradiction =
     Number.isFinite(targetHourMs) &&
-    input.classified.some((item) => {
+    [...input.classified, ...input.untaught].some((item) => {
       if (item.kind === "unusable" || isSlackReport(item)) return false;
       if (item.report.direction === input.direction) return false;
       const repMs = parseWall(item.report.time);

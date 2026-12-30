@@ -3,9 +3,11 @@ package app.fiftybar.divecurrent.domain
 import app.fiftybar.divecurrent.data.api.ApiFlowRim
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /*
@@ -289,13 +291,14 @@ internal object FlowBalance {
 
   /**
    * Draws the core of each solved channel at what divers meet there, fading to the water's mean speed away from its gap,
-   * never faster than the channel's own core, or at the band's speed a report moved it to (lib/flow-balance.ts showCores).
+   * never faster than the channel's own core, or, where the water runs along the gap, at the band's speed a report moved
+   * it to (lib/flow-balance.ts showCores).
    */
   fun showCores(raster: FlowRaster, channels: List<FlowChannel>) {
     val rows = raster.rows
     val columns = raster.columns
     val kmLon = raster.stepLat / raster.stepLon * KM_PER_DEG_LAT
-    val gain = DoubleArray(rows * columns) { 1.0 }
+    val owner = arrayOfNulls<FlowChannel>(rows * columns)
     val core = DoubleArray(rows * columns)
     val depth = DoubleArray(rows * columns)
     for (channel in channels) {
@@ -303,7 +306,6 @@ internal object FlowBalance {
       val fadeKm = min(CORE_KM_MAX, max(CORE_KM_MIN, channel.widthKm))
       val reachKm = channel.widthKm / 2 + fadeKm
       val coreKnots = channel.coreKnots ?: (SECTION_TO_CORE * channel.knots)
-      val most = if (channel.coreKnots == null) SECTION_TO_CORE else channel.coreKnots / max(channel.knots, STILL_KNOTS)
       val firstRow = max(0, floor((channel.lat - reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
       val lastRow = min(rows - 1, floor((channel.lat + reachKm / KM_PER_DEG_LAT - raster.south) / raster.stepLat).toInt())
       val firstColumn = max(0, floor((channel.lon - reachKm / kmLon - raster.west) / raster.stepLon).toInt())
@@ -319,21 +321,34 @@ internal object FlowBalance {
           val inside = 1 - away * away * (3 - 2 * away)
           if (inside < depth[cell] || (inside == depth[cell] && coreKnots <= core[cell])) continue
           depth[cell] = inside
-          gain[cell] = 1 + (most - 1) * inside
+          owner[cell] = channel
           core[cell] = coreKnots
         }
       }
     }
-    for (cell in gain.indices) {
-      if (gain[cell] == 1.0) continue
+    for (cell in owner.indices) {
+      val channel = owner[cell] ?: continue
       val north = raster.vNorth[cell].toDouble()
       val east = raster.vEast[cell].toDouble()
       val speed = sqrt(north * north + east * east)
       if (!(speed > 0)) continue
-      val factor = if (gain[cell] < 1) gain[cell] else max(1.0, min(min(gain[cell] * speed, core[cell]), TOP_KNOTS) / speed)
+      fun quicker(most: Double, knots: Double) = max(1.0, min(min((1 + (most - 1) * depth[cell]) * speed, knots), TOP_KNOTS) / speed)
+      var factor = quicker(SECTION_TO_CORE, SECTION_TO_CORE * channel.knots)
+      if (channel.coreKnots != null) {
+        val most = channel.coreKnots / max(channel.knots, STILL_KNOTS)
+        val moved = if (most < 1) 1 + (most - 1) * depth[cell] else quicker(most, channel.coreKnots)
+        factor += (moved - factor) * alongGap(north / speed, east / speed, channel.headingDeg)
+      }
       raster.vNorth[cell] = (north * factor).toFloat()
       raster.vEast[cell] = (east * factor).toFloat()
     }
+  }
+
+  /** How far water running this way (a unit vector) runs along a gap: 1 within 45° of its line, down to 0 square across it. */
+  private fun alongGap(north: Double, east: Double, headingDeg: Double): Double {
+    val heading = Math.toRadians(headingDeg)
+    val along = north * cos(heading) + east * sin(heading)
+    return min(1.0, 2 * along * along)
   }
 
   private const val TOLERANCE = 1e-3
