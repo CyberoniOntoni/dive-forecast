@@ -106,8 +106,13 @@ const VANISH_S = 1.1;
 const THIN_PX = 90;
 /** Motes are kept this far past the view, px, so they come in over its edge rather than appear at it. */
 const EDGE_PX = 24;
-/** Numbers a mote hands the GPU: x, y, right, down (px a second), light, width, knots, its own number. */
-export const MOTE_NUMBERS = 8;
+/** Numbers a mote hands the GPU: x, y, right, down (px a second), light, width, knots, its own number, its path's bend. */
+export const MOTE_NUMBERS = 9;
+/** Where the water runs together more motes than this meet in a square this wide, px: each is then fainter, or they draw a line. */
+const CROWD = 6;
+const CROWD_PX = 8;
+/** A mote's bend and crowding follow the water's this quickly, a share a reading. */
+const FOLLOW = 0.2;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -179,6 +184,9 @@ export class Motes {
   private beat = 0;
   /** How brightly each mote's water stirs it, from when that water was last read. */
   private readonly glow: Float32Array;
+  /** How much of its light a mote keeps in a crowd, and how many are in each square of the view. */
+  private readonly keeps: Float32Array;
+  private crowd = new Uint8Array(0);
 
   constructor(readonly count: number, private readonly stirred: (knots: number) => number, private readonly pxPerKnot: number, private readonly random: () => number = Math.random) {
     this.wanted = count;
@@ -190,6 +198,7 @@ export class Motes {
     this.light = new Float32Array(count);
     this.wide = new Float32Array(count);
     this.glow = new Float32Array(count);
+    this.keeps = new Float32Array(count).fill(1);
     for (let index = 0; index < count; index += 1) {
       this.numbers[index * MOTE_NUMBERS + 7] = random();
       // Few are big and bright and most are dust, as with stars.
@@ -230,18 +239,27 @@ export class Motes {
     if (this.random() > (loose + (1 - loose) * plenty(grid, x, y, this.clock)) * stir) return false;
     this.x[index] = x;
     this.y[index] = y;
-    this.read(index, x, y);
+    this.keeps[index] = 1;
+    this.read(index, x, y, 0);
     return true;
   }
 
-  /** Reads the water a mote is in, `water` holding it already, with its eddies. */
-  private read(index: number, x: number, y: number): void {
+  /** Reads the water a mote is in, `water` holding it already, with its eddies; `since` seconds after the last reading, 0 at the first. */
+  private read(index: number, x: number, y: number, since: number): void {
     const { water, push, numbers } = this;
     const into = index * MOTE_NUMBERS;
     eddyAt(x / this.pxPerKnot, -y / this.pxPerKnot, this.clock, push);
     const swirl = eddyStrength(water[2]) * this.pxPerKnot;
-    numbers[into + 2] = water[0] + push[0] * swirl;
-    numbers[into + 3] = water[1] - push[1] * swirl;
+    const vx = water[0] + push[0] * swirl;
+    const vy = water[1] - push[1] * swirl;
+    if (since > 0) {
+      // How sharply its path turns, one over px: the turn of its heading over the way it went.
+      const pace = Math.hypot(vx, vy);
+      const bend = pace > 4 ? (numbers[into + 2] * vy - numbers[into + 3] * vx) / (pace * pace * pace * since) : 0;
+      numbers[into + 8] += (bend - numbers[into + 8]) * FOLLOW;
+    } else numbers[into + 8] = 0;
+    numbers[into + 2] = vx;
+    numbers[into + 3] = vy;
     numbers[into + 6] = water[2];
     this.glow[index] = 1.25 * this.stirred(water[2]) ** 1.6;
   }
@@ -251,6 +269,19 @@ export class Motes {
     this.clock += seconds;
     const { numbers, water } = this;
     this.beat += 1;
+    const columns = Math.ceil(view.width / CROWD_PX) + 1;
+    const rows = Math.ceil(view.height / CROWD_PX) + 1;
+    if (this.crowd.length !== columns * rows) this.crowd = new Uint8Array(columns * rows);
+    else this.crowd.fill(0);
+    const square = (x: number, y: number) => {
+      const across = Math.floor((x - view.left) / CROWD_PX);
+      const down = Math.floor((y - view.top) / CROWD_PX);
+      return across >= 0 && down >= 0 && across < columns && down < rows ? down * columns + across : -1;
+    };
+    for (let index = 0; index < this.count; index += 1) {
+      const at = square(this.x[index], this.y[index]);
+      if (at >= 0 && this.crowd[at] < 255) this.crowd[at] += 1;
+    }
     const right = view.left + view.width + EDGE_PX;
     const bottom = view.top + view.height + EDGE_PX;
     const across = view.width + 2 * EDGE_PX;
@@ -273,7 +304,12 @@ export class Motes {
         if (Number.isNaN(x)) continue;
       }
       // Half of them read their water each frame: it changes little over a pixel or two, and the reading is most of the work.
-      if ((index + this.beat) % 2 === 0 && waterAt(grid, x, y, water)) this.read(index, x, y);
+      if ((index + this.beat) % 2 === 0 && waterAt(grid, x, y, water)) {
+        this.read(index, x, y, seconds * 2);
+        const at = square(x, y);
+        const met = at >= 0 ? this.crowd[at] : 0;
+        this.keeps[index] += ((met > CROWD ? CROWD / met : 1) - this.keeps[index]) * FOLLOW;
+      }
       const nextX = x + numbers[into + 2] * seconds;
       const nextY = y + numbers[into + 3] * seconds;
       const column = Math.floor((nextX - grid.left) / grid.cell);
@@ -290,7 +326,7 @@ export class Motes {
       const inside = Math.max(0, Math.min(1, Math.min(x - known.left, known.right - x, y - known.top, known.bottom - y) / THIN_PX));
       numbers[into] = x - view.left;
       numbers[into + 1] = y - view.top;
-      numbers[into + 4] = this.light[index] * smooth(seen) * smooth(inside) * this.glow[index];
+      numbers[into + 4] = this.light[index] * smooth(seen) * smooth(inside) * this.glow[index] * this.keeps[index];
       numbers[into + 5] = this.wide[index];
     }
   }
@@ -309,6 +345,7 @@ const MOTE_VERTEX = `
 attribute vec2 corner;
 attribute vec4 place;
 attribute vec4 look;
+attribute float bend;
 uniform vec2 size;
 uniform float least;
 uniform float seconds;
@@ -318,6 +355,7 @@ varying vec2 at;
 varying float reach;
 varying float wide;
 varying float light;
+varying float curve;
 varying vec3 tint;
 void main() {
   float pace = length(place.zw);
@@ -326,7 +364,10 @@ void main() {
   reach = pace * ${SHUTTER_S.toFixed(2)} + 3.0 * smoothstep(1.0, 8.0, pace);
   wide = max(look.y, least);
   float pad = wide * 3.2;
-  at = vec2(mix(-reach - pad, pad, corner.x), mix(-pad, pad, corner.y));
+  // The smear lies along the path it came by: aside by half the bend times the way back, squared, and never more than so far.
+  curve = clamp(bend * reach * 0.5, -0.4, 0.4) / max(reach, 0.001);
+  float aside = curve * reach * reach;
+  at = vec2(mix(-reach - pad, pad, corner.x), mix(min(0.0, aside) - pad, max(0.0, aside) + pad, corner.y));
   vec2 spot = place.xy + along * at.x + vec2(-along.y, along.x) * at.y;
   // Each shimmers to its own beat, a little out of step with itself.
   float beat = look.w * 6.2832;
@@ -350,12 +391,15 @@ varying vec2 at;
 varying float reach;
 varying float wide;
 varying float light;
+varying float curve;
 varying vec3 tint;
 float glowing() {
-  float back = clamp(-at.x / max(reach, 0.001), 0.0, 1.0);
+  float gone = clamp(-at.x, 0.0, reach);
+  float back = gone / max(reach, 0.001);
+  float off = at.y - curve * gone * gone;
   float ahead = max(at.x, max(-at.x - reach, 0.0));
-  float thin = wide * mix(1.0, 0.4, back);
-  float d = (at.y * at.y + ahead * ahead) / (thin * thin);
+  float thin = wide * mix(1.0, 0.34, sqrt(back));
+  float d = (off * off + ahead * ahead) / (thin * thin);
   float tail = 1.0 - back;
   return light * exp(-d * 0.5) * tail * tail;
 }`;
@@ -503,7 +547,7 @@ function prepare(gl: WebGLRenderingContext, glows: readonly string[], edges: rea
       gl.compileShader(shader);
       gl.attachShader(made, shader);
     }
-    ["corner", "place", "look"].forEach((name, at) => gl.bindAttribLocation(made, at, name));
+    ["corner", "place", "look", "bend"].forEach((name, at) => gl.bindAttribLocation(made, at, name));
     gl.linkProgram(made);
     if (!gl.getProgramParameter(made, gl.LINK_STATUS)) return null;
     const known = new Map<string, WebGLUniformLocation | null>();
@@ -564,6 +608,7 @@ function prepare(gl: WebGLRenderingContext, glows: readonly string[], edges: rea
   const flat = () => {
     gl.disableVertexAttribArray(1);
     gl.disableVertexAttribArray(2);
+    gl.disableVertexAttribArray(3);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   const soften = (from: Target, by: [Target, Target]) => {
@@ -584,9 +629,9 @@ function prepare(gl: WebGLRenderingContext, glows: readonly string[], edges: rea
     gl.uniform1f(by.at("least"), least);
     gl.uniform1f(by.at("seconds"), seconds);
     gl.bindBuffer(gl.ARRAY_BUFFER, placed);
-    for (const at of [1, 2]) {
+    for (const at of [1, 2, 3]) {
       gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, 4, gl.FLOAT, false, MOTE_NUMBERS * 4, (at - 1) * 16);
+      gl.vertexAttribPointer(at, at === 3 ? 1 : 4, gl.FLOAT, false, MOTE_NUMBERS * 4, (at - 1) * 16);
       instanced.vertexAttribDivisorANGLE(at, 1);
     }
     instanced.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP, 0, 4, count);

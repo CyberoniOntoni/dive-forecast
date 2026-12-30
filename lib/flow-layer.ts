@@ -723,8 +723,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     for (let step = 0; step < TRAIL; step += 1) flock.step(TRAIL_EVERY_S, active, view, degPerKnotSecond, true);
   };
 
-  /** Draws the plankton; false while its water is still being sampled and there is nothing to show. */
-  const drawSea = (surface: Plankton, seconds: number): boolean => {
+  /** Draws the plankton; false while its water is still being sampled and there is nothing to show. `still`: all of it now, as one picture. */
+  const drawSea = (surface: Plankton, seconds: number, still = false): boolean => {
     const { scale, ox, oy } = projection();
     const size = map.getSize();
     const zoom = map.getZoom();
@@ -764,7 +764,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       );
     }
     if (making) {
-      const made = making(shown ? GRID_PART_MS : GRID_PART_UNSEEN_MS);
+      const made = making(still ? Infinity : shown ? GRID_PART_MS : GRID_PART_UNSEEN_MS);
       if (made) {
         grid = made;
         making = null;
@@ -787,7 +787,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         lastView = null;
         soaking = SOAK_STEPS;
       }
-      for (let step = 0; step < SOAK_A_FRAME && soaking > 0; step += 1, soaking -= 1) {
+      for (let step = 0; (still || step < SOAK_A_FRAME) && soaking > 0; step += 1, soaking -= 1) {
         motes.step(SOAK_STEP_S, grid, view);
         surface.soak(motes, size.x, size.y, SOAK_STEP_S);
       }
@@ -819,7 +819,12 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     }
     keepCanvas();
     if (prefersReducedMotion()) {
-      drawStill();
+      if (sea) {
+        // One moment of the same sea, made anew for this view.
+        place();
+        leave();
+        drawSea(sea, SOAK_STEP_S, true);
+      } else drawStill();
       enter();
       return;
     }
@@ -1077,11 +1082,14 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     L.DomEvent.on(seaCanvas, "webglcontextlost", (event: Event) => {
       event.preventDefault();
       sea = null;
+      // A still picture has no next frame to put this right.
+      start();
     });
     L.DomEvent.on(seaCanvas, "webglcontextrestored", () => {
       openSea();
       leave();
       clear();
+      start();
     });
     openSea();
     canvas = L.DomUtil.create("canvas", "dive-flow-canvas leaflet-zoom-animated", map.getPane(paneName));

@@ -68,6 +68,31 @@ describe("flow plankton", () => {
     expect(run(4)).toBeGreaterThan(full * 0.8);
   });
 
+  it("bends a mote's smear along the way it came", () => {
+    // Water turning round (160, 160), clockwise on screen: every path is a circle.
+    const grid = sea();
+    grid.wet.fill(1);
+    for (let at = 0; at < grid.vx.length; at += 1) {
+      const x = ((at % grid.columns) + 0.5) * grid.cell - 160;
+      const y = (Math.floor(at / grid.columns) + 0.5) * grid.cell - 160;
+      grid.vx[at] = -y / 2;
+      grid.vy[at] = x / 2;
+    }
+    grid.knots.fill(0.0001);
+    const motes = new Motes(600, () => 1, 22, seeded());
+    motes.fill(grid, VIEW);
+    for (let frame = 0; frame < 120; frame += 1) motes.step(1 / 60, grid, VIEW);
+    const round = lit(motes).filter((mote) => {
+      const away = Math.hypot(mote[0] + VIEW.left - 160, mote[1] + VIEW.top - 160);
+      return away > 40 && away < 80;
+    });
+    expect(round.length).toBeGreaterThan(20);
+    const off = round.map((mote) => mote[8] * Math.hypot(mote[0] + VIEW.left - 160, mote[1] + VIEW.top - 160)).sort((a, b) => a - b);
+    // One over the circle's radius, turning right.
+    expect(off[Math.floor(off.length / 2)]).toBeGreaterThan(0.8);
+    expect(off[Math.floor(off.length / 2)]).toBeLessThan(1.2);
+  });
+
   it("combs the plankton along the current, not across it", () => {
     const change = (grid: WaterGrid, dx: number, dy: number) => {
       let sum = 0;
