@@ -1,7 +1,6 @@
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
-import { fieldInParts, openWater, type Water } from "./flow-water";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
@@ -25,10 +24,21 @@ export type FlowLayer = {
 export const FLOW_MIN_ZOOM = 7;
 /** On-screen speed: pixels per second for one knot, at every zoom, so the flow reads the same zoomed in or out. */
 const PX_PER_KNOT = 22;
-/** A full trail is this long, seconds of path. */
-const TRAIL_S = 3.6;
-/** A strand this long, seconds of path, has its full brightness. */
-const GROWN_S = 2;
+/** A thread is this long, seconds of path, and never longer than this on the screen, px: fast water runs, it does not smear. */
+const TRAIL_S = 1.7;
+const THREAD_MOST_PX = 64;
+/** Every thread is this wide, px, at every speed. */
+const THREAD_PX = 1.5;
+/** How a thread rises from clear at its tail to full at its head: higher keeps more of the tail faint. */
+const THREAD_RISE = 1.6;
+/** Shorter than this, px, a thread is dimmed: a dot at full strength is not a current. */
+const THREAD_GROWN_PX = 14;
+/** No two threads run closer than about this, px: of two that do, the later one fades out, and back in once there is room. */
+const ROOM_PX = 6;
+/** The share of a thread that may lie on others: more for one already drawn, so none flickers. */
+const ROOM_SHARE = 0.3;
+const ROOM_SHARE_DRAWN = 0.55;
+const ROOM_FADE_S = 0.35;
 /** Trail points are kept this often; the trail's end slides between them, so it draws in smoothly and never jumps. */
 const TRAIL_EVERY_S = 0.12;
 const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
@@ -36,27 +46,9 @@ const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
 const AREA_PER_PARTICLE = 800;
 const MIN_PARTICLES = 150;
 const MAX_PARTICLES = 1000;
-/** Zoomed far out the whole country's sea is in view: this share of the strands there, or it is all lines. */
+/** Zoomed far out the whole country's sea is in view: this share of the threads there, or it is all lines. */
 const FAR_ZOOM = 9;
 const FAR_SHARE = 0.6;
-/** Over the water surface the strands only say which way it runs: this share of them (a small view needs more), and no sheen. */
-const OVER_WATER_SHARE = 0.5;
-const OVER_WATER_SHARE_SMALL = 0.75;
-/**
- * The water's field: CSS pixels to a sample, how far past the view it reaches, as a share of the view, so a drag stays on it,
- * and the most samples, since taking them holds the page up.
- */
-const FIELD_STEP_PX = 4;
-const FIELD_MARGIN = 0.25;
-const FIELD_MOST = 45_000;
-/** On screen a new field is made in parts, this many ms of each frame, while the water runs on the last one. */
-const FIELD_PART_MS = 3;
-/** The water needs no more than this many of a sharp screen's pixels to a CSS pixel, nor more than this many in all. */
-const WATER_RATIO = 2;
-const WATER_RATIO_SMALL = 1.5;
-const WATER_MOST = 3_000_000;
-/** The strands the water is lit by are soft too: at most this many pixels to a CSS pixel, as they are handed over every frame. */
-const STRAND_RATIO = 0.8;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
 const MAX_PARTICLES_SMALL = 400;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
@@ -71,10 +63,7 @@ const MIN_FRAME_MS = 9.5;
 /** With the map left alone this long, ms, frames come at half the pace: the drift looks the same and the battery lasts. */
 const REST_AFTER_MS = 20_000;
 const REST_FRAME_MS = 28;
-/**
- * Frames usually further apart than this, ms, and the water is drawn coarser; if they still are, the flow is drawn without
- * it, with this share of the strands and without their sheen.
- */
+/** Frames usually further apart than this, ms, and the flow is drawn with this share of the threads. */
 const TIRED_MS = 26;
 const TIRED_SHARE = 0.6;
 /** The flow melts away before the map zooms or shows another hour, and in again once the new one is ready, ms. */
@@ -86,8 +75,6 @@ const HOLD_MS = 700;
 const JOIN_SHARE = 0.35;
 /** The particles stay as they are while the number the view wants is within this share of them. */
 const COUNT_SLACK = 0.2;
-/** The water's pattern hangs from a place on the map this near, px: farther off, the shader's numbers run out of digits. */
-const ANCHOR_REACH_PX = 20_000;
 /** A move that leaves fewer than this share of the particles in view starts the flow again there. */
 const KEPT_SHARE = 0.4;
 
@@ -98,11 +85,11 @@ const KEPT_SHARE = 0.4;
  * pink near the map's stop colour (the canvas cannot read the theme's --stop). Each step changes hue or lightness as well as width, so the legend's four strokes
  * (and the trails) can be told apart: grey slack, white mild, blue strong, red very strong.
  */
-export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; width: number; alpha: number }[] = [
-  { from: 0, label: "Slack", rgb: "150, 182, 194", width: 1.1, alpha: 0.5 },
-  { from: 0.4, label: "Mild", rgb: "214, 243, 248", width: 1.5, alpha: 0.72 },
-  { from: 2, label: "Strong", rgb: "120, 200, 255", width: 1.9, alpha: 0.88 },
-  { from: 3.5, label: "Very strong", rgb: "255, 140, 152", width: 2.3, alpha: 0.95 },
+export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; alpha: number }[] = [
+  { from: 0, label: "Slack", rgb: "172, 198, 208", alpha: 0.6 },
+  { from: 0.4, label: "Mild", rgb: "226, 246, 250", alpha: 0.85 },
+  { from: 2, label: "Strong", rgb: "138, 206, 255", alpha: 0.95 },
+  { from: 3.5, label: "Very strong", rgb: "255, 156, 166", alpha: 1 },
 ];
 
 export function flowClass(knots: number): number {
@@ -115,130 +102,91 @@ export function flowClass(knots: number): number {
 export const FLOW_NOTE =
   "How the water moves this hour: through every reef gap and along the outer reefs from the forecast, the open sea from the ocean model. Inside the lagoon the flow is indicative only. Not for navigation.";
 
-/** Strands swell from nothing to full in this many steps of width and brightness. */
-const FADE_STEPS = 20;
-/** Reduced motion's still lines: this many steps of this long, seconds, a trail's length in all. */
-const STILL_STEPS = 24;
+/** Still lines are traced in this many steps. */
+const STILL_STEPS = 14;
 const STILL_STEP_S = TRAIL_S / STILL_STEPS;
-/** A strand's width at its ends as a share of its crest's. */
-const END_WIDTH = 0.3;
-/** Pieces of a trail shorter than this are drawn as one, px. */
-const LEAST_PIECE_PX = 2;
-/** Under the fuller part of a strand (from this fade step up) lies a sheen, this many times as wide and this much as bright. */
-const SHEEN_FROM = 11;
-const SHEEN_WIDTH = 4;
-const SHEEN_ALPHA = 0.12;
-/** How far neighbouring pieces of a trail overlap, px. */
-const SEAM_PX = 0.3;
-/** Within this short of the next class, as a share of its edge, the two colours are mixed in BLEND_STEPS shades. */
-const BLEND_REACH = 0.12;
-const BLEND_STEPS = 3;
+/** Within this short of the next class, as a share of its edge, its colour comes in. */
+const BLEND_REACH = 0.14;
+const TONES_A_KNOT = 10;
 
-type Box = { south: number; west: number; north: number; east: number };
-
-type Tone = { rgb: string; width: number; alpha: number };
-
-/** What trails are drawn in, slowest first: each class's own colour, and between two classes the shades from one to the other. */
-export const FLOW_TONES: readonly Tone[] = FLOW_CLASSES.flatMap((style, index) => {
-  const next = FLOW_CLASSES[index + 1];
-  if (!next) return [style];
-  const mix = (a: number, b: number, share: number) => a + (b - a) * share;
-  const from = style.rgb.split(",").map(Number);
-  const to = next.rgb.split(",").map(Number);
-  const shades = Array.from({ length: BLEND_STEPS }, (_, step) => {
-    const share = (step + 1) / (BLEND_STEPS + 1);
-    return {
-      rgb: from.map((value, channel) => Math.round(mix(value, to[channel], share))).join(", "),
-      width: mix(style.width, next.width, share),
-      alpha: mix(style.alpha, next.alpha, share),
-    };
-  });
-  return [style, ...shades];
-});
-
-/**
- * The tone a speed in knots is drawn in: its class's own, but just short of the next class the shades toward it. At the
- * edge itself it is the next class's in full, so fast water never looks slower than it is.
- */
-export function flowTone(knots: number): number {
-  const own = flowClass(knots);
-  const next = FLOW_CLASSES[own + 1];
-  const short = next ? (next.from - knots) / (next.from * BLEND_REACH) : 1;
-  const shade = short < 1 ? BLEND_STEPS - Math.min(BLEND_STEPS - 1, Math.floor(short * BLEND_STEPS)) : 0;
-  return own * (BLEND_STEPS + 1) + shade;
-}
-
+const mix = (a: number, b: number, share: number) => a + (b - a) * share;
 const eased = (t: number) => t * t * (3 - 2 * t);
 
-/** Where along a strand, tail to head, it is widest and brightest. */
-const CREST = 0.66;
-/** Over the water they say which way it runs, so they are fullest close behind the head, with a long thin tail. */
-const CREST_OVER_WATER = 0.82;
+type Tone = { rgb: string; alpha: number };
 
-/** How full a strand is at `along` (0 its tail, 1 its head): it swells to its `crest` and slips away again ahead of it. */
-const swell = (along: number, crest: number) => eased(Math.max(0, Math.min(1, along < crest ? along / crest : (1 - along) / (1 - crest))));
+const TONES: readonly Tone[] = Array.from({ length: 6 * TONES_A_KNOT }, (_, step) => {
+  const knots = step / TONES_A_KNOT;
+  const own = FLOW_CLASSES[flowClass(knots)];
+  const next = FLOW_CLASSES[flowClass(knots) + 1];
+  const share = next ? Math.max(0, 1 - (next.from - knots) / (next.from * BLEND_REACH)) : 0;
+  if (share === 0) return { rgb: own.rgb, alpha: own.alpha };
+  const to = next.rgb.split(",").map(Number);
+  return { rgb: own.rgb.split(",").map((part, at) => Math.round(mix(Number(part), to[at], share))).join(", "), alpha: mix(own.alpha, next.alpha, share) };
+});
 
-/** Light playing on the water: slow bright patches, a few hundred pixels wide, that drift over the strands. */
-const glint = (x: number, y: number, seconds: number, depth: number) => 1 - depth + depth * Math.sin(x / 83 + seconds * 0.5 + 1.6 * Math.sin(y / 67 - seconds * 0.35));
+/** The colour and strength a speed in knots is drawn in: its class's own, gliding to the next class's just short of its edge. */
+export function flowTone(knots: number): Tone {
+  return TONES[Math.max(0, Math.min(TONES.length - 1, Math.floor(knots * TONES_A_KNOT + 1e-6)))];
+}
 
-/** Lit by the water the strands are streams of light: this much wider by class, and the faint ones brighter. */
-const BOLD = [4, 3.4, 2.9, 2.5];
+/** A thread's points on the screen, head first, and the speed of the water at each. Used again for every thread. */
+type Thread = { xs: number[]; ys: number[]; speeds: number[]; long: number };
 
-/**
- * One frame's trails, sorted by tone and by how full each piece is, so a frame is a few dozen strokes
- * however many trails there are.
- */
-class Brush {
-  private readonly paths: (Path2D | null)[] = new Array(FLOW_TONES.length * FADE_STEPS).fill(null);
-  private last = -1;
+/** Which parts of the view already have a thread in them. */
+class Room {
+  private readonly columns: number;
+  private readonly taken: Uint8Array;
 
-  /** Lifts the pen: the next piece starts a new trail. */
-  lift(): void {
-    this.last = -1;
+  constructor(width: number, height: number) {
+    this.columns = Math.ceil(width / ROOM_PX) + 2;
+    this.taken = new Uint8Array(this.columns * (Math.ceil(height / ROOM_PX) + 2));
   }
 
-  private static at(tone: number, share: number): number {
-    return tone * FADE_STEPS + Math.max(0, Math.min(FADE_STEPS - 1, Math.floor(share * FADE_STEPS)));
+  private at(x: number, y: number): number {
+    const column = Math.floor(x / ROOM_PX + 0.5);
+    const row = Math.floor(y / ROOM_PX + 0.5);
+    return column < 0 || row < 0 || column > this.columns - 2 ? -1 : row * this.columns + column;
   }
 
-  private static width(at: number): number {
-    const share = ((at % FADE_STEPS) + 1) / FADE_STEPS;
-    return FLOW_TONES[Math.floor(at / FADE_STEPS)].width * (END_WIDTH + (1 - END_WIDTH) * share);
-  }
-
-  /** A piece of a trail from one point to the next, as full as `share` (0 to 1). */
-  piece(tone: number, share: number, x0: number, y0: number, x1: number, y1: number): void {
-    const at = Brush.at(tone, share);
-    const path = (this.paths[at] ??= new Path2D());
-    if (at !== this.last) {
-      // Reaching a hair back into the piece before it, so no dark seam shows where the two meet.
-      const back = this.last < 0 ? 0 : SEAM_PX / Math.max(SEAM_PX, Math.hypot(x1 - x0, y1 - y0));
-      path.moveTo(x0 - (x1 - x0) * back, y0 - (y1 - y0) * back);
+  /** Whether the thread has room of its own; if it does, it is taken from those after it. */
+  take({ xs, ys }: Thread, drawn: boolean): boolean {
+    let met = 0;
+    for (let at = 0; at < xs.length; at += 1) {
+      const cell = this.at(xs[at], ys[at]);
+      if (cell >= 0 && this.taken[cell]) met += 1;
     }
-    path.lineTo(x1, y1);
-    this.last = at;
-  }
-
-  paint(context: CanvasRenderingContext2D, rich: boolean, bold: boolean): void {
-    context.lineJoin = "round";
-    // Butt ends, so neighbouring pieces do not overlap and show as beads.
-    context.lineCap = "butt";
-    // First a wide, faint sheen under the fuller parts, then the strands themselves.
-    for (const sheen of rich ? [true, false] : [false]) {
-      for (let at = 0; at < this.paths.length; at += 1) {
-        const path = this.paths[at];
-        if (!path || (sheen && at % FADE_STEPS < SHEEN_FROM)) continue;
-        const { rgb, alpha } = FLOW_TONES[Math.floor(at / FADE_STEPS)];
-        const share = ((at % FADE_STEPS) + 1) / FADE_STEPS;
-        const lift = bold ? BOLD[Math.floor(at / FADE_STEPS / (BLEND_STEPS + 1))] : 1;
-        context.lineWidth = Brush.width(at) * lift * (sheen ? SHEEN_WIDTH : 1);
-        context.strokeStyle = `rgba(${rgb}, ${(Math.min(1, alpha * lift) * share ** 1.4 * (sheen ? SHEEN_ALPHA : 1)).toFixed(3)})`;
-        context.stroke(path);
-      }
+    if (met > xs.length * (drawn ? ROOM_SHARE_DRAWN : ROOM_SHARE)) return false;
+    for (let at = 0; at < xs.length; at += 1) {
+      const cell = this.at(xs[at], ys[at]);
+      if (cell < 0) continue;
+      // The four cells that meet nearest the point.
+      const right = xs[at] / ROOM_PX + 0.5 - Math.floor(xs[at] / ROOM_PX + 0.5) > 0.5 ? 1 : -1;
+      const down = (ys[at] / ROOM_PX + 0.5 - Math.floor(ys[at] / ROOM_PX + 0.5) > 0.5 ? 1 : -1) * this.columns;
+      this.taken[cell] = this.taken[cell + right] = this.taken[cell + down] = this.taken[cell + down + right] = 1;
     }
+    return true;
   }
 }
 
+/**
+ * Draws one thread: a fine line of one width, clear at its tail and full at its round head, so it says which way the water
+ * runs even standing still. One curve and one gradient, so it has no joints; each part is coloured by the water it lies on.
+ */
+function drawThread(context: CanvasRenderingContext2D, { xs, ys, speeds, long }: Thread, strength: number): void {
+  const end = xs.length - 1;
+  const light = context.createLinearGradient(xs[end], ys[end], xs[0], ys[0]);
+  for (let stop = 0; stop <= 4; stop += 1) {
+    const along = stop / 4;
+    const { rgb, alpha } = flowTone(speeds[Math.round((1 - along) * end)]);
+    light.addColorStop(along, `rgba(${rgb}, ${(alpha * strength * Math.min(1, long / THREAD_GROWN_PX) * along ** THREAD_RISE).toFixed(3)})`);
+  }
+  context.strokeStyle = light;
+  context.beginPath();
+  context.moveTo(xs[end], ys[end]);
+  for (let at = end - 1; at > 0; at -= 1) context.quadraticCurveTo(xs[at], ys[at], (xs[at] + xs[at - 1]) / 2, (ys[at] + ys[at - 1]) / 2);
+  context.lineTo(xs[0], ys[0]);
+  context.stroke();
+}
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -268,17 +216,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const layer = new L.Layer();
   const paneName = "flowPane";
   let canvas: HTMLCanvasElement | null = null;
-  /** The moving water under the strands: null where the browser cannot draw it, or the device could not keep up. */
-  let waterCanvas: HTMLCanvasElement | null = null;
-  let water: Water | null = null;
-  let waterSeconds = 0;
-  /** The box the water's field was last sampled over, and the map place its pattern hangs from; null before the first. */
-  let sampled: Box | null = null;
-  /** The rasters or the zoom changed since; and the field being made, with its box. */
-  let stale = true;
-  let making: { box: Box; part: ReturnType<typeof fieldInParts> } | null = null;
-  /** The water's pixels are cut to one a CSS pixel: the first thing to go when frames come late. */
-  let coarse = false;
   /** When the map was last moved or shown another hour, for resting. */
   let touched = 0;
   const onMove = () => {
@@ -287,7 +224,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** Off while the map is scrolled out of the window: nobody sees it run. */
   let inSight = true;
   let sight: IntersectionObserver | null = null;
-  let anchor: { zoom: number; x: number; y: number } | null = null;
+  /** How much room each particle's thread has had of late, 0 to 1. */
+  let space: number[] = [];
   let legend: Control | null = null;
   let parts: { time: HTMLElement; note: HTMLElement } | null = null;
   /** Whether the legend's key and note show; null until the viewer folds or opens it. */
@@ -363,36 +301,23 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (!canvas) return;
     const size = map.getSize();
     const sharp = Math.min(2, window.devicePixelRatio || 1);
-    const soft = Math.min(coarse ? 1 : smallScreen() ? WATER_RATIO_SMALL : WATER_RATIO, sharp, Math.sqrt(WATER_MOST / Math.max(1, size.x * size.y)));
-    // Lit by the water, the strands are only what it reads them from, and soft: the canvas itself is not shown.
-    const lit = water != null && !prefersReducedMotion();
-    const ratio = lit ? Math.min(STRAND_RATIO, soft) : sharp;
-    canvas.style.visibility = lit ? "hidden" : "";
-    canvas.width = Math.round(size.x * ratio);
-    canvas.height = Math.round(size.y * ratio);
+    canvas.width = Math.round(size.x * sharp);
+    canvas.height = Math.round(size.y * sharp);
     canvas.style.width = `${size.x}px`;
     canvas.style.height = `${size.y}px`;
-    if (waterCanvas) {
-      waterCanvas.width = Math.round(size.x * soft);
-      waterCanvas.height = Math.round(size.y * soft);
-      waterCanvas.style.width = `${size.x}px`;
-      waterCanvas.style.height = `${size.y}px`;
-    }
     place();
   };
 
-  /** Keeps both canvases over the view while the map's own pane moves under a drag. */
+  /** Keeps the canvas over the view while the map's own pane moves under a drag. */
   const place = () => {
-    const corner = map.containerPointToLayerPoint([0, 0]);
-    if (canvas) L.DomUtil.setPosition(canvas, corner);
-    if (waterCanvas) L.DomUtil.setPosition(waterCanvas, corner);
+    if (canvas) L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
   };
 
   const particleCount = () => {
     const size = map.getSize();
     const wanted = Math.round((size.x * size.y) / AREA_PER_PARTICLE);
     const most = smallScreen() ? MAX_PARTICLES_SMALL : MAX_PARTICLES;
-    return Math.max(MIN_PARTICLES, Math.round(Math.min(most, wanted) * (tired ? TIRED_SHARE : water ? (smallScreen() ? OVER_WATER_SHARE_SMALL : OVER_WATER_SHARE) * (map.getZoom() <= FAR_ZOOM ? FAR_SHARE : 1) : 1)));
+    return Math.max(MIN_PARTICLES, Math.round(Math.min(most, wanted) * (tired ? TIRED_SHARE : map.getZoom() <= FAR_ZOOM ? FAR_SHARE : 1)));
   };
 
   /** The atolls whose raster reaches into the view. */
@@ -428,8 +353,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       }
       if (sea.raster) active.push(sea.raster);
     }
-    stale = true;
-    making = null;
     if (!particles || !shown) return;
     // The flow on screen goes on: only particles whose raster is gone are placed again, and some move to a new atoll.
     particles.rebase(before.map((raster) => active.indexOf(raster)));
@@ -621,7 +544,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const clear = () => {
     const context = canvas?.getContext("2d");
     if (canvas && context) context.clearRect(0, 0, canvas.width, canvas.height);
-    water?.clear();
   };
 
   /** Canvas pixel offsets for the frame: world pixel (at this zoom) minus these is the canvas position. */
@@ -639,9 +561,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     return scale * (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI));
   };
 
-  /** Draws every particle's trail as a strand of water: slim at both ends, fullest at its crest, light playing over it. */
-  const drawParticles = (context: CanvasRenderingContext2D, flock: FlowParticles) => {
+  /** Draws every particle's trail as a thread. */
+  const drawThreads = (context: CanvasRenderingContext2D, flock: FlowParticles, seconds: number) => {
     const { scale, ox, oy } = projection();
+    const size = map.getSize();
     // Mercator's y is read off a parabola through the view's middle, under a pixel out at the corners of the widest view the
     // flow is drawn in: a sine and a logarithm for every point of every trail took a third of the frame.
     const view = viewBox();
@@ -651,108 +574,54 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const bend = (slope * Math.tan((middle * Math.PI) / 180) * Math.PI) / 360;
     const xPerLon = scale / 360;
     const x0 = 180 * xPerLon - ox;
-    const seconds = last / 1000;
-    const brush = new Brush();
-    const trail = flock.trail;
-    const crest = water ? CREST_OVER_WATER : CREST;
-    const play = water ? 0.12 : 0.26;
+    const place = (lat: number) => middleY + (lat - middle) * (slope + (lat - middle) * bend);
+    const room = new Room(size.x, size.y);
+    const thread: Thread = { xs: [], ys: [], speeds: [], long: 0 };
+    const { xs, ys, speeds } = thread;
     for (let index = 0; index < flock.count; index += 1) {
       const filled = flock.filled[index];
       const fading = eased(flock.opacity(index));
       if (filled < 1 || fading <= 0) continue;
-      const head = flock.head[index];
-      // Every point's age, seconds: the newest was kept sinceTrail ago, each older one TRAIL_EVERY_S before the next.
-      const length = Math.min(TRAIL_S, sinceTrail + (filled - 1) * TRAIL_EVERY_S);
-      if (length <= 0) continue;
-      // A strand brightens as it grows: a short new one at full strength is a dot, not water.
-      const visible = fading * Math.min(1, length / GROWN_S);
-      const oldest = Math.min(filled - 1, Math.ceil((length - sinceTrail) / TRAIL_EVERY_S));
-      brush.lift();
-      let x = 0;
-      let y = 0;
+      // From the head back, until the thread is as long as it may be in time or on the screen.
+      xs.length = ys.length = speeds.length = 0;
+      let x = x0 + flock.lon[index] * xPerLon;
+      let y = place(flock.lat[index]);
       let age = 0;
-      for (let step = oldest; step >= -1; step -= 1) {
-        const at = index * trail + ((head - step + trail) % trail);
-        const up = (step < 0 ? flock.lat[index] : flock.trailLat[at]) - middle;
-        const nx = x0 + (step < 0 ? flock.lon[index] : flock.trailLon[at]) * xPerLon;
-        const ny = middleY + up * (slope + up * bend);
-        const nextAge = step < 0 ? 0 : sinceTrail + step * TRAIL_EVERY_S;
-        if (step < oldest) {
-          // Slack water's points lie almost on one another: one piece does for several.
-          if (step >= 0 && age <= length && Math.abs(nx - x) + Math.abs(ny - y) < LEAST_PIECE_PX) continue;
-          // The trail ends part way along its oldest piece.
-          if (age > length) {
-            const cut = (age - length) / (age - nextAge);
-            x += (nx - x) * cut;
-            y += (ny - y) * cut;
-            age = length;
-          }
-          // Coloured by the water under this piece, not under its head, so a fast patch shows where it is.
-          const tone = flowTone(step < 0 ? flock.water[index] : flock.trailSpeed[at]);
-          brush.piece(tone, swell(1 - (age + nextAge) / 2 / length, crest) * visible * glint(nx + ox, ny + oy, seconds, play), x, y, nx, ny);
-        }
-        x = nx;
-        y = ny;
+      let long = 0;
+      xs.push(x);
+      ys.push(y);
+      speeds.push(flock.water[index]);
+      for (let step = 0; step < filled && age < TRAIL_S && long < THREAD_MOST_PX; step += 1) {
+        const at = index * flock.trail + ((flock.head[index] - step + flock.trail) % flock.trail);
+        const alongX = x0 + flock.trailLon[at] * xPerLon - x;
+        const alongY = place(flock.trailLat[at]) - y;
+        const far = Math.hypot(alongX, alongY);
+        const nextAge = sinceTrail + step * TRAIL_EVERY_S;
+        // It ends part way along its oldest piece, so its tail slides and never jumps.
+        const part = Math.min(1, (TRAIL_S - age) / Math.max(1e-6, nextAge - age), (THREAD_MOST_PX - long) / Math.max(1e-6, far));
+        x += alongX * part;
+        y += alongY * part;
+        long += far * part;
         age = nextAge;
+        xs.push(x);
+        ys.push(y);
+        speeds.push(flock.trailSpeed[at]);
       }
+      if (long < 1) continue;
+      thread.long = long;
+      const had = space[index] ?? 1;
+      const free = Math.max(0, Math.min(1, had + (room.take(thread, had > 0.5) ? seconds : -seconds) / ROOM_FADE_S));
+      space[index] = free;
+      if (free > 0) drawThread(context, thread, fading * eased(free));
     }
-    brush.paint(context, !tired && !water, water != null);
   };
 
   /** Runs a new flock ahead by a trail's length, out of sight, so the flow comes in whole and not as a field of dots. */
   const settle = (flock: FlowParticles, view: ReturnType<typeof viewBox>, degPerKnotSecond: number) => {
     flock.reset();
+    space = [];
     sinceTrail = 0;
     for (let step = 0; step < TRAIL; step += 1) flock.step(TRAIL_EVERY_S, active, view, degPerKnotSecond, true);
-  };
-
-  /** Draws the water under the strands. Its field is made again when the rasters or the zoom change, or a drag nears its edge. */
-  const drawWater = (seconds: number, view: ReturnType<typeof viewBox>) => {
-    if (!water || !canvas) return;
-    const size = map.getSize();
-    const zoom = map.getZoom();
-    const { scale, ox, oy } = projection();
-    const high = (view.north - view.south) * FIELD_MARGIN;
-    const wide = (view.east - view.west) * FIELD_MARGIN;
-    // Made anew in good time: when a drag has used up half the margin.
-    const near = !sampled || view.south - high / 2 < sampled.south || view.north + high / 2 > sampled.north || view.west - wide / 2 < sampled.west || view.east + wide / 2 > sampled.east;
-    if ((stale || near) && !making) {
-      stale = false;
-      const box = { south: view.south - high, north: view.north + high, west: view.west - wide, east: view.east + wide };
-      const reach = Math.min((1 + 2 * FIELD_MARGIN) / FIELD_STEP_PX, Math.sqrt(FIELD_MOST / Math.max(1, size.x * size.y)));
-      making = { box, part: fieldInParts(active, box, Math.round(size.x * reach), Math.round(size.y * reach)) };
-    }
-    if (making) {
-      const made = making.part(sampled && shown ? FIELD_PART_MS : Infinity);
-      if (made) {
-        water.setField(made);
-        sampled = making.box;
-        making = null;
-      }
-    }
-    if (!sampled) return;
-    if (!anchor || anchor.zoom !== zoom || Math.abs(ox - anchor.x) + Math.abs(oy - anchor.y) > ANCHOR_REACH_PX) anchor = { zoom, x: ox, y: oy };
-    waterSeconds += seconds;
-    const left = projectX(sampled.west, scale) - ox;
-    const top = projectY(sampled.north, scale) - oy;
-    const field = { left, top, width: projectX(sampled.east, scale) - ox - left, height: projectY(sampled.south, scale) - oy - top };
-    water.draw({ width: size.x, height: size.y, seconds: waterSeconds, cornerX: ox - anchor.x, cornerY: oy - anchor.y, field, strands: canvas });
-  };
-
-  /** Opens the water's canvas, where the browser can draw it and motion is welcome. */
-  const fillSea = () => {
-    if (!waterCanvas || tired || prefersReducedMotion()) return;
-    water = openWater(waterCanvas, FLOW_CLASSES, PX_PER_KNOT);
-    sampled = null;
-    making = null;
-    sizeCanvas();
-  };
-  /** Without the water the strands carry the picture alone, as many as before and with their sheen. */
-  const drainSea = () => {
-    water?.clear();
-    water?.close();
-    water = null;
-    sizeCanvas();
   };
 
   const tick = (now: number) => {
@@ -781,16 +650,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       frame = requestAnimationFrame(tick);
       return;
     }
-    // A device that keeps missing frames gets coarser water, then none and fewer strands, for as long as the map is open.
+    // A device that keeps missing frames gets fewer threads, for as long as the map is open.
     if (last && shown && !tired && !resting) {
       pace += (Math.min(TIRED_MS * 2, now - last) - pace) * 0.02;
-      if (pace > TIRED_MS && water && !coarse) {
-        coarse = true;
-        pace = 0;
-        sizeCanvas();
-      } else if (pace > TIRED_MS) {
+      if (pace > TIRED_MS) {
         tired = true;
-        drainSea();
         leave();
       }
     }
@@ -816,8 +680,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawParticles(context, particles);
-    drawWater(seconds, view);
+    context.lineWidth = THREAD_PX;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    drawThreads(context, particles, seconds);
     enter();
     frame = requestAnimationFrame(tick);
   };
@@ -833,13 +699,25 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.lineWidth = THREAD_PX;
+    context.lineCap = "round";
+    context.lineJoin = "round";
     const view = viewBox();
     const degPerKnotSecond = (PX_PER_KNOT * (view.north - view.south)) / Math.max(1, size.y);
     const lonScale = 1 / Math.cos((((view.south + view.north) / 2) * Math.PI) / 180);
     const { scale, ox, oy } = projection();
     const spacing = 30;
     const velocity = new Float64Array(2);
-    const brush = new Brush();
+    // Traced from the tail on, and kept head first.
+    const add = (thread: Thread, lat: number, lon: number, speed: number) => {
+      const x = projectX(lon, scale) - ox;
+      const y = projectY(lat, scale) - oy;
+      if (thread.xs.length) thread.long += Math.hypot(x - thread.xs[0], y - thread.ys[0]);
+      thread.xs.unshift(x);
+      thread.ys.unshift(y);
+      thread.speeds.unshift(speed);
+    };
+    const room = new Room(size.x, size.y);
     for (let gridY = spacing / 2; gridY < size.y; gridY += spacing) {
       for (let gridX = spacing / 2; gridX < size.x; gridX += spacing) {
         // Seeds jittered by a fixed hash of their place, so the lines do not stand in rows and do not jump on a redraw.
@@ -855,31 +733,24 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           return cell >= 0 && !landAt(item, lat, lon);
         });
         if (!raster) continue;
-        const points: [number, number][] = [[projectX(lon, scale) - ox, projectY(lat, scale) - oy]];
-        let speed = 0;
+        const thread: Thread = { xs: [], ys: [], speeds: [], long: 0 };
         for (let step = 0; step < STILL_STEPS; step += 1) {
           if (!velocityAt(raster, lat, lon, velocity)) break;
-          speed = Math.hypot(velocity[0], velocity[1]);
+          const speed = Math.hypot(velocity[0], velocity[1]);
           const screen = screenFactor(speed);
           const nextLat = lat + velocity[1] * screen * degPerKnotSecond * STILL_STEP_S;
           const nextLon = lon + velocity[0] * screen * degPerKnotSecond * lonScale * STILL_STEP_S;
           const from = cellAt(raster, lat, lon);
           const to = cellAt(raster, nextLat, nextLon);
           if (stopsBetween(raster, from, to) || shoreBetween(raster, lat, lon, nextLat, nextLon)) break;
+          if (step === 0) add(thread, lat, lon, speed);
           lat = nextLat;
           lon = nextLon;
-          points.push([projectX(lon, scale) - ox, projectY(lat, scale) - oy]);
+          add(thread, lat, lon, speed);
         }
-        if (points.length < 2) continue;
-        // Standing still, a line has to say by its shape which way the water runs: fullest at its head.
-        const tone = flowTone(speed);
-        brush.lift();
-        for (let at = 1; at < points.length; at += 1) {
-          brush.piece(tone, eased((at - 0.5) / (points.length - 1)), points[at - 1][0], points[at - 1][1], points[at][0], points[at][1]);
-        }
+        if (thread.long >= 1 && room.take(thread, false)) drawThread(context, thread, 1);
       }
     }
-    brush.paint(context, true, false);
   };
 
   const start = () => {
@@ -913,9 +784,9 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       for (const item of FLOW_CLASSES) {
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
-        // A strand as the map draws it, slim at both ends.
-        swatch.style.background = `linear-gradient(90deg, rgba(${item.rgb}, 0), rgb(${item.rgb}) 55%, rgba(${item.rgb}, 0.2))`;
-        swatch.style.height = `${item.width * 2}px`;
+        // A thread as the map draws it, brightest at its head.
+        swatch.style.background = `linear-gradient(90deg, rgba(${item.rgb}, 0), rgb(${item.rgb}))`;
+        swatch.style.height = "2px";
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);
@@ -948,31 +819,22 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const middle = map.getSize().divideBy(2);
     const corner = map.project(frozen.corner, zoom).subtract(map.project(center, zoom)).add(middle).add(pane);
     L.DomUtil.setTransform(canvas, corner, map.getZoomScale(zoom, frozen.zoom));
-    if (waterCanvas) L.DomUtil.setTransform(waterCanvas, corner, map.getZoomScale(zoom, frozen.zoom));
   };
   const onZoomAnim = (event: ZoomAnimEvent) => scaleWith(event.center, event.zoom);
   const onZoom = () => scaleWith(map.getCenter(), map.getZoom());
   const onZoomEnd = () => {
     zooming = false;
     frozen = null;
-    // The field was made for the last zoom: closer in it would be coarse.
-    stale = true;
-    making = null;
     clear();
     place();
     refresh();
   };
   const onResize = () => {
     sizeCanvas();
-    stale = true;
-    making = null;
     refresh();
   };
   const onMotionChange = () => {
     stop();
-    water?.clear();
-    if (!water) fillSea();
-    sizeCanvas();
     refresh();
   };
   const onMoveEnd = () => {
@@ -997,16 +859,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       pane.style.zIndex = "450";
       pane.style.pointerEvents = "none";
     }
-    waterCanvas = L.DomUtil.create("canvas", "dive-flow-canvas leaflet-zoom-animated", map.getPane(paneName)) as HTMLCanvasElement;
-    waterCanvas.setAttribute("aria-hidden", "true");
-    // A phone takes the graphics chip back from a page in the background, and gives it again.
-    L.DomEvent.on(waterCanvas, "webglcontextlost", (event: Event) => {
-      event.preventDefault();
-      water = null;
-      sizeCanvas();
-    });
-    L.DomEvent.on(waterCanvas, "webglcontextrestored", fillSea);
-    fillSea();
     canvas = L.DomUtil.create("canvas", "dive-flow-canvas leaflet-zoom-animated", map.getPane(paneName));
     canvas.setAttribute("aria-hidden", "true");
     sizeCanvas();
@@ -1053,11 +905,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (buildTimer) clearTimeout(buildTimer);
     buildTimer = null;
     buildQueue = [];
-    if (waterCanvas) L.DomEvent.off(waterCanvas);
-    water?.close();
-    water = null;
-    waterCanvas?.remove();
-    waterCanvas = null;
     canvas?.remove();
     canvas = null;
     legend?.remove();

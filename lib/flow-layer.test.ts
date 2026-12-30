@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLOW_CLASSES, FLOW_TONES, flowTone, gatesOf } from "./flow-layer";
+import { FLOW_CLASSES, flowTone, gatesOf } from "./flow-layer";
 import { FLOW_KNOTS, type FlowAtoll } from "./flow-wire";
 
 const atoll = (extra: Partial<FlowAtoll>): FlowAtoll => ({ wayId: "1", atollId: "a", lagoon: null, ocean: [], channels: [], walls: [], ...extra });
@@ -42,20 +42,17 @@ describe("gatesOf", () => {
 
 describe("flowTone", () => {
   it("draws every forecast band in its own class's colour, the one the key shows", () => {
-    Object.values(FLOW_KNOTS).forEach((knots, index) => expect(FLOW_TONES[flowTone(knots)]).toBe(FLOW_CLASSES[index]));
+    Object.values(FLOW_KNOTS).forEach((knots, index) => expect(flowTone(knots).rgb).toBe(FLOW_CLASSES[index].rgb));
   });
 
-  it("never steps back a shade as the water speeds up, and is in the next class's colour by its edge", () => {
+  it("grows no fainter as the water speeds up, and is in the next class's colour by its edge", () => {
     let last = 0;
-    for (let step = 0; step <= 500; step += 1) {
-      const knots = step / 100;
-      const tone = flowTone(knots);
-      expect(tone).toBeGreaterThanOrEqual(last);
-      expect(tone - last).toBeLessThanOrEqual(1);
-      last = tone;
-      const nearEdge = FLOW_CLASSES.some(({ from }) => from > 0 && knots < from && from - knots < from * 0.13);
-      if (!nearEdge) expect(FLOW_CLASSES).toContain(FLOW_TONES[tone]);
+    for (let step = 0; step <= 800; step += 1) {
+      const { alpha } = flowTone(step / 100);
+      expect(alpha).toBeGreaterThanOrEqual(last);
+      last = alpha;
     }
-    expect(last).toBe(FLOW_TONES.length - 1);
+    FLOW_CLASSES.forEach(({ from, rgb }) => expect(flowTone(from).rgb).toBe(rgb));
+    expect(flowTone(20).rgb).toBe(FLOW_CLASSES[3].rgb);
   });
 });
