@@ -26,6 +26,7 @@ import { solveBasin, type Basin, type BasinOpening, type HeadPlace, type LagoonW
 import { readOpenRim, type OpenStretch } from "./open-rim";
 import { stampOf } from "./map-inputs";
 import { channelPushBearing, channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
+import { loadSeriesBundle } from "./series-bundle";
 import { crossesRim, followTarget, siteRoute } from "./site-type";
 import { addSeriesReads, fetchMarine, inFlightKey, marineSeriesStale, newSeriesReads, seawardPoint, seriesWindowKey, siteMarineHours, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
 import { driftWeight, PUSH_SHARE_MAX_KM, pushedOnBearing, smoothedDriftHours, type DriftSample } from "./drift-smoothing";
@@ -138,6 +139,8 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
   const load = (async (): Promise<Lagoon> => {
     const none: Lagoon = { basin: null, sources: [], rim: [], reads, stale: false };
     const outline = rimForAtoll(canonical);
+    // Up to a hundred series below: read in one go where the warm-up left them so (its week only, lib/series-bundle.ts).
+    if (!options.past && options.refreshOlderThanMs == null) await loadSeriesBundle();
     const ring = await atollRing(canonical, own);
     if (!outline || ring.level.length === 0) return none;
     let pending = (ring.pending ?? 0) > 0;

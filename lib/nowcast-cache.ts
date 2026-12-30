@@ -14,6 +14,7 @@ import {
   type SiteNowcast,
 } from "./nowcast";
 import type { WeekSite } from "./nowcast-week";
+import { loadSeriesBundle } from "./series-bundle";
 import { listMergedSites, readStore } from "./store";
 import type { Atoll, Site, StoreData } from "./types";
 
@@ -215,6 +216,8 @@ async function saveNowcasts(
   const builtAt = Date.now();
   const hour = nowcastHourWall(maldivesWall);
   const nextHour = hourAfter(hour);
+  // Every site's series in one read, unless this is the warm-up, which refreshes them (lib/series-bundle.ts).
+  if (options.refreshOlderThanMs == null) await loadSeriesBundle();
   const keptNowcasts = new Map([...kept].map(([id, { nowcast }]) => [id, nowcast]));
   const made = await nowcastsFor(inputs, atolls, hour, options, keptNowcasts, nextHour);
   const nowcasts = made.map(({ nowcast }) => nowcast);

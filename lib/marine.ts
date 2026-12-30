@@ -278,7 +278,7 @@ export type RequestedSeries<T> = { hours: T[]; cell?: string };
  * A series as cached: hours, when they were fetched and, when known, the model grid cell they came from and when this
  * point last asked Open-Meteo itself (cellCheckedAt; a point given another point's fetch keeps its own).
  */
-type Cached<T> = { fetchedAt: number; hours: T[]; cell?: string; cellCheckedAt?: number };
+export type CachedSeries<T> = { fetchedAt: number; hours: T[]; cell?: string; cellCheckedAt?: number };
 
 /**
  * One cached Open-Meteo series per point: the file cache, the 6-hour background refresh, one shared request per point
@@ -287,22 +287,24 @@ type Cached<T> = { fetchedAt: number; hours: T[]; cell?: string; cellCheckedAt?:
  */
 export function pointFetcher<T>(source: PointSource<T>) {
   /** Per request on a worker (perRequest). */
-  const fetchesInFlight = inFlightPerRequest<Cached<T> | null>();
+  const fetchesInFlight = inFlightPerRequest<CachedSeries<T> | null>();
   /**
    * The model grid cell behind each point (by file name) and the newest series seen per cell: plain values, shared
    * across requests. Points in one cell get identical series, so a point whose cell already has a series as new as its
    * own refresh needs is given that series instead of a request of its own. Learnt from fetches and cache files.
    */
   const pointCells = new Map<string, { cell: string; checkedAt: number }>();
-  const cellSeries = new Map<string, Cached<T>>();
+  const cellSeries = new Map<string, CachedSeries<T>>();
   /** Per request on a worker (perRequest): fetches in flight by cell, for points whose cell is known beforehand. */
-  const cellFetchesInFlight = inFlightPerRequest<Cached<T> | null>();
+  const cellFetchesInFlight = inFlightPerRequest<CachedSeries<T> | null>();
   /** Points whose last fetch failed, until one succeeds. */
   const failedPoints = new Set<string>();
   const fileName = (lat: number, lon: number) => `${source.prefix}${marineCacheName(lat, lon)}`;
 
   /** On a worker: series this isolate read or wrote, so a map load reads each point from R2 once per 6 hours. */
-  const remembered = new Map<string, Cached<T>>();
+  const remembered = new Map<string, CachedSeries<T>>();
+  /** The points this request asked for, by file name: what the warm-up puts in the shared file (exportSeries). */
+  const askedFor = perRequest(() => new Set<string>());
   /** On a worker: when this isolate last read each point from R2 (plain times, shared across requests). */
   const r2ReadAt = new Map<string, number>();
 
@@ -362,13 +364,13 @@ export function pointFetcher<T>(source: PointSource<T>) {
   }
 
   /** Notes the cell a series came from, and keeps the cell's newest series. */
-  function learnCell(name: string, series: Cached<T> | null) {
+  function learnCell(name: string, series: CachedSeries<T> | null) {
     if (!series?.cell) return;
     pointCells.set(name, { cell: series.cell, checkedAt: series.cellCheckedAt ?? series.fetchedAt });
     cellSeries.set(series.cell, newest(series, cellSeries.get(series.cell))!);
   }
 
-  async function readCached(lat: number, lon: number): Promise<Cached<T> | null> {
+  async function readCached(lat: number, lon: number): Promise<CachedSeries<T> | null> {
     const name = fileName(lat, lon);
     const env = workerEnv();
     if (!env) {
@@ -403,10 +405,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
     return read;
   }
   /** Per request on a worker (perRequest): cache reads in flight by file name. */
-  const readsInFlight = inFlightPerRequest<Cached<T> | null>();
+  const readsInFlight = inFlightPerRequest<CachedSeries<T> | null>();
 
   /** The series in R2 (or `local` when R2 has nothing newer), copied to this data centre's edge. */
-  async function readR2(name: string, local: Cached<T> | null): Promise<Cached<T> | null> {
+  async function readR2(name: string, local: CachedSeries<T> | null): Promise<CachedSeries<T> | null> {
     const env = workerEnv();
     if (!env) return local;
     const key = workerKey(name);
@@ -427,7 +429,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
   /** Points this request has already read from R2, so a revalidate right after does not read them again. */
   const readFromR2 = perRequest(() => new Set<string>());
   /** Per request on a worker (perRequest), by point and age limit. */
-  const revalidationsInFlight = inFlightPerRequest<Cached<T> | null>();
+  const revalidationsInFlight = inFlightPerRequest<CachedSeries<T> | null>();
   /** When this isolate last checked each point behind a response: plain times, shared across requests. */
   const lastRevalidated = new Map<string, number>();
 
@@ -435,7 +437,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
    * A series newer than maxAgeMs if one can be had: on a worker another isolate or the scheduled warm-up may have put
    * one in R2 already, so R2 is read before Open-Meteo is asked. Null when neither has one (the caller keeps what it had).
    */
-  function revalidate(lat: number, lon: number, maxAgeMs: number): Promise<Cached<T> | null> {
+  function revalidate(lat: number, lon: number, maxAgeMs: number): Promise<CachedSeries<T> | null> {
     const name = fileName(lat, lon);
     // By age limit too: the warm-up's stricter check must not settle for a page's laxer one.
     const flightKey = `${name}|${maxAgeMs}`;
@@ -457,13 +459,13 @@ export function pointFetcher<T>(source: PointSource<T>) {
   }
 
   /** Keeps the newest series this isolate has seen, so its memory never goes back to an older one. */
-  function remember(name: string, series: Cached<T> | null) {
+  function remember(name: string, series: CachedSeries<T> | null) {
     if (series) remembered.set(name, series);
     learnCell(name, series);
     return series;
   }
 
-  async function writeCached(lat: number, lon: number, series: Cached<T>) {
+  async function writeCached(lat: number, lon: number, series: CachedSeries<T>) {
     const name = fileName(lat, lon);
     const { fetchedAt, hours, cell, cellCheckedAt } = series;
     const text = JSON.stringify(cell ? { fetchedAt, hours, cell, cellCheckedAt: cellCheckedAt ?? fetchedAt } : { fetchedAt, hours });
@@ -490,7 +492,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
    * (and the time it was fetched) instead of a request, and points of one known cell share one request in flight. A failed
    * fetch leaves the cache as it was.
    */
-  function refresh(lat: number, lon: number, maxAgeMs = CACHE_TTL_MS): Promise<Cached<T> | null> {
+  function refresh(lat: number, lon: number, maxAgeMs = CACHE_TTL_MS): Promise<CachedSeries<T> | null> {
     const key = fileName(lat, lon);
     const inFlight = fetchesInFlight();
     const running = inFlight.get(key);
@@ -521,11 +523,11 @@ export function pointFetcher<T>(source: PointSource<T>) {
     lon: number,
     known: { cell: string; checkedAt: number } | undefined,
     maxAgeMs: number,
-  ): Promise<Cached<T> | null> {
+  ): Promise<CachedSeries<T> | null> {
     // fetchedAt is when the request went out, not when it came back: an answer that arrives just after a run's ready
     // time may still be the run before, and must not pass for the new one.
     const ask = () =>
-      withRequestSlot(async (): Promise<Cached<T> | null> => {
+      withRequestSlot(async (): Promise<CachedSeries<T> | null> => {
         const fetchedAt = Date.now();
         if (fetchedAt >= requestSlots().until) return null;
         const fetched = await source.request(lat, lon);
@@ -535,7 +537,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
     if (!known || Date.now() - known.checkedAt >= CELL_RECHECK_MS) return ask();
     const { cell, checkedAt } = known;
     /** Another point's series of this cell, as this point's own: it keeps the time it last asked for itself. */
-    const borrow = (series: Cached<T>): Cached<T> => ({ ...series, cellCheckedAt: checkedAt });
+    const borrow = (series: CachedSeries<T>): CachedSeries<T> => ({ ...series, cellCheckedAt: checkedAt });
     const shared = cellSeries.get(cell);
     if (shared && !isDue(shared, maxAgeMs)) return Promise.resolve(borrow(shared));
     const inFlight = cellFetchesInFlight();
@@ -568,6 +570,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
   async function fetchPoint(lat: number, lon: number, options: FetchOptions = {}): Promise<PointFetch<T>> {
     // A series is refreshed once per model run, not by age; judged by age alone, every copy past the TTL looks due.
     await knowRun(options);
+    askedFor().add(fileName(lat, lon));
     let cached = await readCached(lat, lon);
     if (cached) {
       const name = fileName(lat, lon);
@@ -602,7 +605,27 @@ export function pointFetcher<T>(source: PointSource<T>) {
     return { ok: true, hours: fetched.hours, fetchedAt: fetched.fetchedAt, stale: false };
   }
 
-  return { fetch: fetchPoint, readCached };
+  /** On a worker: the series this request asked for, by file name, as this isolate now holds them (lib/series-bundle.ts). */
+  function exportSeries(): [string, CachedSeries<T>][] {
+    return [...askedFor()].flatMap((name) => {
+      const series = remembered.get(name);
+      return series ? [[name, series] as [string, CachedSeries<T>]] : [];
+    });
+  }
+
+  /**
+   * On a worker: takes in many points' series read in one go (lib/series-bundle.ts), keeping any newer one this isolate
+   * has. `current`: they are what the last warm-up left in R2, so each point counts as read from R2 this clock hour.
+   */
+  function importSeries(points: Iterable<[string, CachedSeries<T>]>, current: boolean): void {
+    const now = Date.now();
+    for (const [name, series] of points) {
+      remember(name, newest(remembered.get(name), series));
+      if (current) r2ReadAt.set(name, now);
+    }
+  }
+
+  return { fetch: fetchPoint, readCached, exportSeries, importSeries, prefix: source.prefix, readHours: source.readHours };
 }
 
 /** How long an edge copy of a series is worth keeping: EDGE_KEEP_MS from its fetch (edgeWrite skips one already past it). */
@@ -812,7 +835,7 @@ export function marineFixtureName(lat: number, lon: number): string {
 }
 
 /** A cache file's text read back: null without a numeric fetch time or without hours. */
-function parsePointCache<T>(raw: string, readHours: PointSource<T>["readHours"]): Cached<T> | null {
+function parsePointCache<T>(raw: string, readHours: PointSource<T>["readHours"]): CachedSeries<T> | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -860,7 +883,7 @@ export function parseMarineCache(raw: string): { fetchedAt: number; hours: Marin
   return parsePointCache(raw, marineCacheHours);
 }
 
-const marinePoints = pointFetcher<MarineHour>({
+export const marinePoints = pointFetcher<MarineHour>({
   prefix: "",
   request: requestMarine,
   readHours: marineCacheHours,

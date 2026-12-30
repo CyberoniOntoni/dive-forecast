@@ -7,6 +7,7 @@ import { clearLagoonMemo } from "./load-site";
 import { limitOpenMeteoTime } from "./marine";
 import { checkModelRun } from "./model-runs";
 import { ready } from "./ready";
+import { saveSeriesBundle } from "./series-bundle";
 import { rimForAtoll } from "./rim";
 import { loadOffshore } from "./sea-state";
 import { listMergedSites, readCatalog } from "./store";
@@ -80,6 +81,8 @@ async function warm(now: number): Promise<WarmResult> {
   // The flow animation's field for the same hour, from the series and lagoon openings the map build just loaded. A
   // failure here does not fail the run: the map builds its own field on the first visit.
   await buildFlowField(`${target.slice(0, 13)}:00`, options).catch((error: unknown) => console.warn("Flow field warm-up failed", error));
+  // Every series those two builds read, in one file, for the isolates that build another hour or open a site page.
+  await saveSeriesBundle();
   const dropped = (await dropOldNowcasts(now)) + (await dropOldFlowFields(now));
   limitOpenMeteoTime(OFFSHORE_ASK_MS);
   // Waves only for atolls with a forecast: a flow-only outline (no sites) has no sea state to show.

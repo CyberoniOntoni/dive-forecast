@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The series file the warm-up saves and a fresh isolate reads. Each "isolate" is a fresh import of the modules; R2 and
+// the edge cache are faked in memory and outlive it.
+const objects = new Map<string, string>();
+const reads: string[] = [];
+const background: Promise<unknown>[] = [];
+let failRead = false;
+let context: object | null = null;
+vi.mock("@opennextjs/cloudflare", () => ({
+  getCloudflareContext: () => {
+    if (!context) throw new Error("no Cloudflare context");
+    return context;
+  },
+}));
+
+const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+/** 12:52 UTC: the warm-up has just refreshed the series. */
+const WARMED = Date.UTC(2026, 11, 30, 12, 52);
+const KEY = "series-bundle/v1.json";
+const POINTS: [number, number][] = [[4.1, 73.1], [4.11, 73.11], [5.2, 73.2]];
+const edge = new Map<string, string>();
+
+function newRequest() {
+  context = {
+    env: {
+      APP_URL: "https://example.test",
+      DATA: {
+        get: async (key: string) => {
+          reads.push(key);
+          if (failRead && key === KEY) throw new Error("R2 down");
+          const text = objects.get(key);
+          return text === undefined ? null : { text: async () => text };
+        },
+        put: async (key: string, value: string) => void objects.set(key, value),
+      },
+    },
+    ctx: { waitUntil: (promise: Promise<unknown>) => background.push(promise) },
+  };
+}
+
+async function newIsolate() {
+  vi.resetModules();
+  newRequest();
+  reads.length = 0;
+  const [marine, bundle] = [await import("./marine"), await import("./series-bundle")];
+  return { ...marine, ...bundle };
+}
+
+/** A point's own object; the first two points share a grid cell and its hours. */
+function store(lat: number, lon: number, name: string, fetchedAt = WARMED - MINUTE, level = lat < 5 ? 0.4 : 0.7) {
+  const hours = [0, 1].map((h) => ({
+    time: `2026-12-30T0${h}:00`,
+    seaLevelM: level + h / 10,
+    currentVelocityMs: h ? null : 0.7777777777777777,
+    currentDirectionDeg: 90,
+  }));
+  objects.set(`marine-cache/${name}`, JSON.stringify({ fetchedAt, hours, cell: lat < 5 ? "a" : "b", cellCheckedAt: fetchedAt - HOUR }));
+}
+
+/** Runs what the warm-up does for the points: reads each, then saves the file. */
+async function warmUp() {
+  const isolate = await newIsolate();
+  const answers = [];
+  for (const [lat, lon] of POINTS) answers.push(await isolate.fetchMarine(lat, lon, { wait: false }));
+  await isolate.saveSeriesBundle();
+  edge.clear();
+  return answers;
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: WARMED });
+  objects.clear();
+  edge.clear();
+  failRead = false;
+  // The newest run was ready before the series were fetched.
+  vi.stubGlobal("fetch", async (url: unknown) =>
+    String(url).includes("meta.json")
+      ? new Response(JSON.stringify({ last_run_availability_time: (WARMED - 8 * HOUR) / 1000 }))
+      : new Response("down", { status: 500 }),
+  );
+  vi.stubGlobal("caches", {
+    default: {
+      match: async (key: string) => (edge.has(key) ? new Response(edge.get(key)) : undefined),
+      put: async (key: string, response: Response) => void edge.set(key, await response.text()),
+    },
+  });
+  const { marineCacheName } = await import("./marine");
+  for (const [lat, lon] of POINTS) store(lat, lon, marineCacheName(lat, lon));
+});
+
+describe("the series file", () => {
+  it("gives a fresh isolate every point, exactly as its own object would, in one read", async () => {
+    const own = await warmUp();
+    vi.setSystemTime(WARMED + 20 * MINUTE);
+    const isolate = await newIsolate();
+    await isolate.loadSeriesBundle();
+    const got = [];
+    for (const [lat, lon] of POINTS) got.push(await isolate.fetchMarine(lat, lon, { wait: false }));
+    expect(own.every((answer) => answer.ok)).toBe(true);
+    expect(got).toEqual(own);
+    expect(reads).toEqual([KEY]);
+    // Two points of one cell keep their hours once.
+    expect(JSON.parse(objects.get(KEY)!).hours).toHaveLength(2);
+  });
+
+  it("is read once an hour, and from the data centre's copy only while that is the last run's", async () => {
+    await warmUp();
+    vi.setSystemTime(WARMED + 20 * MINUTE);
+    const first = await newIsolate();
+    await first.loadSeriesBundle();
+    newRequest();
+    await first.loadSeriesBundle();
+    expect(reads).toEqual([KEY]);
+    await Promise.all(background);
+    // Another isolate in the same data centre and hour.
+    await (await newIsolate()).loadSeriesBundle();
+    expect(reads).toEqual([]);
+    // The next hour, its copy is the run before's.
+    vi.setSystemTime(WARMED + 70 * MINUTE);
+    await (await newIsolate()).loadSeriesBundle();
+    expect(reads).toEqual([KEY]);
+  });
+
+  it("does not put an older series over a newer one, and reads a point it lacks on its own", async () => {
+    await warmUp();
+    const [lat, lon] = POINTS[2];
+    const isolate = await newIsolate();
+    store(lat, lon, isolate.marineCacheName(lat, lon), WARMED, 0.9);
+    store(6.1, 73.3, isolate.marineCacheName(6.1, 73.3));
+    await isolate.fetchMarine(lat, lon, { wait: false });
+    await isolate.loadSeriesBundle();
+    expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: WARMED });
+    expect(await isolate.fetchMarine(6.1, 73.3, { wait: false })).toMatchObject({ ok: true });
+  });
+
+  it("checks due points one by one when the last warm-up was missed", async () => {
+    await warmUp();
+    // A day on, no newer file: another isolate has refreshed one point since.
+    const later = WARMED + 24 * HOUR;
+    vi.setSystemTime(later);
+    const isolate = await newIsolate();
+    const [lat, lon] = POINTS[0];
+    store(lat, lon, isolate.marineCacheName(lat, lon), later - MINUTE, 0.5);
+    await isolate.loadSeriesBundle();
+    expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: later - MINUTE });
+  });
+
+  it("changes nothing when it is missing, broken or cannot be read", async () => {
+    await warmUp();
+    const [lat, lon] = POINTS[0];
+    for (const spoil of [() => (failRead = true), () => ((failRead = false), objects.set(KEY, "{\"savedAt\":")), () => objects.delete(KEY)]) {
+      spoil();
+      edge.clear();
+      const isolate = await newIsolate();
+      await isolate.loadSeriesBundle();
+      expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ ok: true });
+      expect(reads.filter((key) => key !== KEY)).toHaveLength(1);
+    }
+  });
+});

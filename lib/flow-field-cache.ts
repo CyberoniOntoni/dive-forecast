@@ -7,6 +7,7 @@ import { underLimit } from "./visitor-limit";
 import { FORECAST_MODEL_VERSION, parseWall } from "./forecast";
 import { dataKey, learnNewestRun, seriesAsOf, seriesEpoch } from "./map-inputs";
 import { newSeriesReads, type FetchOptions } from "./marine";
+import { loadSeriesBundle } from "./series-bundle";
 
 /**
  * On Node a field is kept in memory this long. On a worker, the timer for a saved field that read a series older than
@@ -146,6 +147,8 @@ function rebuild(hour: string, options?: FetchOptions): Promise<FlowFieldView> {
 export async function buildFlowField(hour: string, options?: FetchOptions): Promise<{ field: FlowFieldView; saved: boolean }> {
   const builtAt = Date.now();
   const reads = newSeriesReads();
+  // A fresh isolate would otherwise read some 900 series one by one. The warm-up refreshes them itself, and saves the file.
+  if (options?.refreshOlderThanMs == null) await loadSeriesBundle();
   // The map never waits (flowField's default); the warm-up passes its own options.
   const field = await flowField(hour, options ? { ...options, reads } : { wait: false, reads });
   const env = workerEnv();
