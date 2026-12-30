@@ -6,7 +6,7 @@
 
 import { KM_PER_NM } from "./boat-nav";
 import { bearingDeg, distanceKm, type LatLon } from "./geometry";
-import type { Strength } from "./types";
+import type { ForecastRoute, Strength } from "./types";
 
 /** A current in knots, as its east and north parts. */
 export type CurrentVector = { eastKn: number; northKn: number };
@@ -36,6 +36,18 @@ export type RouteCurrent = {
  * Kandooma and Embudhoo Express. Before, 0.8 / 1.6 / 2.5 kn.
  */
 export const STRENGTH_KNOTS: Record<Strength, number> = { slack: 0, mild: 1.2, strong: 3, too_strong: 5 };
+
+/**
+ * The same where the band is not a channel's: about the middle of the bands along a wall or the strait
+ * (ALONG_REEF_BANDS_MS, STRAIT_BANDS_MS in lib/forecast.ts) and of the lagoon's own (LAGOON_BANDS in lib/lagoon-flow.ts),
+ * which start far lower. A boat steered against a channel's speed there would be sent well off its line.
+ */
+const WALL_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.7, strong: 1.8, too_strong: 3 };
+const LAGOON_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.15, strong: 0.5, too_strong: 0.9 };
+const ROUTE_KNOTS: Record<ForecastRoute, Record<Strength, number>> = { channel: STRENGTH_KNOTS, strait: WALL_KNOTS, "along-reef": WALL_KNOTS, lagoon: LAGOON_KNOTS };
+
+/** A typical speed, knots, for a site forecast's band by the model it came from. */
+export const bandKnots = (route: ForecastRoute, strength: Strength): number => ROUTE_KNOTS[route][strength];
 
 /** An hour's current counts for this long either side of its time. */
 const HOUR_REACH_MS = 90 * 60 * 1000;

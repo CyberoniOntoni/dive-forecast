@@ -141,10 +141,11 @@ function openingHead(place: HeadPlace, ringMean: ReadonlyMap<string, number>, ri
   place.hours.forEach(({ time }, index) => {
     const level = mean[index];
     const across = ringMean.get(time);
-    if (level == null || across == null) return;
+    // A series' first hour has no tide on the hour: a head without it would be the edge carried() goes back from.
     const here = tide[index];
     const round = ringTide.get(time);
-    heads.set(time, MEAN_LEVEL_SHARE * (level - across) + (here != null && round != null ? here - round : 0));
+    if (level == null || across == null || here == null || round == null) return;
+    heads.set(time, MEAN_LEVEL_SHARE * (level - across) + here - round);
   });
   return heads;
 }

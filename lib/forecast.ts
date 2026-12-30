@@ -1659,6 +1659,16 @@ export function headWindowAt(
  */
 export const RING_START_GAP_HOURS = 2;
 
+/**
+ * Whether a solved channel's speeds can be saved with a report at `time`: they have its hour, and all but at most
+ * RING_START_GAP_HOURS of the hours whose tide slope is saved. An hour without one would pass its bare slope for flow.
+ */
+export function speedsCoverReport(time: string, slopeWindowM: readonly (number | null)[], speeds: ReadonlyMap<string, number>): boolean {
+  const known = new Set([...speeds.keys()].map(parseWall));
+  const has = (lag: number) => known.has(Math.round(parseWall(time) / HOUR_MS + lag) * HOUR_MS);
+  return has(0) && slopeWindowM.filter((slope, slot) => slope != null && !has(slot - WINDOW_HALF_HOURS)).length <= RING_START_GAP_HOURS;
+}
+
 /** Whether a solved channel has speeds from at most RING_START_GAP_HOURS into the report window round `time`. */
 export function headStartsBy(time: string, speeds: ReadonlyMap<string, number>): boolean {
   const start = Math.round((parseWall(time) - WINDOW_HALF_HOURS * HOUR_MS) / HOUR_MS) * HOUR_MS;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flowField } from "./flow-field";
 import { clearRingMemo } from "./atoll-ring";
-import { clearLagoonMemo, flowSite, lagoonOf, loadSite, outlineAtolls } from "./load-site";
+import { clearLagoonMemo, flowSite, lagoonOf, loadSite, outlineAtolls, reportTideForSite } from "./load-site";
 import { LAGOON_REF_DEPTH_M } from "./lagoon-flow";
 import * as Marine from "./marine";
 import { rimAreaKm2, rimForAtoll } from "./rim";
@@ -109,6 +109,24 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
       const shown = await loadSite(channel, catalog.sites, atoll, []);
       expect([shown.stale, shown.fetchedAt === 1]).toEqual([stale, stale]);
     }
+    clearRingMemo();
+  });
+
+  it("saves a report at an hour the lagoon is not solved for as the channel by itself, never its bare tide as a solved speed", async () => {
+    const atoll = catalog.atolls.find(({ id }) => id === "north-male")!;
+    const channel = catalog.sites.find((site) => site.atollId === atoll.id && crossesRim(site, catalog.sites))!;
+    clearLagoonMemo();
+    clearRingMemo();
+    // Only the channel's own series still starts a day earlier. With the harmonic tide, as every fetched series.
+    const hours = monsoon.map((hour) => ({ ...hour, tideM: hour.seaLevelM! }));
+    const fetched = { ok: true as const, fetchedAt: Date.now(), stale: false };
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ...fetched, hours });
+    vi.mocked(Marine.fetchMarine).mockResolvedValue({ ...fetched, hours: hours.slice(24) });
+    const early = (await reportTideForSite(channel, catalog.sites, atoll, times[14]))!;
+    expect(early.solvedFlow).toBeUndefined();
+    expect(early.throughflowM).not.toBe(0);
+    const later = (await reportTideForSite(channel, catalog.sites, atoll, times[60]))!;
+    expect(later.solvedFlow).toBe(true);
     clearRingMemo();
   });
 

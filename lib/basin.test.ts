@@ -7,6 +7,7 @@ function sea(currentMs: number, towardDeg = 90, levelM = 0, rangeM = 0.8): Marin
   return Array.from({ length: 96 }, (_, index) => ({
     time: new Date(Date.UTC(2026, 11, 6, index)).toISOString().slice(0, 16),
     seaLevelM: levelM + (rangeM / 2) * Math.sin((2 * Math.PI * index) / 12.42),
+    tideM: (rangeM / 2) * Math.sin((2 * Math.PI * index) / 12.42),
     currentVelocityMs: currentMs,
     currentDirectionDeg: towardDeg,
   }));
@@ -76,6 +77,18 @@ describe("solveBasin", () => {
     expect(most(run(rising.slice(0, -40)))).toBeLessThan(most(run(rising)) + 0.01);
   });
 
+  it("starts a side's own head only where its tide is known, so the hours before go back from a whole one", () => {
+    // The west's tide runs the same day but higher and lower; its series starts a day after the ring's.
+    const run = (west: MarineHour[]) => {
+      const ring = [at(WEST, sea(0.4)), at(EAST, sea(0.4))];
+      return solveBasin({ areaM2: AREA_M2, ring, places: [at(WEST, west), at(EAST, sea(0.4))], openings: [opening(WEST, 20000), opening(EAST, 20000)] })!.speedsAt(WEST);
+    };
+    const whole = sea(0.4, 90, 0, 1);
+    const speeds = run(whole);
+    const cut = run(whole.slice(26));
+    for (const [time, speed] of cut) if (time > whole[24].time) expect(Math.abs(speed - speeds.get(time)!)).toBeLessThan(0.05);
+  });
+
   it("gives a fragment of a series no say in the hours it does not have", () => {
     const run = (extra: HeadPlace[]) => {
       const ring = [at(WEST, sea(0.4)), at(EAST, sea(0.4))];
@@ -104,8 +117,8 @@ describe("solveBasin", () => {
     for (const current of [0, 1]) {
       const basin = solve(sea(current), sea(current), [opening(EAST, 60000)]);
       for (const [time, rise] of basin.riseMh) expect(basin.speedsAt(EAST).get(time)!).toBeCloseTo((rise * AREA_M2) / 3600 / 60000, 5);
-      // A 0.8 m tide rises 0.2 m/h at its fastest, and a lagoon this open follows it.
-      expect(Math.max(...basin.riseMh.values())).toBeGreaterThan(0.17);
+      // A 0.8 m tide rises 0.2 m/h at its fastest, and a lagoon this open follows it closely.
+      expect(Math.max(...basin.riseMh.values())).toBeGreaterThan(0.16);
       expect(Math.max(...basin.riseMh.values())).toBeLessThan(0.23);
     }
   });

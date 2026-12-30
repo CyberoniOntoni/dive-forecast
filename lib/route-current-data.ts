@@ -5,7 +5,7 @@ import { loadSite } from "./load-site";
 import { fetchMarine } from "./marine";
 import { routeArrowBearing } from "./nowcast-glance";
 import { allRims, boxesOverlap, flowLayerRims, KM_PER_DEG_LAT, padBox, pointInRing, rimEdgeKm, ringBox, type RimRing, type RingBox } from "./rim";
-import { currentVector, STRENGTH_KNOTS, type RouteCurrent, type RouteCurrentHour, type RouteCurrentSource } from "./route-current";
+import { bandKnots, currentVector, type RouteCurrent, type RouteCurrentHour, type RouteCurrentSource } from "./route-current";
 import { MALDIVES_TIME } from "./site-time";
 import { forecastReportsForFlow, readCatalog } from "./store";
 import type { ForecastRoute, MarineHour, Site } from "./types";
@@ -148,7 +148,7 @@ async function siteSource(site: Site, window: Window): Promise<SiteCurrent | nul
       loaded.alongHeadingDeg,
       loaded.outgoingBearingDeg ?? null,
     );
-    hours.push({ timeMs, strength: hour.strength, ...currentVector(heading, STRENGTH_KNOTS[hour.strength]) });
+    hours.push({ timeMs, strength: hour.strength, ...currentVector(heading, bandKnots(loaded.forecastRoute, hour.strength)) });
   }
   if (hours.length === 0) return null;
   return { site, route: loaded.forecastRoute, source: { siteId: site.id, name: site.name, hours } };

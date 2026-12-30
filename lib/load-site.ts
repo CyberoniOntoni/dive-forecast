@@ -11,6 +11,7 @@ import {
   feedCoversWindow,
   headStartsBy,
   headWindowAt,
+  speedsCoverReport,
   tideLevels,
   residualRangeAt,
   residualSlopeWindow,
@@ -556,7 +557,11 @@ export async function reportTideForSite(
   if (!marine.ok) return null;
   const slopeWindowM = residualSlopeWindow(marine.hours, time);
   if (!slopeWindowM) return null;
-  const { hours, speedsMs, ringLevel: ring } = await channelDrive(flow, mates, atoll, marine, siteRoute(flow, mates, marine.bearing).route, options);
+  const { route } = siteRoute(flow, mates, marine.bearing);
+  const solved = await channelDrive(flow, mates, atoll, marine, route, options);
+  // An hour the lagoon is not solved for is saved as loadSite forecasts it: the channel by itself.
+  const drive = solved.speedsMs && !speedsCoverReport(time, slopeWindowM, solved.speedsMs) ? await channelDrive(flow, mates, atoll, marine, route, options, false) : solved;
+  const { hours, speedsMs, ringLevel: ring } = drive;
   return {
     headWindowM: headWindowAt(hours, time, ring, speedsMs),
     slopeWindowM,
