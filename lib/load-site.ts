@@ -139,11 +139,11 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
     let pending = (ring.pending ?? 0) > 0;
     const channels = outlineChannels(atoll, mates).filter((item) => item.channel != null);
     const seriesAt = async (point: { lat: number; lon: number }): Promise<readonly MarineHour[] | null> => {
-        // One whose last fetch failed is not waited on again (skipFailed): with every channel round a shared outline
-        // (about 80 at Ari) a page in an outage would otherwise wait on each. Its neighbours' heads stand in.
-        const marine = await fetchMarine(point.lat, point.lon, { ...own, skipFailed: true });
-        if (!marine.ok && marine.pending) pending = true;
-        return marine.ok && !marineSeriesStale(marine.hours) ? marine.hours : null;
+      // One whose last fetch failed is not waited on again (skipFailed): with every channel round a shared outline
+      // (about 80 at Ari) a page in an outage would otherwise wait on each. Its neighbours' heads stand in.
+      const marine = await fetchMarine(point.lat, point.lon, { ...own, skipFailed: true });
+      if (!marine.ok && marine.pending) pending = true;
+      return marine.ok && !marineSeriesStale(marine.hours) ? marine.hours : null;
     };
     const [series, approach] = await Promise.all([
       Promise.all(channels.map(({ point }) => seriesAt(point))),
