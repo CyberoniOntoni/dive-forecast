@@ -4,6 +4,7 @@ import {
   buildFlowRaster,
   buildSeaRaster,
   cellAt,
+  eddyAt,
   FlowParticles,
   KIND_LAGOON,
   KIND_LAND,
@@ -766,6 +767,92 @@ describe("FlowParticles", () => {
     const near = (gate: FlowChannel) =>
       Array.from(flock.lat).filter((lat, index) => Math.abs(lat - gate.lat) < 0.012 && flock.lon[index] > 73.6 && flock.lon[index] < 73.615).length;
     expect(near(wide)).toBeGreaterThan(3 * near(narrow));
+  });
+
+  it("lays particles more evenly over the view when asked to", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(0.1, 0)), { outline: RIM, islands: [] }, []);
+    const inside = { south: 3.93, west: 73.43, north: 4.07, east: 73.57 };
+    /** Squares of the view with no particle, of as many squares as there are particles. */
+    const empty = (even: boolean) => {
+      const flock = new FlowParticles(400, 4, seeded(17), { even });
+      for (let step = 0; step < 40; step += 1) flock.step(0.05, [raster], inside, degPerKnotSecond, true);
+      const taken = new Set<string>();
+      for (let index = 0; index < flock.count; index += 1) {
+        taken.add([Math.floor((flock.lat[index] - inside.south) / 0.007), Math.floor((flock.lon[index] - inside.west) / 0.007)].join());
+      }
+      return 400 - taken.size;
+    };
+    expect(empty(true)).toBeLessThan(empty(false) / 2);
+  });
+
+  it("lets the water wander on eddies that never turn it back and leave it heading where the field says", () => {
+    const push = [0, 0];
+    let east = 0;
+    let north = 0;
+    let most = 0;
+    let samples = 0;
+    for (let x = 0; x < 60; x += 0.7) {
+      for (let y = 0; y < 60; y += 0.7) {
+        eddyAt(x, y, 3, push);
+        east += push[0];
+        north += push[1];
+        most = Math.max(most, Math.hypot(push[0], push[1]));
+        samples += 1;
+      }
+    }
+    expect(most).toBeLessThanOrEqual(1);
+    expect(most).toBeGreaterThan(0.4);
+    expect(Math.hypot(east, north) / samples).toBeLessThan(0.05);
+
+    // The open sea heads west; every particle does, and together they keep its line.
+    const sea = buildSeaRaster(ringOf(4.0, 73.5, 14, -1, 0))!;
+    const wide = { south: 3.8, west: 73.3, north: 4.2, east: 73.9 };
+    const flock = new FlowParticles(300, 4, seeded(37), { even: true, eddies: true });
+    let west = 0;
+    let across = 0;
+    for (let step = 0; step < 200; step += 1) {
+      const before = [Float64Array.from(flock.lat), Float64Array.from(flock.lon), Float32Array.from(flock.age)];
+      flock.step(0.05, [sea], wide, degPerKnotSecond, true);
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.age[index] <= before[2][index] || flock.rasterOf_(index) < 0 || flock.speed[index] === 0) continue;
+        expect(flock.lon[index]).toBeLessThan(before[1][index]);
+        west += before[1][index] - flock.lon[index];
+        across += flock.lat[index] - before[0][index];
+      }
+    }
+    expect(Math.abs(across) / west).toBeLessThan(0.08);
+  });
+
+  it("keeps the water's speed at every point of a trail, also once a reef has stopped the particle", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(2, 0)), { outline: RIM, islands: [] }, []);
+    const flock = new FlowParticles(200, 6, seeded(41), { even: true });
+    let stopped = 0;
+    for (let step = 0; step < 200; step += 1) {
+      flock.step(0.05, [raster], view, degPerKnotSecond * 4, true);
+      for (let index = 0; index < flock.count; index += 1) {
+        if (flock.rasterOf_(index) < 0 || flock.water[index] < 0) continue;
+        if (flock.speed[index] === 0 && flock.water[index] > 0) stopped += 1;
+        for (let back = 0; back < flock.filled[index]; back += 1) {
+          const at = index * flock.trail + ((flock.head[index] - back + flock.trail) % flock.trail);
+          const { east, north } = speedAt(raster, flock.trailLat[at], flock.trailLon[at]);
+          // The speed was read a step before the point was reached, 0.05 s of travel away.
+          expect(Math.abs(flock.trailSpeed[at] - Math.hypot(east, north))).toBeLessThan(0.25);
+        }
+      }
+    }
+    expect(stopped).toBeGreaterThan(0);
+  });
+
+  it("goes on where it is when its raster moves in the list, and starts anew when it is gone", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(0.1, 0)), { outline: RIM, islands: [] }, []);
+    const flock = new FlowParticles(50, 4, seeded(19), { even: true });
+    flock.step(0.05, [raster], view, degPerKnotSecond, true);
+    const lat = Float64Array.from(flock.lat);
+    flock.rebase([1]);
+    expect(Array.from({ length: 50 }, (_, index) => flock.rasterOf_(index)).every((at) => at === 1)).toBe(true);
+    expect(flock.lat).toEqual(lat);
+    flock.rebase([0, -1]);
+    expect(Array.from({ length: 50 }, (_, index) => flock.rasterOf_(index)).every((at) => at === -1)).toBe(true);
   });
 
   it("never places a particle on an island", () => {
