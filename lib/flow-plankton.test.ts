@@ -51,6 +51,23 @@ describe("flow plankton", () => {
     expect(seen.every((mote) => mote[0] >= -30 && mote[0] <= 150)).toBe(true);
   });
 
+  it("lets the ones too many go out and brings them back when wanted", () => {
+    const grid = sea();
+    const motes = new Motes(600, stirred, 22, seeded());
+    motes.fill(grid, VIEW);
+    const run = (seconds: number) => {
+      for (let frame = 0; frame < seconds * 60; frame += 1) motes.step(1 / 60, grid, VIEW);
+      return lit(motes).length;
+    };
+    const full = run(1);
+    motes.wanted = 200;
+    // None vanishes at once.
+    expect(run(1 / 60)).toBeGreaterThan(full * 0.95);
+    expect(run(2)).toBeLessThanOrEqual(200);
+    motes.wanted = 600;
+    expect(run(4)).toBeGreaterThan(full * 0.8);
+  });
+
   it("combs the plankton along the current, not across it", () => {
     const change = (grid: WaterGrid, dx: number, dy: number) => {
       let sum = 0;

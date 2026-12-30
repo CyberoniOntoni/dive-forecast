@@ -173,12 +173,15 @@ export class Motes {
   private readonly wide: Float32Array;
   private readonly water = new Float64Array(3);
   private readonly push = new Float64Array(2);
+  /** How many of them there should be; the rest go out and wait. */
+  wanted: number;
   private clock = 0;
   private beat = 0;
   /** How brightly each mote's water stirs it, from when that water was last read. */
   private readonly glow: Float32Array;
 
   constructor(readonly count: number, private readonly stirred: (knots: number) => number, private readonly pxPerKnot: number, private readonly random: () => number = Math.random) {
+    this.wanted = count;
     this.numbers = new Float32Array(count * MOTE_NUMBERS);
     this.x = new Float64Array(count);
     this.y = new Float64Array(count);
@@ -207,7 +210,7 @@ export class Motes {
   private bear(index: number, grid: WaterGrid, view: ViewBoxPx): void {
     this.age[index] = 0;
     this.life[index] = LIFE_S + this.random() * LIFE_MORE_S;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 5 && index < this.wanted; attempt += 1) {
       const x = view.left - EDGE_PX + this.random() * (view.width + 2 * EDGE_PX);
       const y = view.top - EDGE_PX + this.random() * (view.height + 2 * EDGE_PX);
       if (this.settle(index, x, y, grid)) return;
@@ -221,7 +224,6 @@ export class Motes {
   /** Puts a mote at a point if there is water there and the plankton is thick enough for it. */
   private settle(index: number, x: number, y: number, grid: WaterGrid): boolean {
     if (!waterAt(grid, x, y, this.water)) return false;
-    // More of it glows the harder the water is stirred: still water is all but dark.
     // More of it glows the harder the water is stirred, and a jet leaves less clear water between its threads.
     const stir = this.stirred(this.water[2]);
     const loose = 0.05 + 0.17 * stir * stir * stir;
@@ -260,6 +262,7 @@ export class Motes {
       let x = this.x[index];
       let y = this.y[index];
       if (Number.isNaN(x)) continue;
+      if (index >= this.wanted) this.life[index] = Math.min(this.life[index], this.age[index] + VANISH_S);
       if (x < right - across || x > right || y < bottom - down || y > bottom) {
         // Out of the view: one comes in over the other side, where a drag has opened new water.
         const wrap = (value: number, end: number, length: number) => end - ((((end - value) % length) + length) % length);
@@ -280,7 +283,7 @@ export class Motes {
         y = this.y[index] = nextY;
       } else {
         // Up against a reef it goes out where it is.
-        this.life[index] = Math.min(this.life[index], this.age[index] + VANISH_S / 2);
+        this.life[index] = Math.min(this.life[index], this.age[index] + VANISH_S);
       }
       const seen = Math.max(0, Math.min(1, this.age[index] / APPEAR_S, (this.life[index] - this.age[index]) / VANISH_S));
       const { known } = grid;
@@ -297,6 +300,8 @@ export class Motes {
 const SHUTTER_S = 0.34;
 /** The glow left in the water dies to a third in this many seconds. */
 const WAKE_S = 0.8;
+/** The shimmer's clock starts again this often, seconds: a phone's shader numbers lose their digits in a long one. */
+const TURN_S = 600;
 /** The glow is drawn at one pixel to this many CSS pixels: it is soft, and so costs little. */
 const WAKE_PX = 2;
 
@@ -317,14 +322,17 @@ varying vec3 tint;
 void main() {
   float pace = length(place.zw);
   vec2 along = pace > 0.01 ? place.zw / pace : vec2(1.0, 0.0);
-  reach = pace * ${SHUTTER_S.toFixed(2)};
+  // Slow water's motes are drawn out a little more than they moved, or a still picture could not say which way they go.
+  reach = pace * ${SHUTTER_S.toFixed(2)} + 3.0 * smoothstep(1.0, 8.0, pace);
   wide = max(look.y, least);
   float pad = wide * 3.2;
   at = vec2(mix(-reach - pad, pad, corner.x), mix(-pad, pad, corner.y));
   vec2 spot = place.xy + along * at.x + vec2(-along.y, along.x) * at.y;
   // Each shimmers to its own beat, a little out of step with itself.
   float beat = look.w * 6.2832;
-  float shimmer = 0.74 + 0.26 * sin(seconds * (1.7 + 2.9 * look.w) + beat) * sin(seconds * 1.13 + beat * 3.0);
+  // Every beat comes round whole in TURN_S, when the clock starts again.
+  float turn = seconds * ${((2 * Math.PI) / TURN_S).toFixed(7)};
+  float shimmer = 0.74 + 0.26 * sin(turn * floor(160.0 + 280.0 * look.w) + beat) * sin(turn * 108.0 + beat * 3.0);
   // Drawn wider than it is, a mote is that much fainter, so small ones do not flicker between pixels.
   light = look.x * shimmer * (look.y / wide) * ((look.y + reach) / (wide + reach));
   tint = glows[0];
@@ -346,7 +354,7 @@ varying vec3 tint;
 float glowing() {
   float back = clamp(-at.x / max(reach, 0.001), 0.0, 1.0);
   float ahead = max(at.x, max(-at.x - reach, 0.0));
-  float thin = wide * mix(1.0, 0.6, back);
+  float thin = wide * mix(1.0, 0.4, back);
   float d = (at.y * at.y + ahead * ahead) / (thin * thin);
   float tail = 1.0 - back;
   return light * exp(-d * 0.5) * tail * tail;
@@ -416,6 +424,8 @@ void main() {
 export type Plankton = {
   /** Draws the motes over a view this big in CSS pixels, `seconds` after the last, the view moved `dx`, `dy` px since. */
   draw: (motes: Motes, width: number, height: number, seconds: number, dx: number, dy: number) => void;
+  /** Adds the motes' glow to the water and draws nothing: a new flow is run a while like this, so it comes in whole. */
+  soak: (motes: Motes, width: number, height: number, seconds: number) => void;
   /** Wipes the canvas and the glow in the water. */
   clear: () => void;
   close: () => void;
@@ -432,7 +442,13 @@ export function openPlankton(canvas: HTMLCanvasElement, glows: readonly string[]
     return null;
   }
   if (!opened || opened.isContextLost()) return null;
-  const gl = opened;
+  const surface = prepare(opened, glows, edges);
+  // A page may hold only a few of these at once: one that is no use is given back.
+  if (!surface) opened.getExtension("WEBGL_lose_context")?.loseContext();
+  return surface;
+}
+
+function prepare(gl: WebGLRenderingContext, glows: readonly string[], edges: readonly number[]): Plankton | null {
   const instanced = gl.getExtension("ANGLE_instanced_arrays");
   // Light adds up far past white before it is developed, so the glow needs more than a byte a colour.
   const half = gl.getExtension("OES_texture_half_float");
@@ -582,36 +598,43 @@ export function openPlankton(canvas: HTMLCanvasElement, glows: readonly string[]
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
   };
+  /** The glow already in the water, moved with the map and a little fainter, and this moment's on top. */
+  const glowOn = (motes: Motes, width: number, height: number, seconds: number, dx: number, dy: number) => {
+    if (!targets) return;
+    ran = (ran + seconds) % TURN_S;
+    gl.bindBuffer(gl.ARRAY_BUFFER, placed);
+    gl.bufferData(gl.ARRAY_BUFFER, motes.numbers, gl.DYNAMIC_DRAW);
+    const [last, next] = targets.wake;
+    gl.disable(gl.BLEND);
+    into(next);
+    gl.useProgram(fade.made);
+    read(0, last);
+    gl.uniform1i(fade.at("from"), 0);
+    gl.uniform2f(fade.at("shift"), dx / width, -dy / height);
+    gl.uniform1f(fade.at("keep"), Math.exp(-seconds / WAKE_S));
+    flat();
+    // What a moment adds is what the fading takes, so the glow is as bright at any frame rate.
+    const share = 1 - Math.exp(-seconds / WAKE_S);
+    gl.enable(gl.BLEND);
+    gl.blendColor(share, share, share, 1);
+    gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE);
+    scatter(soft, motes.count, width, height, WAKE_PX * 0.8, ran);
+    gl.disable(gl.BLEND);
+    targets.wake = [next, last];
+  };
   return {
+    soak(motes, width, height, seconds) {
+      if (!gl.isContextLost() && sizeTargets(width, height)) glowOn(motes, width, height, seconds, 0, 0);
+    },
     draw(motes, width, height, seconds, dx, dy) {
       if (gl.isContextLost() || !sizeTargets(width, height) || !targets) return;
-      // Kept under a few minutes: a phone's shader numbers lose their digits.
-      ran = (ran + seconds) % 600;
-      gl.bindBuffer(gl.ARRAY_BUFFER, placed);
-      gl.bufferData(gl.ARRAY_BUFFER, motes.numbers, gl.DYNAMIC_DRAW);
+      glowOn(motes, width, height, seconds, dx, dy);
       const { wake, near, far } = targets;
-      // The glow already in the water, moved with the map and a little fainter, and this moment's on top.
-      gl.disable(gl.BLEND);
-      into(wake[1]);
-      gl.useProgram(fade.made);
-      read(0, wake[0]);
-      gl.uniform1i(fade.at("from"), 0);
-      gl.uniform2f(fade.at("shift"), dx / width, -dy / height);
-      gl.uniform1f(fade.at("keep"), Math.exp(-seconds / WAKE_S));
-      flat();
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      // Each moment adds its share, so the glow is as bright at any frame rate.
-      gl.blendColor(seconds / WAKE_S, seconds / WAKE_S, seconds / WAKE_S, 1);
-      gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE);
-      scatter(soft, motes.count, width, height, WAKE_PX * 0.8, ran);
-      gl.disable(gl.BLEND);
-      targets.wake = [wake[1], wake[0]];
-      soften(wake[1], near);
+      soften(wake[0], near);
       soften(near[0], far);
       wipe();
       gl.useProgram(develop.made);
-      read(0, wake[1]);
+      read(0, wake[0]);
       read(1, near[0]);
       read(2, far[0]);
       gl.uniform1i(develop.at("wake"), 0);

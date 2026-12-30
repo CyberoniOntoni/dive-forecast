@@ -71,6 +71,10 @@ const GRID_MARGIN = 0.25;
 /** A new sampling is made in parts, this many ms of each frame: few while the last one is on screen, more while nothing is. */
 const GRID_PART_MS = 3;
 const GRID_PART_UNSEEN_MS = 14;
+/** A new flow runs this many steps this long, seconds, out of sight, a few a frame, so it comes in whole with its glow. */
+const SOAK_STEPS = 12;
+const SOAK_STEP_S = 0.2;
+const SOAK_A_FRAME = 3;
 /** The map's pixels are counted from a corner this near the view, px: far off, a phone's shader runs out of digits. */
 const ANCHOR_REACH_PX = 50_000;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
@@ -88,6 +92,8 @@ const REST_FRAME_MS = 28;
 /** Frames usually further apart than this, ms, and the flow is drawn with this share of the drifters. */
 const TIRED_MS = 26;
 const TIRED_SHARE = 0.6;
+/** The plankton is let go only past this, ms: a phone saving its battery shows 30 frames a second however little is drawn. */
+const SEA_TIRED_MS = 37;
 /** The flow melts away before the map zooms or shows another hour, and in again once the new one is ready, ms. */
 const LEAVE_MS = 160;
 const ENTER_MS = 450;
@@ -301,6 +307,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   let stale = true;
   let anchor: { zoom: number; x: number; y: number } | null = null;
   let lastView: ViewBoxPx | null = null;
+  /** Steps a new flow still has to run out of sight; null when it has not begun. */
+  let soaking: number | null = null;
   /** Fewer motes and pixels: the first thing to go when frames come late. */
   let coarse = false;
   /** How much room each drifter has had of late, 0 to 1. */
@@ -466,6 +474,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** Sends the flow away; the last frame stays on the canvas while it melts. */
   const leave = () => {
     shown = false;
+    soaking = null;
     holdUntil = performance.now() + HOLD_MS;
     setOpacity("0", LEAVE_MS);
   };
@@ -721,7 +730,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const zoom = map.getZoom();
     if (!anchor || anchor.zoom !== zoom || Math.abs(ox - anchor.x) + Math.abs(oy - anchor.y) > ANCHOR_REACH_PX) {
       anchor = { zoom, x: Math.round(ox), y: Math.round(oy) };
-      grid = making = motes = lastView = null;
+      grid = making = null;
+      if (shown) leave();
     }
     const { x: fromX, y: fromY } = anchor;
     const view = { left: ox - fromX, top: oy - fromY, width: size.x, height: size.y };
@@ -758,16 +768,30 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       if (made) {
         grid = made;
         making = null;
+        // A flow still on its way in starts over on the new water.
+        if (!shown) soaking = null;
       } else if (!shown) return false;
     }
     if (!grid) return false;
-    const most = smallScreen() ? MAX_MOTES_SMALL : MAX_MOTES;
-    const count = Math.round(Math.min(most, (size.x * size.y) / AREA_PER_MOTE) * Math.min(1, grid.share + 0.1) * (coarse ? 0.5 : 1));
-    if (!shown || !motes || Math.abs(motes.count - count) > count * COUNT_SLACK) {
-      if (!motes || Math.abs(motes.count - count) > count * COUNT_SLACK) motes = new Motes(count, stirred, PX_PER_KNOT);
-      surface.clear();
-      motes.fill(grid, view);
-      lastView = null;
+    const count = Math.round(Math.min(smallScreen() ? MAX_MOTES_SMALL : MAX_MOTES, (size.x * size.y) / AREA_PER_MOTE));
+    if (!motes || Math.abs(motes.count - count) > count * COUNT_SLACK) {
+      motes = new Motes(count, stirred, PX_PER_KNOT);
+      if (shown) leave();
+    }
+    // Fewer where the view is mostly land. The flow goes on: those too many go out, those missing come in.
+    motes.wanted = Math.round(motes.count * Math.min(1, grid.share + 0.1) * (coarse ? 0.5 : 1));
+    if (!shown) {
+      if (soaking == null) {
+        surface.clear();
+        motes.fill(grid, view);
+        lastView = null;
+        soaking = SOAK_STEPS;
+      }
+      for (let step = 0; step < SOAK_A_FRAME && soaking > 0; step += 1, soaking -= 1) {
+        motes.step(SOAK_STEP_S, grid, view);
+        surface.soak(motes, size.x, size.y, SOAK_STEP_S);
+      }
+      if (soaking > 0) return false;
     }
     motes.step(seconds, grid, view);
     surface.draw(motes, size.x, size.y, seconds, lastView ? view.left - lastView.left : 0, lastView ? view.top - lastView.top : 0);
@@ -811,11 +835,12 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     // A device that keeps missing frames gets fewer drifters, for as long as the map is open.
     if (last && shown && !tired && !resting) {
       pace += (Math.min(TIRED_MS * 2, now - last) - pace) * 0.02;
-      if (pace > TIRED_MS && sea && !coarse) {
+      const late = pace > (sea ? SEA_TIRED_MS : TIRED_MS);
+      if (late && sea && !coarse) {
         coarse = true;
         pace = 0;
         sizeCanvas();
-      } else if (pace > TIRED_MS) {
+      } else if (late) {
         // The graphics chip cannot keep up either way: the drifters alone are far less to draw.
         sea?.clear();
         sea?.close();
@@ -953,11 +978,15 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       for (const item of FLOW_CLASSES) {
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
-        // A drifter and the sparks behind it, as the map draws them: more of them, and brighter, the faster the water.
-        const dots = [[33, 6, 1.5, 6], [24, 4, 0.9, 3.4], [18, 8, 0.8, 3], [12, 5, 0.65, 2.4], [6, 7, 0.5, 2]].slice(0, 2 + flowClass(item.from));
-        swatch.style.background = dots
-          .map(([x, y, heart, glow], at) => `radial-gradient(circle at ${x}px ${y}px, rgba(${at ? item.glow : item.heart}, ${at ? 0.95 - at * 0.13 : 1}) ${heart}px, rgba(${item.glow}, 0.5) ${heart + 0.8}px, rgba(${item.glow}, 0) ${glow}px)`)
-          .join(", ");
+        // Motes running right with their glow, as the map draws them: more, longer and brighter the faster the water.
+        const own = flowClass(item.from);
+        const long = 3 + 3 * own;
+        const specks = [[34, 5.5], [22, 7.5], [13, 4], [28, 2.5], [38, 8.5], [17, 9.5], [31, 9.5], [8, 7], [25, 4.8]].slice(0, 3 + 2 * own);
+        swatch.style.background = [
+          ...specks.map(([x, y]) => `radial-gradient(circle at ${x}px ${y}px, rgb(${item.heart}) 0.6px, rgba(${item.heart}, 0) 1.2px)`),
+          ...specks.map(([x, y]) => `linear-gradient(90deg, rgba(${item.glow}, 0), rgb(${item.glow})) ${x - long}px ${y - 0.5}px / ${long}px 1px no-repeat`),
+          `radial-gradient(ellipse 18px 6px at 21px 6px, rgba(${item.glow}, ${0.2 + 0.12 * own}), rgba(${item.glow}, 0))`,
+        ].join(", ");
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);
