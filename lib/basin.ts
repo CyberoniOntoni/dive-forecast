@@ -11,7 +11,7 @@
  * with L the length of water that moves (openingLengthM) and C the opening's discharge coefficient. Without the first
  * term an opening turns up to an hour too early. The sea stands higher outside one opening than another (openingHead) by
  * the pressure of the current round the atoll, by the ocean model's mean sea level there, and by the tide reaching one
- * side before the other. Up to model 59 each channel ran on its own tide slope and push, graded against its own peak,
+ * side before the other, and inside, the wind heaps the lagoon's water against its lee side (windSetUpM). Up to model 59 each channel ran on its own tide slope and push, graded against its own peak,
  * and nothing made the water in equal the water out: the speeds shown would have filled a lagoon by 0.6 to 8 m an hour
  * where the tide lifts it 0.17 at most. HYDRODYNAMICS_PLAN.md § 4.15 has the tests.
  */
@@ -19,9 +19,22 @@ import { meanOfPoints } from "./atoll-ring";
 import { driftWeight } from "./drift-smoothing";
 import { inwardDriftMs, meanSeaLevels, parseWall, tideLevels } from "./forecast";
 import { distanceKm } from "./geometry";
+import { KM_PER_DEG_LAT, KM_PER_DEG_LON } from "./rim";
 import type { MarineHour } from "./types";
+import type { WindHour } from "./wind";
 
 const GRAVITY = 9.81;
+/** Bed roughness of sand and coral rubble (Manning's n), as the Huvadhoo simulation has it. */
+const MANNING = 0.025;
+/** The mean depth, metres, of the openings DISCHARGE was fitted on: their bed friction is in it already. */
+const FITTED_DEPTH_M = 20;
+/**
+ * The wind's pull on the water over its weight: air 1.2 kg/m³, a drag coefficient of 0.0013 (the simulation's), sea
+ * water 1025 kg/m³. Times the wind squared over the lagoon's depth it is the slope the lagoon's surface takes.
+ */
+const WIND_PULL = (1.2 * 0.0013) / (1025 * GRAVITY);
+/** A lagoon's mean depth where its atoll has none on file: the three that have run from 45 to 73 m. */
+export const LAGOON_DEPTH_M = 45;
 /**
  * Discharge coefficient of an opening: section-mean speed over √(2g·head). Fitted on each of the 17 west-rim openings of
  * the Huvadhoo simulation, from its own levels inside and out, it is 0.48 in the middle (r² 0.95 and up): friction,
@@ -55,11 +68,13 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Where a head is read: an opening's own sample point, or a ring point's. `pushDeg` is the way its side of the atoll faces. */
 export type HeadPlace = { lat: number; lon: number; pushDeg: number; hours: readonly MarineHour[] };
 /** Where the water crosses the rim: a channel or a stretch of open rim. */
-export type BasinPlace = { lat: number; lon: number; pushDeg: number; widthM?: number };
+export type BasinPlace = { lat: number; lon: number; pushDeg: number; widthM?: number; depthM?: number };
+/** The wind over a lagoon by hour, the middle of the lagoon and its mean depth. */
+export type LagoonWind = { hours: readonly WindHour[]; centre: { lat: number; lon: number }; depthM?: number };
 export type BasinOpening = BasinPlace & { areaM2: number };
 
 export type Basin = {
-  /** Section-mean speed by hour through an opening here, m/s, positive in. Empty where no head is known. */
+  /** Section-mean speed by hour through an opening here, m/s, positive in: with an opening's own size where one is right here. Empty where no head is known. */
   speedsAt(place: BasinPlace): Map<string, number>;
   /** How fast the lagoon rises, metres per hour, at each hour the basin is solved for: what comes in less what leaves. */
   riseMh: ReadonlyMap<string, number>;
@@ -80,11 +95,35 @@ export function pressureRound(turnDeg: number): number {
 }
 
 /** One step of an opening's speed at the lagoon's level, implicit, friction taken at the speed before. */
-function nextSpeed(speed: number, headM: number, inertia: number): number {
-  return (headM + inertia * speed) / (inertia + LOSS * Math.abs(speed));
+function nextSpeed(speed: number, headM: number, { inertia, loss }: Section): number {
+  return (headM + inertia * speed) / (inertia + loss * Math.abs(speed));
 }
-const LOSS = 1 / (2 * GRAVITY * DISCHARGE * DISCHARGE);
-const inertiaOf = (widthM?: number): number => openingLengthM(widthM) / GRAVITY / STEP_S;
+type Section = { inertia: number; loss: number };
+const sectionOf = ({ widthM, depthM }: Pick<BasinPlace, "widthM" | "depthM">): Section => ({
+  inertia: openingLengthM(widthM) / GRAVITY / STEP_S,
+  loss: headLoss(widthM, depthM),
+});
+
+/**
+ * The head an opening loses for each (m/s)² of its speed: 1/(2g·C²), and where it is shallower than those C was fitted
+ * on, the bed's extra friction over its length (Manning: n²·L / depth^4/3).
+ */
+export function headLoss(widthM?: number, depthM = FITTED_DEPTH_M): number {
+  const bed = Math.max(0, depthM ** (-4 / 3) - FITTED_DEPTH_M ** (-4 / 3));
+  return 1 / (2 * GRAVITY * DISCHARGE * DISCHARGE) + MANNING * MANNING * openingLengthM(widthM) * bed;
+}
+
+/**
+ * How much higher the wind holds the lagoon at a place than on average, metres: its surface slopes up downwind by the
+ * wind's pull over the water's depth, about 7 mm over 30 km at 8 m/s, where some 2 cm drive a typical channel.
+ */
+export function windSetUpM(at: { lat: number; lon: number }, { speedMs, fromDeg }: Pick<WindHour, "speedMs" | "fromDeg">, wind: Pick<LagoonWind, "centre" | "depthM">): number {
+  const slope = (WIND_PULL * speedMs * speedMs) / (wind.depthM ?? LAGOON_DEPTH_M);
+  const from = (fromDeg * Math.PI) / 180;
+  const eastM = (at.lon - wind.centre.lon) * KM_PER_DEG_LON * 1000;
+  const northM = (at.lat - wind.centre.lat) * KM_PER_DEG_LAT * 1000;
+  return -slope * (eastM * Math.sin(from) + northM * Math.cos(from));
+}
 
 type Current = { eastMs: number; northMs: number };
 /** The current the atoll stands in: the mean of the points round it, 15 km off, each its 25-hour mean. */
@@ -142,6 +181,8 @@ export function solveBasin(input: {
   approach?: readonly (readonly MarineHour[])[];
   places: readonly HeadPlace[];
   openings: readonly BasinOpening[];
+  /** Hours it has none for are solved without. */
+  wind?: LagoonWind;
 }): Basin | null {
   const { areaM2, ring, openings } = input;
   if (ring.length === 0 || openings.length === 0) return null;
@@ -152,6 +193,7 @@ export function solveBasin(input: {
   const times = [...ringTide.keys()].filter((time) => current.has(time) && known.some(({ heads }) => heads.has(time))).sort();
   if (times.length === 0) return null;
 
+  const windAt = new Map(input.wind?.hours.map((hour) => [hour.time, hour]));
   const headsAt = (at: BasinPlace): Map<string, number> => {
     const near = known.map(({ place }) => driftWeight(distanceKm(place, at), place.pushDeg - at.pushDeg));
     const far = known.map(({ place }) => Math.exp(-distanceKm(place, at) / FAR_KM));
@@ -172,13 +214,14 @@ export function solveBasin(input: {
         });
         return total > 0 ? sum / total : null;
       };
-      heads.set(time, blend(near) ?? blend(far)!);
+      const blowing = windAt.get(time);
+      heads.set(time, (blend(near) ?? blend(far)!) - (blowing ? windSetUpM(at, blowing, input.wind!) : 0));
     }
     return heads;
   };
 
   const riseMh = new Map<string, number>();
-  const drives = openings.map((opening) => ({ areaM2: opening.areaM2, inertia: inertiaOf(opening.widthM), heads: headsAt(opening) }));
+  const drives = openings.map((opening) => ({ areaM2: opening.areaM2, section: sectionOf(opening), heads: headsAt(opening) }));
   const runs = consecutive(times).map((hours): Run => {
     const levels: number[] = [];
     const speeds = drives.map(() => 0);
@@ -188,16 +231,16 @@ export function solveBasin(input: {
       const tideRise = (ringTide.get(next)! - ringTide.get(time)!) / STEPS_PER_HOUR;
       let through = 0;
       let slope = 0;
-      drives.forEach(({ areaM2: size, inertia, heads }, index) => {
+      drives.forEach(({ areaM2: size, section: { inertia, loss }, heads }, index) => {
         const head = between(heads.get(time)!, heads.get(next)!, share);
-        const give = size / (inertia + LOSS * Math.abs(speeds[index]));
+        const give = size / (inertia + loss * Math.abs(speeds[index]));
         through += give * (head + inertia * speeds[index]);
         slope += give;
       });
       const fill = STEP_S / areaM2;
       level = (level - tideRise + fill * through) / (1 + fill * slope);
-      drives.forEach(({ inertia, heads }, index) => {
-        speeds[index] = nextSpeed(speeds[index], between(heads.get(time)!, heads.get(next)!, share) - level, inertia);
+      drives.forEach(({ section, heads }, index) => {
+        speeds[index] = nextSpeed(speeds[index], between(heads.get(time)!, heads.get(next)!, share) - level, section);
       });
       levels.push(level);
       if (record) riseMh.set(record, (drives.reduce((sum, { areaM2: size }, index) => sum + size * speeds[index], 0) * 3600) / areaM2);
@@ -209,13 +252,13 @@ export function solveBasin(input: {
     riseMh,
     speedsAt: (place) => {
       const heads = headsAt(place);
-      const inertia = inertiaOf(place.widthM);
+      const section = sectionOf(openings.find((opening) => opening.lat === place.lat && opening.lon === place.lon) ?? place);
       const speeds = new Map<string, number>();
       for (const { times: hours, levels } of runs) {
         let speed = 0;
         let step = 0;
         stepThrough(hours, (time, next, share, record) => {
-          speed = nextSpeed(speed, between(heads.get(time)!, heads.get(next)!, share) - levels[step], inertia);
+          speed = nextSpeed(speed, between(heads.get(time)!, heads.get(next)!, share) - levels[step], section);
           step += 1;
           if (record) speeds.set(record, speed);
         });

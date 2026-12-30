@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISCHARGE, openingLengthM, pressureRound, solveBasin, type BasinOpening, type HeadPlace } from "./basin";
+import { DISCHARGE, headLoss, openingLengthM, windSetUpM, pressureRound, solveBasin, type BasinOpening, type HeadPlace } from "./basin";
 import type { MarineHour } from "./types";
 
 /** Four days: a tide of `rangeM` and a steady current toward `towardDeg`, the sea standing `levelM` higher. */
@@ -109,6 +109,33 @@ describe("solveBasin", () => {
     const [whole, short] = [run(0), run(24)];
     for (const [time, speed] of short) expect(Math.abs(speed - whole.get(time)!)).toBeLessThan(0.05);
     expect(short.size).toBe(whole.size);
+  });
+
+  it("runs out on the lee side and in on the windward one in a still sea, as the wind heaps the lagoon", () => {
+    const still = sea(0, 90, 0, 0.02);
+    const wind = { hours: still.map(({ time }) => ({ time, speedMs: 10, fromDeg: 270 })), centre: { lat: 4, lon: 73.48 } };
+    const place = [at(WEST, still), at(EAST, still)];
+    const openings = [opening(WEST, 20000), opening(EAST, 20000)];
+    const basin = solveBasin({ areaM2: AREA_M2, ring: place, places: place, openings, wind })!;
+    // A west wind, 10 m/s over 45 m: 7 mm up at each end's 20 km from the middle, so √(2g × 7 mm) × C.
+    expect(windSetUpM(EAST, wind.hours[0], wind)).toBeCloseTo(0.0069, 3);
+    expect(basin.speedsAt(EAST).get(MID)!).toBeCloseTo(-0.18, 1);
+    expect(basin.speedsAt(WEST).get(MID)!).toBeCloseTo(0.18, 1);
+    for (const [time, rise] of basin.riseMh) expect(((basin.speedsAt(WEST).get(time)! + basin.speedsAt(EAST).get(time)!) * 20000 * 3600) / AREA_M2).toBeCloseTo(rise, 6);
+  });
+
+  it("slows a shallow cut by its bed, and leaves the deep ones it was fitted on alone", () => {
+    expect(headLoss(1000, 30)).toBeCloseTo(1 / (2 * 9.81 * DISCHARGE ** 2), 9);
+    expect(headLoss(1000, 5)).toBeGreaterThan(1.2 * headLoss(1000, 20));
+    const speed = (depthM: number) => {
+      const openings = [{ ...opening(WEST, 20000), depthM }, opening(EAST, 20000)];
+      const basin = solve(sea(0.8), sea(0.8), openings);
+      // Read back without its size, an opening keeps its own.
+      const own = basin.speedsAt(WEST);
+      for (const [time, rise] of basin.riseMh) expect(((own.get(time)! + basin.speedsAt(EAST).get(time)!) * 20000 * 3600) / AREA_M2).toBeCloseTo(rise, 6);
+      return own.get(MID)!;
+    };
+    expect(Math.abs(speed(4))).toBeLessThan(Math.abs(speed(20)));
   });
 
   it("is null with no opening, no ring or no series", () => {

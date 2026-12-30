@@ -131,9 +131,13 @@ describe("catalog depths", () => {
 });
 
 it("takes a channel's dive depth as its floor only where it is deeper than channels run anyway", () => {
-  const depth = (floorM: number | undefined, floorFrom: "dive" | "owner" | "grid" | "satellite" | undefined) => channelDepthM({ floorM, floorFrom } as Channel);
+  const depth = (floorM: number | undefined, floorFrom: "dive" | "owner" | "grid" | "satellite" | undefined, widthM = 400) => channelDepthM({ widthM, floorM, floorFrom } as Channel);
   // A dive to 18 m says the floor is at least that deep, no more than a channel nobody has read.
   expect(depth(18, "dive")).toBe(depth(undefined, undefined));
   expect(depth(40, "dive")).toBeGreaterThan(depth(18, "dive"));
   expect(depth(18, "owner")).toBeLessThan(depth(18, "dive"));
+  // A cut 35 m wide is no 30 m deep, unless it was read so.
+  expect(depth(undefined, undefined, 35)).toBeLessThan(8);
+  expect(depth(7.5, "satellite", 35)).toBe(depth(undefined, undefined, 35));
+  expect(depth(30, "owner", 35)).toBe(depth(30, "owner"));
 });

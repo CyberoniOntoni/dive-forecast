@@ -18,8 +18,10 @@ import {
   throughflowAt,
 } from "./forecast";
 import { applyAxisReports } from "./axis-reports";
+import { fetchWind } from "./wind";
+import { ringCentre, snapToWaveGrid } from "./wave-exposure";
 import { LAGOON_REF_DEPTH_M, lagoonDepthFactor, lagoonHours, lagoonSink, type LagoonSink, type LagoonSource } from "./lagoon-flow";
-import { solveBasin, type Basin, type BasinOpening, type HeadPlace } from "./basin";
+import { solveBasin, type Basin, type BasinOpening, type HeadPlace, type LagoonWind } from "./basin";
 import { readOpenRim, type OpenStretch } from "./open-rim";
 import { stampOf } from "./map-inputs";
 import { channelPushBearing, channelForPin, channelOf, channelSite, readChannels, type Channel } from "./channels";
@@ -146,15 +148,21 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
       if (!marine.ok && marine.pending) pending = true;
       return marine.ok && !marineSeriesStale(marine.hours) ? marine.hours : null;
     };
-    const [series, approach] = await Promise.all([
+    // The same point, and so the same cached series, as the sea state's local chop. The past window has no wind.
+    const centre = ringCentre(outline);
+    const windPoint = snapToWaveGrid(centre);
+    const [series, approach, wind] = await Promise.all([
       Promise.all(channels.map(({ point }) => seriesAt(point))),
       Promise.all(approachPoints(outline).map(seriesAt)),
+      options.past ? null : fetchWind(windPoint.lat, windPoint.lon, { ...options, reads: undefined }),
     ]);
+    if (wind && !wind.ok && wind.pending) pending = true;
     const solved = solvedLagoon(
       { rim: outline, wayId: rimWayId(canonical) },
       { samples: ring.samples, series: ring.series.map((hours) => (hours && !marineSeriesStale(hours) ? hours : null)) },
       channels.map((channel, index) => ({ ...channel, hours: series[index] })),
       approach,
+      wind?.ok && !wind.stale ? { hours: wind.hours, centre, depthM: canonical.lagoonMeanDepthM } : undefined,
     );
     if (!solved) return none;
     const lagoon: Lagoon = { ...solved, reads };
@@ -174,15 +182,16 @@ export function solvedLagoon(
   ring: { samples: readonly RingSample[]; series: readonly (readonly MarineHour[] | null)[] },
   channels: readonly (Pick<OutlineChannel, "site" | "pushDeg" | "channel"> & { hours: readonly MarineHour[] | null })[],
   approach: readonly (readonly MarineHour[] | null)[],
+  wind?: LagoonWind,
 ): Omit<Lagoon, "reads"> | null {
   const seaRound = ring.samples.flatMap((sample, index): HeadPlace[] => {
     const hours = ring.series[index];
     return hours ? [{ ...sample.on, pushDeg: sample.pushDeg, hours }] : [];
   });
   const openings = channels.flatMap(({ site, pushDeg, channel }) =>
-    channel ? [{ id: site.id, lat: site.lat, lon: site.lon, pushDeg, widthM: channel.widthM, areaM2: openingAreaM2(channel) }] : [],
+    channel ? [{ id: site.id, lat: site.lat, lon: site.lon, pushDeg, widthM: channel.widthM, depthM: channelDepthM(channel), areaM2: openingAreaM2(channel) }] : [],
   );
-  const stretches = readOpenRim(outline.wayId).map((stretch) => ({ ...stretch, pushDeg: channelPushBearing(stretch, outline.rim) ?? 0, widthM: stretch.lengthM, areaM2: stretch.lengthM * OPEN_RIM_DEPTH_M }));
+  const stretches = readOpenRim(outline.wayId).map((stretch) => ({ ...stretch, pushDeg: channelPushBearing(stretch, outline.rim) ?? 0, widthM: stretch.lengthM, depthM: OPEN_RIM_DEPTH_M, areaM2: stretch.lengthM * OPEN_RIM_DEPTH_M }));
   const around = approach.filter((hours): hours is readonly MarineHour[] => hours != null);
   const basin = solveBasin({
     areaM2: rimAreaKm2(outline.rim) * 1e6,
@@ -190,6 +199,7 @@ export function solvedLagoon(
     approach: around.length >= MIN_APPROACH_POINTS ? around : [],
     places: [...channels.flatMap(({ site, pushDeg, hours }) => (hours ? [{ lat: site.lat, lon: site.lon, pushDeg, hours }] : [])), ...seaRound],
     openings: [...openings, ...stretches],
+    wind,
   });
   if (!basin) return null;
   const source = (opening: BasinOpening): LagoonSource => ({ lat: opening.lat, lon: opening.lon, weightKm: opening.areaM2 / LAGOON_REF_DEPTH_M / 1000, flow: basin.speedsAt(opening) });
@@ -678,6 +688,8 @@ const MEAN_OF_FLOOR = 0.65;
  * stop short (30 m at the median of 50, whatever the grid read there), and the owner's "about 30 m or less".
  */
 const TYPICAL_FLOOR_M = 30;
+/** Floor over width of the steepest channel divers have been to the bottom of: 30 m in one 110 m wide, in Meemu. */
+const STEEPEST_CUT = 0.3;
 
 /** The size of a channel's opening: its measured width by its mean depth. */
 export function openingAreaM2(channel: Channel): number {
@@ -687,9 +699,10 @@ export function openingAreaM2(channel: Channel): number {
 /**
  * Its section's mean depth, metres: as published or read across it on the grid, else its floor's share. A dive only
  * shows the floor is at least that deep, as a satellite reading does, so one short of the typical floor says nothing.
+ * A cut under 100 m wide cannot be that deep: its floor is taken at STEEPEST_CUT of its width, or as read if deeper.
  */
-export function channelDepthM({ depthM, depthFrom, floorM, floorFrom }: Channel): number {
+export function channelDepthM({ widthM, depthM, depthFrom, floorM, floorFrom }: Channel): number {
   if (depthM != null && depthFrom !== "dive") return depthM;
-  if (floorM == null || floorFrom === "satellite") return MEAN_OF_FLOOR * TYPICAL_FLOOR_M;
-  return MEAN_OF_FLOOR * (floorFrom === "dive" ? Math.max(floorM, TYPICAL_FLOOR_M) : floorM);
+  if (floorM != null && (floorFrom === "owner" || floorFrom === "grid")) return MEAN_OF_FLOOR * floorM;
+  return MEAN_OF_FLOOR * Math.max(floorM ?? 0, Math.min(TYPICAL_FLOOR_M, STEEPEST_CUT * widthM));
 }
