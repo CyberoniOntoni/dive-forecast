@@ -1396,22 +1396,28 @@ export function velocityAt(raster: FlowRaster, lat: number, lon: number, out: Fl
  * the same at every zoom. What they add never piles water up or thins it out (each wave's push is square to it), and
  * averages to nothing, so the water still heads where the forecast says.
  */
-const EDDIES: readonly { east: number; north: number; turn: number; phase: number; share: number }[] = [
+const EDDIES: readonly { east: number; north: number; size: number; turn: number; phase: number; share: number }[] = [
   { angle: 0.4, length: 8.2, turn: 0.55, phase: 0.3, share: 0.34 },
   { angle: 1.9, length: 6.1, turn: -0.7, phase: 2.1, share: 0.28 },
   { angle: 3.3, length: 4.7, turn: 0.9, phase: 4.4, share: 0.22 },
   { angle: 5.2, length: 3.3, turn: -1.2, phase: 1.2, share: 0.16 },
-].map(({ angle, length, ...rest }) => ({ ...rest, east: (Math.cos(angle) * 2 * Math.PI) / length, north: (Math.sin(angle) * 2 * Math.PI) / length }));
+].map(({ angle, length, ...rest }) => {
+  const east = (Math.cos(angle) * 2 * Math.PI) / length;
+  const north = (Math.sin(angle) * 2 * Math.PI) / length;
+  return { ...rest, east, north, size: Math.hypot(east, north) };
+});
 /** The most the eddies turn the water aside, as a share of its own speed: mild water wanders, a strong jet holds its line. */
 const EDDY_SHARE = 0.75;
 const EDDY_CALM_KNOTS = 2.5;
+/** What eddyAt's push is multiplied by where the water runs at `speed` knots, for the pace things go on screen. */
+export const eddyStrength = (speed: number) => (speed * screenFactor(speed) * EDDY_SHARE) / (1 + speed / EDDY_CALM_KNOTS);
 
 /** The eddies' push at a point (in knot-seconds) and time, east and north, each within about -1 to 1. */
 export function eddyAt(x: number, y: number, seconds: number, out: Float64Array | number[]): void {
   let east = 0;
   let north = 0;
   for (const wave of EDDIES) {
-    const push = (wave.share * Math.cos(wave.east * x + wave.north * y + wave.turn * seconds + wave.phase)) / Math.hypot(wave.east, wave.north);
+    const push = (wave.share * Math.cos(wave.east * x + wave.north * y + wave.turn * seconds + wave.phase)) / wave.size;
     east -= push * wave.north;
     north += push * wave.east;
   }
@@ -1693,7 +1699,7 @@ export class FlowParticles {
       let vn = this.velocity[1] * screen;
       if (this.eddies) {
         eddyAt(lon / (lonScale * degPerKnotSecond), lat / degPerKnotSecond, this.clock, this.push);
-        const strength = (speed * screen * EDDY_SHARE) / (1 + speed / EDDY_CALM_KNOTS);
+        const strength = eddyStrength(speed);
         ve += this.push[0] * strength;
         vn += this.push[1] * strength;
       }

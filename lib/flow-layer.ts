@@ -1,6 +1,7 @@
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
+import { gridInParts, Motes, openPlankton, type Plankton, type ViewBoxPx, type WaterGrid } from "./flow-plankton";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
@@ -24,27 +25,20 @@ export type FlowLayer = {
 export const FLOW_MIN_ZOOM = 7;
 /** On-screen speed: pixels per second for one knot, at every zoom, so the flow reads the same zoomed in or out. */
 const PX_PER_KNOT = 22;
-/** A drifter's path is kept this long, seconds: the longest a grain it leaves behind glows, where the water is strong. */
+/** A drifter's path is kept this long, seconds: the longest a spark it leaves behind glows, where the water is strong. */
 const TRAIL_S = 1.7;
 /** Where the water is still, one glows this long. */
 const GLOW_LEAST_S = 0.8;
-/** A grain of light comes up in this many seconds, then dies away. */
-const FLARE_S = 0.18;
-/** Each point a drifter passes lets go this many grains, fewer where the water hardly moves: one in so many px of its path. */
-const GRAINS = 4;
-const GRAIN_EVERY_PX = 1.05;
-/** The grains go on with the water, at this share of its pace, so the dust flows and does not lie where it fell. */
-const CARRIED = 0.4;
-/** How far to the side of its path a grain may stray, px: little by the drifter, more as it dies. */
-const STRAY_PX = 1.3;
-const STRAY_MORE_PX = 5;
-/** A drifter's own light is this wide, px, halo and all, before its size and the water's speed. */
-const DRIFTER_PX = 27;
-/** The veil under the dust: a breath of light along the path, this wide, px, and this strong at the drifter. */
-const VEIL_PX = 5;
-const VEIL_LIGHT = 0.24;
-/** Dust is gathered in this many steps of light, and drawn a step at a time. */
-const DUST_STEPS = 10;
+/** A spark flares up in this many seconds, then dies away. */
+const FLARE_S = 0.24;
+/** Of the points a drifter passes, about one in this many px of its path lights a spark, and never more than this share. */
+const SPARK_EVERY_PX = 3.4;
+const SPARK_MOST = 0.8;
+/** A drifter's own spark is this wide, px, glow and all, before its size and the water's speed; one it leaves behind, less. */
+const DRIFTER_PX = 23;
+const SPARK_PX = 12.5;
+/** Fainter than this a spark is not worth drawing. */
+const LEAST_GLOW = 0.06;
 /** No two drifters run closer than about this, px: of two that do, the later one fades out, and back in once there is room. */
 const ROOM_PX = 5;
 /** The share of a path that may lie on others: more for one already drawn, so none flickers. */
@@ -57,12 +51,28 @@ const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
 /** Screen area per particle, px². */
 const AREA_PER_PARTICLE = 1050;
 const MIN_PARTICLES = 150;
-const MAX_PARTICLES = 480;
-/** Zoomed far out the whole country's sea is in view: this share of the drifters there, or it is all dust. */
+const MAX_PARTICLES = 680;
+/** Zoomed far out the whole country's sea is in view: this share of the drifters there, or it is all sparks. */
 const FAR_ZOOM = 9;
 const FAR_SHARE = 0.6;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
 const MAX_PARTICLES_SMALL = 400;
+/**
+ * Where the browser can draw with the graphics chip the sea is full of plankton (lib/flow-plankton.ts): a mote to this many
+ * px² of its water, and at most this many. Elsewhere, and with reduced motion, the drifters above are drawn on a plain canvas.
+ */
+const AREA_PER_MOTE = 38;
+const MAX_MOTES = 15_000;
+const MAX_MOTES_SMALL = 6_500;
+/** The plankton's canvas has no more pixels than this. */
+const SEA_MOST = 4_000_000;
+/** The water is sampled this far past the view, as a share of it, so a drag stays on it. */
+const GRID_MARGIN = 0.25;
+/** A new sampling is made in parts, this many ms of each frame: few while the last one is on screen, more while nothing is. */
+const GRID_PART_MS = 3;
+const GRID_PART_UNSEEN_MS = 14;
+/** The map's pixels are counted from a corner this near the view, px: far off, a phone's shader runs out of digits. */
+const ANCHOR_REACH_PX = 50_000;
 /** A failed, empty or partial field is asked for again on a move this long after; any field is reloaded after RELOAD_MS. */
 const RETRY_MS = 15 * 1000;
 const RELOAD_MS = 5 * 60 * 1000;
@@ -94,14 +104,14 @@ const KEPT_SHARE = 0.4;
  * Speed classes for drawing (knots, lower bound): slack and drifting, mild, strong, very strong. The edges sit between
  * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class; a wide gap
  * with no site's arrow is drawn at the slower speed its water has (wideGapShare), often a class lower. Very strong is a fixed
- * rose gold near the map's stop colour (the canvas cannot read the theme's --stop). `glow` is the light around a drifter, `heart` the
- * light itself: slate blue slack, pearl blue mild, ice blue strong, rose gold very strong, each brighter than the one before.
+ * rose near the map's stop colour (the canvas cannot read the theme's --stop). `glow` is the light around a spark, `heart` the
+ * spark itself: deep blue slack, blue mild, ice blue strong, rose very strong, each brighter than the one before.
  */
 export const FLOW_CLASSES: readonly { from: number; label: string; heart: string; glow: string }[] = [
-  { from: 0, label: "Slack", heart: "178, 200, 230", glow: "78, 128, 214" },
-  { from: 0.4, label: "Mild", heart: "228, 240, 250", glow: "78, 164, 242" },
-  { from: 2, label: "Strong", heart: "246, 255, 255", glow: "112, 220, 246" },
-  { from: 3.5, label: "Very strong", heart: "255, 238, 228", glow: "255, 142, 124" },
+  { from: 0, label: "Slack", heart: "150, 200, 255", glow: "50, 115, 255" },
+  { from: 0.4, label: "Mild", heart: "220, 243, 255", glow: "38, 142, 255" },
+  { from: 2, label: "Strong", heart: "240, 254, 255", glow: "70, 205, 255" },
+  { from: 3.5, label: "Very strong", heart: "255, 236, 242", glow: "255, 84, 140" },
 ];
 
 export function flowClass(knots: number): number {
@@ -122,18 +132,10 @@ const eased = (t: number) => t * t * (3 - 2 * t);
 /** How brightly the water lights its plankton at a speed in knots, 0 to 1: never less for more. */
 export const stirred = (knots: number) => Math.min(1, 0.34 + 0.66 * (Math.max(0, knots) / 2.2) ** 0.65);
 
-/** Throws of the dice, made once: a sine for every grain of every frame was half the work. */
-const THROWS = 4096;
-const throws = Float32Array.from({ length: THROWS }, (_, at) => {
-  const x = Math.sin((at + 1) * 12.9898) * 43758.5453;
+/** A number from 0 to 1 that is always the same for the same place or drifter: what makes each spark its own. */
+const chance = (own: number) => {
+  const x = Math.sin(own * 12.9898) * 43758.5453;
   return x - Math.floor(x);
-});
-/** A number from 0 to 1 that is always the same for the same `own` (a whole number) and question: what makes each grain its own. */
-const chance = (own: number, question: number) => throws[(own + question * 577) & (THROWS - 1)];
-/** A whole number for a place on the map, the same each time it is asked. */
-const placeNumber = (lat: number, lon: number) => {
-  const mixed = Math.imul(Math.round(lat * 1e6), 73856093) ^ Math.imul(Math.round(lon * 1e6), 19349663);
-  return (mixed ^ (mixed >>> 15)) >>> 0;
 };
 
 /**
@@ -179,121 +181,78 @@ class Room {
   }
 }
 
-/** The light of a drifter is drawn once, this wide, px, and stamped: a point like a cut stone in a wide, very soft halo. */
-const STAMP_PX = 96;
+/** Sparks are drawn once, this wide, px, and stamped: a clear heart in a soft glow, and a dying one with no heart left. */
+const STAMP_PX = 64;
 
-function stamp(heart: string, glow: string): HTMLCanvasElement {
+function stamp(heart: string, glow: string, dying: boolean): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = STAMP_PX;
   const context = canvas.getContext("2d");
   if (!context) return canvas;
   const half = STAMP_PX / 2;
   const light = context.createRadialGradient(half, half, 0, half, half, half);
-  light.addColorStop(0, `rgba(${heart}, 1)`);
-  light.addColorStop(0.05, `rgba(${heart}, 1)`);
-  light.addColorStop(0.095, `rgba(${heart}, 0.45)`);
-  light.addColorStop(0.18, `rgba(${glow}, 0.26)`);
-  light.addColorStop(0.42, `rgba(${glow}, 0.075)`);
-  light.addColorStop(0.7, `rgba(${glow}, 0.02)`);
+  const core = dying ? glow : heart;
+  light.addColorStop(0, `rgba(${core}, 1)`);
+  light.addColorStop(0.085, `rgba(${core}, ${dying ? 0.9 : 1})`);
+  light.addColorStop(0.16, `rgba(${glow}, 0.72)`);
+  light.addColorStop(0.3, `rgba(${glow}, 0.3)`);
+  light.addColorStop(0.55, `rgba(${glow}, 0.09)`);
   light.addColorStop(1, `rgba(${glow}, 0)`);
   context.fillStyle = light;
   context.fillRect(0, 0, STAMP_PX, STAMP_PX);
   return canvas;
 }
 
-/**
- * The frame's grains by class and light, as x, y and width one after another. They are small enough for a square to be as
- * good as a disc, and a graphics chip draws plain squares of one colour by the thousand.
- */
-type Dust = number[][];
-const newDust = (): Dust => Array.from({ length: FLOW_CLASSES.length * DUST_STEPS }, () => []);
-
-function drawDust(context: CanvasRenderingContext2D, dust: Dust): void {
-  dust.forEach((grains, at) => {
-    if (grains.length === 0) return;
-    const { heart, glow } = FLOW_CLASSES[Math.floor(at / DUST_STEPS)];
-    const light = ((at % DUST_STEPS) + 1) / DUST_STEPS;
-    // The faint ones take the water's colour, the bright ones are nearly white.
-    context.fillStyle = `rgba(${light > 0.55 ? heart : glow}, ${(light > 0.55 ? light : light * 1.25).toFixed(2)})`;
-    for (let grain = 0; grain < grains.length; grain += 3) {
-      const wide = grains[grain + 2];
-      context.fillRect(grains[grain] - wide / 2, grains[grain + 1] - wide / 2, wide, wide);
-    }
-  });
-}
-
 /** Plankton blooms: wide slow patches, a few hundred px across, where the drifters are a little brighter. 0.7 to 1. */
 const bloom = (x: number, y: number, now: number) => 0.85 + 0.15 * Math.sin(x / 97 + now * 0.22 + 1.7 * Math.sin(y / 83 - now * 0.17));
 
-type Stamps = readonly HTMLCanvasElement[];
-const makeStamps = (): Stamps => FLOW_CLASSES.map(({ heart, glow }) => stamp(heart, glow));
+type Stamps = readonly { live: HTMLCanvasElement; dying: HTMLCanvasElement }[];
+const makeStamps = (): Stamps => FLOW_CLASSES.map(({ heart, glow }) => ({ live: stamp(heart, glow, false), dying: stamp(heart, glow, true) }));
 
 /**
- * Draws one drifter as the plankton that glows in the Maldives at night: a small clear light, a veil behind it, and the fine
- * dust it stirs, which comes up, runs on a little with the water and dies. All of it thins out behind the drifter, so even a
- * still picture shows which way it runs. The dust goes into `dust`, to be drawn once for all. `own` tells the drifter from
- * the others, `now` (seconds) lets it shimmer.
+ * Draws one drifter as the plankton that glows in the Maldives at night: its own spark, and those it stirred on its way,
+ * which flare up and die where they are. They thin out and fade behind it, so even a still picture shows which way it runs.
+ * `own` tells it from the others, `now` (seconds) lets it shimmer.
  */
-function drawPlankton(context: CanvasRenderingContext2D, stamps: Stamps, dust: Dust, { xs, ys, ages, speeds, owns }: Path, own: number, strength: number, now: number): void {
-  const lit = stirred(speeds[0]);
-  const kind = flowClass(speeds[0]);
-  // A few are jewels and most are small.
-  const size = 0.55 + 0.75 * chance(own, 1) ** 4;
-  const life = GLOW_LEAST_S + (TRAIL_S - GLOW_LEAST_S) * lit;
-  let end = 0;
-  for (let at = 1; at < xs.length && ages[at] < life; at += 1) {
-    end = at;
-    const knots = speeds[at];
-    const pace = PX_PER_KNOT * knots * screenFactor(knots);
-    const dx = xs[at - 1] - xs[at];
-    const dy = ys[at - 1] - ys[at];
-    const far = Math.hypot(dx, dy);
-    if (far < 0.05) continue;
-    const ux = dx / far;
-    const uy = dy / far;
-    const grains = Math.min(GRAINS, (pace * TRAIL_EVERY_S) / GRAIN_EVERY_PX);
-    for (let grain = 0; grain < GRAINS; grain += 1) {
-      const mine = owns[at] + grain * 1021;
-      if (chance(mine, 0) > grains / GRAINS) continue;
-      const lasts = life * (0.45 + 0.55 * chance(mine, 1));
-      const age = ages[at] - TRAIL_EVERY_S * chance(mine, 2);
-      if (age <= 0 || age >= lasts) continue;
-      const share = age / lasts;
-      const glint = 0.38 + 0.75 * chance(mine, 3) ** 2.2;
-      const light = strength * lit * glint * eased(Math.min(1, age / FLARE_S)) * (1 - share) ** 1.1 * 1.7;
-      const step = Math.min(DUST_STEPS, Math.round(light * DUST_STEPS)) - 1;
-      if (step < 0) continue;
-      // Two throws added up, so most stay near the path and few stray far.
-      const aside = (chance(mine, 4) + chance(mine, 5) - 1) * (STRAY_PX + STRAY_MORE_PX * share);
-      const along = pace * CARRIED * age * (0.6 + 0.8 * chance(mine, 6));
-      const x = xs[at] + ux * along - uy * aside;
-      const y = ys[at] + uy * along + ux * aside;
-      dust[flowClass(knots) * DUST_STEPS + step].push(x, y, 0.62 + 0.8 * chance(mine, 7) ** 2);
+function drawPlankton(context: CanvasRenderingContext2D, stamps: Stamps, { xs, ys, ages, speeds, owns }: Path, own: number, strength: number, now: number): void {
+  // Few are big and most are small, as with stars.
+  const size = 0.72 + 0.75 * chance(own + 0.5) ** 3;
+  const put = (kind: number, x: number, y: number, wide: number, light: number) => {
+    if (light < LEAST_GLOW) return;
+    // A fainter spark is smaller and bluer rather than see-through: white let down turns grey.
+    const across = wide * (0.62 + 0.38 * Math.min(1, light));
+    const seen = Math.min(1, light * 1.7);
+    // Its clear heart comes and goes over the last of the light, not at once.
+    const heart = Math.max(0, Math.min(1, (light - 0.32) / 0.2));
+    if (heart < 1) {
+      context.globalAlpha = seen * (1 - heart);
+      context.drawImage(stamps[kind].dying, x - across / 2, y - across / 2, across, across);
     }
+    if (heart > 0) {
+      context.globalAlpha = seen * heart;
+      context.drawImage(stamps[kind].live, x - across / 2, y - across / 2, across, across);
+    }
+  };
+  for (let at = xs.length - 1; at > 0; at -= 1) {
+    const knots = speeds[at];
+    const lit = stirred(knots);
+    const life = GLOW_LEAST_S + (TRAIL_S - GLOW_LEAST_S) * lit;
+    const age = ages[at];
+    const mine = owns[at];
+    if (age >= life) continue;
+    const apart = PX_PER_KNOT * knots * screenFactor(knots) * TRAIL_EVERY_S;
+    if (chance(mine) > Math.min(SPARK_MOST, apart / SPARK_EVERY_PX)) continue;
+    // Beside the path, not on it, and drifting off it as it dies.
+    const turn = 2 * Math.PI * chance(mine + 0.3);
+    const off = (1.1 + 2.6 * (age / life)) * chance(mine + 0.7);
+    // One in a few flares nearly as bright as the drifter itself.
+    const flare = 0.42 + 0.6 * chance(mine + 0.5) ** 3;
+    const light = strength * lit * flare * eased(Math.min(1, age / FLARE_S)) * (1 - age / life) ** 1.4 * 1.5;
+    put(flowClass(knots), xs[at] + off * Math.cos(turn), ys[at] + off * Math.sin(turn), SPARK_PX * (0.75 + 0.7 * chance(mine + 0.2)) * (0.8 + 0.35 * lit), light);
   }
-  // Still water has none: its veil would be shorter than it is wide.
-  if (end > 1 && Math.hypot(xs[end] - xs[0], ys[end] - ys[0]) > VEIL_PX * 2) {
-    const veil = context.createLinearGradient(xs[end], ys[end], xs[0], ys[0]);
-    const { glow } = FLOW_CLASSES[kind];
-    veil.addColorStop(0, `rgba(${glow}, 0)`);
-    // Fullest a little behind the drifter and gone by its head, so the veil has no end to see.
-    for (const [along, full] of [[0.45, 0.24], [0.8, 0.85], [0.9, 1], [1, 0.12]] as const) veil.addColorStop(along, `rgba(${glow}, ${(VEIL_LIGHT * full * strength * lit).toFixed(3)})`);
-    context.globalAlpha = 1;
-    context.strokeStyle = veil;
-    // Wide and faint, then narrower on top: soft at its edges.
-    const line = new Path2D();
-    line.moveTo(xs[end], ys[end]);
-    for (let at = end - 1; at > 0; at -= 1) line.quadraticCurveTo(xs[at], ys[at], (xs[at] + xs[at - 1]) / 2, (ys[at] + ys[at - 1]) / 2);
-    line.lineTo(xs[0], ys[0]);
-    context.lineWidth = VEIL_PX;
-    context.stroke(line);
-    context.lineWidth = VEIL_PX * 0.4;
-    context.stroke(line);
-  }
-  const shimmer = 0.88 + 0.12 * Math.sin(now * (1.1 + 1.4 * chance(own, 2)) + 2 * Math.PI * chance(own, 3));
-  const wide = DRIFTER_PX * size * (0.8 + 0.4 * lit);
-  context.globalAlpha = Math.min(1, strength * (0.66 + 0.6 * lit) * shimmer);
-  context.drawImage(stamps[kind], xs[0] - wide / 2, ys[0] - wide / 2, wide, wide);
+  const lit = stirred(speeds[0]);
+  const shimmer = 0.86 + 0.14 * Math.sin(now * (1.6 + 2.2 * chance(own + 0.1)) + 2 * Math.PI * chance(own + 0.9));
+  put(flowClass(speeds[0]), xs[0], ys[0], DRIFTER_PX * size * (0.7 + 0.45 * lit), strength * lit * shimmer * (0.75 + 0.35 * size));
 }
 
 function prefersReducedMotion(): boolean {
@@ -332,9 +291,21 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** Off while the map is scrolled out of the window: nobody sees it run. */
   let inSight = true;
   let sight: IntersectionObserver | null = null;
+  /** The plankton, drawn by the graphics chip: null where the browser cannot, or the device could not keep up. */
+  let seaCanvas: HTMLCanvasElement | null = null;
+  let sea: Plankton | null = null;
+  let motes: Motes | null = null;
+  let grid: WaterGrid | null = null;
+  let making: ReturnType<typeof gridInParts> | null = null;
+  /** The rasters changed since the grid was sampled. */
+  let stale = true;
+  let anchor: { zoom: number; x: number; y: number } | null = null;
+  let lastView: ViewBoxPx | null = null;
+  /** Fewer motes and pixels: the first thing to go when frames come late. */
+  let coarse = false;
   /** How much room each drifter has had of late, 0 to 1. */
   let space: number[] = [];
-  /** The stamps the drifters are drawn with, made when first needed. */
+  /** The stamps the sparks are drawn with, made when first needed. */
   let stamps: Stamps | null = null;
   let legend: Control | null = null;
   let parts: { time: HTMLElement; note: HTMLElement } | null = null;
@@ -415,12 +386,21 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     canvas.height = Math.round(size.y * sharp);
     canvas.style.width = `${size.x}px`;
     canvas.style.height = `${size.y}px`;
+    if (seaCanvas) {
+      const fine = Math.min(coarse ? 1 : 2, sharp, Math.sqrt(SEA_MOST / Math.max(1, size.x * size.y)));
+      seaCanvas.width = Math.round(size.x * fine);
+      seaCanvas.height = Math.round(size.y * fine);
+      seaCanvas.style.width = `${size.x}px`;
+      seaCanvas.style.height = `${size.y}px`;
+    }
     place();
   };
 
   /** Keeps the canvas over the view while the map's own pane moves under a drag. */
   const place = () => {
-    if (canvas) L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
+    const corner = map.containerPointToLayerPoint([0, 0]);
+    if (canvas) L.DomUtil.setPosition(canvas, corner);
+    if (seaCanvas) L.DomUtil.setPosition(seaCanvas, corner);
   };
 
   const particleCount = () => {
@@ -451,17 +431,21 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const before = active;
     active = [...rasters.values()].filter((raster): raster is FlowRaster => raster != null && wanted.has(raster.wayId));
     // The open sea last, so where an atoll's raster covers a point that one takes the particle.
-    const sea = field ? oceanFor(field) : null;
-    if (sea) {
-      if (sea.raster === undefined) {
+    const open = field ? oceanFor(field) : null;
+    if (open) {
+      if (open.raster === undefined) {
         // Islands out on the open sea, and each outline's box (the atoll's own raster, once built, covers more).
-        const outlines = sea.for.atolls.flatMap((atoll) => {
+        const outlines = open.for.atolls.flatMap((atoll) => {
           const box = atoll.box ?? shapeBoxes.get(atoll.wayId);
           return box ? [box] : [];
         });
-        sea.raster = buildSeaRaster(sea.points, [...(sea.for.land ?? []), ...outlines]);
+        open.raster = buildSeaRaster(open.points, [...(open.for.land ?? []), ...outlines]);
       }
-      if (sea.raster) active.push(sea.raster);
+      if (open.raster) active.push(open.raster);
+    }
+    if (active.length !== before.length || active.some((raster, at) => raster !== before[at])) {
+      stale = true;
+      making = null;
     }
     if (!particles || !shown) return;
     // The flow on screen goes on: only particles whose raster is gone are placed again, and some move to a new atoll.
@@ -654,6 +638,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const clear = () => {
     const context = canvas?.getContext("2d");
     if (canvas && context) context.clearRect(0, 0, canvas.width, canvas.height);
+    sea?.clear();
   };
 
   /** Canvas pixel offsets for the frame: world pixel (at this zoom) minus these is the canvas position. */
@@ -671,7 +656,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     return scale * (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI));
   };
 
-  /** Draws every drifter and the dust behind it. */
+  /** Draws every drifter and the sparks behind it. */
   const drawFlock = (context: CanvasRenderingContext2D, flock: FlowParticles, seconds: number) => {
     const { scale, ox, oy } = projection();
     const size = map.getSize();
@@ -690,9 +675,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const { xs, ys, ages, speeds, owns } = path;
     stamps ??= makeStamps();
     context.globalCompositeOperation = "lighter";
-    context.lineCap = "butt";
-    context.lineJoin = "round";
-    const dust = newDust();
     for (let index = 0; index < flock.count; index += 1) {
       const fading = eased(flock.opacity(index));
       if (flock.filled[index] < 1 || fading <= 0) continue;
@@ -712,16 +694,15 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         ys.push(place(lat));
         ages.push(age);
         speeds.push(flock.trailSpeed[at]);
-        // The point's own place on the map: its grains stay the same for as long as they glow.
-        owns.push(placeNumber(lat, lon));
+        // The point's own place on the map: it stays the same spark for as long as it glows.
+        owns.push(lat * 9173 + lon * 7919);
       }
       const had = space[index] ?? 1;
       const free = Math.max(0, Math.min(1, had + (room.take(path, had > 0.5) ? seconds : -seconds) / ROOM_FADE_S));
       space[index] = free;
-      if (free > 0) drawPlankton(context, stamps, dust, path, index, fading * eased(free) * bloom(xs[0] + ox, ys[0] + oy, last / 1000), last / 1000);
+      if (free > 0) drawPlankton(context, stamps, path, index, fading * eased(free) * bloom(xs[0] + ox, ys[0] + oy, last / 1000), last / 1000);
     }
     context.globalAlpha = 1;
-    drawDust(context, dust);
     context.globalCompositeOperation = "source-over";
   };
 
@@ -731,6 +712,74 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     space = [];
     sinceTrail = 0;
     for (let step = 0; step < TRAIL; step += 1) flock.step(TRAIL_EVERY_S, active, view, degPerKnotSecond, true);
+  };
+
+  /** Draws the plankton; false while its water is still being sampled and there is nothing to show. */
+  const drawSea = (surface: Plankton, seconds: number): boolean => {
+    const { scale, ox, oy } = projection();
+    const size = map.getSize();
+    const zoom = map.getZoom();
+    if (!anchor || anchor.zoom !== zoom || Math.abs(ox - anchor.x) + Math.abs(oy - anchor.y) > ANCHOR_REACH_PX) {
+      anchor = { zoom, x: Math.round(ox), y: Math.round(oy) };
+      grid = making = motes = lastView = null;
+    }
+    const { x: fromX, y: fromY } = anchor;
+    const view = { left: ox - fromX, top: oy - fromY, width: size.x, height: size.y };
+    const wide = size.x * GRID_MARGIN;
+    const high = size.y * GRID_MARGIN;
+    // Sampled anew in good time: when a drag has used up half the margin.
+    const near =
+      !grid ||
+      view.left - wide / 2 < grid.left ||
+      view.top - high / 2 < grid.top ||
+      view.left + view.width + wide / 2 > grid.left + grid.columns * grid.cell ||
+      view.top + view.height + high / 2 > grid.top + grid.rows * grid.cell;
+    if ((stale || near) && !making) {
+      stale = false;
+      making = gridInParts(
+        active,
+        { left: view.left - wide, top: view.top - high, width: size.x + 2 * wide, height: size.y + 2 * high },
+        (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + fromY)) / scale))) * 180) / Math.PI,
+        (x) => ((x + fromX) / scale) * 360 - 180,
+        active.reduce(
+          (known, raster) => ({
+            left: Math.min(known.left, projectX(raster.west, scale) - fromX),
+            right: Math.max(known.right, projectX(raster.west + raster.columns * raster.stepLon, scale) - fromX),
+            top: Math.min(known.top, projectY(raster.south + raster.rows * raster.stepLat, scale) - fromY),
+            bottom: Math.max(known.bottom, projectY(raster.south, scale) - fromY),
+          }),
+          { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
+        ),
+        PX_PER_KNOT,
+      );
+    }
+    if (making) {
+      const made = making(shown ? GRID_PART_MS : GRID_PART_UNSEEN_MS);
+      if (made) {
+        grid = made;
+        making = null;
+      } else if (!shown) return false;
+    }
+    if (!grid) return false;
+    const most = smallScreen() ? MAX_MOTES_SMALL : MAX_MOTES;
+    const count = Math.round(Math.min(most, (size.x * size.y) / AREA_PER_MOTE) * Math.min(1, grid.share + 0.1) * (coarse ? 0.5 : 1));
+    if (!shown || !motes || Math.abs(motes.count - count) > count * COUNT_SLACK) {
+      if (!motes || Math.abs(motes.count - count) > count * COUNT_SLACK) motes = new Motes(count, stirred, PX_PER_KNOT);
+      surface.clear();
+      motes.fill(grid, view);
+      lastView = null;
+    }
+    motes.step(seconds, grid, view);
+    surface.draw(motes, size.x, size.y, seconds, lastView ? view.left - lastView.left : 0, lastView ? view.top - lastView.top : 0);
+    lastView = view;
+    return true;
+  };
+
+  const openSea = () => {
+    if (!seaCanvas || tired) return;
+    sea = openPlankton(seaCanvas, FLOW_CLASSES.map((item) => item.glow), FLOW_CLASSES.map((item) => item.from));
+    grid = making = motes = null;
+    stale = true;
   };
 
   const tick = (now: number) => {
@@ -762,13 +811,27 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     // A device that keeps missing frames gets fewer drifters, for as long as the map is open.
     if (last && shown && !tired && !resting) {
       pace += (Math.min(TIRED_MS * 2, now - last) - pace) * 0.02;
-      if (pace > TIRED_MS) {
+      if (pace > TIRED_MS && sea && !coarse) {
+        coarse = true;
+        pace = 0;
+        sizeCanvas();
+      } else if (pace > TIRED_MS) {
+        // The graphics chip cannot keep up either way: the drifters alone are far less to draw.
+        sea?.clear();
+        sea?.close();
+        sea = null;
         tired = true;
         leave();
       }
     }
     const seconds = last ? Math.min(MAX_STEP_S, (now - last) / 1000) : 0;
     last = now;
+    if (sea) {
+      place();
+      if (drawSea(sea, seconds)) enter();
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const count = particleCount();
     // A phone's address bar sliding away changes the size a little: that is no reason to start the flow over.
     const fresh = !particles || Math.abs(particles.count - count) > count * COUNT_SLACK;
@@ -817,14 +880,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       path.ys.unshift(projectY(lat, scale) - oy);
       path.ages.unshift(age);
       path.speeds.unshift(speed);
-      path.owns.unshift(placeNumber(lat, lon));
+      path.owns.unshift(lat * 9173 + lon * 7919);
     };
     stamps ??= makeStamps();
     context.globalCompositeOperation = "lighter";
-    context.lineCap = "butt";
-    context.lineJoin = "round";
-    const dust = newDust();
-        const room = new Room(size.x, size.y);
+    const room = new Room(size.x, size.y);
     for (let gridY = spacing / 2; gridY < size.y; gridY += spacing) {
       for (let gridX = spacing / 2; gridX < size.x; gridX += spacing) {
         // Seeds jittered by a fixed hash of their place, so the lines do not stand in rows and do not jump on a redraw.
@@ -855,11 +915,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           lon = nextLon;
           add(path, lat, lon, speed, TRAIL_S - (step + 1) * STILL_STEP_S);
         }
-        if (path.xs.length > 1 && room.take(path, false)) drawPlankton(context, stamps, dust, path, Math.floor(jitter * THROWS), 1, 0);
+        if (path.xs.length > 1 && room.take(path, false)) drawPlankton(context, stamps, path, jitter, 1, 0);
       }
     }
     context.globalAlpha = 1;
-    drawDust(context, dust);
     context.globalCompositeOperation = "source-over";
   };
 
@@ -894,15 +953,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       for (const item of FLOW_CLASSES) {
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
-        // A drifter, its veil and its dust, as the map draws them: more dust the faster the water.
-        const dust = [[27, 5], [24, 7.5], [20.5, 5.5], [29, 7], [17, 7], [22, 3.8], [13, 5], [15, 8.3], [9.5, 6.5], [18.5, 4.2], [6, 5.2]].slice(0, 2 + 3 * flowClass(item.from));
-        const point = (x: number, y: number, rgb: string, wide: number) => `radial-gradient(circle at ${x}px ${y}px, rgb(${rgb}) ${wide}px, rgba(${rgb}, 0) ${wide + 0.5}px)`;
-        swatch.style.background = [
-          point(33, 6, item.heart, 1.1),
-          ...dust.map(([x, y], at) => point(x, y, at % 3 ? item.glow : item.heart, at % 3 ? 0.45 : 0.6)),
-          `radial-gradient(circle at 33px 6px, rgba(${item.glow}, 0.45), rgba(${item.glow}, 0) 6px)`,
-          `linear-gradient(90deg, rgba(${item.glow}, 0), rgba(${item.glow}, 0.26) 85%, rgba(${item.glow}, 0)) 0 4.5px / 33px 3px no-repeat`,
-        ].join(", ");
+        // A drifter and the sparks behind it, as the map draws them: more of them, and brighter, the faster the water.
+        const dots = [[33, 6, 1.5, 6], [24, 4, 0.9, 3.4], [18, 8, 0.8, 3], [12, 5, 0.65, 2.4], [6, 7, 0.5, 2]].slice(0, 2 + flowClass(item.from));
+        swatch.style.background = dots
+          .map(([x, y, heart, glow], at) => `radial-gradient(circle at ${x}px ${y}px, rgba(${at ? item.glow : item.heart}, ${at ? 0.95 - at * 0.13 : 1}) ${heart}px, rgba(${item.glow}, 0.5) ${heart + 0.8}px, rgba(${item.glow}, 0) ${glow}px)`)
+          .join(", ");
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);
@@ -935,6 +990,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const middle = map.getSize().divideBy(2);
     const corner = map.project(frozen.corner, zoom).subtract(map.project(center, zoom)).add(middle).add(pane);
     L.DomUtil.setTransform(canvas, corner, map.getZoomScale(zoom, frozen.zoom));
+    if (seaCanvas) L.DomUtil.setTransform(seaCanvas, corner, map.getZoomScale(zoom, frozen.zoom));
   };
   const onZoomAnim = (event: ZoomAnimEvent) => scaleWith(event.center, event.zoom);
   const onZoom = () => scaleWith(map.getCenter(), map.getZoom());
@@ -951,11 +1007,22 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   };
   const onMotionChange = () => {
     stop();
+    leave();
+    clear();
     refresh();
   };
   const onMoveEnd = () => {
     if (prefersReducedMotion()) {
       start();
+    } else if (sea && shown && grid && anchor) {
+      // The same for the plankton: what of the view its water was sampled for.
+      const { ox, oy } = projection();
+      const size = map.getSize();
+      const left = ox - anchor.x - grid.left;
+      const top = oy - anchor.y - grid.top;
+      const across = Math.max(0, Math.min(left + size.x, grid.columns * grid.cell) - Math.max(left, 0));
+      const down = Math.max(0, Math.min(top + size.y, grid.rows * grid.cell) - Math.max(top, 0));
+      if (anchor.zoom !== map.getZoom() || across * down < size.x * size.y * KEPT_SHARE) leave();
     } else if (shown && particles) {
       // A jump elsewhere: the new view's flow comes in whole. A drag keeps the flow it has.
       const view = viewBox();
@@ -975,6 +1042,19 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       pane.style.zIndex = "450";
       pane.style.pointerEvents = "none";
     }
+    seaCanvas = L.DomUtil.create("canvas", "dive-flow-canvas leaflet-zoom-animated", map.getPane(paneName));
+    seaCanvas.setAttribute("aria-hidden", "true");
+    // A phone takes the graphics chip back from a page in the background, and gives it again.
+    L.DomEvent.on(seaCanvas, "webglcontextlost", (event: Event) => {
+      event.preventDefault();
+      sea = null;
+    });
+    L.DomEvent.on(seaCanvas, "webglcontextrestored", () => {
+      openSea();
+      leave();
+      clear();
+    });
+    openSea();
     canvas = L.DomUtil.create("canvas", "dive-flow-canvas leaflet-zoom-animated", map.getPane(paneName));
     canvas.setAttribute("aria-hidden", "true");
     sizeCanvas();
@@ -1023,6 +1103,12 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     buildQueue = [];
     canvas?.remove();
     canvas = null;
+    if (seaCanvas) L.DomEvent.off(seaCanvas);
+    sea?.close();
+    sea = null;
+    seaCanvas?.remove();
+    seaCanvas = null;
+    grid = making = motes = anchor = null;
     legend?.remove();
     legend = null;
     parts = null;
