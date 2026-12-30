@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stirred } from "./flow-layer";
-import { gridInParts, MOTE_NUMBERS, Motes, plenty, waterAt, type WaterGrid } from "./flow-plankton";
+import { gridInParts, MOTE_NUMBERS, Motes, plenty, sameChance, waterAt, type WaterGrid } from "./flow-plankton";
 
 const VIEW = { left: 40, top: 40, width: 320, height: 240 };
 /** Water running right at 40 px a second (2 knots), with land right of x = 300. */
@@ -11,10 +11,6 @@ function sea(vx = 40, vy = 0): WaterGrid {
   const wet = new Uint8Array(cells).map((_, at) => (at % columns < 75 ? 1 : 0));
   return { left: 0, top: 0, cell: 4, columns, rows, vx: new Float32Array(cells).fill(vx), vy: new Float32Array(cells).fill(vy), knots: new Float32Array(cells).fill(2), wet, share: 0.75, known: { left: -1e4, top: -1e4, right: 1e4, bottom: 1e4 } };
 }
-const seeded = () => {
-  let state = 7;
-  return () => (state = (state * 48271) % 2147483647) / 2147483647;
-};
 const lit = (motes: Motes) => Array.from({ length: motes.count }, (_, at) => motes.numbers.slice(at * MOTE_NUMBERS, (at + 1) * MOTE_NUMBERS)).filter((mote) => mote[4] > 0);
 
 describe("flow plankton", () => {
@@ -28,7 +24,7 @@ describe("flow plankton", () => {
 
   it("fills the view, runs with the water and keeps off the land", () => {
     const grid = sea();
-    const motes = new Motes(600, stirred, 22, seeded());
+    const motes = new Motes(600, stirred, 22, sameChance());
     motes.fill(grid, VIEW);
     motes.step(1 / 60, grid, VIEW);
     expect(lit(motes).length).toBeGreaterThan(300);
@@ -41,7 +37,7 @@ describe("flow plankton", () => {
 
   it("follows a drag onto new water", () => {
     const grid = sea();
-    const motes = new Motes(600, stirred, 22, seeded());
+    const motes = new Motes(600, stirred, 22, sameChance());
     motes.fill(grid, { ...VIEW, width: 120 });
     motes.step(1 / 60, grid, { ...VIEW, width: 120 });
     const moved = { ...VIEW, left: 150, width: 120 };
@@ -53,7 +49,7 @@ describe("flow plankton", () => {
 
   it("lets the ones too many go out and brings them back when wanted", () => {
     const grid = sea();
-    const motes = new Motes(600, stirred, 22, seeded());
+    const motes = new Motes(600, stirred, 22, sameChance());
     motes.fill(grid, VIEW);
     const run = (seconds: number) => {
       for (let frame = 0; frame < seconds * 60; frame += 1) motes.step(1 / 60, grid, VIEW);
@@ -68,6 +64,29 @@ describe("flow plankton", () => {
     expect(run(4)).toBeGreaterThan(full * 0.8);
   });
 
+  it("makes the same still picture twice", () => {
+    const draw = () => {
+      const grid = sea();
+      const motes = new Motes(200, stirred, 22, sameChance());
+      motes.fill(grid, VIEW);
+      for (let step = 0; step < 12; step += 1) motes.step(0.2, grid, VIEW);
+      return [...motes.numbers];
+    };
+    expect(draw()).toEqual(draw());
+  });
+
+  it("keeps the bend through a frame that takes no time", () => {
+    const grid = sea();
+    const motes = new Motes(200, stirred, 22, sameChance());
+    motes.fill(grid, VIEW);
+    for (let frame = 0; frame < 60; frame += 1) motes.step(1 / 60, grid, VIEW);
+    const bends = () => lit(motes).map((mote) => mote[8]);
+    const before = bends();
+    motes.step(0, grid, VIEW);
+    motes.step(0, grid, VIEW);
+    expect(bends()).toEqual(before);
+  });
+
   it("bends a mote's smear along the way it came", () => {
     // Water turning round (160, 160), clockwise on screen: every path is a circle.
     const grid = sea();
@@ -79,7 +98,7 @@ describe("flow plankton", () => {
       grid.vy[at] = x / 2;
     }
     grid.knots.fill(0.0001);
-    const motes = new Motes(600, () => 1, 22, seeded());
+    const motes = new Motes(600, () => 1, 22, sameChance());
     motes.fill(grid, VIEW);
     for (let frame = 0; frame < 120; frame += 1) motes.step(1 / 60, grid, VIEW);
     const round = lit(motes).filter((mote) => {

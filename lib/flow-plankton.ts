@@ -114,6 +114,12 @@ const CROWD_PX = 8;
 /** A mote's bend and crowding follow the water's this quickly, a share a reading. */
 const FOLLOW = 0.2;
 
+/** Chance that falls the same way every time, for a still picture that is the same each time it is drawn. */
+export const sameChance = () => {
+  let state = 7;
+  return () => (state = (state * 48271) % 2147483647) / 2147483647;
+};
+
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** A smooth unevenness over the sea, 0 to 1, the same for the same place and moment. */
@@ -304,7 +310,7 @@ export class Motes {
         if (Number.isNaN(x)) continue;
       }
       // Half of them read their water each frame: it changes little over a pixel or two, and the reading is most of the work.
-      if ((index + this.beat) % 2 === 0 && waterAt(grid, x, y, water)) {
+      if (seconds > 0 && (index + this.beat) % 2 === 0 && waterAt(grid, x, y, water)) {
         this.read(index, x, y, seconds * 2);
         const at = square(x, y);
         const met = at >= 0 ? this.crowd[at] : 0;
@@ -466,8 +472,11 @@ void main() {
 }`;
 
 export type Plankton = {
-  /** Draws the motes over a view this big in CSS pixels, `seconds` after the last, the view moved `dx`, `dy` px since. */
-  draw: (motes: Motes, width: number, height: number, seconds: number, dx: number, dy: number) => void;
+  /**
+   * Draws the motes over a view this big in CSS pixels, `seconds` after the last, the view moved `dx`, `dy` px since.
+   * False when the graphics chip has no room for it.
+   */
+  draw: (motes: Motes, width: number, height: number, seconds: number, dx: number, dy: number) => boolean;
   /** Adds the motes' glow to the water and draws nothing: a new flow is run a while like this, so it comes in whole. */
   soak: (motes: Motes, width: number, height: number, seconds: number) => void;
   /** Wipes the canvas and the glow in the water. */
@@ -672,7 +681,8 @@ function prepare(gl: WebGLRenderingContext, glows: readonly string[], edges: rea
       if (!gl.isContextLost() && sizeTargets(width, height)) glowOn(motes, width, height, seconds, 0, 0);
     },
     draw(motes, width, height, seconds, dx, dy) {
-      if (gl.isContextLost() || !sizeTargets(width, height) || !targets) return;
+      if (gl.isContextLost()) return true;
+      if (!sizeTargets(width, height) || !targets) return false;
       glowOn(motes, width, height, seconds, dx, dy);
       const { wake, near, far } = targets;
       soften(wake[0], near);
@@ -691,8 +701,10 @@ function prepare(gl: WebGLRenderingContext, glows: readonly string[], edges: rea
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
       scatter(sharp, motes.count, width, height, 0.55 * Math.max(1, (2 * width) / gl.drawingBufferWidth), ran);
       gl.disable(gl.BLEND);
+      return true;
     },
     clear() {
+      ran = 0;
       if (gl.isContextLost()) return;
       if (targets) {
         for (const made of targets.wake) {

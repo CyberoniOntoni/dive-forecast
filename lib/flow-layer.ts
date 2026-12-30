@@ -1,7 +1,7 @@
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
 import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
-import { gridInParts, Motes, openPlankton, type Plankton, type ViewBoxPx, type WaterGrid } from "./flow-plankton";
+import { gridInParts, Motes, openPlankton, sameChance, type Plankton, type ViewBoxPx, type WaterGrid } from "./flow-plankton";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
 type LeafletLib = typeof import("leaflet");
@@ -774,8 +774,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     }
     if (!grid) return false;
     const count = Math.round(Math.min(smallScreen() ? MAX_MOTES_SMALL : MAX_MOTES, (size.x * size.y) / AREA_PER_MOTE));
-    if (!motes || Math.abs(motes.count - count) > count * COUNT_SLACK) {
-      motes = new Motes(count, stirred, PX_PER_KNOT);
+    if (still || !motes || Math.abs(motes.count - count) > count * COUNT_SLACK) {
+      motes = new Motes(count, stirred, PX_PER_KNOT, still ? sameChance() : Math.random);
       if (shown) leave();
     }
     // Fewer where the view is mostly land. The flow goes on: those too many go out, those missing come in.
@@ -794,7 +794,13 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       if (soaking > 0) return false;
     }
     motes.step(seconds, grid, view);
-    surface.draw(motes, size.x, size.y, seconds, lastView ? view.left - lastView.left : 0, lastView ? view.top - lastView.top : 0);
+    if (!surface.draw(motes, size.x, size.y, seconds, lastView ? view.left - lastView.left : 0, lastView ? view.top - lastView.top : 0)) {
+      // No room for it on the graphics chip: the plain canvas takes over, once this one is given back.
+      sea = null;
+      surface.close();
+      leave();
+      return false;
+    }
     lastView = view;
     return true;
   };
@@ -823,7 +829,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         // One moment of the same sea, made anew for this view.
         place();
         leave();
-        drawSea(sea, SOAK_STEP_S, true);
+        if (!drawSea(sea, SOAK_STEP_S, true)) drawStill();
       } else drawStill();
       enter();
       return;
@@ -1082,6 +1088,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     L.DomEvent.on(seaCanvas, "webglcontextlost", (event: Event) => {
       event.preventDefault();
       sea = null;
+      // Any drifters left from before know nothing of the maps loaded since.
+      particles = null;
       // A still picture has no next frame to put this right.
       start();
     });
