@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLOW_CLASSES, flowTone, gatesOf } from "./flow-layer";
+import { FLOW_CLASSES, flowClass, gatesOf, stirred } from "./flow-layer";
 import { FLOW_KNOTS, type FlowAtoll } from "./flow-wire";
 
 const atoll = (extra: Partial<FlowAtoll>): FlowAtoll => ({ wayId: "1", atollId: "a", lagoon: null, ocean: [], channels: [], walls: [], ...extra });
@@ -40,19 +40,21 @@ describe("gatesOf", () => {
   });
 });
 
-describe("flowTone", () => {
+describe("the look of a speed", () => {
   it("draws every forecast band in its own class's colour, the one the key shows", () => {
-    Object.values(FLOW_KNOTS).forEach((knots, index) => expect(flowTone(knots).rgb).toBe(FLOW_CLASSES[index].rgb));
+    expect(Object.values(FLOW_KNOTS).map(flowClass)).toEqual([0, 1, 2, 3]);
+    FLOW_CLASSES.forEach(({ from }, index) => expect(flowClass(from)).toBe(index));
   });
 
-  it("grows no fainter as the water speeds up, and is in the next class's colour by its edge", () => {
+  it("glows brighter the faster the water, and never past full", () => {
     let last = 0;
     for (let step = 0; step <= 800; step += 1) {
-      const { alpha } = flowTone(step / 100);
-      expect(alpha).toBeGreaterThanOrEqual(last);
-      last = alpha;
+      const glow = stirred(step / 100);
+      expect(glow).toBeGreaterThanOrEqual(last);
+      expect(glow).toBeLessThanOrEqual(1);
+      last = glow;
     }
-    FLOW_CLASSES.forEach(({ from, rgb }) => expect(flowTone(from).rgb).toBe(rgb));
-    expect(flowTone(20).rgb).toBe(FLOW_CLASSES[3].rgb);
+    expect(stirred(0)).toBeGreaterThan(0.2);
+    expect(stirred(3)).toBeGreaterThan(stirred(1.2) + 0.15);
   });
 });

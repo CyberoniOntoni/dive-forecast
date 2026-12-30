@@ -24,29 +24,34 @@ export type FlowLayer = {
 export const FLOW_MIN_ZOOM = 7;
 /** On-screen speed: pixels per second for one knot, at every zoom, so the flow reads the same zoomed in or out. */
 const PX_PER_KNOT = 22;
-/** A thread is this long, seconds of path, and never longer than this on the screen, px: fast water runs, it does not smear. */
+/** A drifter's path is kept this long, seconds: the longest a spark it leaves behind glows, where the water is strong. */
 const TRAIL_S = 1.7;
-const THREAD_MOST_PX = 64;
-/** Every thread is this wide, px, at every speed. */
-const THREAD_PX = 1.5;
-/** How a thread rises from clear at its tail to full at its head: higher keeps more of the tail faint. */
-const THREAD_RISE = 1.6;
-/** Shorter than this, px, a thread is dimmed: a dot at full strength is not a current. */
-const THREAD_GROWN_PX = 14;
-/** No two threads run closer than about this, px: of two that do, the later one fades out, and back in once there is room. */
-const ROOM_PX = 6;
-/** The share of a thread that may lie on others: more for one already drawn, so none flickers. */
-const ROOM_SHARE = 0.3;
-const ROOM_SHARE_DRAWN = 0.55;
+/** Where the water is still, one glows this long. */
+const GLOW_LEAST_S = 0.8;
+/** A spark flares up in this many seconds, then dies away. */
+const FLARE_S = 0.24;
+/** Of the points a drifter passes, about one in this many px of its path lights a spark, and never more than this share. */
+const SPARK_EVERY_PX = 3.4;
+const SPARK_MOST = 0.8;
+/** A drifter's own spark is this wide, px, glow and all, before its size and the water's speed; one it leaves behind, less. */
+const DRIFTER_PX = 23;
+const SPARK_PX = 12.5;
+/** Fainter than this a spark is not worth drawing. */
+const LEAST_GLOW = 0.06;
+/** No two drifters run closer than about this, px: of two that do, the later one fades out, and back in once there is room. */
+const ROOM_PX = 5;
+/** The share of a path that may lie on others: more for one already drawn, so none flickers. */
+const ROOM_SHARE = 0.4;
+const ROOM_SHARE_DRAWN = 0.65;
 const ROOM_FADE_S = 0.35;
 /** Trail points are kept this often; the trail's end slides between them, so it draws in smoothly and never jumps. */
 const TRAIL_EVERY_S = 0.12;
 const TRAIL = Math.ceil(TRAIL_S / TRAIL_EVERY_S) + 2;
 /** Screen area per particle, px². */
-const AREA_PER_PARTICLE = 800;
+const AREA_PER_PARTICLE = 1050;
 const MIN_PARTICLES = 150;
-const MAX_PARTICLES = 1000;
-/** Zoomed far out the whole country's sea is in view: this share of the threads there, or it is all lines. */
+const MAX_PARTICLES = 680;
+/** Zoomed far out the whole country's sea is in view: this share of the drifters there, or it is all sparks. */
 const FAR_ZOOM = 9;
 const FAR_SHARE = 0.6;
 /** Phones and small windows: fewer particles, so the map stays smooth and the battery lasts. */
@@ -63,7 +68,7 @@ const MIN_FRAME_MS = 9.5;
 /** With the map left alone this long, ms, frames come at half the pace: the drift looks the same and the battery lasts. */
 const REST_AFTER_MS = 20_000;
 const REST_FRAME_MS = 28;
-/** Frames usually further apart than this, ms, and the flow is drawn with this share of the threads. */
+/** Frames usually further apart than this, ms, and the flow is drawn with this share of the drifters. */
 const TIRED_MS = 26;
 const TIRED_SHARE = 0.6;
 /** The flow melts away before the map zooms or shows another hour, and in again once the new one is ready, ms. */
@@ -82,14 +87,14 @@ const KEPT_SHARE = 0.4;
  * Speed classes for drawing (knots, lower bound): slack and drifting, mild, strong, very strong. The edges sit between
  * the band speeds (lib/flow-wire.ts FLOW_KNOTS), so a channel's jet draws in its band's class; a wide gap
  * with no site's arrow is drawn at the slower speed its water has (wideGapShare), often a class lower. Very strong is a fixed
- * pink near the map's stop colour (the canvas cannot read the theme's --stop). Each step changes hue or lightness as well as width, so the legend's four strokes
- * (and the trails) can be told apart: grey slack, white mild, blue strong, red very strong.
+ * rose near the map's stop colour (the canvas cannot read the theme's --stop). `glow` is the light around a spark, `heart` the
+ * spark itself: deep blue slack, blue mild, ice blue strong, rose very strong, each brighter than the one before.
  */
-export const FLOW_CLASSES: readonly { from: number; label: string; rgb: string; alpha: number }[] = [
-  { from: 0, label: "Slack", rgb: "172, 198, 208", alpha: 0.6 },
-  { from: 0.4, label: "Mild", rgb: "226, 246, 250", alpha: 0.85 },
-  { from: 2, label: "Strong", rgb: "138, 206, 255", alpha: 0.95 },
-  { from: 3.5, label: "Very strong", rgb: "255, 156, 166", alpha: 1 },
+export const FLOW_CLASSES: readonly { from: number; label: string; heart: string; glow: string }[] = [
+  { from: 0, label: "Slack", heart: "150, 200, 255", glow: "50, 115, 255" },
+  { from: 0.4, label: "Mild", heart: "220, 243, 255", glow: "38, 142, 255" },
+  { from: 2, label: "Strong", heart: "240, 254, 255", glow: "70, 205, 255" },
+  { from: 3.5, label: "Very strong", heart: "255, 236, 242", glow: "255, 84, 140" },
 ];
 
 export function flowClass(knots: number): number {
@@ -105,34 +110,25 @@ export const FLOW_NOTE =
 /** Still lines are traced in this many steps. */
 const STILL_STEPS = 14;
 const STILL_STEP_S = TRAIL_S / STILL_STEPS;
-/** Within this short of the next class, as a share of its edge, its colour comes in. */
-const BLEND_REACH = 0.14;
-const TONES_A_KNOT = 10;
-
-const mix = (a: number, b: number, share: number) => a + (b - a) * share;
 const eased = (t: number) => t * t * (3 - 2 * t);
 
-type Tone = { rgb: string; alpha: number };
+/** How brightly the water lights its plankton at a speed in knots, 0 to 1: never less for more. */
+export const stirred = (knots: number) => Math.min(1, 0.34 + 0.66 * (Math.max(0, knots) / 2.2) ** 0.65);
 
-const TONES: readonly Tone[] = Array.from({ length: 6 * TONES_A_KNOT }, (_, step) => {
-  const knots = step / TONES_A_KNOT;
-  const own = FLOW_CLASSES[flowClass(knots)];
-  const next = FLOW_CLASSES[flowClass(knots) + 1];
-  const share = next ? Math.max(0, 1 - (next.from - knots) / (next.from * BLEND_REACH)) : 0;
-  if (share === 0) return { rgb: own.rgb, alpha: own.alpha };
-  const to = next.rgb.split(",").map(Number);
-  return { rgb: own.rgb.split(",").map((part, at) => Math.round(mix(Number(part), to[at], share))).join(", "), alpha: mix(own.alpha, next.alpha, share) };
-});
+/** A number from 0 to 1 that is always the same for the same place or drifter: what makes each spark its own. */
+const chance = (own: number) => {
+  const x = Math.sin(own * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
 
-/** The colour and strength a speed in knots is drawn in: its class's own, gliding to the next class's just short of its edge. */
-export function flowTone(knots: number): Tone {
-  return TONES[Math.max(0, Math.min(TONES.length - 1, Math.floor(knots * TONES_A_KNOT + 1e-6)))];
-}
+/**
+ * A drifter's path on the screen, newest point first: where, how long ago, the water's speed there, and a number of its own
+ * for each point. Used again for every drifter.
+ */
+type Path = { xs: number[]; ys: number[]; ages: number[]; speeds: number[]; owns: number[] };
+const newPath = (): Path => ({ xs: [], ys: [], ages: [], speeds: [], owns: [] });
 
-/** A thread's points on the screen, head first, and the speed of the water at each. Used again for every thread. */
-type Thread = { xs: number[]; ys: number[]; speeds: number[]; long: number };
-
-/** Which parts of the view already have a thread in them. */
+/** Which parts of the view already have a drifter in them. */
 class Room {
   private readonly columns: number;
   private readonly taken: Uint8Array;
@@ -148,8 +144,8 @@ class Room {
     return column < 0 || row < 0 || column > this.columns - 2 ? -1 : row * this.columns + column;
   }
 
-  /** Whether the thread has room of its own; if it does, it is taken from those after it. */
-  take({ xs, ys }: Thread, drawn: boolean): boolean {
+  /** Whether the path has room of its own; if it does, it is taken from those after it. */
+  take({ xs, ys }: Path, drawn: boolean): boolean {
     let met = 0;
     for (let at = 0; at < xs.length; at += 1) {
       const cell = this.at(xs[at], ys[at]);
@@ -168,24 +164,78 @@ class Room {
   }
 }
 
+/** Sparks are drawn once, this wide, px, and stamped: a clear heart in a soft glow, and a dying one with no heart left. */
+const STAMP_PX = 64;
+
+function stamp(heart: string, glow: string, dying: boolean): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = STAMP_PX;
+  const context = canvas.getContext("2d");
+  if (!context) return canvas;
+  const half = STAMP_PX / 2;
+  const light = context.createRadialGradient(half, half, 0, half, half, half);
+  const core = dying ? glow : heart;
+  light.addColorStop(0, `rgba(${core}, 1)`);
+  light.addColorStop(0.085, `rgba(${core}, ${dying ? 0.9 : 1})`);
+  light.addColorStop(0.16, `rgba(${glow}, 0.72)`);
+  light.addColorStop(0.3, `rgba(${glow}, 0.3)`);
+  light.addColorStop(0.55, `rgba(${glow}, 0.09)`);
+  light.addColorStop(1, `rgba(${glow}, 0)`);
+  context.fillStyle = light;
+  context.fillRect(0, 0, STAMP_PX, STAMP_PX);
+  return canvas;
+}
+
+/** Plankton blooms: wide slow patches, a few hundred px across, where the drifters are a little brighter. 0.7 to 1. */
+const bloom = (x: number, y: number, now: number) => 0.85 + 0.15 * Math.sin(x / 97 + now * 0.22 + 1.7 * Math.sin(y / 83 - now * 0.17));
+
+type Stamps = readonly { live: HTMLCanvasElement; dying: HTMLCanvasElement }[];
+const makeStamps = (): Stamps => FLOW_CLASSES.map(({ heart, glow }) => ({ live: stamp(heart, glow, false), dying: stamp(heart, glow, true) }));
+
 /**
- * Draws one thread: a fine line of one width, clear at its tail and full at its round head, so it says which way the water
- * runs even standing still. One curve and one gradient, so it has no joints; each part is coloured by the water it lies on.
+ * Draws one drifter as the plankton that glows in the Maldives at night: its own spark, and those it stirred on its way,
+ * which flare up and die where they are. They thin out and fade behind it, so even a still picture shows which way it runs.
+ * `own` tells it from the others, `now` (seconds) lets it shimmer.
  */
-function drawThread(context: CanvasRenderingContext2D, { xs, ys, speeds, long }: Thread, strength: number): void {
-  const end = xs.length - 1;
-  const light = context.createLinearGradient(xs[end], ys[end], xs[0], ys[0]);
-  for (let stop = 0; stop <= 4; stop += 1) {
-    const along = stop / 4;
-    const { rgb, alpha } = flowTone(speeds[Math.round((1 - along) * end)]);
-    light.addColorStop(along, `rgba(${rgb}, ${(alpha * strength * Math.min(1, long / THREAD_GROWN_PX) * along ** THREAD_RISE).toFixed(3)})`);
+function drawPlankton(context: CanvasRenderingContext2D, stamps: Stamps, { xs, ys, ages, speeds, owns }: Path, own: number, strength: number, now: number): void {
+  // Few are big and most are small, as with stars.
+  const size = 0.72 + 0.75 * chance(own + 0.5) ** 3;
+  const put = (kind: number, x: number, y: number, wide: number, light: number) => {
+    if (light < LEAST_GLOW) return;
+    // A fainter spark is smaller and bluer rather than see-through: white let down turns grey.
+    const across = wide * (0.62 + 0.38 * Math.min(1, light));
+    const seen = Math.min(1, light * 1.7);
+    // Its clear heart comes and goes over the last of the light, not at once.
+    const heart = Math.max(0, Math.min(1, (light - 0.32) / 0.2));
+    if (heart < 1) {
+      context.globalAlpha = seen * (1 - heart);
+      context.drawImage(stamps[kind].dying, x - across / 2, y - across / 2, across, across);
+    }
+    if (heart > 0) {
+      context.globalAlpha = seen * heart;
+      context.drawImage(stamps[kind].live, x - across / 2, y - across / 2, across, across);
+    }
+  };
+  for (let at = xs.length - 1; at > 0; at -= 1) {
+    const knots = speeds[at];
+    const lit = stirred(knots);
+    const life = GLOW_LEAST_S + (TRAIL_S - GLOW_LEAST_S) * lit;
+    const age = ages[at];
+    const mine = owns[at];
+    if (age >= life) continue;
+    const apart = PX_PER_KNOT * knots * screenFactor(knots) * TRAIL_EVERY_S;
+    if (chance(mine) > Math.min(SPARK_MOST, apart / SPARK_EVERY_PX)) continue;
+    // Beside the path, not on it, and drifting off it as it dies.
+    const turn = 2 * Math.PI * chance(mine + 0.3);
+    const off = (1.1 + 2.6 * (age / life)) * chance(mine + 0.7);
+    // One in a few flares nearly as bright as the drifter itself.
+    const flare = 0.42 + 0.6 * chance(mine + 0.5) ** 3;
+    const light = strength * lit * flare * eased(Math.min(1, age / FLARE_S)) * (1 - age / life) ** 1.4 * 1.5;
+    put(flowClass(knots), xs[at] + off * Math.cos(turn), ys[at] + off * Math.sin(turn), SPARK_PX * (0.75 + 0.7 * chance(mine + 0.2)) * (0.8 + 0.35 * lit), light);
   }
-  context.strokeStyle = light;
-  context.beginPath();
-  context.moveTo(xs[end], ys[end]);
-  for (let at = end - 1; at > 0; at -= 1) context.quadraticCurveTo(xs[at], ys[at], (xs[at] + xs[at - 1]) / 2, (ys[at] + ys[at - 1]) / 2);
-  context.lineTo(xs[0], ys[0]);
-  context.stroke();
+  const lit = stirred(speeds[0]);
+  const shimmer = 0.86 + 0.14 * Math.sin(now * (1.6 + 2.2 * chance(own + 0.1)) + 2 * Math.PI * chance(own + 0.9));
+  put(flowClass(speeds[0]), xs[0], ys[0], DRIFTER_PX * size * (0.7 + 0.45 * lit), strength * lit * shimmer * (0.75 + 0.35 * size));
 }
 
 function prefersReducedMotion(): boolean {
@@ -224,8 +274,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   /** Off while the map is scrolled out of the window: nobody sees it run. */
   let inSight = true;
   let sight: IntersectionObserver | null = null;
-  /** How much room each particle's thread has had of late, 0 to 1. */
+  /** How much room each drifter has had of late, 0 to 1. */
   let space: number[] = [];
+  /** The stamps the sparks are drawn with, made when first needed. */
+  let stamps: Stamps | null = null;
   let legend: Control | null = null;
   let parts: { time: HTMLElement; note: HTMLElement } | null = null;
   /** Whether the legend's key and note show; null until the viewer folds or opens it. */
@@ -561,8 +613,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     return scale * (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI));
   };
 
-  /** Draws every particle's trail as a thread. */
-  const drawThreads = (context: CanvasRenderingContext2D, flock: FlowParticles, seconds: number) => {
+  /** Draws every drifter and the sparks behind it. */
+  const drawFlock = (context: CanvasRenderingContext2D, flock: FlowParticles, seconds: number) => {
     const { scale, ox, oy } = projection();
     const size = map.getSize();
     // Mercator's y is read off a parabola through the view's middle, under a pixel out at the corners of the widest view the
@@ -576,44 +628,39 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const x0 = 180 * xPerLon - ox;
     const place = (lat: number) => middleY + (lat - middle) * (slope + (lat - middle) * bend);
     const room = new Room(size.x, size.y);
-    const thread: Thread = { xs: [], ys: [], speeds: [], long: 0 };
-    const { xs, ys, speeds } = thread;
+    const path = newPath();
+    const { xs, ys, ages, speeds, owns } = path;
+    stamps ??= makeStamps();
+    context.globalCompositeOperation = "lighter";
     for (let index = 0; index < flock.count; index += 1) {
-      const filled = flock.filled[index];
       const fading = eased(flock.opacity(index));
-      if (filled < 1 || fading <= 0) continue;
-      // From the head back, until the thread is as long as it may be in time or on the screen.
-      xs.length = ys.length = speeds.length = 0;
-      let x = x0 + flock.lon[index] * xPerLon;
-      let y = place(flock.lat[index]);
-      let age = 0;
-      let long = 0;
-      xs.push(x);
-      ys.push(y);
+      if (flock.filled[index] < 1 || fading <= 0) continue;
+      xs.length = ys.length = ages.length = speeds.length = owns.length = 0;
+      xs.push(x0 + flock.lon[index] * xPerLon);
+      ys.push(place(flock.lat[index]));
+      ages.push(0);
       speeds.push(flock.water[index]);
-      for (let step = 0; step < filled && age < TRAIL_S && long < THREAD_MOST_PX; step += 1) {
+      owns.push(index);
+      for (let step = 0; step < flock.filled[index]; step += 1) {
+        const age = sinceTrail + step * TRAIL_EVERY_S;
+        if (age >= TRAIL_S) break;
         const at = index * flock.trail + ((flock.head[index] - step + flock.trail) % flock.trail);
-        const alongX = x0 + flock.trailLon[at] * xPerLon - x;
-        const alongY = place(flock.trailLat[at]) - y;
-        const far = Math.hypot(alongX, alongY);
-        const nextAge = sinceTrail + step * TRAIL_EVERY_S;
-        // It ends part way along its oldest piece, so its tail slides and never jumps.
-        const part = Math.min(1, (TRAIL_S - age) / Math.max(1e-6, nextAge - age), (THREAD_MOST_PX - long) / Math.max(1e-6, far));
-        x += alongX * part;
-        y += alongY * part;
-        long += far * part;
-        age = nextAge;
-        xs.push(x);
-        ys.push(y);
+        const lat = flock.trailLat[at];
+        const lon = flock.trailLon[at];
+        xs.push(x0 + lon * xPerLon);
+        ys.push(place(lat));
+        ages.push(age);
         speeds.push(flock.trailSpeed[at]);
+        // The point's own place on the map: it stays the same spark for as long as it glows.
+        owns.push(lat * 9173 + lon * 7919);
       }
-      if (long < 1) continue;
-      thread.long = long;
       const had = space[index] ?? 1;
-      const free = Math.max(0, Math.min(1, had + (room.take(thread, had > 0.5) ? seconds : -seconds) / ROOM_FADE_S));
+      const free = Math.max(0, Math.min(1, had + (room.take(path, had > 0.5) ? seconds : -seconds) / ROOM_FADE_S));
       space[index] = free;
-      if (free > 0) drawThread(context, thread, fading * eased(free));
+      if (free > 0) drawPlankton(context, stamps, path, index, fading * eased(free) * bloom(xs[0] + ox, ys[0] + oy, last / 1000), last / 1000);
     }
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = "source-over";
   };
 
   /** Runs a new flock ahead by a trail's length, out of sight, so the flow comes in whole and not as a field of dots. */
@@ -650,7 +697,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       frame = requestAnimationFrame(tick);
       return;
     }
-    // A device that keeps missing frames gets fewer threads, for as long as the map is open.
+    // A device that keeps missing frames gets fewer drifters, for as long as the map is open.
     if (last && shown && !tired && !resting) {
       pace += (Math.min(TIRED_MS * 2, now - last) - pace) * 0.02;
       if (pace > TIRED_MS) {
@@ -680,10 +727,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.lineWidth = THREAD_PX;
-    context.lineCap = "round";
-    context.lineJoin = "round";
-    drawThreads(context, particles, seconds);
+    drawFlock(context, particles, seconds);
     enter();
     frame = requestAnimationFrame(tick);
   };
@@ -699,9 +743,6 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.lineWidth = THREAD_PX;
-    context.lineCap = "round";
-    context.lineJoin = "round";
     const view = viewBox();
     const degPerKnotSecond = (PX_PER_KNOT * (view.north - view.south)) / Math.max(1, size.y);
     const lonScale = 1 / Math.cos((((view.south + view.north) / 2) * Math.PI) / 180);
@@ -709,15 +750,16 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     const spacing = 30;
     const velocity = new Float64Array(2);
     // Traced from the tail on, and kept head first.
-    const add = (thread: Thread, lat: number, lon: number, speed: number) => {
-      const x = projectX(lon, scale) - ox;
-      const y = projectY(lat, scale) - oy;
-      if (thread.xs.length) thread.long += Math.hypot(x - thread.xs[0], y - thread.ys[0]);
-      thread.xs.unshift(x);
-      thread.ys.unshift(y);
-      thread.speeds.unshift(speed);
+    const add = (path: Path, lat: number, lon: number, speed: number, age: number) => {
+      path.xs.unshift(projectX(lon, scale) - ox);
+      path.ys.unshift(projectY(lat, scale) - oy);
+      path.ages.unshift(age);
+      path.speeds.unshift(speed);
+      path.owns.unshift(lat * 9173 + lon * 7919);
     };
-    const room = new Room(size.x, size.y);
+    stamps ??= makeStamps();
+    context.globalCompositeOperation = "lighter";
+        const room = new Room(size.x, size.y);
     for (let gridY = spacing / 2; gridY < size.y; gridY += spacing) {
       for (let gridX = spacing / 2; gridX < size.x; gridX += spacing) {
         // Seeds jittered by a fixed hash of their place, so the lines do not stand in rows and do not jump on a redraw.
@@ -733,7 +775,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           return cell >= 0 && !landAt(item, lat, lon);
         });
         if (!raster) continue;
-        const thread: Thread = { xs: [], ys: [], speeds: [], long: 0 };
+        const path = newPath();
         for (let step = 0; step < STILL_STEPS; step += 1) {
           if (!velocityAt(raster, lat, lon, velocity)) break;
           const speed = Math.hypot(velocity[0], velocity[1]);
@@ -743,14 +785,16 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           const from = cellAt(raster, lat, lon);
           const to = cellAt(raster, nextLat, nextLon);
           if (stopsBetween(raster, from, to) || shoreBetween(raster, lat, lon, nextLat, nextLon)) break;
-          if (step === 0) add(thread, lat, lon, speed);
+          if (step === 0) add(path, lat, lon, speed, TRAIL_S);
           lat = nextLat;
           lon = nextLon;
-          add(thread, lat, lon, speed);
+          add(path, lat, lon, speed, TRAIL_S - (step + 1) * STILL_STEP_S);
         }
-        if (thread.long >= 1 && room.take(thread, false)) drawThread(context, thread, 1);
+        if (path.xs.length > 1 && room.take(path, false)) drawPlankton(context, stamps, path, jitter, 1, 0);
       }
     }
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = "source-over";
   };
 
   const start = () => {
@@ -784,9 +828,11 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       for (const item of FLOW_CLASSES) {
         const row = L.DomUtil.create("li", "", list);
         const swatch = L.DomUtil.create("span", "dive-flow-swatch", row);
-        // A thread as the map draws it, brightest at its head.
-        swatch.style.background = `linear-gradient(90deg, rgba(${item.rgb}, 0), rgb(${item.rgb}))`;
-        swatch.style.height = "2px";
+        // A drifter and the sparks behind it, as the map draws them: more of them, and brighter, the faster the water.
+        const dots = [[33, 6, 1.5, 6], [24, 4, 0.9, 3.4], [18, 8, 0.8, 3], [12, 5, 0.65, 2.4], [6, 7, 0.5, 2]].slice(0, 2 + flowClass(item.from));
+        swatch.style.background = dots
+          .map(([x, y, heart, glow], at) => `radial-gradient(circle at ${x}px ${y}px, rgba(${at ? item.glow : item.heart}, ${at ? 0.95 - at * 0.13 : 1}) ${heart}px, rgba(${item.glow}, 0.5) ${heart + 0.8}px, rgba(${item.glow}, 0) ${glow}px)`)
+          .join(", ");
         row.append(item.label);
       }
       const note = L.DomUtil.create("p", "dive-atlas-legend-note dive-flow-note", body);
