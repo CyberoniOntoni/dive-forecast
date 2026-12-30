@@ -22,6 +22,7 @@
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
+import { balanceFlow, SECTION_TO_CORE, showCores } from "./flow-balance";
 import { decodeRing } from "./atlas-overlays";
 import { decodeVectors, type FlowAtoll, type FlowReef } from "./flow-wire";
 import type { RimRing } from "./rim";
@@ -107,6 +108,11 @@ export type FlowChannel = FlowVector & {
   widthKm: number;
   /** A gap slowed for its width: its speed before that, knots (FlowGap.bandKnots), which says whether it runs at all. */
   bandKnots?: number;
+  /** Its section, m², and whether it runs in, where its lagoon was solved (FlowGap.areaM2): `knots` is then the section's mean. */
+  areaM2?: number;
+  inward?: boolean;
+  /** In a solved lagoon: how fast its core is drawn, where that is not SECTION_TO_CORE times its mean (a report moved its forecast). */
+  coreKnots?: number;
 };
 /** A wall site's forecast this hour: where its arrow points, as a unit vector, and its band speed. */
 type FlowWall = { lat: number; lon: number; east: number; north: number; knots: number };
@@ -553,6 +559,8 @@ function emptyRaster(wayId: string, box: Box, frame: Frame, cellKm: number, maxC
 }
 
 const bandOf = (channel: FlowChannel) => channel.bandKnots ?? channel.knots;
+/** As fast as a channel is drawn: a solved one's knots are its section's mean (SECTION_TO_CORE). */
+const coreKnots = (channel: FlowChannel) => channel.coreKnots ?? bandOf(channel) * (channel.areaM2 != null ? SECTION_TO_CORE : 1);
 const widthOf = (channel: FlowChannel) =>
   Math.max(CHANNEL_KM_RANGE[0], Math.min(CHANNEL_KM_RANGE[1], channel.widthKm > 0 ? channel.widthKm : DEFAULT_CHANNEL_KM));
 
@@ -561,13 +569,25 @@ const widthOf = (channel: FlowChannel) =>
  * sites in none, each with its heading, speed and width. `ocean` is every atoll's ring points (the field's), so the sea
  * round this atoll blends into its neighbours'; the atoll's own when not given.
  */
-export function buildFlowRaster(
+export function buildFlowRaster(...input: Parameters<typeof flowRasterSteps>): FlowRaster {
+  const steps = flowRasterSteps(...input);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * buildFlowRaster in steps: a big atoll takes over half a second on a laptop and longer on a phone, so the map runs a
+ * few steps at a time (lib/flow-layer.ts). The raster is whole only once it is returned.
+ */
+export function* flowRasterSteps(
   atoll: FlowAtoll,
   shapes: FlowShapes,
   channels: readonly FlowChannel[],
   ocean: readonly OceanPoint[] = atoll.ocean,
   walls: readonly FlowVector[] = [],
-): FlowRaster {
+): Generator<void, FlowRaster> {
   const outline = shapes.outline;
   let south = Infinity;
   let north = -Infinity;
@@ -582,7 +602,7 @@ export function buildFlowRaster(
   const frame = frameAt((south + north) / 2);
   const raster = emptyRaster(atoll.wayId, padded({ south, north, west, east }, SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS);
   raster.jets = channels
-    .filter((site) => bandOf(site) >= FEED_MIN_KNOTS)
+    .filter((site) => coreKnots(site) >= FEED_MIN_KNOTS)
     .map((site) => ({
       lat: site.lat,
       lon: site.lon,
@@ -599,6 +619,7 @@ export function buildFlowRaster(
     shapes.reefs && shapes.reefs.length > 0
       ? reefMask(raster, shapes.reefs.map((shape) => shape.map((flat) => decodeRing(flat))), frame)
       : null;
+  yield;
   if (reefTops) fringeIslands(raster, reefTops, outline, frame);
   const wallPins = nearWalls(walls, raster, frame);
   // Only where reef or an island backs the outline does the water there turn along it: across open water it goes on.
@@ -607,6 +628,7 @@ export function buildFlowRaster(
     ? (lat: number, lon: number) => wallNear(raster, reefTops, lat, lon, WALLED_KM, frame) || nearPin(wallPins, lat, lon, frame)
     : null;
   const band = reefBand(raster, outline, WALL_BAND_KM, frame, walled);
+  yield;
   raster.edge = new Uint8Array(rows * columns);
   for (let cell = 0; cell < rows * columns; cell += 1) {
     const km = Math.min(band.distance[cell], band.open[cell]);
@@ -616,7 +638,8 @@ export function buildFlowRaster(
   const hasAcross = reef.some((point) => point.across != null);
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
-  const scale = lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
+  // A solved lagoon's flow is in real knots already.
+  const scale = atoll.rim ? 1 : lagoon ? lagoonScale(raster, lagoon, channels, frame) : DEFAULT_LAGOON_SCALE;
   const nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT;
   const nearLon = OCEAN_NEAR_KM / frame.kmLon;
   const seaPoints = ocean.filter(
@@ -681,6 +704,7 @@ export function buildFlowRaster(
     }
   }
 
+  yield;
   // Channels: the fan that feeds them, added to whatever runs past, then the jet they make.
   addFans(raster, channels, frame);
   applyBlend(raster, jetBlend(raster, channels, frame));
@@ -698,7 +722,13 @@ export function buildFlowRaster(
     }
     raster.openRim = true;
   }
+  yield;
   slideAroundLand(raster, frame);
+  if (atoll.rim) {
+    yield;
+    yield* balanceFlow(raster, channels, atoll.rim);
+    showCores(raster, channels);
+  }
   return raster;
 }
 

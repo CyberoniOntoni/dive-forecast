@@ -1,7 +1,7 @@
 import { residualLevels } from "./forecast";
 import { inFlightPerRequest } from "./cloudflare";
-import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type SeriesReads } from "./marine";
-import { pointInRing, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
+import { addSeriesReads, fetchMarine, newSeriesReads, seawardPoint, inFlightKey, seriesWindowKey, type FetchOptions, type MarineFetch, type SeriesReads } from "./marine";
+import { flowLayerRims, pointInRing, rimEdgeKm, rimForAtoll, rimInwardBearing, rimSideBearing, type RimRing } from "./rim";
 import type { Atoll, MarineHour, RingLevel } from "./types";
 
 /** Points spaced evenly round an atoll's outline. Their mean residual level stands for the lagoon's. */
@@ -81,6 +81,41 @@ export function ringPoints(ring: RimRing): { lat: number; lon: number }[] {
   return ringSamples(ring).map((sample) => sample.seaward);
 }
 
+/** Points in the sea round an atoll whose mean current is the one it stands in. */
+export const APPROACH_POINTS = 6;
+/**
+ * How far off the outline they lie, km. The ocean model slows the current in the cells beside an atoll: at Huvadhoo on
+ * 25 Dec 2026 the points round it averaged 0.25 m/s at 3 km, 0.53 at 15 and 0.60 at 25.
+ */
+const APPROACH_KM = 15;
+/** A point nearer another atoll than this, or inside it, has that atoll's slowed water instead of the open sea's, km. */
+const APPROACH_CLEAR_KM = 3;
+
+/**
+ * The points the approaching current is read at: on lines from the atoll's middle, evenly turned, APPROACH_KM off its
+ * outline, but for those at another atoll (3 of them are left at Vattaru, 4 to 6 elsewhere).
+ */
+export function approachPoints(ring: RimRing): { lat: number; lon: number }[] {
+  if (ring.length < 4) return [];
+  const lat = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
+  const lon = ring.reduce((sum, point) => sum + point[1], 0) / ring.length;
+  const eastKm = KM_PER_DEG_LON * Math.cos((lat * Math.PI) / 180);
+  const outline = ring.map((point) => [(point[0] - lat) * KM_PER_DEG_LAT, (point[1] - lon) * eastKm] as const);
+  const others = [...flowLayerRims().values()].filter((other) => other !== ring);
+  const points = Array.from({ length: APPROACH_POINTS }, (_, index) => {
+    const turn = (2 * Math.PI * index) / APPROACH_POINTS;
+    const [north, east] = [Math.cos(turn), Math.sin(turn)];
+    // The farthest place on the line that is within APPROACH_KM of an outline point: just past it all are farther.
+    const reach = outline.reduce((far, [y, x]) => {
+      const along = y * north + x * east;
+      const aside = Math.abs(x * north - y * east);
+      return aside >= APPROACH_KM ? far : Math.max(far, along + Math.sqrt(APPROACH_KM * APPROACH_KM - aside * aside));
+    }, APPROACH_KM);
+    return { lat: lat + (reach * north) / KM_PER_DEG_LAT, lon: lon + (reach * east) / eastKm };
+  });
+  return points.filter((point) => !others.some((other) => pointInRing(point.lat, point.lon, other) || rimEdgeKm(point, other) < APPROACH_CLEAR_KM));
+}
+
 /** Hours of full coverage needed before a ring with points missing at an hour is filled in from the others. */
 const MIN_FIT_HOURS = 48;
 /**
@@ -114,39 +149,51 @@ export function ringLevelFromSeries(series: readonly (readonly MarineHour[] | nu
         if (level != null) byTime.set(hour.time, level);
       });
       return byTime;
-    })
-    // A fragment (a partial response, or all its sea levels missing) is no ring point either: kept, it would leave
-    // fewer than MIN_FIT_HOURS where every point has data, and so no fill for any hour. A real series has days.
-    .filter((byTime) => byTime.size >= MIN_FIT_HOURS);
+    });
+  return [...meanOfPoints(points, MIN_RING_POINTS)].map(([time, levelM]) => ({ time, levelM }));
+}
+
+/**
+ * The mean of the points' values at every hour at least `minPoints` of them have, in time order, as if all had it: at an
+ * hour with some missing it is predicted from the others, each taken from its own mean over the hours all have, since a
+ * point may stand higher than the rest the whole week. A fragment (a partial response, or all
+ * its values missing) is no point: kept, it would leave fewer than MIN_FIT_HOURS where every point has data, and so no
+ * fill for any hour. A real series has days.
+ */
+export function meanOfPoints(all: readonly ReadonlyMap<string, number>[], minPoints: number): Map<string, number> {
+  const points = all.filter((byTime) => byTime.size >= MIN_FIT_HOURS);
   const times = [...new Set(points.flatMap((byTime) => [...byTime.keys()]))].sort();
   const full = times.filter((time) => points.every((byTime) => byTime.has(time)));
   const meanOf = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const normals = full.length >= MIN_FIT_HOURS ? points.map((byTime) => meanOf(full.map((time) => byTime.get(time)!))) : null;
   const fits = new Map<string, number[] | null>();
-  const fitFor = (present: readonly number[]): number[] | null => {
+  const fitFor = (present: readonly number[], normal: readonly number[]): number[] | null => {
     const key = present.join(",");
-    if (!fits.has(key)) {
-      fits.set(
-        key,
-        full.length >= MIN_FIT_HOURS
-          ? leastSquares(
-              full.map((time) => present.map((index) => points[index].get(time)!)),
-              full.map((time) => meanOf(points.map((byTime) => byTime.get(time)!))),
-            )
-          : null,
+    let fit = fits.get(key);
+    if (fit === undefined) {
+      const round = meanOf(normal);
+      fit = leastSquares(
+        full.map((time) => present.map((index) => points[index].get(time)! - normal[index])),
+        full.map((time) => meanOf(points.map((byTime) => byTime.get(time)!)) - round),
       );
+      fits.set(key, fit);
     }
-    return fits.get(key)!;
+    return fit;
   };
-  const levels: RingLevel[] = [];
+  const means = new Map<string, number>();
   for (const time of times) {
     const present = points.flatMap((byTime, index) => (byTime.has(time) ? [index] : []));
-    if (present.length < MIN_RING_POINTS) continue;
-    const values = present.map((index) => points[index].get(time)!);
-    const weights = present.length < points.length ? fitFor(present) : null;
-    const levelM = weights && weights.reduce((sum, weight) => sum + Math.abs(weight), 0) <= MAX_WEIGHT_SUM ? values.reduce((sum, value, at) => sum + weights[at] * value, 0) : meanOf(values);
-    levels.push({ time, levelM });
+    if (present.length < minPoints) continue;
+    if (present.length === points.length || !normals) {
+      means.set(time, meanOf(present.map((index) => points[index].get(time)!)));
+      continue;
+    }
+    const off = present.map((index) => points[index].get(time)! - normals[index]);
+    const weights = fitFor(present, normals);
+    const held = weights != null && weights.reduce((sum, weight) => sum + Math.abs(weight), 0) <= MAX_WEIGHT_SUM;
+    means.set(time, meanOf(normals) + (held ? off.reduce((sum, value, at) => sum + weights[at] * value, 0) : meanOf(off)));
   }
-  return levels;
+  return means;
 }
 
 /**
@@ -199,6 +246,8 @@ export type AtollRing = {
   series: (MarineHour[] | null)[];
   level: RingLevel[];
   pending?: number;
+  /** Whether half or more of its samples' series are old ones (a refresh failed or a model run was missed). */
+  stale?: boolean;
   /** What its samples' fetches read; every caller adds it to its own options.reads, memo hits too. */
   reads?: SeriesReads;
 };
@@ -241,7 +290,7 @@ async function loadRing(atoll: Atoll, options: FetchOptions): Promise<AtollRing>
       const usable = series.filter((hours): hours is MarineHour[] => hours != null);
       const pending = fetched.filter((result) => !result.ok && result.pending).length;
       const level = usable.length >= MIN_RING_POINTS ? ringLevelFromSeries(series) : [];
-      const ring: AtollRing = { samples, series, level, pending, reads };
+      const ring: AtollRing = { samples, series, level, pending, stale: mostlyStale(fetched), reads };
       if (pending === 0) memo.set(key, { at: Date.now(), ring });
       // Drops only an older ring: a full one a parallel load (the other wait mode) stored meanwhile stays.
       else if ((memo.get(key)?.at ?? 0) < started) memo.delete(key);
@@ -250,6 +299,12 @@ async function loadRing(atoll: Atoll, options: FetchOptions): Promise<AtollRing>
     .finally(() => loading.delete(flightKey));
   loading.set(flightKey, load);
   return load;
+}
+
+/** Whether half or more of the series these fetches gave are old: what is worked out from them all is then old too. */
+export function mostlyStale(fetched: readonly MarineFetch[]): boolean {
+  const given = fetched.filter((result) => result.ok);
+  return given.length > 0 && 2 * given.filter((result) => result.stale).length >= given.length;
 }
 
 /** The atoll's ring level: empty when it has none. */

@@ -208,6 +208,11 @@ export type ForecastInput = {
   headMissing?: boolean;
   /** Overrides ATOLL_HEAD_TAU_HOURS. For calibration. */
   headTauHours?: number;
+  /**
+   * The channel's speed by hour, m/s, positive in, from its lagoon solved as one body of water (lib/basin.ts). With it
+   * nothing else drives the channel: the ring level and the section are not read, and the bands are on the speed itself.
+   */
+  speedsMs?: ReadonlyMap<string, number>;
   reports?: readonly Report[];
   allowHighConfidence?: boolean;
   channelWidthM?: number;
@@ -246,6 +251,11 @@ export type Report = {
    * to it. Absent on older reports, at sites without a ring level, and when the fetch failed.
    */
   headWindowM?: number[] | null;
+  /**
+   * The saved slopes and head add up to the speed of a channel in a solved lagoon (lib/basin.ts, since model 60), graded
+   * as a speed. Absent where they are a tide slope, push and head of the channel's own, graded on the day's envelope.
+   */
+  solvedFlow?: boolean;
   /**
    * At a wall whose current runs along the reef: the compass heading "incoming" meant when the report was filed
    * (inward bearing + 90°). Saved so the report keeps its meaning if the site's bearing changes. Absent elsewhere.

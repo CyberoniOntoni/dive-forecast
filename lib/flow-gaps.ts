@@ -6,9 +6,10 @@
  */
 import type { AtollRing } from "./atoll-ring";
 import { channelForPin, type Channel } from "./channels";
-import { alongReefHours, forecastHours } from "./forecast";
+import { alongReefHours, channelStrength, forecastHours } from "./forecast";
 import { OPEN_RIM_SHARE } from "./flow-raster";
-import { FLOW_KNOTS, type FlowGap, type FlowReef } from "./flow-wire";
+import type { Basin } from "./basin";
+import { FLOW_KNOTS, KNOTS_PER_MS, type FlowGap, type FlowReef } from "./flow-wire";
 import type { HourForecast, Site } from "./types";
 
 /**
@@ -32,13 +33,20 @@ export function wideGapShare(widthM: number): number {
 }
 
 /** A channel with its hours, as its own forecast gives them, and the inward bearing they run along. */
-export type ChannelHours = { channel: Channel; inwardDeg: number; hours: readonly HourForecast[] };
+export type ChannelHours = {
+  channel: Channel;
+  inwardDeg: number;
+  hours: readonly HourForecast[];
+  /** Its section-mean speed at the hour asked for, m/s, positive in, and the depth its section was taken at, from the solved lagoon (lib/basin.ts). */
+  speedMs?: number;
+  depthM?: number;
+};
 
 /**
  * Every channel of the outline at `time`: where the water heads (along its inward normal, or out along it) and how
  * fast, by its own forecast, the one its dive sites show. `channelSites` are listed with the channel each is in
- * (channelForPin): the map takes their forecast there, which their reports have taught. A channel with no such hour is
- * left out (the map then has no gate there). A wide one runs slower, nearer open water's speed (wideGapShare), but
+ * (channelForPin): the map takes their forecast there, which their reports have taught. A channel with neither such an
+ * hour nor a solved speed is left out (the map then has no gate there). A wide one runs slower, nearer open water's speed (wideGapShare), but
  * where a catalog site in it has an arrow the map runs it at that site's own speed.
  */
 export function gapFlows(channels: readonly ChannelHours[], channelSites: readonly Site[], time: string): FlowGap[] {
@@ -47,31 +55,36 @@ export function gapFlows(channels: readonly ChannelHours[], channelSites: readon
     const id = channelForPin(site)?.id;
     if (id) siteIds.set(id, [...(siteIds.get(id) ?? []), site.id]);
   }
-  return channels.flatMap(({ channel, inwardDeg, hours }) => {
+  return channels.flatMap(({ channel, inwardDeg, hours, speedMs, depthM }): FlowGap[] => {
     const hour = hours.find((item) => item.time === time);
-    if (!hour) return [];
-    const knots = FLOW_KNOTS[hour.strength];
+    const solved = speedMs != null && depthM != null;
+    // The lagoon was solved with its water, also while its own series is still on the way.
+    const strength = hour?.strength ?? (solved ? channelStrength(Math.abs(speedMs)) : null);
+    if (!strength) return [];
+    const knots = FLOW_KNOTS[strength];
     const share = wideGapShare(channel.gapWidthM);
-    return {
+    const inward = solved ? speedMs >= 0 : hour?.direction === "incoming";
+    return [{
       lat: round(channel.lat, 5),
       lon: round(channel.lon, 5),
       widthM: Math.round(channel.gapWidthM),
-      headingDeg: Math.round(hour.direction === "incoming" ? inwardDeg : (inwardDeg + 180) % 360) % 360,
+      headingDeg: Math.round(inward ? inwardDeg : (inwardDeg + 180) % 360) % 360,
       knots: round(knots * share, 2),
       siteIds: siteIds.get(channel.id) ?? [],
       ...(share < 1 ? { bandKnots: round(knots, 2) } : {}),
-    };
+      ...(solved ? { areaM2: Math.round(channel.widthM * depthM), meanKnots: round(Math.abs(speedMs) * KNOTS_PER_MS, 2), inward } : {}),
+    }];
   });
 }
 
 /**
  * The current along the outer reef at each ring point at `time`, from the along-reef model on that point's own
  * series: its band speed, signed by which way along the reef it runs (FlowReef), placed on the outline. With it, the
- * water crossing the outline there (`across`), from the channel model on `crossing` (its own series, or at a small
- * lagoon that less the mean push, rimCrossingHours), as a gap at that point would run (without the head when `head` is false, as in gapFlows). Points with no series or no forecast hour are
+ * water crossing the outline there (`across`), from the solved lagoon, or with none from the channel model on its own
+ * series, as a gap at that point would run (without the head when `head` is false). Points with no series or no forecast hour are
  * left out.
  */
-export function reefFlows(ring: AtollRing, time: string, head = true, crossing: AtollRing["series"] = ring.series): FlowReef[] {
+export function reefFlows(ring: AtollRing, time: string, head = true, basin: Basin | null = null): FlowReef[] {
   const reef: FlowReef[] = [];
   ring.samples.forEach((sample, index) => {
     const hours = ring.series[index];
@@ -79,13 +92,16 @@ export function reefFlows(ring: AtollRing, time: string, head = true, crossing: 
     const alongHeadingDeg = (sample.inwardDeg + 90) % 360;
     const hour = alongReefHours({ hours, alongHeadingDeg }).find((item) => item.time === time);
     if (!hour) return;
-    const cross = forecastHours({ hours: crossing[index] ?? hours, inwardBearingDeg: sample.pushDeg, ringLevel: head ? ring.level : undefined }).find(
+    const speedMs = basin?.speedsAt({ ...sample.on, pushDeg: sample.pushDeg }).get(time);
+    const cross = speedMs != null ? null : forecastHours({ hours, inwardBearingDeg: sample.pushDeg, ringLevel: head ? ring.level : undefined }).find(
       (item) => item.time === time,
     );
     reef.push({
       lat: round(sample.on.lat, 5),
       lon: round(sample.on.lon, 5),
       knots: (hour.direction === "incoming" ? 1 : -1) * FLOW_KNOTS[hour.strength],
+      // The map runs open rim at OPEN_RIM_SHARE of this, a pass's band speed; a solved lagoon gives the water's own.
+      ...(speedMs != null ? { across: round((speedMs * KNOTS_PER_MS) / OPEN_RIM_SHARE, 2) } : {}),
       ...(cross ? { across: (cross.direction === "incoming" ? 1 : -1) * FLOW_KNOTS[cross.strength] } : {}),
     });
   });

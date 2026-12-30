@@ -592,7 +592,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   builds up to 1.0.10 read `knots` for those too, and draw that open rim a little slow). A gap with
   `siteIds` (its catalog channel sites, and pins added in the app where a report teaches it) takes that site's forecast arrow instead, along the gap's axis, and a `channels` site in no
   gap is a gate at its own arrow (`gatesOf`; arrows at the band speeds slack 0.1, mild 1.2, strong 3, very strong
-  4 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
+  5 knots). `reef` is the along-reef current at the ring points, positive with the outline's inward normal turned
   90° clockwise, and `across` (absent in fields saved before 10 Dec 2026) the water crossing the outline there,
   positive inward: the channel model at that point, as a gap there would run. Across open rim (no reef top or island
   within 0.4 km of the outline) the part of the water crossing the outline is `across` and the gates' speeds along
@@ -600,7 +600,11 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   (`acrossAt`); the part along it stays. `walls` are the catalog wall sites (outer and strait walls): near each pin the water along the reef
   follows that site's own forecast arrow, blended with `reef` by inverse distance (`wallsOf`, any atoll's walls, so
   a strait follows the pins on both sides); within 1 km of a pin it turns along the reef even where no reef top is
-  mapped. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
+  mapped. Where the atoll's lagoon was solved as one body of water (model 60, 30 Dec 2026) it has `rim`, its stretches of open
+  rim (`lat`, `lon`, `lengthM`, `depthM`, `knots` positive in; often empty), and its gaps have `areaM2`, their section, and
+  `meanKnots`, the section's mean speed, and `inward` (`knots` stays the band's speed, for apps that read no more): the two give the water it carries, a site's arrow turns the gap round and, where a report has moved its band, sets how fast its core is drawn, `lagoon` is in
+  real knots, and the client makes the raster conserve water and draws each channel's core faster than its mean (`balanceFlow` and `showCores` in `lib/flow-balance.ts`). App builds up to 1.0.12 leave these
+  fields unread and draw the slower gaps as before. Where two atolls' sea margins overlap, the water is drawn from the atoll whose outline is nearer. `land` are islands outside every outline, and those of an outline left out this hour (counted in `missing`), as boxes.
 - An outline whose series are not cached yet, or that failed to build, is left out and counted in `missing`: ask again after a while (the web
   waits 15 s). Such a field is sent `no-store`, and one asked for with no `time` is kept a minute; a whole field for
   a given hour has five minutes, with no stale copy after that (`public, max-age=300`).

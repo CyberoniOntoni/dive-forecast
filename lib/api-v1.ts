@@ -44,7 +44,7 @@ import { EDIT_ALREADY_LOOKED_AT, EDIT_NOTE_MAX, WIKI_LABELS, WIKI_MAX, writtenBy
 import type { SiteHistory, SiteWiki, WikiResult } from "./wiki-actions";
 import { reviewDate, reviewSummaryLine } from "./review-words";
 import { ringBox, type RimRing } from "./rim";
-import type { FlowAtoll, FlowFieldView, FlowGap, FlowReef } from "./flow-wire";
+import type { FlowAtoll, FlowFieldView, FlowGap, FlowReef, FlowRim } from "./flow-wire";
 import type { ShelterAtoll, ShelterView } from "./shelter-grid";
 import { SCALE_MAX_M, SCALE_STOPS, SCALE_TICKS, SHELTER_OPACITY, shelterReadout } from "./shelter-layer";
 import type { PlanLeg, PlanSummary, SavePlanResult } from "./plan-actions";
@@ -1136,6 +1136,8 @@ export type ApiFlowAtoll = {
   walls: string[];
   gaps: FlowGap[];
   reef: FlowReef[];
+  /** The outline's open stretches, where its lagoon was solved as one body of water; absent where it was not. */
+  rim?: FlowRim[];
 };
 
 export function apiFlowField(view: FlowFieldView): ApiFlowField {
@@ -1163,7 +1165,7 @@ export function apiFlowField(view: FlowFieldView): ApiFlowField {
       ocean: atoll.ocean.map(({ lat, lon, east, north }) => ({ lat, lon, east, north })),
       channels: atoll.channels.map(({ id, widthM }) => ({ id, widthM })),
       walls: [...(atoll.walls ?? [])],
-      gaps: (atoll.gaps ?? []).map(({ lat, lon, widthM, headingDeg, knots, siteIds, bandKnots }) => ({
+      gaps: (atoll.gaps ?? []).map(({ lat, lon, widthM, headingDeg, knots, siteIds, bandKnots, areaM2, meanKnots, inward }) => ({
         lat,
         lon,
         widthM,
@@ -1171,8 +1173,10 @@ export function apiFlowField(view: FlowFieldView): ApiFlowField {
         knots,
         siteIds: [...siteIds],
         ...(bandKnots != null ? { bandKnots } : {}),
+        ...(areaM2 != null && meanKnots != null ? { areaM2, meanKnots, inward: inward === true } : {}),
       })),
       reef: (atoll.reef ?? []).map(({ lat, lon, knots, across }) => ({ lat, lon, knots, ...(across != null ? { across } : {}) })),
+      ...(atoll.rim ? { rim: atoll.rim.map(({ lat, lon, lengthM, depthM, knots }) => ({ lat, lon, lengthM, depthM, knots })) } : {}),
     })),
   };
 }

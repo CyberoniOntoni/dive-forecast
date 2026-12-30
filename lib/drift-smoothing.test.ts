@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driftWeight, lessMeanPush, PUSH_SHARE_MAX_KM, PUSH_SHARE_SIGMA_KM, pushedOnBearing, smoothedDriftHours, type LagoonChannel } from "./drift-smoothing";
-import { distanceKm } from "./geometry";
+import { driftWeight, PUSH_SHARE_MAX_KM, PUSH_SHARE_SIGMA_KM, pushedOnBearing, smoothedDriftHours } from "./drift-smoothing";
 import type { MarineHour } from "./types";
 
 const hour = (time: string, speed: number | null, direction: number | null, level = 0.1): MarineHour => ({
@@ -141,75 +140,5 @@ describe("pushedOnBearing", () => {
     expect(along(turned, 326)).toBeCloseTo(along(hours[0], 329), 9);
     expect(along(turned, 56)).toBeCloseTo(along(hours[0], 56), 9);
     expect(masked).toEqual(hours[1]);
-  });
-});
-
-describe("lessMeanPush", () => {
-  const series = (speed: number, direction: number, from = 0, count = 40) =>
-    Array.from({ length: count }, (_, i) => hour(new Date(Date.UTC(2026, 11, 30, from + i)).toISOString().slice(0, 16), speed, direction));
-  // Two channels on the south rim, side by side, and one on the north-east, 6 km off: the current runs north-west.
-  const channels: LagoonChannel[] = [
-    { lat: 4.262, lon: 72.987, hours: series(0.3, 315), pushDeg: 343, areaM2: 330 * 30 },
-    { lat: 4.264, lon: 72.997, hours: series(0.3, 320), pushDeg: 326, areaM2: 480 * 30 },
-    { lat: 4.318, lon: 73.009, hours: series(0.2, 310), pushDeg: 250, areaM2: 270 * 45 },
-  ];
-  /** Each channel's hours as its forecast has them: shared with the others, then less the mean. */
-  const balanced = (list: readonly LagoonChannel[]) =>
-    list.map((channel, index) => {
-      const shared = smoothedDriftHours(
-        pushedOnBearing(channel.hours, channel.pushDeg, channel.pushDeg),
-        list.filter((_, other) => other !== index).map((other) => ({
-          weight: driftWeight(distanceKm(other, channel), other.pushDeg - channel.pushDeg),
-          hours: pushedOnBearing(other.hours, channel.pushDeg, other.pushDeg),
-        })),
-      );
-      return lessMeanPush(shared, channel.pushDeg, list);
-    });
-
-  it("lets what is pushed in through some channels out through the others, weighted by the openings", () => {
-    const pushes = balanced(channels).map((hours, index) => along(hours[5], channels[index].pushDeg));
-    expect(pushes.reduce((sum, push, index) => sum + push * channels[index].areaM2, 0)).toBeCloseTo(0, 6);
-    // Every one was pushed in before; the lee one now runs out.
-    expect(channels.every((channel) => along(channel.hours[5], channel.pushDeg) > 0)).toBe(true);
-    expect(pushes[0]).toBeGreaterThan(0);
-    expect(pushes[1]).toBeGreaterThan(0);
-    expect(pushes[2]).toBeLessThan(0);
-  });
-
-  it("balances the channels at an hour one of them has no current of its own, its cell masked near the reef", () => {
-    const masked = [{ ...channels[0], hours: channels[0].hours.map((item) => ({ ...item, currentVelocityMs: null, currentDirectionDeg: null })) }, channels[1], channels[2]];
-    const pushes = balanced(masked).map((hours, index) => along(hours[5], masked[index].pushDeg));
-    expect(pushes.reduce((sum, push, index) => sum + push * masked[index].areaM2, 0)).toBeCloseTo(0, 6);
-  });
-
-  it("stills a channel with no current of its own or a neighbour's, which the others balance without", () => {
-    const none = channels[2].hours.map((item) => ({ ...item, currentVelocityMs: null, currentDirectionDeg: null }));
-    const away = { ...channels[2], hours: none, pushDeg: 160 };
-    const list = [channels[0], channels[1], away];
-    const pushes = balanced(list).map((hours, index) => along(hours[5], list[index].pushDeg));
-    expect(pushes[2]).toBeCloseTo(0, 12);
-    expect(pushes.reduce((sum, push, index) => sum + push * list[index].areaM2, 0)).toBeCloseTo(0, 6);
-  });
-
-  it("keeps a gap in a channel's current a gap, which the forecast fills with its nearest drift, not still water", () => {
-    const gappy = channels[0].hours.map((item, index) => (index > 20 ? { ...item, currentVelocityMs: null, currentDirectionDeg: null } : item));
-    const hours = lessMeanPush(gappy, channels[0].pushDeg, [{ ...channels[0], hours: gappy }, channels[1], channels[2]]);
-    expect(hours[10].currentVelocityMs).not.toBeNull();
-    expect(hours[30].currentVelocityMs).toBeNull();
-  });
-
-  it("leaves the push as it is where channels with under half of the openings have a series", () => {
-    const alone = [channels[0], { ...channels[1], hours: [] }, { ...channels[2], hours: [] }];
-    expect(lessMeanPush(channels[0].hours, channels[0].pushDeg, alone)).toEqual(channels[0].hours);
-  });
-
-  it("leaves a lagoon with one channel the tide alone", () => {
-    expect(along(balanced(channels.slice(0, 1))[0][5], channels[0].pushDeg)).toBeCloseTo(0, 9);
-  });
-
-  it("holds a channel whose series ends early in the mean, so the push does not jump where it ends", () => {
-    const early = [{ ...channels[0], hours: series(0.3, 315, 0, 30) }, channels[1], channels[2]];
-    const hours = lessMeanPush(channels[2].hours, channels[2].pushDeg, early);
-    expect(along(hours[35], channels[2].pushDeg)).toBeCloseTo(along(hours[20], channels[2].pushDeg), 9);
   });
 });

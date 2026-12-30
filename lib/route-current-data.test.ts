@@ -9,6 +9,8 @@ const loadSite = vi.fn<(...args: unknown[]) => Promise<SiteLoad>>();
 vi.mock("./load-site", () => ({ loadSite: (...args: unknown[]) => loadSite(...args) }));
 
 const { routeCurrent, samplePoints } = await import("./route-current-data");
+const { ALONG_REEF_BANDS_MS, STRAIT_BANDS_MS } = await import("./forecast");
+const { LAGOON_BANDS } = await import("./lagoon-flow");
 const { currentHeading, currentKnots, STRENGTH_KNOTS } = await import("./route-current");
 
 const NOW = Date.UTC(2026, 9, 30, 3, 0);
@@ -124,5 +126,29 @@ describe("routeCurrent", () => {
     const pinSample = Math.round(2.22 / 0.25);
     expect(current.samples[pinSample]).toBe(index);
     expect(current.samples[0]).not.toBe(index);
+  });
+
+  it("takes a wall's and a lagoon site's band at that model's own speed, not a channel's", async () => {
+    const knotsAt = async (forecastRoute: "along-reef" | "strait" | "lagoon") => {
+      loadSite.mockResolvedValue({
+        bearing: 270,
+        bearingSource: "override",
+        siteType: null,
+        forecastRoute,
+        alongHeadingDeg: 0,
+        unavailable: false,
+        stale: false,
+        fetchedAt: NOW,
+        hours: [{ time: wall(0), direction: "incoming", strength: "too_strong", confidence: "low", levelM: 0 }],
+      });
+      const { sources } = await routeCurrent(SEA_ROUTE, [{ id: "pin", name: "Pin", atollId: "none", lat: 3, lon: 75.02 } as Site], NOW);
+      return currentKnots(sources.find((source) => source.siteId === "pin")!.hours[0]);
+    };
+    const MS = 3600 / 1852;
+    for (const [route, from] of [["along-reef", ALONG_REEF_BANDS_MS.strong], ["strait", STRAIT_BANDS_MS.strong], ["lagoon", LAGOON_BANDS.strong]] as const) {
+      const knots = await knotsAt(route);
+      expect(knots).toBeGreaterThan(from * MS);
+      expect(knots).toBeLessThan(from * MS * 1.5);
+    }
   });
 });

@@ -35,7 +35,7 @@ const DRIFT_HALF_HOURS = 12;
  * Identifies the forecast logic. Saved with every report's prediction so results can be grouped by model.
  * Change it whenever a change alters what the forecast says for the same inputs.
  */
-export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait/59";
+export const FORECAST_MODEL_VERSION = "tide+throughflow+head+alongreef+lagoon+strait+basin/60";
 
 /**
  * What feeds the through-flow. The API current is a total current (ocean model, Stokes drift, and FES2014 tide),
@@ -269,35 +269,47 @@ function opposite(direction: Direction): Direction {
 
 export function forecastHours(input: ForecastInput): HourForecast[] {
   const hours = currentForNudge(input.hours);
-  const constriction = constrictionFactor(input.channelWidthM, input.channelDepthM);
+  const speeds = input.speedsMs;
+  const grading: Grading = { speed: speeds != null, constriction: constrictionFactor(input.channelWidthM, input.channelDepthM) };
   // The tide alone: the level shown under the slider and the day's range.
   const residual = tideSeries(hours);
   // Tide with the head, combined with the through-flow (combineDrives): everything that decides direction and strength reads its slope.
-  const throughOnly = throughflowSeries(hours, input.inwardBearingDeg);
+  // A channel of a solved lagoon (lib/basin.ts) has its speed: that is the net flow, with the push and head already in it.
+  const throughOnly = speeds ? hours.map(() => 0) : throughflowSeries(hours, input.inwardBearingDeg);
   const feedTide = residualSeries(hours);
-  const head = headSeries(hours, feedTide, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
-  const flow = flowSeries(residual, netExtras(residual, throughOnly, head));
+  const head = speeds ? speedHeads(hours, residual, speeds) : headSeries(hours, feedTide, input.ringLevel, input.headTauHours ?? ATOLL_HEAD_TAU_HOURS);
+  const flow = speeds ? speedSeries(hours, residual, speeds) : flowSeries(residual, netExtras(residual, throughOnly, head));
   const tau = input.headTauHours ?? ATOLL_HEAD_TAU_HOURS;
   // With the head switched off (an infinite or no tau, as headSeries takes it) nothing is missing.
-  const unknownHead =
-    !(tau > 0) || !Number.isFinite(tau)
+  const unknownHead = speeds
+    ? new Set(hours.filter(({ time }) => !speeds.has(time)).map(({ time }) => time))
+    : !(tau > 0) || !Number.isFinite(tau)
       ? new Set<string>()
       : input.headMissing
         ? new Set(hours.map((hour) => hour.time))
         : headUnknownTimes(hours, feedTide, input.ringLevel);
-  const classified = (input.reports ?? []).map((report) => classifyReport(report, hours));
+  // What the model said of a channel by itself is no measure of its solved speed's clock or size: once such a report has
+  // left the series, where it is read against the speeds, it has nothing more to teach.
+  // It still keeps an hour it contradicts from high confidence.
+  const all = (input.reports ?? []).map((report) => classifyReport(report, hours));
+  // Nor does one in the series with hours round it that have no speed: only what it saved could stand in for them.
+  const besideUnknown = ({ seriesIndex }: ClassifiedReport) =>
+    Array.from({ length: WINDOW_HOURS }, (_, slot) => shiftIndex(hours, seriesIndex, slot - WINDOW_HALF_HOURS)).some((index) => index >= 0 && unknownHead.has(hours[index].time));
+  const teaches = (item: ClassifiedReport) => !speeds || item.report.solvedFlow === true || (item.seriesIndex >= 0 && !besideUnknown(item));
+  const classified = all.filter(teaches);
+  const untaught = all.filter((item) => !teaches(item));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));
   classified.forEach((item, index) => (item.temporalWeight = shared[index]));
-  for (const item of classified) {
+  for (const item of all) {
     item.through = reportThroughflow(item, throughOnly);
     item.head = reportHead(item, hours, head, unknownHead, tau);
   }
   const offset = fitPhaseOffset(classified, hours, flow);
   applyPullSlopes(classified, hours, flow, offset);
   const tides = centeredTides(hours, residual, flow);
-  const speedFactor = fitSpeedFactor(classified, hours, flow, tides, offset, constriction);
+  const speedFactor = fitSpeedFactor(classified, hours, flow, tides, offset, grading);
   const allowHighConfidence = input.allowHighConfidence ?? true;
-  const reportBands = ownHourBands(classified, hours, flow, tides, offset, speedFactor, constriction);
+  const reportBands = ownHourBands(classified, hours, flow, tides, offset, speedFactor, grading);
   const forecast = finishRuns(
     hours,
     residual,
@@ -306,9 +318,10 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     speedFactor,
     tides,
     classified,
+    untaught,
     reportBands,
     allowHighConfidence,
-    constriction,
+    grading,
   );
   if (unknownHead.size === 0) return forecast;
   // An hour's call is read from the flow `offset` hours away when reports shift the clock (settledHours), so it is
@@ -321,6 +334,8 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
     const shifted = shiftIndex(hours, index, offset);
     return shifted >= 0 && unknownHead.has(hours[shifted].time);
   };
+  // An hour with no speed has no forecast here (loadSite runs the channel by itself there).
+  if (speeds) return forecast.filter(({ time }) => !headless(time));
   return forecast.map((hour) => (headless(hour.time) ? { ...hour, confidence: "low" } : hour));
 }
 
@@ -719,6 +734,62 @@ function seriesBounds(times: readonly number[]): { first: number; last: number }
 }
 
 /**
+ * How an hour's net flow becomes a band: "speed" for a channel of a solved lagoon, whose flow is a real speed
+ * (channelStrength), whatever the day's peak; else against the day's own envelope, widened by the section's narrowing.
+ */
+type Grading = { speed: boolean; constriction: number };
+
+/** The band of a net flow this size, slope units. Null where the day's envelope is unknown. */
+function bandAt(absSlope: number, stats: TideStats, grading: Grading): Strength | null {
+  if (grading.speed) return channelStrength(absSlope / SLOPE_PER_MS);
+  const envelope = envelopeFor(stats, grading.constriction);
+  return envelope == null || stats.maxAbs == null ? null : hourlyStrength(absSlope, stats.maxAbs, envelope);
+}
+
+/**
+ * Bands on a channel's own speed, m/s, averaged over its section, which is well under what divers meet in its core.
+ * `mild` ends where Kandooma's section stood (about 0.3 m/s) on the two dives of 22 Sep 2026 its diver called strong,
+ * at 2.7 and 3.5 kn; the other two keep near a tenth of hours slack and a few in a hundred very strong. Lower than the
+ * walls' bands (ALONG_REEF_BANDS_MS), whose speed is the water's own beside the diver.
+ */
+export const CHANNEL_BANDS_MS = { slack: 0.08, mild: 0.25, strong: 0.65 };
+
+export function channelStrength(speedMs: number): Strength {
+  if (speedMs < CHANNEL_BANDS_MS.slack) return "slack";
+  if (speedMs < CHANNEL_BANDS_MS.mild) return "mild";
+  if (speedMs < CHANNEL_BANDS_MS.strong) return "strong";
+  return "too_strong";
+}
+
+/**
+ * A solved channel's speed as a net flow in slope units, metres per hour for each m/s, so the reports' lag, pull and
+ * saved tides (slopeWindowM with headWindowM) work on it as on a tide slope: the slack limits of the two are one.
+ */
+const SLOPE_PER_MS = SLACK_SLOPE_M / CHANNEL_BANDS_MS.slack;
+
+/**
+ * The speeds as a level series whose change from the hour before is that hour's flow (as flowSeries makes it). The hour
+ * before a first speed holds the level it starts from, or that first hour would read the next one's change.
+ */
+function speedSeries(hours: readonly MarineHour[], residual: readonly (number | null)[], speeds: ReadonlyMap<string, number>): (number | null)[] {
+  let added = 0;
+  return hours.map(({ time }, index) => {
+    const speed = speeds.get(time);
+    added += (speed ?? 0) * SLOPE_PER_MS;
+    if (residual[index] == null) return null;
+    return speed != null || speeds.has(hours[index + 1]?.time) ? added : null;
+  });
+}
+
+/** What each hour's flow has over the tide's own slope there: the head drive of a solved channel, saved with its reports. */
+function speedHeads(hours: readonly MarineHour[], residual: readonly (number | null)[], speeds: ReadonlyMap<string, number>): number[] {
+  return hours.map(({ time }, index) => {
+    const speed = speeds.get(time);
+    return speed == null ? 0 : speed * SLOPE_PER_MS - (slopeFromResidual(residual, index) ?? 0);
+  });
+}
+
+/**
  * The day's top band. The tide's range sets it, and through-flow adds the range a tide would need to run that much
  * faster: a tide's steepest slope is about π × range / 12.42 h, so extra slope × 12.42 / π is extra range. With no
  * through-flow this is the tide's own envelope; with a flat tide the through-flow alone sets it.
@@ -793,13 +864,14 @@ function finishRuns(
   speedFactor: number,
   tides: readonly TideStats[],
   classified: readonly ClassifiedReport[],
+  untaught: readonly ClassifiedReport[],
   reportBands: ReadonlyMap<ClassifiedReport, Strength | null>,
   allowHighConfidence: boolean,
-  constriction: number = 1.0,
+  grading: Grading,
 ): HourForecast[] {
   // A report fades for six hours and must not cut the run.
   // It moves later hours by how far it differed from the model at its own hour, so a report that agrees changes nothing.
-  const settled = settledHours(hours, flow, offset, speedFactor, tides, constriction);
+  const settled = settledHours(hours, flow, offset, speedFactor, tides, grading);
   const modelBands = new Map(settled.map((open) => [open.index, open.strength]));
   const reportPull = (hour: OpenHour): HourForecast => {
     const pull = aggregateReportPull(hour, hours, classified, modelBands);
@@ -809,6 +881,7 @@ function finishRuns(
       strength: pull.strength,
       confidence: confidenceFor({
         classified,
+        untaught,
         reportBands,
         hours,
         flow,
@@ -834,7 +907,7 @@ function settledHours(
   offset: number,
   speedFactor: number,
   tides: readonly TideStats[],
-  constriction: number = 1.0,
+  grading: Grading,
 ): OpenHour[] {
   const settled: OpenHour[] = [];
   for (let index = 0; index < hours.length; index += 1) {
@@ -851,9 +924,8 @@ function settledHours(
       if (direction == null) continue;
     }
     const stats = tides[index];
-    const envelope = envelopeFor(stats, constriction);
-    if (envelope == null || stats.maxAbs == null) continue;
-    const strength = hourlyStrength(Math.abs(slope), stats.maxAbs, envelope);
+    const strength = bandAt(Math.abs(slope), stats, grading);
+    if (strength == null) continue;
     settled.push({ time: hours[index].time, direction, strength: applySpeed(strength, speedFactor), slope, index });
   }
   return settled;
@@ -972,7 +1044,7 @@ function fitSpeedFactor(
   flow: readonly (number | null)[],
   tides: readonly TideStats[],
   offset: number,
-  constriction: number = 1.0,
+  grading: Grading,
 ): number {
   let weightedRatioSum = 0;
   let totalWeight = 0;
@@ -982,7 +1054,7 @@ function fitSpeedFactor(
     // A directionless report's strength was seen along another axis (a wall's along the reef), not this channel's: it
     // pulls the hours after it but does not rescale the whole week.
     if (item.report.directionless) continue;
-    const prior = speedPrior(item, hours, flow, tides, offset, constriction);
+    const prior = speedPrior(item, hours, flow, tides, offset, grading);
     if (!prior) continue;
     const reportPhase = tideDirectionAtLag(item, hours, flow, offset);
     if (!isSlackReport(item) && reportPhase != null && reportPhase !== item.report.direction) continue;
@@ -1000,6 +1072,8 @@ function fitSpeedFactor(
 
 function confidenceFor(input: {
   classified: readonly ClassifiedReport[];
+  /** Reports that teach a solved channel nothing: only their contradictions count. */
+  untaught: readonly ClassifiedReport[];
   reportBands: ReadonlyMap<ClassifiedReport, Strength | null>;
   hours: readonly MarineHour[];
   flow: readonly (number | null)[];
@@ -1025,7 +1099,7 @@ function confidenceFor(input: {
   // A report on the other tide is expected to be opposite and does not count. Nor does slack, which saw no flow.
   const hasRecentContradiction =
     Number.isFinite(targetHourMs) &&
-    input.classified.some((item) => {
+    [...input.classified, ...input.untaught].some((item) => {
       if (item.kind === "unusable" || isSlackReport(item)) return false;
       if (item.report.direction === input.direction) return false;
       const repMs = parseWall(item.report.time);
@@ -1213,15 +1287,15 @@ function speedPrior(
   flow: readonly (number | null)[],
   tides: readonly TideStats[],
   offset: number,
-  constriction: number = 1.0,
+  grading: Grading,
 ): Strength | null {
   if (item.failed) return null;
   if (item.seriesIndex >= 0) {
     // A fitted lag is the lagged slope's own band. Peak band would treat a matching report as a miss.
-    if (offset !== 0) return laggedSlopeBand(item, hours, flow, tides, offset, constriction);
-    return shownStrength(hours, flow, offset, tides, item.seriesIndex, constriction);
+    if (offset !== 0) return laggedSlopeBand(item, hours, flow, tides, offset, grading);
+    return shownStrength(hours, flow, offset, tides, item.seriesIndex, grading);
   }
-  return storedPrior(item, offset, constriction);
+  return storedPrior(item, offset, grading);
 }
 
 /**
@@ -1236,7 +1310,7 @@ function ownHourBands(
   tides: readonly TideStats[],
   offset: number,
   speedFactor: number,
-  constriction: number,
+  grading: Grading,
 ): Map<ClassifiedReport, Strength | null> {
   return new Map(
     classified.map((item) => {
@@ -1244,8 +1318,8 @@ function ownHourBands(
         item.failed
           ? null
           : item.seriesIndex >= 0
-            ? speedPrior(item, hours, flow, tides, offset, constriction)
-            : gradedStoredBand(item, offset, constriction);
+            ? speedPrior(item, hours, flow, tides, offset, grading)
+            : gradedStoredBand(item, offset, grading);
       return [item, band == null ? null : applySpeed(band, speedFactor)];
     }),
   );
@@ -1256,10 +1330,10 @@ function ownHourBands(
  * A report with its day's range and a slope window is graded like an in-series hour, at the fitted lag.
  * An older report has no range, so all it can say is slack or flowing, and flowing counts as mild.
  */
-function storedPrior(item: ClassifiedReport, offset: number, constriction: number): Strength | null {
+function storedPrior(item: ClassifiedReport, offset: number, grading: Grading): Strength | null {
   if (item.storedHourSlope == null) return null;
   if (!isGradedStored(item)) return Math.abs(netAt(item, item.storedHourSlope, 0)) < SLACK_SLOPE_M ? "slack" : "mild";
-  return gradedStoredBand(item, offset, constriction);
+  return gradedStoredBand(item, offset, grading);
 }
 
 function isGradedStored(item: ClassifiedReport): item is ClassifiedReport & { kind: "slope-window" } {
@@ -1268,7 +1342,7 @@ function isGradedStored(item: ClassifiedReport): item is ClassifiedReport & { ki
 }
 
 /** The graded band from a saved range and slope window, or null for a report saved without them. */
-function gradedStoredBand(item: ClassifiedReport, offset: number, constriction: number): Strength | null {
+function gradedStoredBand(item: ClassifiedReport, offset: number, grading: Grading): Strength | null {
   if (item.storedHourSlope == null || !isGradedStored(item)) return null;
   const range = item.report.rangeM as number;
   const slope = item.slopes[WINDOW_HALF_HOURS + offset];
@@ -1279,9 +1353,14 @@ function gradedStoredBand(item: ClassifiedReport, offset: number, constriction: 
     typeof value === "number" ? Math.abs(netAt(item, value, index - WINDOW_HALF_HOURS)) : 0,
   );
   const stats: TideStats = { range, maxAbs: Math.max(...nets), maxAbsTide: Math.max(...tides) };
-  const envelope = envelopeFor(stats, constriction);
-  return envelope == null ? null : hourlyStrength(Math.abs(netAt(item, slope, offset)), stats.maxAbs as number, envelope);
+  return bandAt(Math.abs(netAt(item, slope, offset)), stats, { ...grading, speed: savedAsSpeed(item.report) });
 }
+
+/**
+ * Whether the flow saved with a report is a solved channel's speed (speedHeads), not a tide slope with a push and head
+ * of its own: the two are graded apart.
+ */
+const savedAsSpeed = ({ solvedFlow }: Report): boolean => solvedFlow === true;
 
 function laggedSlopeBand(
   item: ClassifiedReport,
@@ -1289,16 +1368,14 @@ function laggedSlopeBand(
   flow: readonly (number | null)[],
   tides: readonly TideStats[],
   offset: number,
-  constriction: number = 1.0,
+  grading: Grading,
 ): Strength | null {
   const index = shiftIndex(hours, item.seriesIndex, offset);
   if (index < 0) return null;
   const slope = slopeFromResidual(flow, index);
   if (slope == null) return null;
   const stats = tides[item.seriesIndex];
-  const envelope = envelopeFor(stats, constriction);
-  if (envelope == null || stats.maxAbs == null) return null;
-  return hourlyStrength(Math.abs(slope), stats.maxAbs, envelope);
+  return bandAt(Math.abs(slope), stats, grading);
 }
 
 /** Clock-hour strength from the net flow, before the report pull. Factor 1, so the fit is not circular. */
@@ -1308,9 +1385,9 @@ function shownStrength(
   offset: number,
   tides: readonly TideStats[],
   index: number,
-  constriction: number = 1.0,
+  grading: Grading,
 ): Strength | null {
-  for (const hour of settledHours(hours, flow, offset, 1, tides, constriction)) {
+  for (const hour of settledHours(hours, flow, offset, 1, tides, grading)) {
     if (hour.index === index) return hour.strength;
   }
   return null;
@@ -1441,6 +1518,44 @@ export function monsoonInwardFlux(drift: OceanDrift, inwardBearingDeg: number): 
  */
 export const SEASONAL_DRIFT_SCALE = 0.4;
 
+/**
+ * The 25-hour mean current's part running along `bearingDeg` at each hour, m/s (the seasonal curve's, scaled, where a
+ * series has no current at all, as the through-flow takes it).
+ */
+export function inwardDriftMs(hours: readonly MarineHour[], bearingDeg: number): number[] {
+  return throughflowSeries(currentForNudge(hours), bearingDeg).map((flow) => flow / THROUGHFLOW_SLOPE_PER_MS);
+}
+
+/**
+ * The feed's sea level averaged over the 25 hours round each hour, metres: what stands higher on one side of an atoll
+ * than the other once the tide is out. Near either end of a series the window slides inward so it stays a full tidal
+ * cycle. Null where a full window has too few levels.
+ */
+export function meanSeaLevels(hours: readonly MarineHour[]): (number | null)[] {
+  const times = wallTimes(hours);
+  const bounds = seriesBounds(times);
+  if (!bounds || bounds.last - bounds.first < 2 * MEAN_HALF_HOURS * HOUR_MS) return hours.map(() => null);
+  const half = MEAN_HALF_HOURS * HOUR_MS;
+  const known = new Map<number, number | null>();
+  return times.map((at) => {
+    if (Number.isNaN(at)) return null;
+    const center = Math.min(bounds.last - half, Math.max(bounds.first + half, at));
+    let mean = known.get(center);
+    if (mean === undefined) {
+      let sum = 0;
+      let count = 0;
+      hours.forEach((hour, index) => {
+        if (!(Math.abs(times[index] - center) <= half) || hour.seaLevelM == null || !Number.isFinite(hour.seaLevelM)) return;
+        sum += hour.seaLevelM;
+        count += 1;
+      });
+      mean = count >= MIN_MEAN_SAMPLES ? sum / count : null;
+      known.set(center, mean);
+    }
+    return mean;
+  });
+}
+
 /** Through-flow for one hour, in slope units. A calm hour (exactly zero drift) has none. */
 function throughflowFor(hour: MarineHour, inwardBearingDeg: number): number {
   if (hour.currentVelocityMs === 0) return 0;
@@ -1519,17 +1634,19 @@ export function reportHead(
 
 /**
  * Head drive from six hours before `time` through six after, slope units, to save with a report.
- * Null with no ring level, so nothing is saved.
+ * Null with no ring level, so nothing is saved. A solved channel's `speeds` give it instead: then the saved tide slopes
+ * and these add up to the channel's flow, with no through-flow besides.
  */
 export function headWindowAt(
   hours: readonly MarineHour[],
   time: string,
   ringLevel: readonly RingLevel[] | undefined,
+  speeds?: ReadonlyMap<string, number>,
 ): number[] | null {
-  if (!ringLevel || ringLevel.length === 0) return null;
+  if (!speeds && (!ringLevel || ringLevel.length === 0)) return null;
   const reportMs = parseWall(time);
   if (Number.isNaN(reportMs)) return null;
-  const head = headSeries(hours, residualSeries(hours), ringLevel, ATOLL_HEAD_TAU_HOURS);
+  const head = speeds ? speedHeads(hours, tideSeries(hours), speeds) : headSeries(hours, residualSeries(hours), ringLevel, ATOLL_HEAD_TAU_HOURS);
   const window: number[] = [];
   for (let lag = -WINDOW_HALF_HOURS; lag <= WINDOW_HALF_HOURS; lag += 1) {
     const index = nearestIndex(hours, reportMs + lag * HOUR_MS, HOUR_MATCH_MS);
@@ -1544,6 +1661,22 @@ export function headWindowAt(
  * site's point, which leaves the window's first head hours 0. Beyond this the long past window is read instead.
  */
 export const RING_START_GAP_HOURS = 2;
+
+/**
+ * Whether a solved channel's speeds can be saved with a report at `time`: they have its hour, and all but at most
+ * RING_START_GAP_HOURS of the hours whose tide slope is saved. An hour without one would pass its bare slope for flow.
+ */
+export function speedsCoverReport(time: string, slopeWindowM: readonly (number | null)[], speeds: ReadonlyMap<string, number>): boolean {
+  const known = new Set([...speeds.keys()].map(parseWall));
+  const has = (lag: number) => known.has(Math.round(parseWall(time) / HOUR_MS + lag) * HOUR_MS);
+  return has(0) && slopeWindowM.filter((slope, slot) => slope != null && !has(slot - WINDOW_HALF_HOURS)).length <= RING_START_GAP_HOURS;
+}
+
+/** Whether a solved channel has speeds from at most RING_START_GAP_HOURS into the report window round `time`. */
+export function headStartsBy(time: string, speeds: ReadonlyMap<string, number>): boolean {
+  const start = Math.round((parseWall(time) - WINDOW_HALF_HOURS * HOUR_MS) / HOUR_MS) * HOUR_MS;
+  return [...speeds.keys()].some((hour) => parseWall(hour) <= start + RING_START_GAP_HOURS * HOUR_MS);
+}
 
 /**
  * Whether the feed's own tide (residualLevels) reaches the start of the report window round `time`, and the ring's

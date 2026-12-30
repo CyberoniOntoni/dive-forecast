@@ -1,5 +1,4 @@
 import { parseWall } from "./forecast";
-import { distanceKm } from "./geometry";
 import type { MarineHour } from "./types";
 
 /**
@@ -90,63 +89,6 @@ export function pushedOnBearing(hours: readonly MarineHour[], bearing: number, p
     if (!current) return hour;
     const by = along(current, to) - along(current, from);
     return by === 0 ? hour : withCurrent(hour, { east: current.east + by * from.east, north: current.north + by * from.north });
-  });
-}
-
-/** One of a small lagoon's channels: its own series (empty when it has none), its push bearing and the size of its opening. */
-export type LagoonChannel = { lat: number; lon: number; hours: readonly MarineHour[]; pushDeg: number; areaM2: number };
-
-/**
- * A channel's hours, its push already shared with its neighbours, less the mean push of every channel of its lagoon,
- * weighted by the size of their openings: what the ocean current drives in through some of them leaves through the
- * others. A lagoon a few kilometres across with reef all round has no other way out, and it levels within minutes, so
- * water piled up by one side's current stands at every channel. Before, all of Rasdhoo's ran in at 3 knots for most of
- * the week with no way out (Dec 2026). The mean is that of the shared pushes: each channel's own current weighted by
- * its share in all of them, so the pushes times the openings add up to nothing. At an hour a channel's series does not
- * have, it counts as a neighbour's does in smoothedDriftHours; where those with a current then make up less than half of
- * the openings, the last mean known stands in, so the push does not jump where old series stop; before any, it stays as it is. A channel with no current at any hour, its own or a
- * neighbour's, then gets a still one: the others already balance without it, and the seasonal curve would push water in
- * on top. One that lacks some hours keeps the gap, which the forecast fills with its nearest drift.
- */
-export function lessMeanPush(hours: readonly MarineHour[], bearing: number, channels: readonly LagoonChannel[]): MarineHour[] {
-  const lenders = channels.map((channel) => ({ ...channel, toward: unit(channel.pushDeg), lend: currentLookup(channel.hours) }));
-  const weights = channels.map((taker) =>
-    channels.map((lender) => (lender === taker ? 1 : driftWeight(distanceKm(lender, taker), lender.pushDeg - taker.pushDeg))),
-  );
-  const areaM2 = channels.reduce((sum, channel) => sum + channel.areaM2, 0);
-  /** Each lender's share in the mean while only those marked have a current; null when they are too few. Kept by the marks. */
-  const known = new Map<string, number[] | null>();
-  const sharesOf = (has: readonly boolean[]): number[] | null => {
-    const key = has.map(Number).join("");
-    let shares = known.get(key);
-    if (shares === undefined) {
-      shares = null;
-      if (channels.reduce((sum, channel, index) => sum + (has[index] ? channel.areaM2 : 0), 0) >= areaM2 / 2) {
-        const sums = channels.map(() => 0);
-        let taken = 0;
-        channels.forEach((taker, at) => {
-          const total = weights[at].reduce((sum, weight, index) => sum + (has[index] ? weight : 0), 0);
-          if (!(total > 0)) return;
-          taken += taker.areaM2;
-          weights[at].forEach((weight, index) => (sums[index] += has[index] ? (taker.areaM2 * weight) / total : 0));
-        });
-        if (taken > 0) shares = sums.map((sum) => sum / taken);
-      }
-      known.set(key, shares);
-    }
-    return shares;
-  };
-  const toward = unit(bearing);
-  const none = hours.every((hour) => !currentVector(hour));
-  let mean: number | null = null;
-  return hours.map((hour) => {
-    const currents = lenders.map((lender) => lender.lend?.(hour.time) ?? null);
-    const shares = sharesOf(currents.map((current) => current != null));
-    if (shares) mean = currents.reduce((sum, current, index) => sum + (current ? shares[index] * along(current, lenders[index].toward) : 0), 0);
-    if (mean == null) return hour;
-    const own = currentVector(hour);
-    if (!own) return none ? { ...hour, currentVelocityMs: 0, currentDirectionDeg: 0 } : hour;
-    return withCurrent(hour, { east: own.east - mean * toward.east, north: own.north - mean * toward.north });
   });
 }
 

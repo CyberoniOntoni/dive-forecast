@@ -456,6 +456,7 @@ export async function addReport(input: unknown): Promise<Report> {
     if (tide.rangeM != null) report.rangeM = tide.rangeM;
     if (tide.throughflowM != null) report.throughflowM = tide.throughflowM;
     if (tide.headWindowM != null) report.headWindowM = tide.headWindowM;
+    if (tide.solvedFlow) report.solvedFlow = true;
   }
   if (along != null) report.alongHeadingDeg = Math.round(along);
   if (predicted) report.predicted = predicted;

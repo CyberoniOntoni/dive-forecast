@@ -4,7 +4,7 @@ import path from "path";
 import { resolveBearing } from "../lib/bearing";
 import { channelForPin, channelId, channelSite, readChannels, type Channel } from "../lib/channels";
 import { HYDRAULIC_DEPTH_KINDS, constrictionFactor, UNKNOWN_CHANNEL_DEPTH_M } from "../lib/forecast";
-import { rimForAtoll } from "../lib/rim";
+import { anyRim, rimForAtoll } from "../lib/rim";
 import { crossesRim } from "../lib/site-type";
 import { readCatalog } from "../lib/store";
 import type { Site } from "../lib/types";
@@ -26,13 +26,21 @@ import type { Site } from "../lib/types";
  * 2. the bathymetry grid's mean depth (Rasheed 2021, scripts/gap-depths.py) across this gap, where the crossing is
  *    plainly of this channel and its mean is below the satellite's limit; else such a crossing at a site in it (`ok`);
  * 3. how deep the channel is dived, or the grid's mean floor where the crossing is of this channel and reads deeper.
- * None: the forecast takes the section as deep as a pass gets, which never adds a boost the width alone does not show.
+ * None: the single-channel forecast takes the section as deep as a pass gets, which never adds a boost the width alone does not show.
+ *
+ * Floor, for the size of its opening in the solved lagoon where no mean depth is known (channelDepthM, lib/load-site.ts),
+ * the first there is: the owner's (data/sources/channel-floors.json); the deeper of how deep it is dived and the grid's
+ * floor (scripts/gap-floors.py) where that is SATURATED_M or more, up to GRID_FLOOR_CAP_M ("grid" wherever there is one, a dive
+ * alone being only the least it can be); the grid's shallower one, as "satellite".
  *
  * Needs the grid (README, data/sources/rasheed-2021/) and python3 with netCDF4. Rerun after `atoll-openings`,
  * `outline-gaps` or adding sites; then `sample-floors`, and bump FORECAST_MODEL_VERSION.
  */
 const OUT = path.join(process.cwd(), "data", "channels.json");
 const GAP_DEPTHS_PY = path.join(process.cwd(), "scripts", "gap-depths.py");
+const GAP_FLOORS_PY = path.join(process.cwd(), "scripts", "gap-floors.py");
+/** Floors the owner knows, metres, by a site in the channel. */
+const OWNER_FLOORS = path.join(process.cwd(), "data", "sources", "channel-floors.json");
 const WIDTH_MISMATCH = 0.35;
 /**
  * The grid's satellite depths stop near here: a mean no deeper is at best "at least this deep", as the passes divers
@@ -41,10 +49,18 @@ const WIDTH_MISMATCH = 0.35;
 const SATURATED_M = 20;
 /** Deeper than this, the crossing has run onto the ocean slope. */
 const OCEAN_SLOPE_M = 50;
+/** The grid's floors read deeper than the charts and divers in the widest gaps (128 m against 55): no deeper than this. */
+const GRID_FLOOR_CAP_M = 60;
 /** Divers going this much deeper than the crossing's deepest point means the grid reads too shallow. */
 const DIVE_DEEPER_M = 5;
 
 type Section = { id: string; widthM?: number; meanM?: number; maxM?: number };
+
+function runPython<T>(script: string, grid: string | undefined, input: unknown): T {
+  const result = spawnSync("python3", [script, ...(grid ? [grid] : [])], { input: JSON.stringify(input), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (result.status !== 0) throw new Error(result.stderr || `${path.basename(script)} failed`);
+  return JSON.parse(result.stdout) as T;
+}
 
 function sections(channels: readonly Channel[], grid: string | undefined): Map<string, Section> {
   const catalog = readCatalog();
@@ -54,20 +70,22 @@ function sections(channels: readonly Channel[], grid: string | undefined): Map<s
     const inwardDeg = resolveBearing(channelSite(channel, atoll.id), [], outside, rimForAtoll(atoll)).deg;
     return { id: channel.id, lat: channel.lat, lon: channel.lon, widthM: channel.gapWidthM, inwardDeg };
   });
-  const result = spawnSync("python3", [GAP_DEPTHS_PY, ...(grid ? [grid] : [])], {
-    input: JSON.stringify(input),
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (result.status !== 0) throw new Error(result.stderr || "gap-depths.py failed");
-  return new Map((JSON.parse(result.stdout) as Section[]).map((section) => [section.id, section]));
+  return new Map(runPython<Section[]>(GAP_DEPTHS_PY, grid, input).map((section) => [section.id, section]));
+}
+
+function gridFloors(channels: readonly Channel[], grid: string | undefined): Map<string, number> {
+  const input = channels.map(({ id, lat, lon, gapWidthM, wayId }) => ({ id, lat, lon, widthM: gapWidthM, ring: anyRim(wayId) }));
+  return new Map(runPython<{ id: string; floorM?: number }[]>(GAP_FLOORS_PY, grid, input).flatMap(({ id, floorM }) => (floorM != null ? [[id, floorM] as const] : [])));
 }
 
 function main(): void {
   const args = process.argv.slice(2);
   const catalog = readCatalog();
   const channels = readChannels();
-  const grid = sections(channels, args.find((arg) => !arg.startsWith("--")));
+  const gridFile = args.find((arg) => !arg.startsWith("--"));
+  const grid = sections(channels, gridFile);
+  const floors = gridFloors(channels, gridFile);
+  const ownerFloors = (JSON.parse(fs.readFileSync(OWNER_FLOORS, "utf8")) as { floors: Record<string, number> }).floors;
   const traced = new Set(
     (JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "openings.json"), "utf8")) as {
       openings: { wayId: string; lat: number; lon: number; handTraced?: boolean }[];
@@ -85,9 +103,10 @@ function main(): void {
     const section = grid.get(channel.id);
     const width = widthOf(channel, sites, traced.has(channel.id));
     const depth = depthOf(width.widthM, sites, section);
-    return { id: channel.id, atollIds: channel.atollIds, sites, section, ...width, ...depth };
+    const floor = floorOf(sites, floors.get(channel.id), ownerFloors);
+    return { id: channel.id, atollIds: channel.atollIds, sites, section, ...width, ...depth, ...floor };
   });
-  console.log("channel,atolls,width_m,width_from,depth_m,depth_from,factor,grid_width_m,grid_mean_m,grid_max_m,sites");
+  console.log("channel,atolls,width_m,width_from,depth_m,depth_from,factor,grid_width_m,grid_mean_m,grid_max_m,floor_m,floor_from,sites");
   for (const row of rows) {
     const { section } = row;
     console.log(
@@ -102,12 +121,14 @@ function main(): void {
         section?.widthM ?? "",
         section?.meanM?.toFixed(0) ?? "",
         section?.maxM?.toFixed(0) ?? "",
+        row.floorM ?? "",
+        row.floorFrom ?? "",
         row.sites.map((site) => site.id).join(" "),
       ].join(","),
     );
   }
   if (!args.includes("--write")) return;
-  const lines = rows.map(({ id, widthM, widthFrom, depthM, depthFrom }) => JSON.stringify({ id, widthM, widthFrom, depthM, depthFrom }));
+  const lines = rows.map(({ id, widthM, widthFrom, depthM, depthFrom, floorM, floorFrom }) => JSON.stringify({ id, widthM, widthFrom, depthM, depthFrom, floorM, floorFrom }));
   const note = "Each open reef gap of openings.json as a channel: the width and depth its forecast is sized by. Written by npm run channels.";
   fs.writeFileSync(OUT, `{\n"note": ${JSON.stringify(note)},\n"channels": [\n${lines.join(",\n")}\n]\n}\n`);
 }
@@ -149,6 +170,15 @@ function depthOf(widthM: number, sites: readonly Site[], section: Section | unde
   if (atPins.length > 0) return { depthM: Math.max(...atPins), depthFrom: "grid" };
   if (dived > 0) return ours && meanM > dived ? { depthM: Math.round(meanM), depthFrom: "grid" } : { depthM: dived, depthFrom: "dive" };
   return {};
+}
+
+function floorOf(sites: readonly Site[], gridFloorM: number | undefined, ownerFloors: Readonly<Record<string, number>>): Pick<Channel, "floorM" | "floorFrom"> {
+  const known = sites.flatMap((site) => (ownerFloors[site.id] ? [ownerFloors[site.id]] : []));
+  if (known.length > 0) return { floorM: Math.max(...known), floorFrom: "owner" };
+  const dived = Math.max(0, ...sites.map((site) => site.diveMaxM ?? 0));
+  const charted = gridFloorM != null && gridFloorM >= SATURATED_M ? Math.min(gridFloorM, GRID_FLOOR_CAP_M) : 0;
+  if (Math.max(dived, charted) > 0) return { floorM: Math.max(charted, dived), floorFrom: charted > 0 ? "grid" : "dive" };
+  return gridFloorM != null ? { floorM: gridFloorM, floorFrom: "satellite" } : {};
 }
 
 main();

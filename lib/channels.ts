@@ -17,6 +17,12 @@ export type ChannelWidthFrom = "published" | "gap" | "atlas";
 /** Where its depth comes from: a published mean or typical depth, the bathymetry grid, or how deep it is dived. */
 export type ChannelDepthFrom = "published" | "grid" | "dive";
 
+/**
+ * Where its floor comes from: the owner's word, how deep it is dived, the grid's chart soundings (20 m and deeper), or
+ * the grid's satellite depths, which stop short of a deep floor: at least this deep.
+ */
+export type ChannelFloorFrom = "owner" | "dive" | "grid" | "satellite";
+
 export type Channel = {
   /** Stable while the gap stays put: its outline's way id and its middle. */
   id: string;
@@ -32,6 +38,9 @@ export type Channel = {
   /** Absent where nothing gives one: the section is then taken as deep as a pass gets (UNKNOWN_CHANNEL_DEPTH_M). */
   depthM?: number;
   depthFrom?: ChannelDepthFrom;
+  /** The floor of the way through it, metres (scripts/gap-floors.py). Absent where nothing reads one. */
+  floorM?: number;
+  floorFrom?: ChannelFloorFrom;
   /** Its axis toward the lagoon where traced by hand; else the outline's inward normal is taken. */
   inwardDeg?: number;
 };
@@ -41,7 +50,7 @@ export function channelId(gap: Pick<ReefOpening, "wayId" | "lat" | "lon">): stri
   return `gap:${gap.wayId}:${gap.lat.toFixed(4)},${gap.lon.toFixed(4)}`;
 }
 
-type Measured = Pick<Channel, "id" | "widthM" | "widthFrom" | "depthM" | "depthFrom">;
+type Measured = Pick<Channel, "id" | "widthM" | "widthFrom" | "depthM" | "depthFrom" | "floorM" | "floorFrom">;
 
 /** The measurements in a channels file's text, by channel id. */
 export function parseChannels(text: string): Map<string, Measured> {

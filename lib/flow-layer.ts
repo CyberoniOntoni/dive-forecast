@@ -1,6 +1,7 @@
+import { SECTION_TO_CORE } from "./flow-balance";
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
-import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
+import { flowRasterSteps, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
 import { gridInParts, Motes, openPlankton, sameChance, type Plankton, type ViewBoxPx, type WaterGrid } from "./flow-plankton";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
@@ -70,6 +71,8 @@ const SEA_MOST = 4_000_000;
 const GRID_MARGIN = 0.25;
 /** A new sampling is made in parts, this many ms of each frame: few while the last one is on screen, more while nothing is. */
 const GRID_PART_MS = 3;
+/** An atoll's raster is built this long at a time, ms, with the page free to draw and answer in between. */
+const BUILD_PART_MS = 8;
 const GRID_PART_UNSEEN_MS = 14;
 /** A new flow runs this many steps this long, seconds, out of sight, a few a frame, so it comes in whole with its glow. */
 const SOAK_STEPS = 12;
@@ -115,9 +118,9 @@ const KEPT_SHARE = 0.4;
  */
 export const FLOW_CLASSES: readonly { from: number; label: string; heart: string; glow: string }[] = [
   { from: 0, label: "Slack", heart: "150, 200, 255", glow: "50, 115, 255" },
-  { from: 0.4, label: "Mild", heart: "220, 243, 255", glow: "38, 142, 255" },
-  { from: 2, label: "Strong", heart: "240, 254, 255", glow: "70, 205, 255" },
-  { from: 3.5, label: "Very strong", heart: "255, 236, 242", glow: "255, 84, 140" },
+  { from: 0.55, label: "Mild", heart: "220, 243, 255", glow: "38, 142, 255" },
+  { from: 1.8, label: "Strong", heart: "240, 254, 255", glow: "70, 205, 255" },
+  { from: 4.6, label: "Very strong", heart: "255, 236, 242", glow: "255, 84, 140" },
 ];
 
 export function flowClass(knots: number): number {
@@ -535,10 +538,24 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         scheduleBuild();
         return;
       }
-      rasters.set(wayId, buildFlowRaster(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows)));
-      refreshActive();
-      start();
-      scheduleBuild();
+      const steps = flowRasterSteps(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows));
+      const buildOn = () => {
+        buildTimer = null;
+        // A new hour or new arrows meanwhile: its own atolls wait for this one to stop.
+        if (field !== builtFor || rasters !== builtInto) return scheduleBuild();
+        const until = performance.now() + BUILD_PART_MS;
+        let step = steps.next();
+        while (!step.done && performance.now() < until) step = steps.next();
+        if (!step.done) {
+          buildTimer = setTimeout(buildOn, 0);
+          return;
+        }
+        rasters.set(wayId, step.value);
+        refreshActive();
+        start();
+        scheduleBuild();
+      };
+      buildOn();
     });
   };
 
@@ -1146,6 +1163,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (buildTimer) clearTimeout(buildTimer);
     buildTimer = null;
     buildQueue = [];
+    // One left half built is built again when the layer comes back.
+    for (const [wayId, raster] of rasters) if (!raster) rasters.delete(wayId);
     canvas?.remove();
     canvas = null;
     if (seaCanvas) L.DomEvent.off(seaCanvas);
@@ -1202,8 +1221,8 @@ function sameField(a: FlowFieldView, b: FlowFieldView): boolean {
     return (
       atoll.wayId === other.wayId &&
       atoll.lagoon?.vectors === other.lagoon?.vectors &&
-      JSON.stringify([atoll.lagoon && { ...atoll.lagoon, vectors: "" }, atoll.ocean, atoll.channels, atoll.walls, atoll.gaps, atoll.reef]) ===
-        JSON.stringify([other.lagoon && { ...other.lagoon, vectors: "" }, other.ocean, other.channels, other.walls, other.gaps, other.reef])
+      JSON.stringify([atoll.lagoon && { ...atoll.lagoon, vectors: "" }, atoll.ocean, atoll.channels, atoll.walls, atoll.gaps, atoll.reef, atoll.rim]) ===
+        JSON.stringify([other.lagoon && { ...other.lagoon, vectors: "" }, other.ocean, other.channels, other.walls, other.gaps, other.reef, other.rim])
     );
   });
 }
@@ -1235,14 +1254,23 @@ export function gatesOf(atoll: FlowAtoll, arrows: FlowArrows): FlowChannel[] {
     gap.siteIds.forEach((id) => inGap.add(id));
     const own = gap.siteIds.map((id) => arrows.get(id)).find((arrow) => arrow != null);
     let headingDeg = gap.headingDeg;
-    let knots = gap.knots;
+    const solved = gap.areaM2 != null && gap.meanKnots != null;
+    let knots = solved ? gap.meanKnots! : gap.knots;
+    let core: { coreKnots?: number } = {};
+    let inward = gap.inward;
     if (own) {
       const turn = (((own.headingDeg - gap.headingDeg) % 360) + 540) % 360 - 180;
-      if (Math.abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360;
-      knots = own.knots;
+      if (Math.abs(turn) > 90) {
+        headingDeg = (gap.headingDeg + 180) % 360;
+        inward = !inward;
+      }
+      // An arrow has a band's speed; a solved gap's own is the water it carries, and turned round by a report it carries
+      // as much. Where a report has moved the forecast to another band, its core is drawn at that band's speed.
+      if (!solved) knots = own.knots;
+      else if (flowClass(own.knots) !== flowClass(knots * SECTION_TO_CORE)) core = { coreKnots: own.knots };
     }
     const band = !own && gap.bandKnots != null ? { bandKnots: gap.bandKnots } : {};
-    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...band };
+    return { lat: gap.lat, lon: gap.lon, headingDeg, knots, widthKm: gap.widthM / 1000, ...(solved ? { areaM2: gap.areaM2, inward, ...core } : band) };
   });
   for (const { id, widthM } of atoll.channels) {
     if (inGap.has(id)) continue;

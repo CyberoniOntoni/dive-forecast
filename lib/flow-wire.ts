@@ -43,6 +43,8 @@ export type FlowAtoll = {
   gaps?: FlowGap[];
   /** The current along the outer reef at the ring points this hour (lib/flow-gaps.ts). Absent in old fields. */
   reef?: FlowReef[];
+  /** The outline's open stretches, where its lagoon was solved as one body of water (lib/basin.ts); absent where not. */
+  rim?: FlowRim[];
 };
 
 /**
@@ -59,7 +61,19 @@ export type FlowGap = {
   siteIds: string[];
   /** Only on a gap slowed for its width (wideGapShare in lib/flow-gaps.ts): its speed before that, knots. */
   bandKnots?: number;
+  /**
+   * The size of its section, m², where its lagoon was solved as one body of water (lib/basin.ts), and the section's mean
+   * speed, knots: the two give the water it carries, and the map makes the flow round it add up. `knots` stays the
+   * band's speed there too, since app builds up to 1.0.12 read nothing else.
+   */
+  areaM2?: number;
+  meanKnots?: number;
+  /** With areaM2: whether the water runs in. */
+  inward?: boolean;
 };
+
+/** A stretch of open rim, no reef or channel on it: its middle, length, the depth it was taken at and its speed, knots, positive in. */
+export type FlowRim = { lat: number; lon: number; lengthM: number; depthM: number; knots: number };
 
 /**
  * The current along the outer reef at a point on the outline, knots: positive runs with the outline's inward normal
@@ -107,35 +121,11 @@ export const FLOW_LIMITED_RETRY_MS = 15_000;
 /** By name, not instanceof: a bundle can hold the class twice. */
 export const isFlowLimited = (error: unknown): boolean => error instanceof Error && error.name === "FlowLimited";
 
-/** The map's speed for each forecast band, knots: the boat route's (lib/route-current.ts), with slack barely moving. */
-export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 1.2, strong: 3, too_strong: 4 };
-
 /**
- * The lagoon flow index (residual metres per hour, LAGOON_BANDS) against knots: the band edges 0.015, 0.13 and 0.29
- * land between the band speeds above, so a lagoon cell called mild moves about as fast as a mild channel on the map.
- * Not a measured speed: the index has no physical unit.
+ * The map's speed for each forecast band, knots: the boat route's (lib/route-current.ts), with slack barely moving and
+ * very strong inside its own class of the map (FLOW_CLASSES).
  */
-const LAGOON_KNOTS: readonly [number, number][] = [
-  [0, 0],
-  [0.015, 0.5],
-  [0.13, 2],
-  [0.29, 3.1],
-  // The wire's signed bytes stop at 127 × FLOW_QUANTUM_KN (3.175 kn), so above the strong edge the index is pressed
-  // into 3.1–3.15 kn rather than overflow (about 6% of lagoon hours, LAGOON_BANDS). Harmless on screen: the browser
-  // scales the lagoon to what its channels carry (lagoonScale in lib/flow-raster.ts, at most 1, usually far less).
-  [0.58, 3.15],
-];
-
-export function lagoonKnots(index: number): number {
-  if (!(index > 0)) return 0;
-  for (let at = 1; at < LAGOON_KNOTS.length; at += 1) {
-    const [x1, y1] = LAGOON_KNOTS[at];
-    if (index > x1) continue;
-    const [x0, y0] = LAGOON_KNOTS[at - 1];
-    return y0 + ((y1 - y0) * (index - x0)) / (x1 - x0);
-  }
-  return LAGOON_KNOTS[LAGOON_KNOTS.length - 1][1];
-}
+export const FLOW_KNOTS: Record<Strength, number> = { slack: 0.1, mild: 1.2, strong: 3, too_strong: 5 };
 
 /** Metres per second to knots. */
 export const KNOTS_PER_MS = 1.943844;

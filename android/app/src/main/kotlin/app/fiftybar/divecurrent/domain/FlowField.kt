@@ -85,8 +85,16 @@ data class FlowChannel(
   val widthKm: Double,
   /** A gap slowed for its width: its speed before that, knots, which says whether it runs at all. */
   val bandKnots: Double? = null,
+  /** Its section, m², and whether it runs in, in a solved lagoon: [knots] is then the section's mean speed. */
+  val areaM2: Double? = null,
+  val inward: Boolean? = null,
+  /** In a solved lagoon: how fast its core is drawn, where a report moved its forecast to another band. */
+  val coreKnots: Double? = null,
 ) {
   val band: Double get() = bandKnots ?: knots
+
+  /** As fast as it is drawn: a solved one's [knots] are its section's mean. */
+  val drawn: Double get() = coreKnots ?: (band * (if (areaM2 != null) FlowBalance.SECTION_TO_CORE else 1.0))
 }
 
 /** Where particles are fed into a running channel's stream. */
@@ -581,7 +589,8 @@ object FlowField {
 
   /**
    * An atoll's gates this hour (lib/flow-layer.ts gatesOf): every reef gap at its own heading, speed and width, except
-   * that a gap with a catalog channel in it takes that site's band speed and flood or ebb along the gap's axis; then
+   * that a gap with a catalog channel in it takes that site's flood or ebb along the gap's axis and, unless its lagoon
+   * was solved (areaM2), its band speed; then
    * each catalog channel in no gap at its own arrow and width.
    */
   fun gatesOf(atoll: ApiFlowAtoll, arrows: Map<String, FlowVector>): List<FlowChannel> {
@@ -591,13 +600,24 @@ object FlowField {
       inGap += gap.siteIds
       val own = gap.siteIds.firstNotNullOfOrNull { arrows[it] }
       var headingDeg = gap.headingDeg
-      var knots = gap.knots
+      val mean = if (gap.areaM2 != null) gap.meanKnots else null
+      var knots = mean ?: gap.knots
+      var core: Double? = null
+      var inward = gap.inward
       if (own != null) {
         val turn = ((own.headingDeg - gap.headingDeg) % 360 + 540) % 360 - 180
-        if (abs(turn) > 90) headingDeg = (gap.headingDeg + 180) % 360
-        knots = own.knots
+        if (abs(turn) > 90) {
+          headingDeg = (gap.headingDeg + 180) % 360
+          inward = inward != true
+        }
+        // A solved gap's own speed is the water it carries; turned round by a report it carries as much. Where a report
+        // has moved the forecast to another band, its core is drawn at that band's speed.
+        if (mean == null) knots = own.knots
+        else if (FlowDraw.classOf(own.knots) != FlowDraw.classOf(knots * FlowBalance.SECTION_TO_CORE)) core = own.knots
       }
-      gates += FlowChannel(gap.lat, gap.lon, headingDeg, knots, gap.widthM / 1000, if (own == null) gap.bandKnots else null)
+      gates +=
+        if (mean != null) FlowChannel(gap.lat, gap.lon, headingDeg, knots, gap.widthM / 1000, null, gap.areaM2, inward, core)
+        else FlowChannel(gap.lat, gap.lon, headingDeg, knots, gap.widthM / 1000, if (own == null) gap.bandKnots else null)
     }
     for (channel in atoll.channels) {
       if (channel.id in inGap) continue
@@ -630,7 +650,7 @@ object FlowField {
     val raster = emptyRaster(atoll.wayId, padded(Box(south, north, west, east), SEA_MARGIN_KM, frame), frame, CELL_KM, MAX_CELLS)
     raster.jets =
       channels
-        .filter { it.band >= FEED_MIN_KNOTS }
+        .filter { it.drawn >= FEED_MIN_KNOTS }
         .map { FlowJet(it.lat, it.lon, sin(it.headingDeg * PI / 180), cos(it.headingDeg * PI / 180), widthOf(it)) }
     val rows = raster.rows
     val columns = raster.columns
@@ -661,7 +681,8 @@ object FlowField {
     val hasAcross = reef.any { it.across != null }
     val turn = ringTurn(outline, frame)
     val lagoon = atoll.lagoon?.let { grid -> decodeVectors(grid.vectors)?.let { (e, n) -> Lagoon(grid, e, n) } }
-    val scale = if (lagoon != null) lagoonScale(raster, lagoon, channels, frame) else DEFAULT_LAGOON_SCALE
+    // A solved lagoon's flow is in real knots already.
+    val scale = if (atoll.rim != null) 1.0 else if (lagoon != null) lagoonScale(raster, lagoon, channels, frame) else DEFAULT_LAGOON_SCALE
     val nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT
     val nearLon = OCEAN_NEAR_KM / frame.kmLon
     val reach = ApiFlowBox(south - nearLat, north + nearLat, west - nearLon, east + nearLon)
@@ -739,6 +760,10 @@ object FlowField {
       raster.openRim = true
     }
     slideAroundLand(raster, frame)
+    atoll.rim?.let {
+      FlowBalance.balance(raster, channels, it)
+      FlowBalance.showCores(raster, channels)
+    }
     return raster
   }
 

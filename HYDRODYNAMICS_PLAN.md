@@ -528,6 +528,44 @@ Model 21 put the feed's tide on time; this replaces it with a tide that cannot d
 - **Not checked.** The east–west shape: all three gauges lie between 73.15 and 73.53° E. A gauge on an east or west rim (none is on UHSLC) or diver reports of slack times would test it. Replay (fixture scenarios, not dives): directions 35 of 40 (was 34), slack 78 minutes off (was 102); with M1 and L2 on a node-only correction it read 36 and 72, one low-confidence scenario at the turn of the tide.
 - `npm run tide-check` now times both tides and fails on the harmonic one. On 17 Dec 2026 (gauge data to about the end of October; the constants include those months, so this is close to in-sample): best lag 0 at all three, r 0.997 / 0.996 at Malé and Gan for the harmonic tide, 0.992 / 0.994 for the feed.
 
+### 4.15 One body of water per atoll (2026-12-30, model 60)
+
+The owner asked for water to move as it does in the real world. An audit of the code found where it did not: each channel was forecast alone, from its own tide slope and push, and graded against its own peak, so the channels of one lagoon together let in many times what the tide needs; the map then drew a collage of separate parts, with no step that made them add up.
+
+- **The test.** Lagoon rise implied by the flow drawn at 15:00 on 30 Dec 2026, against the tide's: Rasdhoo 7.9 m/h against 0.09; every atoll was 0.6 to 8. Solved together: equal to the tide's by construction.
+- **The solve.** § Across the rim in `FORECAST_MODEL.md`. The feed's own hourly level differences across an atoll made the match with the simulation worse and are left out (§4.13 found them to be mostly the ocean model's grid).
+- **The first cut was not good enough.** It drove each opening at 0.8·√(2gh) by 3 velocity heads of the current beside it and half the tide's difference. Judged by each channel's main way it looked well ahead of model 59 on the Huvadhoo simulation (84 % against 67 %). Hour by hour it was level with it: 75 % against 74 % of hours the right way.
+- **What was wrong.** The simulation (25 and 26 Dec, 41 openings, its own level inside and outside each) showed four things. The lagoon really has one level, to 2 minutes and 2 cm. Its openings pass about half of √(2gh), not 0.8. They lag their level difference by up to an hour, as a body of water 1 to 5 km long would. And the current's pressure follows the whole atoll's shape in the current 15 km off, low on the sides it runs past, instead of the slowed current beside each opening. With those in, and the tide's difference in full:
+
+  | Huvadhoo simulation, hourly | right way | off by, m/s |
+  |---|---|---|
+  | model 59 | 74 % | 0.49 |
+  | first cut | 75 % | 0.39 |
+  | model 60 | 86 % | 0.27 |
+  | still water | | 0.41 |
+
+  The west side follows the simulation best (correlation of the tidal part 0.8 to 0.9), the south and east less. The result barely moves for C from 0.4 to 0.6, half or all of the tide's difference, or the pressure's two terms from (1, 2) to (1.5, 3).
+- **Against dives.** The owner's 15 logged channel dives, on HYCOM's archive, with nothing fitted to them: 12 the right way (first cut and model 59: 10). Vodamula on 25 Jul 2022 and Miyaru in Oct and Nov 2023 are the misses, two of the three at slack. Kandooma on 22 Sep 2026: outgoing both times, as logged.
+- **The sea level across North Malé.** Open-Meteo has the east side 11 to 12 cm higher in Dec 2026. HYCOM has 7 to 9 and satellite altimetry agrees on the side, so the step is real, and it holds the same channels one way for days. It is used at three quarters.
+- **What it changes.** Channels turn about as often as before (1.1 times a day on average), but where the monsoon presses hard, as at Vaavu and South Malé, only every second to fifth day.
+- **Every force, sized.** Over a typical opening some 2 cm of level drive the water (0.3 m/s through its section). Against that, at 8 m/s of wind, 1.5 m of swell and a 40 km atoll:
+
+  | What | Level across an opening | In the model |
+  |---|---|---|
+  | current's pressure round the atoll | 1 to 10 cm | yes |
+  | ocean's mean sea level, one side to the other | 1 to 9 cm | yes, at three quarters |
+  | tide reaching one side first, and filling the lagoon | 1 to 5 cm | yes |
+  | getting the water moving, friction, the jet's loss | what balances the above | yes |
+  | wind heaping the lagoon | up to 1 cm | yes, since the review of 30 Dec |
+  | the lagoon's own slope (its water speeding up and slowing) | under 1 cm; 2 in the simulation; more over the 150 km of Thiladhunmathi | no |
+  | the earth's turning (Coriolis, at 0 to 7° N) | under 0.5 cm | no |
+  | air pressure | the same all round an atoll | no |
+  | waves breaking over the reef | water, not level: some 0.05 to 0.1 m²/s for each metre of exposed reef, a few per cent of the tide's in and outflow at a large atoll, about as much as it at Gaafaru, Goidhoo and Vattaru | no: nothing measured here to size it by |
+  | density layers | not known | no |
+
+- **Every atoll, checked** (30 Dec 2026, a week): all 21 outlines with a lagoon balance to rounding at every hour; each lagoon rises as fast as the tide outside (0.16 to 0.19 m/h at most, 0 to 1 h behind); neighbours facing one way run opposite in 0 to 10 % of hours (Ihavandhippolhu 16 %, whose speeds are near slack). Goidhoo stands out: its 35 m cut runs very strong nearly all week, since the ocean model has 1.45 m/s (2.8 kn) passing the atoll.
+- **What would settle it:** the Huvadhoo simulation again at half the current and at none, which would show how hard the current really pushes; a second simulated atoll; and dives logged at the turn of the tide.
+
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 
 ### 5.1 The Opposite Neighbor Challenge
