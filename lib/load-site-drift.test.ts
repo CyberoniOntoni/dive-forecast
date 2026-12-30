@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLagoonMemo, driftLenders, loadSite, outlineChannels, pushedOnSharedBearing, reportTideForSite, sharedPushBearing } from "./load-site";
+import { readCatalog } from "./store";
+import { clearLagoonMemo, drainsThroughChannels, driftLenders, loadSite, outlineChannels, reportTideForSite } from "./load-site";
 import { distanceKm } from "./geometry";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
@@ -104,24 +105,24 @@ describe("shared drift at a channel site", () => {
   const own = Marine.seawardPoint(site.lat, site.lon, 220);
 
   it("borrows from a catalog channel site nearby, never from a pin added in the app or one too far off", () => {
-    expect(driftLenders(site, [site, catalogMate], atoll, own)).toHaveLength(1);
-    expect(driftLenders(site, [site, userMate], atoll, own)).toHaveLength(0);
-    expect(driftLenders(site, [site, farMate], atoll, own)).toHaveLength(0);
+    expect(driftLenders(site, [site, catalogMate], atoll)).toHaveLength(1);
+    expect(driftLenders(site, [site, userMate], atoll)).toHaveLength(0);
+    expect(driftLenders(site, [site, farMate], atoll)).toHaveLength(0);
   });
 
   it("does not reuse lenders when the atoll's pins change but their count does not", () => {
-    expect(driftLenders(site, [site, catalogMate], atoll, own)).toHaveLength(1);
-    expect(driftLenders(site, [site, { ...catalogMate, siteType: "lagoon" }], atoll, own)).toHaveLength(0);
+    expect(driftLenders(site, [site, catalogMate], atoll)).toHaveLength(1);
+    expect(driftLenders(site, [site, { ...catalogMate, siteType: "lagoon" }], atoll)).toHaveLength(0);
   });
 
   it("does not reuse lenders when only a pin's alongReef or flowFromSiteId changes", () => {
     const wall = { ...catalogMate, siteType: "outer-reef" as const };
     // A wall in the pass's funnel lends until it is marked alongReef; a corner lends until it follows the pass.
     const pass = corner("pass", 4.4895, 73.689, { siteType: "pass" });
-    expect(driftLenders(site, [site, wall, pass], atoll, own)).toHaveLength(2);
-    expect(driftLenders(site, [site, { ...wall, alongReef: true }, pass], atoll, own)).toHaveLength(1);
-    expect(driftLenders(site, [site, catalogMate, pass], atoll, own)).toHaveLength(2);
-    expect(driftLenders(site, [site, { ...catalogMate, flowFromSiteId: "pass" }, pass], atoll, own)).toHaveLength(1);
+    expect(driftLenders(site, [site, wall, pass], atoll)).toHaveLength(2);
+    expect(driftLenders(site, [site, { ...wall, alongReef: true }, pass], atoll)).toHaveLength(1);
+    expect(driftLenders(site, [site, catalogMate, pass], atoll)).toHaveLength(2);
+    expect(driftLenders(site, [site, { ...catalogMate, flowFromSiteId: "pass" }, pass], atoll)).toHaveLength(1);
   });
 
   it("takes a fresh lender's drift into the through-flow", async () => {
@@ -173,18 +174,10 @@ describe("shared drift at a channel site", () => {
     expect(borrowed).toBe(0);
   });
 
-  it("cuts on the distance between sample points, at 8 km, not between pins", () => {
-    // The site's sample point is 3 km out to the north-east (inward 220°). A mate facing north samples 3 km south of
-    // its pin, one facing south 3 km north, so pin and sample distances differ on either side of the cut.
-    const pinsFar = corner("pins-far", site.lat + 10 / 110.57, site.lon, { inwardBearingDeg: 0 });
-    const pinsNear = corner("pins-near", site.lat + 7.5 / 110.57, site.lon, { inwardBearingDeg: 180 });
-    const sampleOf = (mate: Site) => Marine.seawardPoint(mate.lat, mate.lon, mate.inwardBearingDeg!);
-    expect(distanceKm(site, pinsFar)).toBeGreaterThan(8);
-    expect(distanceKm(own, sampleOf(pinsFar))).toBeLessThan(8);
-    expect(distanceKm(site, pinsNear)).toBeLessThan(8);
-    expect(distanceKm(own, sampleOf(pinsNear))).toBeGreaterThan(8);
-    expect(driftLenders(site, [site, pinsFar], atoll, own)).toHaveLength(1);
-    expect(driftLenders(site, [site, pinsNear], atoll, own)).toHaveLength(0);
+  it("cuts on the distance between the channels, at 12 km", () => {
+    const at = (id: string, km: number) => corner(id, site.lat + km / 110.57, site.lon, { inwardBearingDeg: 220 });
+    expect(driftLenders(site, [site, at("inside", 11.8)], atoll)).toHaveLength(1);
+    expect(driftLenders(site, [site, at("outside", 12.2)], atoll)).toHaveLength(0);
   });
 
   it("gives a lagoon site's channel openings the same shared drift", async () => {
@@ -216,44 +209,57 @@ describe("shared drift at a channel site", () => {
   });
 });
 
-describe("shared push bearing", () => {
-  const at = (deg: number, lat = 4.4888, lon = 73.6885) => ({ site: { lat, lon }, deg });
-
-  it("gives close pins facing nearly the same way one bearing, and leaves far or turned ones out", () => {
-    const own = { lat: 14.4834, lon: 73.6943 };
-    const near = (deg: number) => at(deg, 14.4888, 73.6885);
-    // A neighbour 0.9 km off at 326 against our 329, one at 0 (31 degrees turned) and one 5.5 km off.
-    const mean = sharedPushBearing(own, 329, [near(326), near(0), at(320, 14.4834, 73.7438)]);
-    // The two pull on each other by a Gaussian of the distance, the far one and the turned one not at all.
-    expect(mean).toBeGreaterThan(327.4);
-    expect(mean).toBeLessThan(327.8);
-    // Seen from the neighbour, a fraction of a degree apart, so a current square to it hardly splits them.
-    expect(sharedPushBearing({ lat: 14.4888, lon: 73.6885 }, 326, [at(329, own.lat, own.lon), at(320, 14.4834, 73.7438)])).toBeCloseTo(mean, 0);
-    expect(sharedPushBearing(own, 329, [])).toBeCloseTo(329, 9);
+describe("a small lagoon", () => {
+  beforeEach(() => {
+    vi.mocked(Marine.siteMarineHours).mockReset();
+    vi.mocked(Marine.fetchMarine).mockReset();
+    vi.spyOn(Marine, "marineSeriesStale").mockReturnValue(false);
   });
 
-  it("weighs a pin a few kilometres along the rim less than a close one, so the shared bearing turns smoothly", () => {
-    // A channel facing 291 with a channel 2.5 km south facing 280, close enough to share, not to take over.
-    const lankan = { lat: 14.279091, lon: 73.552601 };
-    const shared = sharedPushBearing(lankan, 291, [at(280, 14.256933, 73.548946)]);
-    expect(shared).toBeGreaterThan(285.5);
-    expect(shared).toBeLessThan(291);
-    // The weight falls with distance: the same pin 4 km off moves the bearing less.
-    const farther = sharedPushBearing(lankan, 291, [at(280, 14.243, 73.548946)]);
-    expect(farther).toBeGreaterThan(shared);
-    expect(farther).toBeLessThan(291);
+  it("is Rasdhoo, Gaafaru, Goidhoo and Addu, and Fuvahmulah, which has no channels, not the big atolls nor a flow-only outline", () => {
+    const small = readCatalog().atolls.filter(drainsThroughChannels).map((item) => item.id).sort();
+    const fuvahmulah = readCatalog().atolls.find((item) => item.id === "fuvahmulah")!;
+    expect(outlineChannels(fuvahmulah, readCatalog().sites)).toEqual([]);
+    expect(small).toEqual(["addu", "fuvahmulah", "gaafaru", "goidhoo", "rasdhoo"]);
   });
 
-  it("turns the current so its part along the own bearing is the part along the shared one", () => {
-    // 0.6 m/s toward 240, nearly along a rim facing 326: projected on 326 and on 329 it differs in sign.
-    const hours: MarineHour[] = [{ time: "2026-12-10T11:00", seaLevelM: 0, currentVelocityMs: 0.6, currentDirectionDeg: 236.5 }];
-    const along = (hour: MarineHour, deg: number) =>
-      hour.currentVelocityMs! * Math.cos(((hour.currentDirectionDeg! - deg) * Math.PI) / 180);
-    expect(Math.sign(along(hours[0], 326))).not.toBe(Math.sign(along(hours[0], 329)));
-    const turned = pushedOnSharedBearing(hours, 326, 327.5)[0];
-    expect(along(turned, 326)).toBeCloseTo(along(hours[0], 327.5), 9);
-    const other = pushedOnSharedBearing(hours, 329, 327.5)[0];
-    expect(along(other, 329)).toBeCloseTo(along(turned, 326), 9);
-    expect(pushedOnSharedBearing(hours, 326, 326)).toBe(hours);
+  it("pushes no water in on balance: under one current some of Rasdhoo's channels run in on it and others out", async () => {
+    const rasdhoo = readCatalog().atolls.find((item) => item.id === "rasdhoo")!;
+    const { sites } = readCatalog();
+    const current = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue(current);
+    vi.mocked(Marine.fetchMarine).mockResolvedValue(current);
+    const channels = outlineChannels(rasdhoo, sites);
+    const pushes = await Promise.all(
+      channels.map(async (channel) => (await reportTideForSite(channel.site, sites, rasdhoo, series(0, 0)[48].time))!.throughflowM!),
+    );
+    expect(Math.min(...pushes)).toBeLessThan(-0.005);
+    expect(Math.max(...pushes)).toBeGreaterThan(0.005);
+  });
+
+  /** The pushes at Rasdhoo's channels, every series the same; `failed` are those with none at their own point. */
+  const rasdhooPushes = async (lender: Partial<Extract<Marine.MarineFetch, { ok: true }>>, failed: (id: string) => boolean = () => false) => {
+    const { atolls, sites } = readCatalog();
+    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
+    const current = { ok: true as const, hours: series(0.3, 290), fetchedAt: Date.now(), stale: false };
+    vi.mocked(Marine.fetchMarine).mockResolvedValue({ ...current, ...lender });
+    const pushes: number[] = [];
+    for (const { site: channel } of outlineChannels(rasdhoo, sites)) {
+      vi.mocked(Marine.siteMarineHours).mockResolvedValue({ ...current, ...lender, ...(failed(channel.id) ? { fromFallback: true as const } : {}) });
+      pushes.push((await reportTideForSite(channel, sites, rasdhoo, series(0, 0)[48].time))!.throughflowM!);
+    }
+    return pushes;
+  };
+
+  it("keeps its balance when a model run is missed and every series is stale", async () => {
+    const pushes = await rasdhooPushes({ stale: true });
+    expect(Math.min(...pushes)).toBeLessThan(-0.005);
+    expect(Math.max(...pushes)).toBeGreaterThan(0.005);
+  });
+
+  it("takes the mean push off a channel on the atoll's ocean point too", async () => {
+    const pushes = await rasdhooPushes({}, () => true);
+    expect(Math.min(...pushes)).toBeLessThan(-0.005);
+    expect(Math.max(...pushes)).toBeGreaterThan(0.005);
   });
 });

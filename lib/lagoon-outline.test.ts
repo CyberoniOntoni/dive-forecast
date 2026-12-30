@@ -61,8 +61,7 @@ describe("the channels of an outline two atolls share", () => {
     expect(from(north)).toEqual(from(south));
     // Moofushi Kandu's opening, filed under South Ari, borrows from one that holds a North Ari dive site.
     const moofushi = flowSite(catalog.sites.find((site) => site.id === "moofushi-kandu")!, catalog.sites);
-    const own = outlineChannels(south, catalog.sites).find((item) => item.site.id === moofushi.id)!;
-    const lenders = new Set(driftLenders(moofushi, catalog.sites, south, own.point).map((lender) => lender.site.id));
+    const lenders = new Set(driftLenders(moofushi, catalog.sites, south).map((lender) => lender.site.id));
     const northern = catalog.sites.filter((site) => site.atollId === "north-ari" && crossesRim(site, catalog.sites));
     expect(northern.some((site) => lenders.has(flowSite(site, catalog.sites).id))).toBe(true);
   });

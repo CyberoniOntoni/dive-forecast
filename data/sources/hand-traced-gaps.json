@@ -1221,6 +1221,55 @@
       "lon": 73.0692,
       "widthM": 680,
       "note": "Between the reef of the reclaimed island on its north and Maaddoo's reef. The crest walk's mouth, cut beside the island, lay 0.5 km inside. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true,
+      "gridWidthM": 750,
+      "gridDepthMeanM": 20,
+      "gridDepthMaxM": 23
+    },
+    {
+      "name": "Thaa west rim: opening between Kandoodhoo and Vandhoo",
+      "traced": "2026-12-30",
+      "wayId": "671807129",
+      "lat": 2.2931,
+      "lon": 72.9255,
+      "widthM": 3560,
+      "note": "From the tip of Kandoodhoo's reef to the reef south of it: one opening, with a sunken bank in its middle that the Atlas maps as no reef. The crest walk's mouth (1677 m) took only the south of it. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true,
+      "gridWidthM": 4040,
+      "gridDepthMeanM": 33,
+      "gridDepthMaxM": 53
+    },
+    {
+      "name": "Addu south-east rim: channel between Gan and Vilingili",
+      "traced": "2026-12-30",
+      "wayId": "671807083",
+      "lat": -0.6955,
+      "lon": 73.1773,
+      "widthM": 1060,
+      "note": "Between the reef slopes of Gan and Vilingili at the narrowest. The outline walk (1541 m) measured it further out, where the two reefs fall away. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true,
+      "gridWidthM": 1030,
+      "gridDepthMeanM": 14,
+      "gridDepthMaxM": 17
+    },
+    {
+      "name": "Rasdhoo north-east rim: cut at 4.3175 N",
+      "traced": "2026-12-30",
+      "wayId": "671807123",
+      "lat": 4.3175,
+      "lon": 73.00925,
+      "widthM": 270,
+      "note": "Deep water between the patch reef at 4.320 N and the reef strip south of it. The outline walk took both reefs, which the Atlas maps only as back reef slope, and the cuts either side as one 1978 m gap. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
+      "replacesMouth": true
+    },
+    {
+      "name": "Rasdhoo north-east rim: opening at 4.3225 N",
+      "traced": "2026-12-30",
+      "wayId": "671807123",
+      "lat": 4.3228,
+      "lon": 73.0068,
+      "widthM": 350,
+      "note": "Between the big reef flat on the north and the patch reef at 4.320 N, over a sunken ridge the Atlas maps as no reef. Measured on the 10 m Sentinel-2 composite (contains modified Copernicus Sentinel data) and the Atlas reef zones.",
       "replacesMouth": true
     }
   ]

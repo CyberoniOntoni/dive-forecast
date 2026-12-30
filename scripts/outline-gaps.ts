@@ -148,7 +148,7 @@ function main(): void {
       !tracedOver.includes(row) &&
       handGaps.some((gap) => gap.replacesMouth === true && gap.wayId === row.wayId && new ReefIndex(row.lat).km(row.lat, row.lon, gap.lat, gap.lon) <= Math.max(row.widthM, gap.widthM) / 2000),
   );
-  const walked = crest
+  const mouths = crest
     .filter((row) => !tracedOver.includes(row) && !cutInstead.includes(row))
     .flatMap((row): Row[] => {
       const ring = outlines[row.wayId];
@@ -210,6 +210,16 @@ function main(): void {
       delete kept.alongM;
       return [{ ...kept, lat: round5(open.lat), lon: round5(open.lon), widthM: Math.round(open.widthM), sites, trimmedFrom: { lat: row.lat, lon: row.lon, widthM: row.widthM, sites: row.sites, alongM: row.alongM } }];
     });
+  // Nor does a mouth cut to the open water beside an island stand where what is left of it lies in such a cut (Thaa's west
+  // rim between Kandoodhoo and Vandhoo: the mouth as found reached over the island south of the opening). Taken out here
+  // for the same reason as cutInstead.
+  const cutBeside = mouths.filter(
+    (row) =>
+      row.trimmedFrom != null &&
+      row.reefFlatBridges !== true &&
+      handGaps.some((gap) => gap.replacesMouth === true && gap.wayId === row.wayId && new ReefIndex(row.lat).km(row.lat, row.lon, gap.lat, gap.lon) <= gap.widthM / 2000),
+  );
+  const walked = mouths.filter((row) => !cutBeside.includes(row));
   const atollsOf = new Map<string, string[]>();
   for (const atoll of catalog.atolls) {
     const wayId = atoll.rimSourceUrl?.replace(/\/+$/, "").split("/").pop();
@@ -217,7 +227,7 @@ function main(): void {
   }
   const added: Row[] = [];
   const sillsReplaced = new Set<Row>();
-  const overlapped = new Set<Row>(cutInstead);
+  const overlapped = new Set<Row>([...cutInstead, ...cutBeside]);
   /** Each walked gap with the crest-walk mouths overlapping it (OVERLAP_KM). */
   const sameOpening = new Map<Row, Row[]>();
   /** Each walked gap with the sills and cut mouths it replaces, replaced only once it stands. */

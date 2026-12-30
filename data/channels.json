@@ -69,7 +69,6 @@
 {"id":"gap:671807128:1.8195,73.4277","widthM":2229,"widthFrom":"gap"},
 {"id":"gap:671807129:2.5069,73.2649","widthM":783,"widthFrom":"gap","depthM":30,"depthFrom":"dive"},
 {"id":"gap:671807129:2.5244,72.9664","widthM":756,"widthFrom":"gap"},
-{"id":"gap:671807129:2.2830,72.9332","widthM":1677,"widthFrom":"gap"},
 {"id":"gap:671807129:2.1935,73.1233","widthM":933,"widthFrom":"gap"},
 {"id":"gap:671807109:3.2214,73.4244","widthM":151,"widthFrom":"gap"},
 {"id":"gap:671807028:6.1863,72.9977","widthM":2852,"widthFrom":"gap"},
@@ -269,7 +268,6 @@
 {"id":"gap:671807065:0.5797,73.0380","widthM":966,"widthFrom":"gap","depthM":45,"depthFrom":"dive"},
 {"id":"gap:671807065:0.4702,72.9938","widthM":1553,"widthFrom":"gap","depthM":40,"depthFrom":"dive"},
 {"id":"gap:671807065:0.2676,73.4075","widthM":3263,"widthFrom":"gap"},
-{"id":"gap:671807083:-0.6977,73.1781","widthM":1541,"widthFrom":"gap"},
 {"id":"gap:671807083:-0.6093,73.1519","widthM":653,"widthFrom":"gap","depthM":20,"depthFrom":"dive"},
 {"id":"gap:671807090:3.0940,73.3743","widthM":941,"widthFrom":"gap"},
 {"id":"gap:671807090:3.0511,73.3783","widthM":981,"widthFrom":"gap"},
@@ -348,7 +346,6 @@
 {"id":"gap:671807122:3.5952,72.7244","widthM":705,"widthFrom":"gap","depthM":30,"depthFrom":"dive"},
 {"id":"gap:671807122:3.5607,72.7160","widthM":1588,"widthFrom":"gap","depthM":21,"depthFrom":"grid"},
 {"id":"gap:671807122:3.5358,72.7208","widthM":425,"widthFrom":"gap"},
-{"id":"gap:671807123:4.3171,73.0088","widthM":1978,"widthFrom":"gap"},
 {"id":"gap:671807124:4.8154,72.8996","widthM":1884,"widthFrom":"gap"},
 {"id":"gap:671807125:4.7788,73.4633","widthM":415,"widthFrom":"gap"},
 {"id":"gap:671807126:3.3192,72.8735","widthM":1406,"widthFrom":"gap"},
@@ -479,6 +476,10 @@
 {"id":"gap:671807044:4.4489,73.3670","widthM":1900,"widthFrom":"gap","depthM":25,"depthFrom":"dive"},
 {"id":"gap:671807044:4.5477,73.6202","widthM":930,"widthFrom":"gap","depthM":22,"depthFrom":"grid"},
 {"id":"gap:671807090:3.1078,73.5786","widthM":280,"widthFrom":"gap"},
-{"id":"gap:671807030:5.0967,73.0692","widthM":680,"widthFrom":"gap","depthM":20,"depthFrom":"grid"}
+{"id":"gap:671807030:5.0967,73.0692","widthM":680,"widthFrom":"gap","depthM":20,"depthFrom":"grid"},
+{"id":"gap:671807129:2.2931,72.9255","widthM":3560,"widthFrom":"gap","depthM":30,"depthFrom":"grid"},
+{"id":"gap:671807083:-0.6955,73.1773","widthM":1060,"widthFrom":"gap"},
+{"id":"gap:671807123:4.3175,73.0092","widthM":270,"widthFrom":"gap"},
+{"id":"gap:671807123:4.3228,73.0068","widthM":350,"widthFrom":"gap"}
 ]
 }

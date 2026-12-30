@@ -177,6 +177,30 @@
       "oceanLon": 73.75,
       "rimSourceUrl": "https://www.openstreetmap.org/way/671807109",
       "flowOnly": true
+    },
+    {
+      "id": "kaashidhoo",
+      "name": "Kaashidhoo",
+      "oceanLat": 4.957,
+      "oceanLon": 73.65,
+      "rimSourceUrl": "https://www.openstreetmap.org/way/19882004",
+      "flowOnly": true
+    },
+    {
+      "id": "thoddoo",
+      "name": "Thoddoo",
+      "oceanLat": 4.437,
+      "oceanLon": 72.75,
+      "rimSourceUrl": "https://www.openstreetmap.org/way/19882144",
+      "flowOnly": true
+    },
+    {
+      "id": "alifushi",
+      "name": "Alifushi",
+      "oceanLat": 5.967,
+      "oceanLon": 72.75,
+      "rimSourceUrl": "https://www.openstreetmap.org/way/19879732",
+      "flowOnly": true
     }
   ],
   "sites": [
