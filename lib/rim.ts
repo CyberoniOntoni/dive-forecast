@@ -233,6 +233,22 @@ export function rimSideBearing(site: Pick<Site, "lat" | "lon">, ring: RimRing): 
   return ((Math.atan2(sumX, sumY) * 180) / Math.PI + 360) % 360;
 }
 
+const areaMemo = new WeakMap<RimRing, number>();
+
+/** The area inside an outline, km². */
+export function rimAreaKm2(ring: RimRing): number {
+  let area = areaMemo.get(ring);
+  if (area == null) {
+    const points = ring.map(([lat, lon]) => toKm(lat, lon, ring[0][0]));
+    area = Math.abs(points.reduce((sum, [x, y], index) => {
+      const [nextX, nextY] = points[(index + 1) % points.length];
+      return sum + x * nextY - nextX * y;
+    }, 0)) / 2;
+    areaMemo.set(ring, area);
+  }
+  return area;
+}
+
 /** Km from the pin to the outline, 0 when the pin is inside it. */
 export function rimDistanceKm(site: Pick<Site, "lat" | "lon">, ring: RimRing): number {
   if (pointInRing(site.lat, site.lon, ring)) return 0;

@@ -290,6 +290,24 @@
       "north": 0.274,
       "east": 73.3657,
       "note": "Shallow reef and a patch reef mapped mostly as reef slope and plateau, between the channels west and east of it."
+    },
+    {
+      "name": "Rasdhoo: patch reef at 4.320 N on the north-east rim",
+      "wayId": "671807123",
+      "south": 4.318,
+      "west": 73.0068,
+      "north": 4.3218,
+      "east": 73.0096,
+      "note": "Back reef slope with a rim of reef slope, open water either side."
+    },
+    {
+      "name": "Rasdhoo: reef strip at 4.313 N on the north-east rim",
+      "wayId": "671807123",
+      "south": 4.3085,
+      "west": 73.0092,
+      "north": 4.317,
+      "east": 73.0128,
+      "note": "Back reef slope and reef slope, joined to the reef flat south of it."
     }
   ]
 }

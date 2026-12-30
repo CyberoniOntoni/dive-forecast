@@ -103,17 +103,14 @@ describe("atollRoles", () => {
 });
 
 describe("openSeaLand", () => {
-  it("lists the islands outside every outline as boxes, none inside one, flow-only outlines included", () => {
-    const land = openSeaLand();
-    const rims = [...flowLayerRims().values()];
-    expect(land.length).toBeGreaterThan(0);
-    for (const box of land) {
-      expect(box.south).toBeLessThanOrEqual(box.north);
-      expect(box.west).toBeLessThanOrEqual(box.east);
+  it("is empty while every outline is drawn: a lone island on the 2 km sea cells is a square of still water", () => {
+    // Kaashidhoo, Thoddoo and Alifushi have outlines of their own, so their own rasters stop the water at their reefs.
+    expect(openSeaLand()).toEqual([]);
+    const rims = flowLayerRims();
+    for (const [wayId, lat, lon] of [["19882004", 4.955, 73.46], ["19882144", 4.437, 72.96], ["19879732", 5.967, 72.954]] as const) {
+      expect(pointInRing(lat, lon, rims.get(wayId)!)).toBe(true);
+      expect(openSeaLand(new Set([...rims.keys()].filter((id) => id !== wayId))).length).toBeGreaterThan(0);
     }
-    // No island inside an outline: the middle of each box is outside them all (islands are small against an atoll).
-    const inside = land.filter((box) => rims.some((rim) => pointInRing((box.south + box.north) / 2, (box.west + box.east) / 2, rim)));
-    expect(inside.length).toBeLessThan(land.length / 20);
   });
 
   it("adds the islands of an outline the field leaves out this hour, which has no raster to stop water at them", () => {

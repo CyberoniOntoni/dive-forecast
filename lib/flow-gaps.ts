@@ -67,11 +67,11 @@ export function gapFlows(channels: readonly ChannelHours[], channelSites: readon
 /**
  * The current along the outer reef at each ring point at `time`, from the along-reef model on that point's own
  * series: its band speed, signed by which way along the reef it runs (FlowReef), placed on the outline. With it, the
- * water crossing the outline there (`across`), from the channel model on the same series, as a gap at that point
- * would run (without the head when `head` is false, as in gapFlows). Points with no series or no forecast hour are
+ * water crossing the outline there (`across`), from the channel model on `crossing` (its own series, or at a small
+ * lagoon that less the mean push, rimCrossingHours), as a gap at that point would run (without the head when `head` is false, as in gapFlows). Points with no series or no forecast hour are
  * left out.
  */
-export function reefFlows(ring: AtollRing, time: string, head = true): FlowReef[] {
+export function reefFlows(ring: AtollRing, time: string, head = true, crossing: AtollRing["series"] = ring.series): FlowReef[] {
   const reef: FlowReef[] = [];
   ring.samples.forEach((sample, index) => {
     const hours = ring.series[index];
@@ -79,7 +79,7 @@ export function reefFlows(ring: AtollRing, time: string, head = true): FlowReef[
     const alongHeadingDeg = (sample.inwardDeg + 90) % 360;
     const hour = alongReefHours({ hours, alongHeadingDeg }).find((item) => item.time === time);
     if (!hour) return;
-    const cross = forecastHours({ hours, inwardBearingDeg: sample.pushDeg, ringLevel: head ? ring.level : undefined }).find(
+    const cross = forecastHours({ hours: crossing[index] ?? hours, inwardBearingDeg: sample.pushDeg, ringLevel: head ? ring.level : undefined }).find(
       (item) => item.time === time,
     );
     reef.push({
