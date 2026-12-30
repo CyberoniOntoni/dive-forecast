@@ -46,9 +46,10 @@ type Mouth = { northward: boolean; at: number; inward: number; lengthM: number; 
 
 /**
  * Balances the raster in place: water crosses the outline (a side between a sea and a lagoon cell) only at an opening,
- * a channel with a section (areaM2) or a stretch of open rim. Does nothing when none of them reaches it.
+ * a channel with a section (areaM2) or a stretch of open rim. Does nothing when none of them reaches it. A generator:
+ * it stops every few milliseconds of work, so a page can draw and answer taps in between (lib/flow-layer.ts).
  */
-export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[], rim: readonly FlowRim[]): void {
+export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[], rim: readonly FlowRim[]): Generator<void, void> {
   const { rows, columns, kind, south, west, stepLat, stepLon } = raster;
   const size = rows * columns;
   const kmLon = (stepLat / stepLon) * KM_PER_DEG_LAT; // Cells are square on the ground.
@@ -69,6 +70,7 @@ export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[]
   ];
   const { mouths, lengths, widths } = findMouths(raster, openings, kmLon, cellM);
   if (mouths.length === 0) return;
+  yield;
 
   const depth = new Float64Array(size);
   for (let cell = 0; cell < size; cell += 1) depth[cell] = kind[cell] === KIND_LAGOON ? LAGOON_DEPTH_M : SEA_DEPTH_M;
@@ -135,8 +137,10 @@ export function balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[]
       if (row === 0 || row === rows - 1 || column === 0 || column === columns - 1) open[cell] = 2 * SEA_DEPTH_M;
     }
   }
+  yield;
   drainPools(kind, rows, columns, easeNorth, easeEast, open, need);
-  const pressure = solvePressure({ rows, columns, easeNorth, easeEast, open }, need);
+  yield;
+  const pressure = yield* solvePressure({ rows, columns, easeNorth, easeEast, open }, need);
 
   const speed = (flux: number, sideM: number) => (flux * KNOTS_PER_MS) / (sideM * cellM);
   const north = new Float64Array(size);
@@ -440,7 +444,7 @@ const COARSEST_SWEEPS = 20;
  * conjugate gradients, each round first smoothed over ever coarser grids (blocks of 2 × 2 cells), so water moves right
  * across the atoll in one round.
  */
-function solvePressure(grid: Grid, need: Float64Array): Float64Array {
+function* solvePressure(grid: Grid, need: Float64Array): Generator<void, Float64Array> {
   const pressure = new Float64Array(need.length);
   const levels = coarsen(grid);
   const [fine] = levels;
@@ -456,6 +460,7 @@ function solvePressure(grid: Grid, need: Float64Array): Float64Array {
     start += r[cell] * r[cell];
   }
   if (!(start > 0)) return pressure;
+  yield;
   const p = new Float64Array(size);
   const ap = new Float64Array(size);
   let rz = 0;
@@ -481,6 +486,7 @@ function solvePressure(grid: Grid, need: Float64Array): Float64Array {
       left += r[cell] * r[cell];
     }
     if (left <= TOLERANCE * TOLERANCE * start) break;
+    yield;
   }
   for (let index = 0; index < cells.length; index += 1) pressure[own(cells[index])] = x[cells[index]];
   return pressure;

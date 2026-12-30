@@ -569,13 +569,25 @@ const widthOf = (channel: FlowChannel) =>
  * sites in none, each with its heading, speed and width. `ocean` is every atoll's ring points (the field's), so the sea
  * round this atoll blends into its neighbours'; the atoll's own when not given.
  */
-export function buildFlowRaster(
+export function buildFlowRaster(...input: Parameters<typeof flowRasterSteps>): FlowRaster {
+  const steps = flowRasterSteps(...input);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * buildFlowRaster in steps: a big atoll takes over half a second on a laptop and longer on a phone, so the map runs a
+ * few steps at a time (lib/flow-layer.ts). The raster is whole only once it is returned.
+ */
+export function* flowRasterSteps(
   atoll: FlowAtoll,
   shapes: FlowShapes,
   channels: readonly FlowChannel[],
   ocean: readonly OceanPoint[] = atoll.ocean,
   walls: readonly FlowVector[] = [],
-): FlowRaster {
+): Generator<void, FlowRaster> {
   const outline = shapes.outline;
   let south = Infinity;
   let north = -Infinity;
@@ -607,6 +619,7 @@ export function buildFlowRaster(
     shapes.reefs && shapes.reefs.length > 0
       ? reefMask(raster, shapes.reefs.map((shape) => shape.map((flat) => decodeRing(flat))), frame)
       : null;
+  yield;
   if (reefTops) fringeIslands(raster, reefTops, outline, frame);
   const wallPins = nearWalls(walls, raster, frame);
   // Only where reef or an island backs the outline does the water there turn along it: across open water it goes on.
@@ -615,6 +628,7 @@ export function buildFlowRaster(
     ? (lat: number, lon: number) => wallNear(raster, reefTops, lat, lon, WALLED_KM, frame) || nearPin(wallPins, lat, lon, frame)
     : null;
   const band = reefBand(raster, outline, WALL_BAND_KM, frame, walled);
+  yield;
   raster.edge = new Uint8Array(rows * columns);
   for (let cell = 0; cell < rows * columns; cell += 1) {
     const km = Math.min(band.distance[cell], band.open[cell]);
@@ -690,6 +704,7 @@ export function buildFlowRaster(
     }
   }
 
+  yield;
   // Channels: the fan that feeds them, added to whatever runs past, then the jet they make.
   addFans(raster, channels, frame);
   applyBlend(raster, jetBlend(raster, channels, frame));
@@ -707,9 +722,11 @@ export function buildFlowRaster(
     }
     raster.openRim = true;
   }
+  yield;
   slideAroundLand(raster, frame);
   if (atoll.rim) {
-    balanceFlow(raster, channels, atoll.rim);
+    yield;
+    yield* balanceFlow(raster, channels, atoll.rim);
     showCores(raster, channels);
   }
   return raster;

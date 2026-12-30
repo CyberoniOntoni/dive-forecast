@@ -1,7 +1,7 @@
 import { SECTION_TO_CORE } from "./flow-balance";
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
-import { buildFlowRaster, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
+import { flowRasterSteps, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
 import { gridInParts, Motes, openPlankton, sameChance, type Plankton, type ViewBoxPx, type WaterGrid } from "./flow-plankton";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
@@ -71,6 +71,8 @@ const SEA_MOST = 4_000_000;
 const GRID_MARGIN = 0.25;
 /** A new sampling is made in parts, this many ms of each frame: few while the last one is on screen, more while nothing is. */
 const GRID_PART_MS = 3;
+/** An atoll's raster is built this long at a time, ms, with the page free to draw and answer in between. */
+const BUILD_PART_MS = 8;
 const GRID_PART_UNSEEN_MS = 14;
 /** A new flow runs this many steps this long, seconds, out of sight, a few a frame, so it comes in whole with its glow. */
 const SOAK_STEPS = 12;
@@ -536,10 +538,24 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         scheduleBuild();
         return;
       }
-      rasters.set(wayId, buildFlowRaster(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows)));
-      refreshActive();
-      start();
-      scheduleBuild();
+      const steps = flowRasterSteps(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows));
+      const buildOn = () => {
+        buildTimer = null;
+        // A new hour or new arrows meanwhile: its own atolls wait for this one to stop.
+        if (field !== builtFor || rasters !== builtInto) return scheduleBuild();
+        const until = performance.now() + BUILD_PART_MS;
+        let step = steps.next();
+        while (!step.done && performance.now() < until) step = steps.next();
+        if (!step.done) {
+          buildTimer = setTimeout(buildOn, 0);
+          return;
+        }
+        rasters.set(wayId, step.value);
+        refreshActive();
+        start();
+        scheduleBuild();
+      };
+      buildOn();
     });
   };
 
@@ -1147,6 +1163,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     if (buildTimer) clearTimeout(buildTimer);
     buildTimer = null;
     buildQueue = [];
+    // One left half built is built again when the layer comes back.
+    for (const [wayId, raster] of rasters) if (!raster) rasters.delete(wayId);
     canvas?.remove();
     canvas = null;
     if (seaCanvas) L.DomEvent.off(seaCanvas);

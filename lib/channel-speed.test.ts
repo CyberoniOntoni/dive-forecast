@@ -82,6 +82,18 @@ describe("a channel of a solved lagoon", () => {
     expect(new Set(run(speeds, [report("a"), report("b")]).map((hour) => hour.direction))).toEqual(new Set(["outgoing"]));
   });
 
+  it("keeps its clock when old reports of the channel by itself fall where the lagoon is not solved yet", () => {
+    // The channel's series starts a day before the ring's. Read on the slope and head they saved, they'd shift the week.
+    const speeds = new Map(hours.slice(24).map(({ time }, index) => [time, 0.5 * Math.sin((2 * Math.PI * (index + 24)) / 12.42)]));
+    const report = (id: string, index: number, direction: "incoming" | "outgoing"): Report => ({
+      id, siteId: "s", time: hours[index].time, direction, strength: "strong", userId: id, filedAt: `${hours[index].time}:00Z`,
+      slopeM: 0.1, slopeWindowM: Array.from({ length: 13 }, (_, slot) => (slot < 9 ? -0.1 : 0.1)), headWindowM: Array(13).fill(0), rangeM: 0.8, throughflowM: 0,
+    });
+    const reports = [report("a", 14, "incoming"), report("b", 15, "incoming")];
+    expect(run(speeds, reports).map(({ time, direction }) => [time, direction])).toEqual(run(speeds).map(({ time, direction }) => [time, direction]));
+    expect(run(speeds, reports.map((item) => ({ ...item, solvedFlow: true })))).not.toEqual(run(speeds));
+  });
+
   it("learns no clock, size or confidence from old reports of the channel by itself, but does from solved ones", () => {
     // The steepest hour of a tide with a push of 0.2, from a week outside this series: strong on that day's envelope, as
     // it was seen, and very strong if read as a speed (over 0.9 m/s).

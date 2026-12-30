@@ -6,7 +6,7 @@
  */
 import type { AtollRing } from "./atoll-ring";
 import { channelForPin, type Channel } from "./channels";
-import { alongReefHours, forecastHours } from "./forecast";
+import { alongReefHours, channelStrength, forecastHours } from "./forecast";
 import { OPEN_RIM_SHARE } from "./flow-raster";
 import type { Basin } from "./basin";
 import { FLOW_KNOTS, KNOTS_PER_MS, type FlowGap, type FlowReef } from "./flow-wire";
@@ -45,8 +45,8 @@ export type ChannelHours = {
 /**
  * Every channel of the outline at `time`: where the water heads (along its inward normal, or out along it) and how
  * fast, by its own forecast, the one its dive sites show. `channelSites` are listed with the channel each is in
- * (channelForPin): the map takes their forecast there, which their reports have taught. A channel with no such hour is
- * left out (the map then has no gate there). A wide one runs slower, nearer open water's speed (wideGapShare), but
+ * (channelForPin): the map takes their forecast there, which their reports have taught. A channel with neither such an
+ * hour nor a solved speed is left out (the map then has no gate there). A wide one runs slower, nearer open water's speed (wideGapShare), but
  * where a catalog site in it has an arrow the map runs it at that site's own speed.
  */
 export function gapFlows(channels: readonly ChannelHours[], channelSites: readonly Site[], time: string): FlowGap[] {
@@ -57,11 +57,13 @@ export function gapFlows(channels: readonly ChannelHours[], channelSites: readon
   }
   return channels.flatMap(({ channel, inwardDeg, hours, speedMs, depthM }): FlowGap[] => {
     const hour = hours.find((item) => item.time === time);
-    if (!hour) return [];
-    const knots = FLOW_KNOTS[hour.strength];
-    const share = wideGapShare(channel.gapWidthM);
     const solved = speedMs != null && depthM != null;
-    const inward = solved ? speedMs >= 0 : hour.direction === "incoming";
+    // The lagoon was solved with its water, also while its own series is still on the way.
+    const strength = hour?.strength ?? (solved ? channelStrength(Math.abs(speedMs)) : null);
+    if (!strength) return [];
+    const knots = FLOW_KNOTS[strength];
+    const share = wideGapShare(channel.gapWidthM);
+    const inward = solved ? speedMs >= 0 : hour?.direction === "incoming";
     return [{
       lat: round(channel.lat, 5),
       lon: round(channel.lon, 5),

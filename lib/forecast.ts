@@ -292,7 +292,10 @@ export function forecastHours(input: ForecastInput): HourForecast[] {
   // left the series, where it is read against the speeds, it has nothing more to teach.
   // It still keeps an hour it contradicts from high confidence.
   const all = (input.reports ?? []).map((report) => classifyReport(report, hours));
-  const teaches = (item: ClassifiedReport) => !speeds || item.seriesIndex >= 0 || item.report.solvedFlow === true;
+  // Nor does one in the series with hours round it that have no speed: only what it saved could stand in for them.
+  const besideUnknown = ({ seriesIndex }: ClassifiedReport) =>
+    Array.from({ length: WINDOW_HOURS }, (_, slot) => shiftIndex(hours, seriesIndex, slot - WINDOW_HALF_HOURS)).some((index) => index >= 0 && unknownHead.has(hours[index].time));
+  const teaches = (item: ClassifiedReport) => !speeds || item.report.solvedFlow === true || (item.seriesIndex >= 0 && !besideUnknown(item));
   const classified = all.filter(teaches);
   const untaught = all.filter((item) => !teaches(item));
   const shared = sharedByDiver(classified.map((item) => ({ report: item.report, weight: item.temporalWeight })));

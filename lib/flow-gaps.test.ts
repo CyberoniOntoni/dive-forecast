@@ -77,6 +77,12 @@ describe("gapFlows", () => {
     }
   });
 
+  it("keeps a solved channel on the map while its own series is still on the way, and leaves one with neither out", () => {
+    const pending = { channel, inwardDeg: 230, hours: [] };
+    expect(gapFlows([{ ...pending, speedMs: -0.5, depthM: 30 }], [], "t1")[0]).toMatchObject({ headingDeg: 50, knots: expect.any(Number), meanKnots: 0.97, inward: false });
+    expect(gapFlows([pending], [], "t1")).toEqual([]);
+  });
+
   it("lists every catalog channel site in one channel at most", () => {
     const all = readChannels().map((item) => ({ channel: item, inwardDeg: 0, hours }));
     const ids = gapFlows(all, readCatalog().sites, "t1").flatMap((gap) => gap.siteIds);
