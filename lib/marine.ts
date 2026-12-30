@@ -368,7 +368,10 @@ export function pointFetcher<T>(source: PointSource<T>) {
     if (readFromR2().has(name) || (r2ReadAt.get(name) ?? -Infinity) >= hourStart) return true;
     // Judged here, not when the file was read: an isolate may not have known the newest run yet then.
     const inFile = inSharedFile.get(name);
-    return inFile != null && now < inFile.nextRunAt && !isDue(inFile, CACHE_TTL_MS, inFile.savedAt);
+    if (!inFile || now >= inFile.nextRunAt) return false;
+    // By age (wind, or the run unknown) a page refreshes a series as soon as it is due, so R2 may hold a newer one.
+    const dueAt = runDueAt(inFile);
+    return dueAt != null && dueAt > inFile.savedAt;
   }
 
   /** Notes the cell a series came from, and keeps the cell's newest series. */
@@ -623,7 +626,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
 
   /**
    * On a worker: takes in many points' series read in one go (lib/series-bundle.ts), keeping any newer one this isolate
-   * has. A series that was not due when the file was saved, by the last warm-up, stays as new as R2's until the next one
+   * has. A series on a model run that was not due when the file was saved, by the last warm-up, stays as new as R2's until the next one
    * (`nextRunAt`): no page refreshes it sooner (WARM_UP_GRACE_MS). One the warm-up failed to refresh may have been fetched
    * by a page since, so R2 is still checked before it is used, and so is every due one when `nextRunAt` is past.
    */

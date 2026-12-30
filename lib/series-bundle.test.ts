@@ -170,6 +170,24 @@ describe("the series file", () => {
     expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: WARMED + 15 * MINUTE });
   });
 
+  it("checks wind that has passed its age limit since, which pages refresh at once", async () => {
+    const { marineCacheName } = await import("./marine");
+    const key = `marine-cache/wind_${marineCacheName(4.1, 73.1)}`;
+    const wind = (fetchedAt: number) =>
+      objects.set(key, JSON.stringify({ fetchedAt, hours: [{ time: "2026-12-31T00:00", speedMs: 5, fromDeg: 45 }] }));
+    // The warm-up could not refresh it: 5.5 hours old when the file is saved.
+    wind(WARMED - 5.5 * HOUR);
+    const warm = await newIsolate();
+    await (await import("./wind")).fetchWind(4.1, 73.1, { wait: false });
+    await warm.saveSeriesBundle();
+    edge.clear();
+    vi.setSystemTime(WARMED + 40 * MINUTE);
+    wind(WARMED + 35 * MINUTE);
+    const isolate = await newIsolate();
+    await isolate.loadSeriesBundle();
+    expect(await (await import("./wind")).fetchWind(4.1, 73.1, { wait: false })).toMatchObject({ fetchedAt: WARMED + 35 * MINUTE });
+  });
+
   it("checks due points one by one when the last warm-up was missed", async () => {
     await warmUp();
     // A day on, no newer file: another isolate has refreshed one point since.
