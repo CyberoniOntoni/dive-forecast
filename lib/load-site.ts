@@ -355,7 +355,8 @@ async function checkedMarine(
     seawardKm: seawardKmFor(site.id),
   });
   if (!marine.ok) return { ok: false, bearing, bearingSource };
-  const hours = crossesRim(site, mates) ? (await sharedDriftHours(site, mates, atoll, bearing, marine, options)).hours : marine.hours;
+  const shared = crossesRim(site, mates) ? await sharedDriftHours(site, mates, atoll, bearing, marine, options) : null;
+  const hours = shared?.hours ?? marine.hours;
 
   return {
     ok: true,
@@ -363,7 +364,7 @@ async function checkedMarine(
     bearingSource,
     hours,
     fetchedAt: marine.fetchedAt,
-    stale: marine.stale || marineSeriesStale(marine.hours),
+    stale: marine.stale || marineSeriesStale(marine.hours) || shared?.stale === true,
     noHead: headElsewhere(marine),
   };
 }
@@ -621,7 +622,8 @@ export function lendsDrift(marine: MarineFetch): marine is Extract<MarineFetch, 
 /**
  * A channel's hours with the push it shares with its neighbours, and at a small lagoon less the channels' mean push
  * (drainsThroughChannels). Each lender is fetched at its own sample point; one failed or stale lends nothing, and so
- * does one still on its first fetch when the caller does not wait (wait: false); `pending` says one was. A channel on
+ * does one still on its first fetch when the caller does not wait (wait: false); `pending` says one was, and `stale` that a
+ * small lagoon's push rests on an old series of another channel. A channel on
  * the atoll's ocean point (fromFallback) shares nothing, as that is another place's current.
  *
  * A small lagoon's pushes must add up to nothing, so each channel there reads the same series at the same weights as
@@ -636,11 +638,11 @@ async function sharedDriftHours(
   bearing: number,
   marine: Extract<MarineFetch, { ok: true }>,
   options: FetchOptions,
-): Promise<{ hours: MarineHour[]; pending: boolean }> {
+): Promise<{ hours: MarineHour[]; pending: boolean; stale: boolean }> {
   const ownPush = ownPushDeg(site, mates, atoll, bearing);
   const own = pushedOnBearing(marine.hours, bearing, ownPush);
   const small = drainsThroughChannels(atoll);
-  if (marine.fromFallback && !small) return { hours: own, pending: false };
+  if (marine.fromFallback && !small) return { hours: own, pending: false, stale: false };
   let pending = false;
   // Every other channel of a small lagoon, whose mean push reads them all; else those near enough to share.
   const others = small ? outlineChannels(atoll, mates).filter((item) => item.site.id !== site.id) : driftLenders(site, mates, atoll);
@@ -653,14 +655,14 @@ async function sharedDriftHours(
       // otherwise sit through one timeout per uncached lender. No tide: a lender lends its current only.
       const theirs = await fetchMarine(channel.point.lat, channel.point.lon, { ...options, skipFailed: true, tide: false });
       if (!theirs.ok && theirs.pending) pending = true;
-      return { channel, hours: theirs.ok ? theirs.hours : [], fresh: lendsDrift(theirs) };
+      return { channel, hours: theirs.ok ? theirs.hours : [], fresh: lendsDrift(theirs), stale: theirs.ok && theirs.stale };
     }),
   );
   const lend = (hours: readonly MarineHour[], channel: OutlineChannel) => ({
     weight: driftWeight(distanceKm(channel.site, site), channel.pushDeg - ownPush),
     hours: pushedOnBearing(hours, bearing, channel.pushDeg),
   });
-  if (!small) return { hours: smoothedDriftHours(own, lent.filter((item) => item.fresh).map(({ channel, hours }) => lend(hours, channel))), pending };
+  if (!small) return { hours: smoothedDriftHours(own, lent.filter((item) => item.fresh).map(({ channel, hours }) => lend(hours, channel))), pending, stale: false };
   const [ownSeries, ...series] = lagoonSeries([marine.fromFallback ? [] : marine.hours, ...lent.map((item) => item.hours)]);
   const shared = smoothedDriftHours(
     ownSeries.length > 0 ? own : withoutCurrent(own),
@@ -670,7 +672,8 @@ async function sharedDriftHours(
   const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
   const channels = [...(listed ? [lagoonChannel(listed, ownSeries)] : []), ...lent.map(({ channel }, index) => lagoonChannel(channel, series[index]))];
   const balanced = lessMeanPush(shared, bearing, channels);
-  return { hours: balanced.some((hour) => hour.currentVelocityMs != null) ? balanced : own, pending };
+  if (!balanced.some((hour) => hour.currentVelocityMs != null)) return { hours: own, pending, stale: false };
+  return { hours: balanced, pending, stale: lent.some((item, index) => item.stale && series[index].length > 0) };
 }
 
 /**

@@ -236,6 +236,18 @@ describe("a small lagoon", () => {
     expect(Math.max(...pushes)).toBeGreaterThan(0.005);
   });
 
+  it("says its forecast is old where the other channels' series it is balanced against are", async () => {
+    const { atolls, sites } = readCatalog();
+    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
+    const [{ site: channel }] = outlineChannels(rasdhoo, sites);
+    const fresh = { ok: true as const, hours: series(0.6, 255), fetchedAt: Date.now(), stale: false };
+    vi.mocked(Marine.siteMarineHours).mockResolvedValue(fresh);
+    for (const stale of [false, true]) {
+      vi.mocked(Marine.fetchMarine).mockResolvedValue({ ...fresh, stale });
+      expect((await loadSite(channel, sites, rasdhoo, [])).stale).toBe(stale);
+    }
+  });
+
   /** The pushes at Rasdhoo's channels, every series the same; `failed` are those with none at their own point. */
   const rasdhooPushes = async (lender: Partial<Extract<Marine.MarineFetch, { ok: true }>>, failed: (id: string) => boolean = () => false) => {
     const { atolls, sites } = readCatalog();
