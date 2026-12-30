@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readCatalog } from "./store";
-import { clearLagoonMemo, drainsThroughChannels, driftLenders, loadSite, outlineChannels, reportTideForSite } from "./load-site";
-import { distanceKm } from "./geometry";
+import { clearLagoonMemo, drainsThroughChannels, driftLenders, loadSite, openingAreaM2, outlineChannels, reportTideForSite, rimCrossingHours } from "./load-site";
+import { ringSamples } from "./atoll-ring";
+import { rimForAtoll } from "./rim";
 import * as Marine from "./marine";
 import * as AtollRing from "./atoll-ring";
 import { withHarmonicTide } from "./harmonic-tide";
@@ -101,8 +102,6 @@ describe("shared drift at a channel site", () => {
     vi.mocked(Marine.fetchMarine).mockReset();
     vi.spyOn(Marine, "marineSeriesStale").mockReturnValue(false);
   });
-
-  const own = Marine.seawardPoint(site.lat, site.lon, 220);
 
   it("borrows from a catalog channel site nearby, never from a pin added in the app or one too far off", () => {
     expect(driftLenders(site, [site, catalogMate], atoll)).toHaveLength(1);
@@ -251,15 +250,41 @@ describe("a small lagoon", () => {
     return pushes;
   };
 
-  it("keeps its balance when a model run is missed and every series is stale", async () => {
-    const pushes = await rasdhooPushes({ stale: true });
+  /** The pushes times the openings, over the size of them all: what the current drives in on balance, m/h. */
+  const net = (pushes: readonly number[]) => {
+    const { atolls, sites } = readCatalog();
+    const areas = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).map(openingAreaM2);
+    return pushes.reduce((sum, push, index) => sum + push * areas[index], 0) / areas.reduce((sum, area) => sum + area, 0);
+  };
+
+  it("lets nothing in on balance, also when a model run is missed and every series is stale", async () => {
+    const fresh = await rasdhooPushes({});
+    expect(net(fresh)).toBeCloseTo(0, 6);
+    expect(await rasdhooPushes({ stale: true })).toEqual(fresh);
+  });
+
+  it("sizes an opening nobody measured by a typical depth, not as deep as a pass gets", () => {
+    const { atolls, sites } = readCatalog();
+    const opening = outlineChannels(atolls.find((item) => item.id === "rasdhoo")!, sites).find(({ channel }) => channel && channel.depthM == null)!;
+    expect(openingAreaM2(opening)).toBe(opening.channel!.widthM * 26);
+  });
+
+  it("gives a channel with no series of its own its neighbours' push, less the mean", async () => {
+    const pushes = await rasdhooPushes({}, () => true);
     expect(Math.min(...pushes)).toBeLessThan(-0.005);
     expect(Math.max(...pushes)).toBeGreaterThan(0.005);
   });
 
-  it("takes the mean push off a channel on the atoll's ocean point too", async () => {
-    const pushes = await rasdhooPushes({}, () => true);
-    expect(Math.min(...pushes)).toBeLessThan(-0.005);
-    expect(Math.max(...pushes)).toBeGreaterThan(0.005);
+  it("draws the open rim beside a channel crossed the channel's way, less the same mean", async () => {
+    const { atolls, sites } = readCatalog();
+    const rasdhoo = atolls.find((item) => item.id === "rasdhoo")!;
+    const hours = series(0.3, 290);
+    vi.mocked(Marine.fetchMarine).mockResolvedValue({ ok: true, hours, fetchedAt: Date.now(), stale: false });
+    const samples = ringSamples(rimForAtoll(rasdhoo)!);
+    const crossing = await rimCrossingHours({ level: [], samples, series: samples.map(() => hours) }, rasdhoo, sites, {});
+    const push = (list: MarineHour[], deg: number) => list[48].currentVelocityMs! * Math.cos(((list[48].currentDirectionDeg! - deg) * Math.PI) / 180);
+    const less = samples.map((sample, index) => push(hours, sample.pushDeg) - push(crossing[index]!, sample.pushDeg));
+    expect(Math.abs(less[0])).toBeGreaterThan(0.05);
+    for (const item of less) expect(item).toBeCloseTo(less[0], 6);
   });
 });

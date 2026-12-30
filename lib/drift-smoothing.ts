@@ -68,27 +68,13 @@ export function smoothedDriftHours(own: readonly MarineHour[], neighbours: reado
       total += other.weight;
     }
     if (!(total > 0)) return hour;
-    east /= total;
-    north /= total;
-    const speed = Math.hypot(east, north);
-    const direction = speed > 0 ? (((Math.atan2(east, north) * 180) / Math.PI) + 360) % 360 : 0;
-    return { ...hour, currentVelocityMs: speed, currentDirectionDeg: direction };
+    return withCurrent(hour, { east: east / total, north: north / total });
   });
 }
 
-/** The hours with each current's component along `bearing` changed by `change` (m/s, toward it); the part across is kept. */
-function shiftedAlong(hours: readonly MarineHour[], bearing: number, change: (hour: MarineHour, current: Vector) => number): MarineHour[] {
-  const toward = unit(bearing);
-  return hours.map((hour) => {
-    const current = currentVector(hour);
-    if (!current) return hour;
-    const by = change(hour, current);
-    if (by === 0) return hour;
-    const east = current.east + by * toward.east;
-    const north = current.north + by * toward.north;
-    const speed = Math.hypot(east, north);
-    return { ...hour, currentVelocityMs: speed, currentDirectionDeg: speed > 0 ? ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360 : 0 };
-  });
+function withCurrent(hour: MarineHour, { east, north }: Vector): MarineHour {
+  const speed = Math.hypot(east, north);
+  return { ...hour, currentVelocityMs: speed, currentDirectionDeg: speed > 0 ? ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360 : 0 };
 }
 
 /**
@@ -99,7 +85,12 @@ function shiftedAlong(hours: readonly MarineHour[], bearing: number, change: (ho
 export function pushedOnBearing(hours: readonly MarineHour[], bearing: number, pushBearing: number): MarineHour[] {
   const from = unit(bearing);
   const to = unit(pushBearing);
-  return shiftedAlong(hours, bearing, (_, current) => along(current, to) - along(current, from));
+  return hours.map((hour) => {
+    const current = currentVector(hour);
+    if (!current) return hour;
+    const by = along(current, to) - along(current, from);
+    return by === 0 ? hour : withCurrent(hour, { east: current.east + by * from.east, north: current.north + by * from.north });
+  });
 }
 
 /** One of a small lagoon's channels: its own series (empty when it has none), its push bearing and the size of its opening. */
@@ -113,7 +104,8 @@ export type LagoonChannel = { lat: number; lon: number; hours: readonly MarineHo
  * the week with no way out (Dec 2026). The mean is that of the shared pushes: each channel's own current weighted by
  * its share in all of them, so the pushes times the openings add up to nothing. At an hour a channel's series does not
  * have, it counts as a neighbour's does in smoothedDriftHours; where those with a current then make up less than half of
- * the openings, no mean is known and the push stays as it is.
+ * the openings, no mean is known and the push stays as it is. An hour with no current, its own or a neighbour's, then
+ * gets a still one: the others already balance without it, and the seasonal curve would push water in on top.
  */
 export function lessMeanPush(hours: readonly MarineHour[], bearing: number, channels: readonly LagoonChannel[]): MarineHour[] {
   const lenders = channels.map((channel) => ({ ...channel, toward: unit(channel.pushDeg), lend: currentLookup(channel.hours) }));
@@ -143,11 +135,15 @@ export function lessMeanPush(hours: readonly MarineHour[], bearing: number, chan
     }
     return shares;
   };
-  return shiftedAlong(hours, bearing, (hour) => {
+  const toward = unit(bearing);
+  return hours.map((hour) => {
     const currents = lenders.map((lender) => lender.lend?.(hour.time) ?? null);
     const shares = sharesOf(currents.map((current) => current != null));
-    if (!shares) return 0;
-    return -currents.reduce((sum, current, index) => sum + (current ? shares[index] * along(current, lenders[index].toward) : 0), 0);
+    if (!shares) return hour;
+    const own = currentVector(hour);
+    if (!own) return { ...hour, currentVelocityMs: 0, currentDirectionDeg: 0 };
+    const mean = currents.reduce((sum, current, index) => sum + (current ? shares[index] * along(current, lenders[index].toward) : 0), 0);
+    return withCurrent(hour, { east: own.east - mean * toward.east, north: own.north - mean * toward.north });
   });
 }
 

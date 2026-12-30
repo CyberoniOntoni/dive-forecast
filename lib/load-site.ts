@@ -1,7 +1,7 @@
 import { resolveBearing } from "./bearing";
 import { rimAreaKm2, rimForAtoll, rimWayId, type RimRing } from "./rim";
 import { inFlightPerRequest } from "./cloudflare";
-import { atollRing, atollRingLevel } from "./atoll-ring";
+import { atollRing, atollRingLevel, type AtollRing } from "./atoll-ring";
 import {
   alongReefHours,
   alongReportReading,
@@ -15,7 +15,6 @@ import {
   residualSlopeWindow,
   sectionInput,
   throughflowAt,
-  UNKNOWN_CHANNEL_DEPTH_M,
 } from "./forecast";
 import { applyAxisReports } from "./axis-reports";
 import {
@@ -622,9 +621,12 @@ export function lendsDrift(marine: MarineFetch): marine is Extract<MarineFetch, 
  * A channel's hours with the push it shares with its neighbours, and at a small lagoon less the channels' mean push
  * (drainsThroughChannels). Each lender is fetched at its own sample point; one failed or stale lends nothing, and so
  * does one still on its first fetch when the caller does not wait (wait: false); `pending` says one was. A channel on
- * the atoll's ocean point (fromFallback) shares nothing, as that is another place's current, but takes the mean off all
- * the same. A small lagoon's mean counts the stale ones too: when a model run is missed they are all as old as the
- * channel's own. The one path for a channel's own forecast and for its opening in the lagoon flow.
+ * the atoll's ocean point (fromFallback) shares nothing, as that is another place's current.
+ *
+ * A small lagoon's pushes must add up to nothing, so each channel there reads the same series at the same weights as
+ * the mean does: stale ones lend too (when a model run is missed they are all as old as the channel's own), and one on
+ * the ocean point has no current of its own but takes its neighbours', the ocean point's standing in only while too few
+ * channels have one for a mean. The one path for a channel's own forecast and for its opening in the lagoon flow.
  */
 async function sharedDriftHours(
   site: Site,
@@ -653,28 +655,60 @@ async function sharedDriftHours(
       return { channel, hours: theirs.ok ? theirs.hours : [], fresh: lendsDrift(theirs) };
     }),
   );
-  const shared = marine.fromFallback
-    ? own
-    : smoothedDriftHours(
-        own,
-        lent
-          .filter((item) => item.fresh)
-          .map(({ channel, hours }) => ({
-            weight: driftWeight(distanceKm(channel.site, site), channel.pushDeg - ownPush),
-            hours: pushedOnBearing(hours, bearing, channel.pushDeg),
-          })),
-      );
+  const ownCurrent = small && marine.fromFallback ? withoutCurrent(marine.hours) : marine.hours;
+  const shared = smoothedDriftHours(
+    pushedOnBearing(ownCurrent, bearing, ownPush),
+    lent
+      .filter((item) => small || item.fresh)
+      .map(({ channel, hours }) => ({
+        weight: driftWeight(distanceKm(channel.site, site), channel.pushDeg - ownPush),
+        hours: pushedOnBearing(hours, bearing, channel.pushDeg),
+      })),
+  );
   if (!small) return { hours: shared, pending };
   // The channel itself counts when it is one of the outline's own; a pin added in the app, in no gap, only reads the mean.
   const listed = outlineChannels(atoll, mates).find((item) => item.site.id === site.id);
-  const channels = [...(listed ? [{ channel: listed, hours: marine.hours }] : []), ...lent].map(
-    ({ channel, hours }): LagoonChannel => ({ lat: channel.site.lat, lon: channel.site.lon, hours, pushDeg: channel.pushDeg, areaM2: openingAreaM2(channel.site) }),
-  );
-  return { hours: lessMeanPush(shared, bearing, channels), pending };
+  const channels = [...(listed ? [{ channel: listed, hours: ownCurrent }] : []), ...lent].map(lagoonChannel);
+  const balanced = lessMeanPush(shared, bearing, channels);
+  return { hours: balanced.map((hour, index) => (hour.currentVelocityMs == null ? own[index] : hour)), pending };
 }
 
-/** The size of a channel's opening as its forecast takes it (sectionInput): the measured width by the depth, or as deep as a pass gets. */
-function openingAreaM2(site: Site): number {
+const withoutCurrent = (hours: readonly MarineHour[]): MarineHour[] =>
+  hours.map((hour) => ({ ...hour, currentVelocityMs: null, currentDirectionDeg: null }));
+
+const lagoonChannel = ({ channel, hours }: { channel: OutlineChannel; hours: readonly MarineHour[] }): LagoonChannel => ({
+  lat: channel.site.lat,
+  lon: channel.site.lon,
+  hours,
+  pushDeg: channel.pushDeg,
+  areaM2: openingAreaM2(channel),
+});
+
+/**
+ * The hours a ring point's open rim is crossed by (reefFlows), on its push bearing: at a small lagoon less the mean
+ * push of its channels, as theirs are, so the rim beside a channel runs its way. Unchanged at any other atoll.
+ */
+export async function rimCrossingHours(ring: AtollRing, atoll: Atoll, mates: readonly Site[], options: FetchOptions): Promise<AtollRing["series"]> {
+  if (!drainsThroughChannels(atoll)) return ring.series;
+  const channels = await Promise.all(
+    outlineChannels(atoll, mates).map(async (channel) => {
+      const theirs = await fetchMarine(channel.point.lat, channel.point.lon, { ...options, skipFailed: true, tide: false });
+      return lagoonChannel({ channel, hours: theirs.ok ? theirs.hours : [] });
+    }),
+  );
+  return ring.series.map((hours, index) => hours && lessMeanPush(hours, ring.samples[index].pushDeg, channels));
+}
+
+/**
+ * A channel's depth when nothing measured it, for the size of its opening: the median of those measured
+ * (data/channels.json). UNKNOWN_CHANNEL_DEPTH_M is a pass at its deepest, chosen to add no boost, and would count an
+ * unmeasured opening nearly twice.
+ */
+const TYPICAL_CHANNEL_DEPTH_M = 26;
+
+/** The size of a channel's opening: its measured width by its depth, or a typical depth; a channel pin in no gap by its own section. */
+export function openingAreaM2({ site, channel }: OutlineChannel): number {
+  if (channel) return channel.widthM * (channel.depthM ?? TYPICAL_CHANNEL_DEPTH_M);
   const { channelWidthM, channelDepthM } = sectionInput(site);
-  return (channelWidthM ?? CHANNEL_WEIGHT_KM * 1000) * (channelDepthM ?? UNKNOWN_CHANNEL_DEPTH_M);
+  return (channelWidthM ?? CHANNEL_WEIGHT_KM * 1000) * (channelDepthM ?? TYPICAL_CHANNEL_DEPTH_M);
 }

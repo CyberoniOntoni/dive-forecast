@@ -1,7 +1,7 @@
 import { atollRing } from "./atoll-ring";
 import { lagoonSinkCells, lagoonVelocity, sinkAt, type LagoonSink, type LagoonSource } from "./lagoon-flow";
 import { channelId, channelOf, channelSite, readChannels } from "./channels";
-import { lagoonSources, loadSite } from "./load-site";
+import { lagoonSources, loadSite, rimCrossingHours } from "./load-site";
 import type { FetchOptions } from "./marine";
 import { flowLayerRims, KM_PER_DEG_LAT, KM_PER_DEG_LON, pointInRing, rimForAtoll, rimWayId, ringBox, type RimRing } from "./rim";
 import { crossesRim, flowsAlongReef } from "./site-type";
@@ -181,7 +181,7 @@ async function outlineFlow(atolls: readonly Atoll[], sites: readonly Site[], tim
     channels: roles.flatMap((role) => role.channels),
     walls: roles.flatMap((role) => role.walls),
     gaps,
-    reef: reefFlows(ring, time, !first.flowOnly),
+    reef: reefFlows(ring, time, !first.flowOnly, await rimCrossingHours(ring, first, sites, options)),
   };
 }
 

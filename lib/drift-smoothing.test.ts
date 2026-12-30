@@ -182,6 +182,15 @@ describe("lessMeanPush", () => {
     expect(pushes.reduce((sum, push, index) => sum + push * masked[index].areaM2, 0)).toBeCloseTo(0, 6);
   });
 
+  it("stills a channel with no current of its own or a neighbour's, which the others balance without", () => {
+    const none = channels[2].hours.map((item) => ({ ...item, currentVelocityMs: null, currentDirectionDeg: null }));
+    const away = { ...channels[2], hours: none, pushDeg: 160 };
+    const list = [channels[0], channels[1], away];
+    const pushes = balanced(list).map((hours, index) => along(hours[5], list[index].pushDeg));
+    expect(pushes[2]).toBeCloseTo(0, 12);
+    expect(pushes.reduce((sum, push, index) => sum + push * list[index].areaM2, 0)).toBeCloseTo(0, 6);
+  });
+
   it("leaves the push as it is where channels with under half of the openings have a series", () => {
     const alone = [channels[0], { ...channels[1], hours: [] }, { ...channels[2], hours: [] }];
     expect(lessMeanPush(channels[0].hours, channels[0].pushDeg, alone)).toEqual(channels[0].hours);
