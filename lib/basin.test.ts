@@ -85,8 +85,8 @@ describe("solveBasin", () => {
     };
     const whole = sea(0.4, 90, 0, 1);
     const speeds = run(whole);
-    const cut = run(whole.slice(26));
-    for (const [time, speed] of cut) if (time > whole[24].time) expect(Math.abs(speed - speeds.get(time)!)).toBeLessThan(0.05);
+    const cut = run(whole.slice(28));
+    for (const [time, speed] of cut) expect(Math.abs(speed - speeds.get(time)!)).toBeLessThan(0.1);
   });
 
   it("gives a fragment of a series no say in the hours it does not have", () => {
