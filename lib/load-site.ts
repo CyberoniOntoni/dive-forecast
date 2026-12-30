@@ -569,8 +569,9 @@ export async function reportTideForSite(
     ...(speedsMs ? { solvedFlow: true } : {}),
     throughflowM: speedsMs ? 0 : throughflowAt(hours, time, marine.bearing),
     // A solved channel's flow rests on the harmonic tide and is known wherever it has a speed.
-    windowKnown: speedsMs
-      ? slopeWindowM[0] != null && headStartsBy(time, speedsMs)
+    // Where its speeds start too late the past window may hold them, whatever is saved from this one.
+    windowKnown: solved.speedsMs
+      ? slopeWindowM[0] != null && headStartsBy(time, solved.speedsMs)
       : ring && ring.length > 0
         ? feedCoversWindow(marine.hours, time, ring)
         : slopeWindowM[0] != null,

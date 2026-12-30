@@ -125,6 +125,8 @@ describe("the physics fixes hold on every atoll in the catalog", () => {
     const early = (await reportTideForSite(channel, catalog.sites, atoll, times[14]))!;
     expect(early.solvedFlow).toBeUndefined();
     expect(early.throughflowM).not.toBe(0);
+    // So the long past window, which has the speeds, is read for it.
+    expect(early.windowKnown).toBe(false);
     const later = (await reportTideForSite(channel, catalog.sites, atoll, times[60]))!;
     expect(later.solvedFlow).toBe(true);
     clearRingMemo();
