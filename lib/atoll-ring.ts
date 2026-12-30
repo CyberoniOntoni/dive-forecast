@@ -81,6 +81,34 @@ export function ringPoints(ring: RimRing): { lat: number; lon: number }[] {
   return ringSamples(ring).map((sample) => sample.seaward);
 }
 
+/** Points in the sea round an atoll whose mean current is the one it stands in. */
+export const APPROACH_POINTS = 6;
+/**
+ * How far off the outline they lie, km. The ocean model slows the current in the cells beside an atoll: at Huvadhoo on
+ * 25 Dec 2026 the points round it averaged 0.25 m/s at 3 km, 0.53 at 15 and 0.60 at 25.
+ */
+const APPROACH_KM = 15;
+
+/** The points the approaching current is read at: on lines from the atoll's middle, evenly turned, APPROACH_KM off its outline. */
+export function approachPoints(ring: RimRing): { lat: number; lon: number }[] {
+  if (ring.length < 4) return [];
+  const lat = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
+  const lon = ring.reduce((sum, point) => sum + point[1], 0) / ring.length;
+  const eastKm = KM_PER_DEG_LON * Math.cos((lat * Math.PI) / 180);
+  const outline = ring.map((point) => [(point[0] - lat) * KM_PER_DEG_LAT, (point[1] - lon) * eastKm] as const);
+  return Array.from({ length: APPROACH_POINTS }, (_, index) => {
+    const turn = (2 * Math.PI * index) / APPROACH_POINTS;
+    const [north, east] = [Math.cos(turn), Math.sin(turn)];
+    // The farthest place on the line that is within APPROACH_KM of an outline point: just past it all are farther.
+    const reach = outline.reduce((far, [y, x]) => {
+      const along = y * north + x * east;
+      const aside = Math.abs(x * north - y * east);
+      return aside >= APPROACH_KM ? far : Math.max(far, along + Math.sqrt(APPROACH_KM * APPROACH_KM - aside * aside));
+    }, APPROACH_KM);
+    return { lat: lat + (reach * north) / KM_PER_DEG_LAT, lon: lon + (reach * east) / eastKm };
+  });
+}
+
 /** Hours of full coverage needed before a ring with points missing at an hour is filled in from the others. */
 const MIN_FIT_HOURS = 48;
 /**

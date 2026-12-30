@@ -1,0 +1,9 @@
+{
+  "note": "Channel floors the owner knows, metres, by the id of a site in the channel. They beat every other reading (scripts/channels.ts). Given 18 Dec 2026: Kooddoo about 32 to 34, Kondey and Dhandhoo about 30, Gemanafushi 25 to 30 in the middle. Most Maldives channels are about 30 m or less.",
+  "floors": {
+    "kooddoo-kandu": 33,
+    "kondey-kandu": 30,
+    "dhandhoo-channel": 30,
+    "gemanafushi-channel": 27
+  }
+}

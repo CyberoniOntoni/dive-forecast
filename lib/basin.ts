@@ -1,15 +1,19 @@
 /**
- * An atoll's lagoon as one body of water. Every hour it has one level, and the water that comes in through all its
- * openings, less what leaves, is what the tide lifts it by:
+ * An atoll's lagoon as one body of water. It has one level (a flow simulation of Huvadhoo, 70 km across, has it level
+ * to 2 minutes and 2 cm), and what comes in through all its openings, less what leaves, is what lifts it:
  *
- *   sum over the openings of  area × speed  =  lagoon area × the tide's rise
+ *   lagoon area × d(level)/dt  =  sum over the openings of  area × speed
  *
- * Through each opening the water runs at the speed its level difference drives (Bernoulli, and quadratic bed friction
- * alike): speed = C·√(2g·|outside − lagoon|), toward the lower side. The sea stands higher outside one opening than
- * another by the current that runs at that side of the atoll, by the ocean model's mean sea level there, and by the
- * tide reaching one side before the other (openingHead). The one unknown, the lagoon's level, follows. Up to model 59 each
- * channel ran on its own tide slope and push, graded against its own peak, and nothing made the water in equal the water
- * out: the speeds shown would have filled a lagoon by 0.6 to 8 m an hour where the tide lifts it 0.17 at most.
+ * In each opening the level difference has to get the water moving and to pay for the head it loses:
+ *
+ *   L/g · d(speed)/dt  =  outside − lagoon − speed·|speed| / (2g·C²)
+ *
+ * with L the length of water that moves (openingLengthM) and C the opening's discharge coefficient. Without the first
+ * term an opening turns up to an hour too early. The sea stands higher outside one opening than another (openingHead) by
+ * the pressure of the current round the atoll, by the ocean model's mean sea level there, and by the tide reaching one
+ * side before the other. Up to model 59 each channel ran on its own tide slope and push, graded against its own peak,
+ * and nothing made the water in equal the water out: the speeds shown would have filled a lagoon by 0.6 to 8 m an hour
+ * where the tide lifts it 0.17 at most. HYDRODYNAMICS_PLAN.md § 4.15 has the tests.
  */
 import { driftWeight } from "./drift-smoothing";
 import { inwardDriftMs, meanSeaLevels, parseWall, tideLevels } from "./forecast";
@@ -17,56 +21,90 @@ import { distanceKm } from "./geometry";
 import type { MarineHour } from "./types";
 
 const GRAVITY = 9.81;
-/** Discharge coefficient of an opening: friction and the jet's contraction hold it under the frictionless speed. */
-export const DISCHARGE = 0.8;
 /**
- * How high the current piles water against a side of the atoll, in velocity heads (u·|u|/2g) of the 25-hour mean current
- * running at it. 1 is a current brought to rest; the ocean model's 8 km cells, a few kilometres off, read the current
- * already slowed by the atoll. Set with TIDE_SIDE_SHARE against a flow simulation of Huvadhoo (25-26 Dec 2026): the
- * match is as good from 2 to 6.
+ * Discharge coefficient of an opening: section-mean speed over √(2g·head). Fitted on each of the 17 west-rim openings of
+ * the Huvadhoo simulation, from its own levels inside and out, it is 0.48 in the middle (r² 0.95 and up): friction,
+ * the jet's contraction and the way through the reefs behind hold it well under the 0.8 of a clean gate.
  */
-export const CURRENT_HEADS = 3;
+export const DISCHARGE = 0.5;
 /**
- * The share of the harmonic tide's difference between one side and the ring's mean that stands at an opening. The
- * constants are carried along the chain between three gauges, so half of a difference across one atoll is their error.
+ * The pressure of a current round an atoll, in velocity heads (U²/2g) of the current 15 km off, at an opening whose side
+ * faces `turn` degrees off the way it runs: cos(turn) + 2·cos(2·turn). The second term is the textbook flow round a
+ * cylinder (1 − 4·sin² less its constant, which moves every opening alike and so drives nothing): high where the current meets the
+ * atoll, low where it runs past the sides, high again behind. The first is the wake, which does not give all of it back.
  */
-export const TIDE_SIDE_SHARE = 0.5;
+const PRESSURE_ROUND = [1, 2] as const;
+/**
+ * The share of the ocean model's mean sea-level difference from one side of an atoll to the other that is used. Its
+ * 8 km cells close most of the channels, so the monsoon current piles up more water against the chain than it can
+ * where the channels let it through: across North Malé it held 11 cm in Dec 2026 where HYCOM, a second ocean model, held 7.
+ */
+export const MEAN_LEVEL_SHARE = 0.75;
+/** Seconds between steps of the solution. */
+const STEP_S = 600;
+const STEPS_PER_HOUR = 3600 / STEP_S;
+/** Hours the first hour's heads and tide run before it, so the week does not start from still water. */
+const SPIN_UP_HOURS = 8;
+/** An opening of unknown width is taken this wide for the length of water it moves, metres. */
+const USUAL_WIDTH_M = 800;
 /** Openings farther than this from any with a series take the mean of all of them, km (e-folding of their weights). */
 const FAR_KM = 8;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** Where a head is read: an opening's own sample point, or a ring point's. `pushDeg` is the way its side of the atoll faces. */
 export type HeadPlace = { lat: number; lon: number; pushDeg: number; hours: readonly MarineHour[] };
-/** A place the water crosses the rim: a channel or a stretch of open rim. */
-export type BasinOpening = { lat: number; lon: number; pushDeg: number; areaM2: number };
+/** Where the water crosses the rim: a channel or a stretch of open rim. */
+export type BasinPlace = { lat: number; lon: number; pushDeg: number; widthM?: number };
+export type BasinOpening = BasinPlace & { areaM2: number };
 
 export type Basin = {
   /** Section-mean speed by hour through an opening here, m/s, positive in. Empty where no head is known. */
-  speedsAt(place: Omit<BasinOpening, "areaM2">): Map<string, number>;
-  /** How fast the tide lifts the lagoon, metres per hour, at each hour the basin is solved for. */
+  speedsAt(place: BasinPlace): Map<string, number>;
+  /** How fast the lagoon rises, metres per hour, at each hour the basin is solved for: what comes in less what leaves. */
   riseMh: ReadonlyMap<string, number>;
 };
 
-/** The speed a level difference drives through an opening, m/s, with its sign. */
-export function openingSpeed(headM: number): number {
-  return DISCHARGE * Math.sign(headM) * Math.sqrt(2 * GRAVITY * Math.abs(headM));
+/**
+ * The length of water a level difference has to get moving through an opening, metres: the channel itself and, outside
+ * either end, a stretch that grows with its width. Fitted with DISCHARGE on the same 17 openings (900 m to 5 km).
+ */
+export function openingLengthM(widthM = USUAL_WIDTH_M): number {
+  return 800 + 1.3 * Math.min(widthM, 3000);
 }
 
-/** A place's own head over the ring's mean, by hour, metres. */
+/** The pressure of the current round the atoll at a side facing `turnDeg` off the way it runs, in velocity heads. */
+export function pressureRound(turnDeg: number): number {
+  const turn = (turnDeg * Math.PI) / 180;
+  return PRESSURE_ROUND[0] * Math.cos(turn) + PRESSURE_ROUND[1] * Math.cos(2 * turn);
+}
+
+/** One step of an opening's speed at the lagoon's level, implicit, friction taken at the speed before. */
+function nextSpeed(speed: number, headM: number, inertia: number): number {
+  return (headM + inertia * speed) / (inertia + LOSS * Math.abs(speed));
+}
+const LOSS = 1 / (2 * GRAVITY * DISCHARGE * DISCHARGE);
+const inertiaOf = (widthM?: number): number => openingLengthM(widthM) / GRAVITY / STEP_S;
+
+type Current = { eastMs: number; northMs: number };
+/** The current the atoll stands in: the mean of the points round it, 15 km off, each its 25-hour mean. */
+function approachCurrent(series: readonly (readonly MarineHour[])[]): Map<string, Current> {
+  const east = meanByTime(series.map((hours) => byTime(hours, inwardDriftMs(hours, 90))));
+  const north = meanByTime(series.map((hours) => byTime(hours, inwardDriftMs(hours, 0))));
+  return new Map([...east].flatMap(([time, eastMs]) => (north.has(time) ? [[time, { eastMs, northMs: north.get(time)! }] as const] : [])));
+}
+
+/** A place's own head over the ring's mean, by hour, metres, but for the current's pressure. */
 function openingHead(place: HeadPlace, ringMean: ReadonlyMap<string, number>, ringTide: ReadonlyMap<string, number>): Map<string, number> {
-  const drift = inwardDriftMs(place.hours, place.pushDeg);
   const mean = meanSeaLevels(place.hours);
   const tide = onTheHour(place.hours);
   const heads = new Map<string, number>();
   place.hours.forEach(({ time }, index) => {
-    const u = drift[index];
     const level = mean[index];
     const across = ringMean.get(time);
-    if (u == null || level == null || across == null) return;
+    if (level == null || across == null) return;
     const here = tide[index];
     const round = ringTide.get(time);
-    const side = here != null && round != null ? TIDE_SIDE_SHARE * (here - round) : 0;
-    heads.set(time, (CURRENT_HEADS * u * Math.abs(u)) / (2 * GRAVITY) + (level - across) + side);
+    heads.set(time, MEAN_LEVEL_SHARE * (level - across) + (here != null && round != null ? here - round : 0));
   });
   return heads;
 }
@@ -97,84 +135,127 @@ function meanByTime(series: readonly ReadonlyMap<string, number>[]): Map<string,
 const byTime = (hours: readonly MarineHour[], values: readonly (number | null)[]): Map<string, number> =>
   new Map(hours.flatMap(({ time }, index) => (values[index] == null ? [] : [[time, values[index] as number] as const])));
 
+/** Consecutive hours the lagoon is solved over, and its level over the ring's tide at the end of every step. */
+type Run = { times: string[]; levels: Float64Array };
+
 /**
- * Solves the lagoon for every hour. `ring` is the sea round the outline (the ring points): its mean is the level heads
- * are measured from, and its mean tide lifts the lagoon. `places` are where heads are read: the channels and the ring
- * points. An opening's head is the mean of those near it that face its way (driftWeight), so two channels side by side
- * run alike; the ocean model's cells say no more than that. Null when no opening has a head, or there is no ring.
+ * Solves the lagoon through the week. `ring` is the sea round the outline (the ring points): its mean is the level heads
+ * are measured from, and its mean tide is what the lagoon follows. `approach` is the sea 15 km off, whose current the
+ * atoll stands in (none: the ring's own, which the atoll has slowed). `places` are where levels are read: the channels
+ * and the ring points. An opening's head is the mean of those near it that face its way (driftWeight), so two channels
+ * side by side run alike; the ocean model's cells say no more than that. Null when no opening has a head, or there is
+ * no ring.
  */
-export function solveBasin(input: { areaM2: number; ring: readonly HeadPlace[]; places: readonly HeadPlace[]; openings: readonly BasinOpening[] }): Basin | null {
+export function solveBasin(input: {
+  areaM2: number;
+  ring: readonly HeadPlace[];
+  approach?: readonly (readonly MarineHour[])[];
+  places: readonly HeadPlace[];
+  openings: readonly BasinOpening[];
+}): Basin | null {
   const { areaM2, ring, openings } = input;
   if (ring.length === 0 || openings.length === 0) return null;
   const ringMean = meanByTime(ring.map(({ hours }) => byTime(hours, meanSeaLevels(hours))));
   const ringTide = meanByTime(ring.map(({ hours }) => byTime(hours, onTheHour(hours))));
-  const riseMh = new Map<string, number>();
-  const aheadTide = meanByTime(ring.map(({ hours }) => byTime(hours, tideLevels(hours))));
-  const times = [...aheadTide.keys()].sort();
-  times.forEach((time, index) => {
-    // The change from the hour before is the slope centred on this hour (slopeFromResidual).
-    if (index > 0 && parseWall(time) - parseWall(times[index - 1]) === HOUR_MS) riseMh.set(time, aheadTide.get(time)! - aheadTide.get(times[index - 1])!);
-  });
+  const current = approachCurrent(input.approach?.length ? input.approach : ring.map(({ hours }) => hours));
   const known = input.places.map((place) => ({ place, heads: openingHead(place, ringMean, ringTide) })).filter(({ heads }) => heads.size > 0);
-  if (known.length === 0) return null;
+  const times = [...ringTide.keys()].filter((time) => current.has(time) && known.some(({ heads }) => heads.has(time))).sort();
+  if (times.length === 0) return null;
 
-  const headsAt = (at: Omit<BasinOpening, "areaM2">): Map<string, number> => {
+  const headsAt = (at: BasinPlace): Map<string, number> => {
     const near = known.map(({ place }) => driftWeight(distanceKm(place, at), place.pushDeg - at.pushDeg));
     const far = known.map(({ place }) => Math.exp(-distanceKm(place, at) / FAR_KM));
     const heads = new Map<string, number>();
-    for (const time of riseMh.keys()) {
+    for (const time of times) {
+      const { eastMs, northMs } = current.get(time)!;
+      const toward = (Math.atan2(eastMs, northMs) * 180) / Math.PI;
+      const pressure = (eastMs * eastMs + northMs * northMs) / (2 * GRAVITY);
       const blend = (weights: readonly number[]) => {
         let sum = 0;
         let total = 0;
-        known.forEach(({ heads: own }, index) => {
+        known.forEach(({ place, heads: own }, index) => {
           const value = weights[index] > 0 ? own.get(time) : undefined;
           if (value === undefined) return;
-          sum += weights[index] * value;
+          // The pressure where it is felt, so that neighbours share it as they share the level.
+          sum += weights[index] * (value + pressure * pressureRound(place.pushDeg - toward));
           total += weights[index];
         });
         return total > 0 ? sum / total : null;
       };
-      const head = blend(near) ?? blend(far);
-      if (head != null) heads.set(time, head);
+      heads.set(time, blend(near) ?? blend(far)!);
     }
     return heads;
   };
 
-  const drives = openings.map((opening) => ({ areaM2: opening.areaM2, heads: headsAt(opening) }));
-  const lagoon = new Map<string, number>();
-  for (const [time, rise] of riseMh) {
-    const heads = drives.flatMap(({ areaM2: size, heads: own }) => {
-      const head = own.get(time);
-      return head === undefined ? [] : [{ size, head }];
+  const riseMh = new Map<string, number>();
+  const drives = openings.map((opening) => ({ areaM2: opening.areaM2, inertia: inertiaOf(opening.widthM), heads: headsAt(opening) }));
+  const runs = consecutive(times).map((hours): Run => {
+    const levels: number[] = [];
+    const speeds = drives.map(() => 0);
+    let level = 0;
+    stepThrough(hours, (time, next, share, record) => {
+      // Levels over the ring's tide: the lagoon falls behind by what the tide rises.
+      const tideRise = (ringTide.get(next)! - ringTide.get(time)!) / STEPS_PER_HOUR;
+      let through = 0;
+      let slope = 0;
+      drives.forEach(({ areaM2: size, inertia, heads }, index) => {
+        const head = between(heads.get(time)!, heads.get(next)!, share);
+        const give = size / (inertia + LOSS * Math.abs(speeds[index]));
+        through += give * (head + inertia * speeds[index]);
+        slope += give;
+      });
+      const fill = STEP_S / areaM2;
+      level = (level - tideRise + fill * through) / (1 + fill * slope);
+      drives.forEach(({ inertia, heads }, index) => {
+        speeds[index] = nextSpeed(speeds[index], between(heads.get(time)!, heads.get(next)!, share) - level, inertia);
+      });
+      levels.push(level);
+      if (record) riseMh.set(record, (drives.reduce((sum, { areaM2: size }, index) => sum + size * speeds[index], 0) * 3600) / areaM2);
     });
-    if (heads.length > 0) lagoon.set(time, lagoonLevel(heads, (rise / 3600) * areaM2));
-  }
+    return { times: hours, levels: Float64Array.from(levels) };
+  });
+
   return {
     riseMh,
-    speedsAt: (place) => new Map([...headsAt(place)].flatMap(([time, head]) => (lagoon.has(time) ? [[time, openingSpeed(head - lagoon.get(time)!)] as const] : []))),
+    speedsAt: (place) => {
+      const heads = headsAt(place);
+      const inertia = inertiaOf(place.widthM);
+      const speeds = new Map<string, number>();
+      for (const { times: hours, levels } of runs) {
+        let speed = 0;
+        let step = 0;
+        stepThrough(hours, (time, next, share, record) => {
+          speed = nextSpeed(speed, between(heads.get(time)!, heads.get(next)!, share) - levels[step], inertia);
+          step += 1;
+          if (record) speeds.set(record, speed);
+        });
+      }
+      return speeds;
+    },
   };
 }
 
-/** The lagoon level at which the openings together let `inflow` (m³/s) in: the inflow falls as the level rises, so by halving. */
-function lagoonLevel(openings: readonly { size: number; head: number }[], inflow: number): number {
-  let low = Infinity;
-  let high = -Infinity;
-  let total = 0;
-  for (const { size, head } of openings) {
-    low = Math.min(low, head);
-    high = Math.max(high, head);
-    total += size;
+const between = (from: number, to: number, share: number): number => from + (to - from) * share;
+
+/** Splits sorted hours wherever one is missing. An hour on its own gives nothing to solve between and is left out. */
+function consecutive(times: readonly string[]): string[][] {
+  const runs: string[][] = [];
+  for (const time of times) {
+    const run = runs.at(-1);
+    if (run && parseWall(time) - parseWall(run.at(-1)!) === HOUR_MS) run.push(time);
+    else runs.push([time]);
   }
-  // At these ends every opening runs one way, at least as hard as the inflow needs.
-  const reach = total > 0 ? (inflow / total / DISCHARGE) ** 2 / (2 * GRAVITY) : 0;
-  low -= reach;
-  high += reach;
-  for (let step = 0; step < 60; step += 1) {
-    const level = (low + high) / 2;
-    let sum = 0;
-    for (const { size, head } of openings) sum += size * openingSpeed(head - level);
-    if (sum > inflow) low = level;
-    else high = level;
+  return runs.filter((run) => run.length > 1);
+}
+
+/**
+ * Every step of a run in order: between which two hours it falls, how far along it ends, and the hour it ends on if it
+ * ends on one. The first hour's heads run for SPIN_UP_HOURS first, on the tide's slope of the hour after.
+ */
+function stepThrough(hours: readonly string[], each: (time: string, next: string, share: number, record?: string) => void): void {
+  const spinUp = SPIN_UP_HOURS * STEPS_PER_HOUR;
+  for (let step = 1; step <= spinUp; step += 1) each(hours[0], hours[1], 0, step === spinUp ? hours[0] : undefined);
+  for (let hour = 1; hour < hours.length; hour += 1) {
+    for (let step = 1; step <= STEPS_PER_HOUR; step += 1) each(hours[hour - 1], hours[hour], step / STEPS_PER_HOUR, step === STEPS_PER_HOUR ? hours[hour] : undefined);
   }
-  return (low + high) / 2;
 }

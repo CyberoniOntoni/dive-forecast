@@ -1,7 +1,7 @@
 import { resolveBearing } from "./bearing";
 import { rimAreaKm2, rimForAtoll, rimWayId, type RimRing } from "./rim";
 import { inFlightPerRequest } from "./cloudflare";
-import { atollRing, atollRingLevel, type RingSample } from "./atoll-ring";
+import { approachPoints, atollRing, atollRingLevel, type RingSample } from "./atoll-ring";
 import {
   alongReefHours,
   alongReportReading,
@@ -138,19 +138,22 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
     if (!outline || ring.level.length === 0) return none;
     let pending = (ring.pending ?? 0) > 0;
     const channels = outlineChannels(atoll, mates).filter((item) => item.channel != null);
-    const series = await Promise.all(
-      channels.map(async ({ point }): Promise<readonly MarineHour[] | null> => {
+    const seriesAt = async (point: { lat: number; lon: number }): Promise<readonly MarineHour[] | null> => {
         // One whose last fetch failed is not waited on again (skipFailed): with every channel round a shared outline
         // (about 80 at Ari) a page in an outage would otherwise wait on each. Its neighbours' heads stand in.
         const marine = await fetchMarine(point.lat, point.lon, { ...own, skipFailed: true });
         if (!marine.ok && marine.pending) pending = true;
         return marine.ok && !marineSeriesStale(marine.hours) ? marine.hours : null;
-      }),
-    );
+    };
+    const [series, approach] = await Promise.all([
+      Promise.all(channels.map(({ point }) => seriesAt(point))),
+      Promise.all(approachPoints(outline).map(seriesAt)),
+    ]);
     const solved = solvedLagoon(
       { rim: outline, wayId: rimWayId(canonical) },
       { samples: ring.samples, series: ring.series.map((hours) => (hours && !marineSeriesStale(hours) ? hours : null)) },
       channels.map((channel, index) => ({ ...channel, hours: series[index] })),
+      approach,
     );
     if (!solved) return none;
     const lagoon: Lagoon = { ...solved, reads };
@@ -162,30 +165,33 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
 }
 
 /**
- * An outline's lagoon from the series round it: `ring` its ring points' and `channels` its channels', null where there is
- * none. Null when it has no way in, or no opening has a head.
+ * An outline's lagoon from the series round it: `ring` its ring points', `channels` its channels' and `approach` its
+ * approachPoints', null where there is none (fewer than MIN_APPROACH_POINTS and the ring's current stands in). Null when it has no way in, or no opening has a head.
  */
 export function solvedLagoon(
   outline: { rim: RimRing; wayId: string },
   ring: { samples: readonly RingSample[]; series: readonly (readonly MarineHour[] | null)[] },
   channels: readonly (Pick<OutlineChannel, "site" | "pushDeg" | "channel"> & { hours: readonly MarineHour[] | null })[],
+  approach: readonly (readonly MarineHour[] | null)[],
 ): Omit<Lagoon, "reads"> | null {
   const seaRound = ring.samples.flatMap((sample, index): HeadPlace[] => {
     const hours = ring.series[index];
     return hours ? [{ ...sample.on, pushDeg: sample.pushDeg, hours }] : [];
   });
   const openings = channels.flatMap(({ site, pushDeg, channel }) =>
-    channel ? [{ id: site.id, lat: site.lat, lon: site.lon, pushDeg, areaM2: openingAreaM2(channel) }] : [],
+    channel ? [{ id: site.id, lat: site.lat, lon: site.lon, pushDeg, widthM: channel.widthM, areaM2: openingAreaM2(channel) }] : [],
   );
-  const stretches = readOpenRim(outline.wayId).map((stretch) => ({ ...stretch, pushDeg: channelPushBearing(stretch, outline.rim) ?? 0, areaM2: stretch.lengthM * OPEN_RIM_DEPTH_M }));
+  const stretches = readOpenRim(outline.wayId).map((stretch) => ({ ...stretch, pushDeg: channelPushBearing(stretch, outline.rim) ?? 0, widthM: stretch.lengthM, areaM2: stretch.lengthM * OPEN_RIM_DEPTH_M }));
+  const around = approach.filter((hours): hours is readonly MarineHour[] => hours != null);
   const basin = solveBasin({
     areaM2: rimAreaKm2(outline.rim) * 1e6,
     ring: seaRound,
+    approach: around.length >= MIN_APPROACH_POINTS ? around : [],
     places: [...channels.flatMap(({ site, pushDeg, hours }) => (hours ? [{ lat: site.lat, lon: site.lon, pushDeg, hours }] : [])), ...seaRound],
     openings: [...openings, ...stretches],
   });
   if (!basin) return null;
-  const source = ({ lat, lon, pushDeg, areaM2 }: BasinOpening): LagoonSource => ({ lat, lon, weightKm: areaM2 / LAGOON_REF_DEPTH_M / 1000, flow: basin.speedsAt({ lat, lon, pushDeg }) });
+  const source = (opening: BasinOpening): LagoonSource => ({ lat: opening.lat, lon: opening.lon, weightKm: opening.areaM2 / LAGOON_REF_DEPTH_M / 1000, flow: basin.speedsAt(opening) });
   const rim = stretches.map(source);
   return {
     basin,
@@ -199,6 +205,8 @@ export function solvedLagoon(
  * deeper than the few metres of a reef flat, and it is no pass.
  */
 const OPEN_RIM_DEPTH_M = 15;
+/** With fewer of the APPROACH_POINTS than this, their mean is one side's current. */
+const MIN_APPROACH_POINTS = 4;
 
 /**
  * A pin's inward bearing as its own forecast resolves it, on its own atoll's ocean point and outline, for a pin of
@@ -379,7 +387,7 @@ async function channelDrive(
 ): Promise<{ hours: MarineHour[]; speedsMs?: ReadonlyMap<string, number>; ringLevel?: RingLevel[] }> {
   if (atoll && route === "channel" && rimForAtoll(atoll)) {
     const { basin } = await lagoonOf(atoll, mates, options);
-    const speedsMs = basin?.speedsAt({ lat: site.lat, lon: site.lon, pushDeg: ownPushDeg(site, mates, atoll, marine.bearing) });
+    const speedsMs = basin?.speedsAt({ lat: site.lat, lon: site.lon, pushDeg: ownPushDeg(site, mates, atoll, marine.bearing), widthM: site.channelWidthM ?? site.gapWidthM });
     if (speedsMs && speedsMs.size > 0) return { hours: marine.hours, speedsMs };
   }
   const hours = atoll && crossesRim(site, mates) && !marine.fromFallback ? await sharedDriftHours(site, mates, atoll, marine.bearing, marine.hours, options) : marine.hours;
@@ -642,17 +650,23 @@ async function sharedDriftHours(site: Site, mates: readonly Site[], atoll: Atoll
 }
 
 /**
- * A channel's depth when nothing measured it, for the size of its opening: the median of those measured
- * (data/channels.json). UNKNOWN_CHANNEL_DEPTH_M is a pass at its deepest, chosen to add no boost, and would count an
- * unmeasured opening nearly twice.
+ * A channel's mean depth over its floor's: the banks take the rest. The median of the 96 channels the bathymetry grid
+ * gives both for (half of them 0.59 to 0.73).
  */
-const TYPICAL_CHANNEL_DEPTH_M = 26;
+const MEAN_OF_FLOOR = 0.65;
+/**
+ * The floor of a channel nothing reads deep enough: what divers find in the channels where the grid's satellite depths
+ * stop short (30 m at the median of 50, whatever the grid read there), and the owner's "about 30 m or less".
+ */
+const TYPICAL_FLOOR_M = 30;
 
-/** The size of a channel's opening: its measured width by its depth, or a typical depth. */
+/** The size of a channel's opening: its measured width by its mean depth. */
 export function openingAreaM2(channel: Channel): number {
   return channel.widthM * channelDepthM(channel);
 }
 
-export function channelDepthM(channel: Channel): number {
-  return channel.depthM ?? TYPICAL_CHANNEL_DEPTH_M;
+/** Its section's mean depth, metres: as published or read across it on the grid, else its floor's share. */
+export function channelDepthM({ depthM, depthFrom, floorM, floorFrom }: Channel): number {
+  if (depthM != null && depthFrom !== "dive") return depthM;
+  return MEAN_OF_FLOOR * (floorM != null && floorFrom !== "satellite" ? floorM : TYPICAL_FLOOR_M);
 }

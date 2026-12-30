@@ -1,4 +1,4 @@
-import { ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
+import { approachPoints, ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
 import { LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
 import { rimForAtoll, rimWayId } from "../lib/rim";
 import { outlineAtolls, outlineChannels, solvedLagoon } from "../lib/load-site";
@@ -63,7 +63,8 @@ async function loadAtolls(): Promise<Atoll[]> {
     const channels = await limited(
       outlineChannels(atoll, catalog.sites).map((item) => async () => ({ ...item, hours: await longTidedSeries(item.point.lat, item.point.lon) })),
     );
-    const solved = solvedLagoon({ rim, wayId: rimWayId(atoll) }, ring, channels);
+    const approach = await limited(approachPoints(rim).map((point) => () => longTidedSeries(point.lat, point.lon)));
+    const solved = solvedLagoon({ rim, wayId: rimWayId(atoll) }, ring, channels, approach);
     if (!solved) continue;
     const sinks = new Map(lagoon.map((site) => [site.id, lagoonSink(site, rim)]));
     atolls.push({ id: atoll.id, ring, sources: solved.sources, sinks, lagoon, channels });
