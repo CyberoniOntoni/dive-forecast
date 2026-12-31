@@ -196,9 +196,11 @@ fun SiteMapView(
   imagery: List<ApiBounds> = emptyList(),
   /** The phone reaches the internet (rememberOnline); without, a saved atoll's imagery shows through the base. */
   online: Boolean = true,
-  /** The current-flow rasters to drift particles through (FlowViewModel); empty draws no flow. */
+  /** The current-flow rasters to drift the plankton through (FlowViewModel); empty draws no flow. */
   flowRasters: List<FlowRaster> = emptyList(),
-  /** The phone's animations are off: the flow is drawn as still streamlines. */
+  /** Some of them are still being made. */
+  flowBuilding: Boolean = false,
+  /** The phone's animations are off: the flow is one still picture. */
   flowStill: Boolean = false,
   /** Asked first on every tap, pins included: true takes the tap, as when it only closes the map key. */
   onAnyTap: () -> Boolean = { false },
@@ -384,12 +386,16 @@ fun SiteMapView(
     showShelter(s, shelterIds, shelterImages, shelterOpacity)
   }
 
-  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers): faint trails, so the
-  // pins still read through them.
+  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers), pins included. The glow
+  // is light added to the map, so the pins still read through it.
+  var plainFlow by remember { mutableStateOf(false) }
   Box(modifier) {
     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
     val m = map
-    if (m != null && style != null && flowRasters.isNotEmpty()) FlowOverlay(m, flowRasters, flowStill, Modifier.fillMaxSize())
+    if (m != null && style != null) {
+      if (!plainFlow) PlanktonOverlay(mapView, m, flowRasters, flowBuilding, flowStill, onUnfit = { plainFlow = true })
+      else if (flowRasters.isNotEmpty()) FlowOverlay(m, flowRasters, flowStill, Modifier.fillMaxSize())
+    }
   }
 }
 

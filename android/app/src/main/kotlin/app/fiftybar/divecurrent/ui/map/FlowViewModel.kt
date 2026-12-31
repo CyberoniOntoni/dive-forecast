@@ -37,6 +37,8 @@ data class FlowUiState(
   val note: String? = null,
   /** [time] has no flow yet: it is on its way ([FlowWait.Loading]) or did not come. Null once it is drawn or not wanted. */
   val wait: FlowWait? = null,
+  /** Some of the rasters near the view are still being made: a new view waits a moment for them. */
+  val building: Boolean = false,
 )
 
 enum class FlowWait {
@@ -421,7 +423,8 @@ class FlowViewModel(
         failed -> "An atoll here could not load, so only the open sea moves around it. Move the map to try again."
         else -> FlowDraw.NOTE
       }
-    _state.value = FlowUiState(rasters = rasters, time = current.time, note = note)
+    val building = seaFor !== current || nextAtoll(current, flowView) != null
+    _state.value = FlowUiState(rasters = rasters, time = current.time, note = note, building = building)
   }
 
   private suspend fun shapesFor(wayId: String): FlowShapes? {

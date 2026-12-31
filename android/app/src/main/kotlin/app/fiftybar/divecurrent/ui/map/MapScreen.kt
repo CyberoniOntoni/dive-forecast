@@ -392,6 +392,7 @@ fun MapScreen(
         online = online,
         // Under the list or another screen the map is hidden: no particles drift unseen.
         flowRasters = if (layers.flow && !listShown && !covered) flowState.rasters else emptyList(),
+        flowBuilding = flowState.building,
         flowStill = reducedMotion,
         // While the key is open, a tap on the map only closes it, and a pan or zoom closes it, as on the web.
         onAnyTap = { keyOpen.also { keyOpen = false } },

@@ -76,7 +76,7 @@ private class FlowFrame {
 private const val STILL_STEPS = 20
 
 /**
- * The current-flow particles over the map (lib/flow-layer.ts): each drifts through [rasters] with a fading trail, fast
+ * The current flow drawn plainly, for a phone that cannot draw the plankton (PlanktonView.kt) or not fast enough: each particle drifts through [rasters] with a fading trail, fast
  * through the channels and along the walls, slow in the lagoon. Positions are lat/lon and are put on screen every
  * frame from the map's camera, so they stay on the water while the map moves. With [still] (the phone's animations
  * off) it draws still streamlines instead, redrawn as the map moves. Draws nothing below the layer's zoom.
@@ -273,7 +273,7 @@ private fun DrawScope.drawLines(frame: FlowFrame, density: Float, share: (Int) -
       paint.strokeWidth = style.widthDp * density
       frame.lines[classIndex].forEachIndexed { fade, lines ->
         if (lines.size == 0) return@forEachIndexed
-        paint.color = argb(style.rgb, style.alpha * share(fade))
+        paint.color = argb(style.line, style.alpha * share(fade))
         canvas.nativeCanvas.drawLines(lines.points, 0, lines.size, paint)
       }
     }

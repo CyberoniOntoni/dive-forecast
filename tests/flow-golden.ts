@@ -4,7 +4,8 @@
  * inputs. The app's FlowFieldTest builds the same in Kotlin and compares; flow-golden.test.ts checks the file still
  * says what the web code does.
  */
-import { gatesOf, wallsOf } from "@/lib/flow-layer";
+import { gatesOf, stirred, wallsOf } from "@/lib/flow-layer";
+import { gridInParts, MOTE_NUMBERS, Motes, sameChance, type WaterGrid } from "@/lib/flow-plankton";
 import { buildFlowRaster, buildSeaRaster, FlowParticles, type FlowRaster, type FlowShapes } from "@/lib/flow-raster";
 import { encodeVectors, type FlowAtoll, type FlowGap, type FlowRim, type FlowSea } from "@/lib/flow-wire";
 
@@ -116,4 +117,53 @@ export function flowGoldenSolved(input: FlowGoldenInput) {
   const gates = gatesOf(atoll, arrows);
   const raster = buildFlowRaster(atoll, input.shapes, gates, atoll.ocean, wallsOf({ atolls: [atoll] }, arrows), { sea, outlines: neighbours, ...beside });
   return { gaps, rim, gates, neighbours, sea, beside, raster: rasterOut(raster) };
+}
+
+/**
+ * The plankton over the same atoll and sea (flowGolden's rasters): the water sampled over a view as wide as a phone's, and
+ * a few motes run through its middle, as the Android app's port (domain/FlowPlankton.kt) must have them.
+ */
+export function flowGoldenPlankton(input: FlowGoldenInput) {
+  const arrows = new Map(input.arrows.map(({ id, ...arrow }) => [id, arrow]));
+  const raster = buildFlowRaster(input.atoll, input.shapes, gatesOf(input.atoll, arrows), input.atoll.ocean, wallsOf({ atolls: [input.atoll] }, arrows));
+  const sea = buildSeaRaster(input.atoll.ocean, [...input.land, input.atoll.box!])!;
+  const scale = (360 * 360) / (raster.east - raster.west + 0.1);
+  const mercator = (lat: number) => scale * (0.5 - Math.log((1 + Math.sin((lat * Math.PI) / 180)) / (1 - Math.sin((lat * Math.PI) / 180))) / (4 * Math.PI));
+  const projectX = (lon: number) => (scale * (lon + 180)) / 360;
+  const anchor = { scale, x: Math.round(projectX(raster.west - 0.05)), y: Math.round(mercator(raster.north + 0.05)) };
+  const box = { left: 0, top: 0, width: 360, height: 480 };
+  const wests = [raster.west, sea.west];
+  const easts = [raster, sea].map((item) => item.west + item.columns * item.stepLon);
+  const norths = [raster, sea].map((item) => item.south + item.rows * item.stepLat);
+  const souths = [raster.south, sea.south];
+  const known = {
+    left: Math.min(...wests.map(projectX)) - anchor.x,
+    right: Math.max(...easts.map(projectX)) - anchor.x,
+    top: Math.min(...norths.map(mercator)) - anchor.y,
+    bottom: Math.max(...souths.map(mercator)) - anchor.y,
+  };
+  const grid = gridInParts(
+    [raster, sea],
+    box,
+    (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + anchor.y)) / scale))) * 180) / Math.PI,
+    (x) => ((x + anchor.x) / scale) * 360 - 180,
+    known,
+    22,
+  )(Infinity) as WaterGrid;
+  const view = { left: 60, top: 80, width: 240, height: 320 };
+  const motes = new Motes(60, stirred, 22, sameChance());
+  motes.fill(grid, view);
+  for (let step = 0; step < 30; step += 1) motes.step(0.05, grid, view);
+  return {
+    anchor,
+    columns: grid.columns,
+    rows: grid.rows,
+    share: grid.share,
+    wet: digits(grid.wet),
+    // Every seventh cell is enough to tell.
+    knots: thousandths(grid.knots.filter((_, at) => at % 7 === 0)),
+    vx: thousandths(grid.vx.filter((_, at) => at % 7 === 0)),
+    vy: thousandths(grid.vy.filter((_, at) => at % 7 === 0)),
+    motes: Array.from({ length: motes.count }, (_, at) => thousandths(motes.numbers.slice(at * MOTE_NUMBERS, (at + 1) * MOTE_NUMBERS))),
+  };
 }

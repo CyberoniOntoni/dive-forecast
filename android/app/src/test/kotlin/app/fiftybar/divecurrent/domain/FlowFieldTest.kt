@@ -75,7 +75,22 @@ class FlowFieldTest {
     val raster: Raster,
   )
 
-  @Serializable private data class Golden(val input: Input, val output: Output, val solved: Solved)
+  @Serializable private data class Anchor(val scale: Double, val x: Double, val y: Double)
+
+  @Serializable
+  private data class PlanktonOut(
+    val anchor: Anchor,
+    val columns: Int,
+    val rows: Int,
+    val share: Double,
+    val wet: String,
+    val knots: List<Int>,
+    val vx: List<Int>,
+    val vy: List<Int>,
+    val motes: List<List<Int>>,
+  )
+
+  @Serializable private data class Golden(val input: Input, val output: Output, val solved: Solved, val plankton: PlanktonOut)
 
   private val golden: Golden by lazy {
     val text = javaClass.classLoader!!.getResource("flow-golden.json")!!.readText()
@@ -201,6 +216,29 @@ class FlowFieldTest {
       assertEquals("particle $index lon", expected.lon[index], flock.lon[index], 1e-9)
       assertEquals("particle $index trail", expected.filled[index], flock.filled[index])
       assertEquals("particle $index speed", expected.speed[index], flock.speed[index].toDouble(), 1e-5)
+    }
+  }
+
+  @Test
+  fun `the plankton's water and motes are the web's`() {
+    val expected = golden.plankton
+    val anchor = MapAnchor(expected.anchor.scale, expected.anchor.x, expected.anchor.y)
+    val grid = WaterSampler(listOf(raster, sea), 0.0, 0.0, 360.0, 480.0, anchor).work(Long.MAX_VALUE)!!
+    assertEquals(expected.columns, grid.columns)
+    assertEquals(expected.rows, grid.rows)
+    assertEquals(expected.share, grid.share, 1e-9)
+    assertEquals(expected.wet, grid.wet.joinToString(""))
+    fun assertSevenths(name: String, wanted: List<Int>, actual: FloatArray, within: Double) =
+      wanted.forEachIndexed { at, value -> assertEquals("$name $at", value.toDouble(), actual[at * 7] * 1000.0, within) }
+    assertSevenths("knots", expected.knots, grid.knots, 1.5)
+    assertSevenths("vx", expected.vx, grid.vx, 5.0)
+    assertSevenths("vy", expected.vy, grid.vy, 5.0)
+    val view = DpView(60.0, 80.0, 240.0, 320.0)
+    val motes = Motes(expected.motes.size, FlowPlankton.sameChance())
+    motes.fill(grid, view)
+    repeat(30) { motes.step(0.05, grid, view) }
+    expected.motes.forEachIndexed { index, mote ->
+      mote.forEachIndexed { at, value -> assertEquals("mote $index number $at", value.toDouble(), motes.numbers[index * Motes.NUMBERS + at] * 1000.0, 5.0) }
     }
   }
 
