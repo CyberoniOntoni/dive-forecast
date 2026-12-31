@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { encodeRing } from "./atlas-overlays";
 import { buildFlowRaster, KIND_LAGOON, KIND_LAND, KIND_SEA, type FlowChannel, type FlowRaster } from "./flow-raster";
 import { encodeVectors, type FlowAtoll, type FlowRim } from "./flow-wire";
 import type { RimRing } from "./rim";
@@ -148,6 +149,53 @@ describe("closed circles beside the channels", () => {
     const off = (raster: FlowRaster, lat: number) => raster.vNorth[at(raster, lat, 73.605)];
     for (const field of [ring, back]) expect(off(buildFlowRaster(field, { outline: RIM, islands: [] }, [IN, OUT]), 3.95)).toBeGreaterThan(0.2);
     expect(off(buildFlowRaster(ring, { outline: RIM, islands: [] }, [IN, OUT], undefined, [wall]), 3.95)).toBeLessThan(-0.5);
+  });
+});
+
+describe("what the balance leaves to the drawing", () => {
+  const speed = (raster: FlowRaster, lat: number, lon: number) => Math.hypot(raster.vEast[at(raster, lat, lon)], raster.vNorth[at(raster, lat, lon)]);
+
+  it("turns water off an islet smaller than a cell", () => {
+    const plain = build([IN, OUT]);
+    const cell = at(plain, 4, 73.418);
+    const west = plain.west + (cell % plain.columns) * plain.stepLon;
+    const south = plain.south + Math.floor(cell / plain.columns) * plain.stepLat;
+    // The east half of the cell, short of its middle.
+    const [a, b] = [west + 0.55 * plain.stepLon, west + 0.99 * plain.stepLon];
+    const [c, d] = [south + 0.01 * plain.stepLat, south + 0.99 * plain.stepLat];
+    const islet: RimRing = [[c, a], [c, b], [d, b], [d, a], [c, a]];
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [islet] }, [IN, OUT]);
+    expect(plain.vEast[cell]).toBeGreaterThan(0.1);
+    expect(raster.kind[cell]).toBe(KIND_LAGOON);
+    expect(raster.vEast[cell]).toBeLessThan(0.02);
+  });
+
+  it("keeps the water still in a pond the reef shuts in", () => {
+    // A ring of reef a kilometre across in the lagoon, with a current drawn over it that turns from side to side.
+    const ring = (half: number): RimRing => [[4 - half, 73.5 - half], [4 - half, 73.5 + half], [4 + half, 73.5 + half], [4 + half, 73.5 - half], [4 - half, 73.5 - half]];
+    const shear = { ...lagoon, vectors: encodeVectors(Array(36).fill(0), Array.from({ length: 36 }, (_, index) => (index % 6 < 3 ? 1 : -1))) };
+    const raster = buildFlowRaster({ ...atoll([]), lagoon: shear }, { outline: RIM, islands: [], reefs: [[0.012, 0.008].map((half) => encodeRing(ring(half).map(([lat, lon]) => [lon, lat])))] }, [IN, OUT]);
+    expect(raster.kind[at(raster, 4, 73.5)]).toBe(KIND_LAGOON);
+    expect(raster.kind[at(raster, 4, 73.49)]).toBe(KIND_LAND);
+    for (const lon of [73.496, 73.5, 73.504]) expect(speed(raster, 4, lon)).toBeLessThan(0.02);
+  });
+
+  it("still gathers the water into a channel with no solved section", () => {
+    const north: FlowChannel = { lat: 4.1, lon: 73.5, headingDeg: 0, knots: 3, widthKm: 0.4 };
+    expect(speed(build([IN, OUT, north]), 4.0975, 73.5)).toBeGreaterThan(0.5);
+  });
+
+  it("turns water off land where no opening let the balance run", () => {
+    const island: RimRing = [[3.99, 73.5], [3.99, 73.52], [4.01, 73.52], [4.01, 73.5], [3.99, 73.5]];
+    const fast = { ...lagoon, vectors: encodeVectors(Array(36).fill(0.6), Array(36).fill(0)) };
+    const raster = buildFlowRaster({ ...atoll([]), lagoon: fast }, { outline: RIM, islands: [island] }, []);
+    expect(raster.vEast[at(raster, 4, 73.499)]).toBeLessThan(0.1);
+  });
+
+  it("keeps most of a shallow strong pass's speed just inside its mouth", () => {
+    const shallow = { widthKm: 0.4, knots: 0.8, areaM2: 4000 };
+    const raster = build([{ ...IN, ...shallow }, { ...OUT, ...shallow }]);
+    for (const lon of [73.401, 73.403]) expect(speed(raster, 4, lon)).toBeGreaterThan(1.5);
   });
 });
 

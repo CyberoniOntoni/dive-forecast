@@ -185,7 +185,7 @@ object FlowField {
   /** Wall pins this far beyond a raster add nothing to it, km. */
   private const val WALL_PIN_NEAR_KM = 10.0
   /** With no along-reef samples, the ocean's along-reef part counts everywhere as if from a ring point this far off, km. */
-  private const val WALL_PIN_BACKGROUND_KM = 2.0
+  private const val WALL_PIN_BACKGROUND_KM = 8.0
   /** A particle on one atoll's sea moves to a neighbour's only once the neighbour's outline is this much nearer, km. */
   const val HAND_OVER_KM = 0.5
   private const val SEA_CELL_KM = 2.0
@@ -195,6 +195,8 @@ object FlowField {
   private const val CHANNEL_KM_MAX = 2.0
   private const val FAN_KM = 2.0
   private const val JET_DOWN_KM = 4.0
+  /** How far past its gap a solved channel's jet runs at the channel's own speed, km. */
+  private const val JET_FULL_KM = 0.4
   private const val JET_SPREAD = 0.11
   private const val SCALE_AT_KM = 2.0
   private const val DEFAULT_LAGOON_SCALE = 0.3
@@ -784,8 +786,7 @@ object FlowField {
       }
     }
 
-    // Where the water is balanced below, only the jets are drawn: the balance keeps any spin it is given (lib/flow-raster.ts).
-    addFans(raster, channels, frame, draw = atoll.rim == null)
+    addFans(raster, channels, frame)
     applyBlend(raster, jetBlend(raster, channels, frame))
     if (reefTops != null) {
       // Only the passages open the reef: the fan's and jet's gate cells are the water in the mouth, not its banks.
@@ -799,11 +800,10 @@ object FlowField {
       }
       raster.openRim = true
     }
-    if (atoll.rim == null) slideAroundLand(raster, frame)
-    atoll.rim?.let {
-      FlowBalance.balance(raster, channels, it, beside)
-      FlowBalance.showCores(raster, channels)
-    }
+    atoll.rim?.let { FlowBalance.balance(raster, channels, it, beside) }
+    // After the balance, not before: it would keep the spin of the turn off the land (lib/flow-raster.ts).
+    slideAroundLand(raster, frame)
+    if (atoll.rim != null) FlowBalance.showCores(raster, channels)
     return raster
   }
 
@@ -1077,7 +1077,7 @@ object FlowField {
     val north = FloatArray(size)
   }
 
-  private fun addFans(raster: FlowRaster, channels: List<FlowChannel>, frame: Frame, draw: Boolean) {
+  private fun addFans(raster: FlowRaster, channels: List<FlowChannel>, frame: Frame) {
     for (site in channels) {
       if (!inRaster(raster, site.lat, site.lon)) continue
       val half = widthOf(site) / 2
@@ -1089,7 +1089,7 @@ object FlowField {
         val r = hypot(dx, dy)
         if (r <= max(half, 0.15)) raster.gate[cell] = 1
         val along = dx * he + dy * hn
-        if (!draw || along > 0 || r > FAN_KM) return@forCellsNear
+        if (site.areaM2 != null || along > 0 || r > FAN_KM) return@forCellsNear
         val speed = site.knots * half / max(r, half)
         val towardEast = if (r > 0) -dx / r else he
         val towardNorth = if (r > 0) -dy / r else hn
@@ -1121,7 +1121,7 @@ object FlowField {
         val ratio = across / half
         val weight = exp(-(ratio * ratio)) * (1 - smooth(s / JET_DOWN_KM))
         if (weight < 0.01) return@forCellsNear
-        val speed = site.knots * sqrt(half0 / half) * jetShare(site, raster.kind[cell])
+        val speed = site.knots * sqrt(half0 / half) * jetShare(site, raster.kind[cell], s)
         if (s < half0 && abs(across) < half0) raster.gate[cell] = 1
         blend.weight[cell] = (blend.weight[cell] + weight).toFloat()
         blend.east[cell] = (blend.east[cell] + weight * speed * he).toFloat()
@@ -1132,8 +1132,9 @@ object FlowField {
   }
 
   /** How much of its speed a solved channel's jet keeps in water deeper than its own (lib/flow-raster.ts jetShare). */
-  private fun jetShare(channel: FlowChannel, kind: Byte): Double {
+  private fun jetShare(channel: FlowChannel, kind: Byte, alongKm: Double): Double {
     val areaM2 = channel.areaM2 ?: return 1.0
+    if (alongKm <= JET_FULL_KM) return 1.0
     return min(1.0, areaM2 / (channel.widthKm * 1000) / (if (kind == KIND_LAGOON) FlowBalance.LAGOON_DEPTH_M else FlowBalance.SEA_DEPTH_M))
   }
 

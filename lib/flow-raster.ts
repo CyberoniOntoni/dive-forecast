@@ -56,7 +56,7 @@ const WALL_PIN_NEAR_KM = 10;
  * With no along-reef samples, the ocean's along-reef part counts everywhere as if from a ring point this far off, km,
  * so a wall pin steers the water near it and not the whole outline.
  */
-const WALL_PIN_BACKGROUND_KM = 2;
+const WALL_PIN_BACKGROUND_KM = 8;
 /** The open-sea raster's cells, km, and its most cells. The ring points are a few km apart round each atoll and tens of
  * km apart between them, so finer cells would show nothing more. */
 const SEA_CELL_KM = 2;
@@ -68,6 +68,8 @@ const CHANNEL_KM_RANGE: readonly [number, number] = [0.1, 2];
 const FAN_KM = 2;
 /** The downstream jet: how far it is drawn (km), and its half-width's growth per km (a plane jet's is about 0.1). */
 const JET_DOWN_KM = 4;
+/** How far past its gap a solved channel's jet runs at the channel's own speed, km (jetShare). */
+const JET_FULL_KM = 0.4;
 const JET_SPREAD = 0.11;
 /** Lagoon speeds are sampled this far inside each channel to scale the lagoon flow (km). */
 const SCALE_AT_KM = 2;
@@ -735,9 +737,9 @@ export function* flowRasterSteps(
 
   yield;
   // Channels: the fan that feeds them, added to whatever runs past, then the jet they make.
-  // Where the water is balanced below, only the channels' jets are drawn: the balance itself gathers the water into each
-  // mouth and turns it off the land, and it keeps whatever spin it is given, which rolls up into closed circles.
-  addFans(raster, channels, frame, !atoll.rim);
+  // Where the lagoon is solved the balance below gathers a channel's water into its mouth by itself, and it keeps
+  // whatever spin it is given, which rolls up into closed circles: only a channel it does not carry gets a fan.
+  addFans(raster, channels, frame);
   applyBlend(raster, jetBlend(raster, channels, frame));
   if (reefTops) {
     // The reef tops become walls, but for the passage through the reef along each channel's axis. The fan's and jet's
@@ -754,11 +756,12 @@ export function* flowRasterSteps(
     raster.openRim = true;
   }
   yield;
-  if (!atoll.rim) slideAroundLand(raster, frame);
-  else {
-    yield* balanceFlow(raster, channels, atoll.rim, beside);
-    showCores(raster, channels);
-  }
+  if (atoll.rim) yield* balanceFlow(raster, channels, atoll.rim, beside);
+  yield;
+  // After the balance, not before: turned off the land first, the water would carry the spin of that turn into it. The
+  // balance does not see an island smaller than a cell, nor turn the water at the raster's edge.
+  slideAroundLand(raster, frame);
+  if (atoll.rim) showCores(raster, channels);
   return raster;
 }
 
@@ -1179,11 +1182,11 @@ const inRaster = (raster: FlowRaster, site: { lat: number; lon: number }) =>
 
 /**
  * The upstream fan: the water a channel carries comes from all round its mouth on the upstream side, so toward the
- * mouth (only when `draw`) at speed × (width / 2) / r, the channel's own speed at its edge and less with distance, fading out at FAN_KM.
+ * mouth at speed × (width / 2) / r, the channel's own speed at its edge and less with distance, fading out at FAN_KM.
  * Added to the flow already there: a current running past the mouth is bent toward it, more the closer it passes.
- * Cells within the channel's width of the mouth are gates.
+ * Cells within the channel's width of the mouth are gates. A channel with a solved section gets the gates only.
  */
-function addFans(raster: FlowRaster, channels: readonly FlowChannel[], frame: Frame, draw: boolean): void {
+function addFans(raster: FlowRaster, channels: readonly FlowChannel[], frame: Frame): void {
   for (const site of channels) {
     if (!inRaster(raster, site)) continue;
     const half = widthOf(site) / 2;
@@ -1195,7 +1198,7 @@ function addFans(raster: FlowRaster, channels: readonly FlowChannel[], frame: Fr
       const r = Math.hypot(dx, dy);
       if (r <= Math.max(half, 0.15)) raster.gate[cell] = 1;
       const along = dx * he + dy * hn;
-      if (!draw || along > 0 || r > FAN_KM) return;
+      if (site.areaM2 != null || along > 0 || r > FAN_KM) return;
       const speed = (site.knots * half) / Math.max(r, half);
       // Toward the mouth, turning to the channel's own heading as it gets there.
       const toward = r > 0 ? [-dx / r, -dy / r] : [he, hn];
@@ -1231,7 +1234,7 @@ function jetBlend(raster: FlowRaster, channels: readonly FlowChannel[], frame: F
       const half = half0 + JET_SPREAD * s;
       const weight = Math.exp(-((across / half) ** 2)) * (1 - smooth(s / JET_DOWN_KM));
       if (weight < 0.01) return;
-      const speed = site.knots * Math.sqrt(half0 / half) * jetShare(site, raster.kind[cell]);
+      const speed = site.knots * Math.sqrt(half0 / half) * jetShare(site, raster.kind[cell], s);
       if (s < half0 && Math.abs(across) < half0) raster.gate[cell] = 1;
       blend.weight[cell] += weight;
       blend.east[cell] += weight * speed * he;
@@ -1244,10 +1247,11 @@ function jetBlend(raster: FlowRaster, channels: readonly FlowChannel[], frame: F
 /**
  * How much of its speed a solved channel's jet keeps in water deeper than its own: the balance takes the lagoon and the
  * sea to be LAGOON_DEPTH_M and SEA_DEPTH_M deep, and at full speed a shallow channel's jet would carry more water there
- * than comes through it, which could only run back in a circle beside it.
+ * than comes through it, which could only run back in a circle beside it. Within JET_FULL_KM of the gap,
+ * where the channel shows its own strength, it keeps all of it.
  */
-function jetShare(channel: FlowChannel, kind: number): number {
-  if (channel.areaM2 == null) return 1;
+function jetShare(channel: FlowChannel, kind: number, alongKm: number): number {
+  if (channel.areaM2 == null || alongKm <= JET_FULL_KM) return 1;
   return Math.min(1, channel.areaM2 / (channel.widthKm * 1000) / (kind === KIND_LAGOON ? LAGOON_DEPTH_M : SEA_DEPTH_M));
 }
 

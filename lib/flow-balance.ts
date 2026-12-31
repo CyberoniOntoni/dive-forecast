@@ -150,7 +150,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     }
   }
   yield;
-  drainPools(kind, rows, columns, easeNorth, easeEast, open, need);
+  drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast);
   yield;
   const pressure = yield* solvePressure({ rows, columns, easeNorth, easeEast, open }, need);
 
@@ -269,7 +269,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
 /**
  * Water shut in by the raster's reefs, though not by the real ones (a pass too narrow for a 200 m cell behind its
  * mouth), must still go where it was going: what a pool has over or short is taken from it at its cell nearest the main
- * water, and handed on there. Without it no flow could balance. The main water is the largest lagoon pool, and for the
+ * water, and handed on there. Without it no flow could balance. The current drawn in a pool is left out. The main water is the largest lagoon pool, and for the
  * sea the part that reaches the raster's edge.
  */
 function drainPools(
@@ -280,6 +280,8 @@ function drainPools(
   easeEast: Float64Array,
   open: Float64Array,
   need: Float64Array,
+  fluxNorth: Float64Array,
+  fluxEast: Float64Array,
 ): void {
   const size = rows * columns;
   const pool = new Int32Array(size).fill(-1);
@@ -320,6 +322,19 @@ function drainPools(
   const seen = new Int32Array(size).fill(-1);
   pools.forEach((item, id) => {
     if (id === main || item.open) return;
+    // Nothing drives the water in it but what crosses its own mouth: a current drawn over it could only go round and round.
+    for (const cell of item.cells) {
+      if (easeNorth[cell] > 0) {
+        need[cell] -= fluxNorth[cell];
+        need[cell + columns] += fluxNorth[cell];
+        fluxNorth[cell] = 0;
+      }
+      if (easeEast[cell] > 0) {
+        need[cell] -= fluxEast[cell];
+        need[cell + 1] += fluxEast[cell];
+        fluxEast[cell] = 0;
+      }
+    }
     const isMain = (cell: number) => (item.kind === KIND_LAGOON ? pool[cell] === main : pool[cell] >= 0 && pools[pool[cell]].open);
     if (Math.abs(item.surplus) >= POOL_MIN_M3S) {
       // Out from the pool over whatever is in the way, to the first cell of the main water.
