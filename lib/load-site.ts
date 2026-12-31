@@ -22,6 +22,7 @@ import { applyAxisReports } from "./axis-reports";
 import { fetchWind } from "./wind";
 import { ringCentre, snapToWaveGrid } from "./wave-exposure";
 import { LAGOON_REF_DEPTH_M, lagoonDepthFactor, lagoonHours, lagoonSink, type LagoonSink, type LagoonSource } from "./lagoon-flow";
+import { lagoonParts } from "./lagoon-parts";
 import { solveBasin, type Basin, type BasinOpening, type HeadPlace, type LagoonWind } from "./basin";
 import { readOpenRim, type OpenStretch } from "./open-rim";
 import { stampOf } from "./map-inputs";
@@ -164,11 +165,11 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
       reads.incomplete = true;
     }
     const solved = solvedLagoon(
-      { rim: outline, wayId: rimWayId(canonical) },
+      { rim: outline, wayId: rimWayId(canonical), depthM: canonical.lagoonMeanDepthM },
       { samples: ring.samples, series: ring.series.map((hours) => (hours && !marineSeriesStale(hours) ? hours : null)) },
       channels.map((channel, index) => ({ ...channel, hours: usable(series[index]) })),
       approach.map(usable),
-      wind?.ok && !wind.stale ? { hours: wind.hours, centre, depthM: canonical.lagoonMeanDepthM } : undefined,
+      wind?.ok && !wind.stale ? { hours: wind.hours, centre } : undefined,
     );
     if (!solved) return none;
     const lagoon: Lagoon = { ...solved, reads, stale: ring.stale === true || mostlyStale(series) || mostlyStale(approach) };
@@ -184,7 +185,7 @@ async function sharedLagoon(atoll: Atoll, mates: readonly Site[], options: Fetch
  * approachPoints', null where there is none (fewer than MIN_APPROACH_POINTS and the ring's current stands in). Null when it has no way in, or no opening has a head.
  */
 export function solvedLagoon(
-  outline: { rim: RimRing; wayId: string },
+  outline: { rim: RimRing; wayId: string; depthM?: number },
   ring: { samples: readonly RingSample[]; series: readonly (readonly MarineHour[] | null)[] },
   channels: readonly (Pick<OutlineChannel, "site" | "pushDeg" | "channel"> & { hours: readonly MarineHour[] | null })[],
   approach: readonly (readonly MarineHour[] | null)[],
@@ -201,6 +202,8 @@ export function solvedLagoon(
   const around = approach.filter((hours): hours is readonly MarineHour[] => hours != null);
   const basin = solveBasin({
     areaM2: rimAreaKm2(outline.rim) * 1e6,
+    parts: lagoonParts(outline.rim),
+    depthM: outline.depthM,
     ring: seaRound,
     approach: around.length >= MIN_APPROACH_POINTS ? around : [],
     places: [...channels.flatMap(({ site, pushDeg, hours }) => (hours ? [{ lat: site.lat, lon: site.lon, pushDeg, hours }] : [])), ...seaRound],

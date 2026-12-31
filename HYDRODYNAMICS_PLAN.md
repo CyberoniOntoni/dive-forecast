@@ -557,7 +557,7 @@ The owner asked for water to move as it does in the real world. An audit of the 
   | tide reaching one side first, and filling the lagoon | 1 to 5 cm | yes |
   | getting the water moving, friction, the jet's loss | what balances the above | yes |
   | wind heaping the lagoon | up to 1 cm | yes, since the review of 30 Dec |
-  | the lagoon's own slope (its water speeding up and slowing) | under 1 cm; 2 in the simulation; more over the 150 km of Thiladhunmathi | no |
+  | the lagoon's own slope (its water speeding up and slowing) | 1 to 3 cm at the large atolls, 5 to 10 at Thiladhunmathi | along the long way, since §4.16 |
   | the earth's turning (Coriolis, at 0 to 7° N) | under 0.5 cm | no |
   | air pressure | the same all round an atoll | no |
   | waves breaking over the reef | water, not level: some 0.05 to 0.1 m²/s for each metre of exposed reef, a few per cent of the tide's in and outflow at a large atoll, about as much as it at Gaafaru, Goidhoo and Vattaru | no: nothing measured here to size it by |
@@ -565,6 +565,18 @@ The owner asked for water to move as it does in the real world. An audit of the 
 
 - **Every atoll, checked** (30 Dec 2026, a week): all 21 outlines with a lagoon balance to rounding at every hour; each lagoon rises as fast as the tide outside (0.16 to 0.19 m/h at most, 0 to 1 h behind); neighbours facing one way run opposite in 0 to 10 % of hours (Ihavandhippolhu 16 %, whose speeds are near slack). Goidhoo stands out: its 35 m cut runs very strong nearly all week, since the ocean model has 1.45 m/s (2.8 kn) passing the atoll.
 - **What would settle it:** the Huvadhoo simulation again at half the current and at none, which would show how hard the current really pushes; a second simulated atoll; and dives logged at the turn of the tide.
+
+### 4.16 A lagoon with a slope (2026-12-31, model 61)
+
+The owner saw water run hard south inside a big northern atoll. It was Thiladhunmathi (one outline with Miladhunmadulu, 140 km long): away from every opening its lagoon ran at 1.3 knots at the median and up to 3.2, on 31 Dec at 05:00.
+
+- **Why.** §4.15 gave each lagoon one level. A level the same from end to end means water crosses the lagoon at no cost, so the sea standing a few centimetres higher in the north pushed 650,000 m³/s in there and out in the south. Five centimetres over 100 km can only bring 45 m of water to about 0.1 m/s before the tide turns.
+- **The fix.** The lagoon in parts of about 10 km along its long way, each with its own level, joined by its own cross-section with that water's weight and bed friction, solved together with the openings (`lib/lagoon-parts.ts`, `solveBasin`). Nothing was fitted. Parts of 5 km give the same speeds.
+- **Thiladhunmathi:** median speed away from openings, by hour, 0.36 to 0.54 knots (was 0.41 to 1.28).
+- **Against the Huvadhoo simulation.** Its ends come out 1.1 cm apart at the median and 2.4 at the 90th percentile; the simulation has it level to 2 cm. Hour by hour at the north and south ends the two swing together (correlation 0.81 to 0.97 at four of five sites). Openings the right way in 85 % of hours (was 86 %), off by 0.26 m/s (was 0.27). A mean depth of 30 to 90 m changes none of these by more than a point.
+- **Against dives: worse on paper.** 9 of the 15 logged channel dives the right way, was 12. The three run at 0.2 m/s or less in both: Viligili twice on the morning of 26 Jul 2022, and Olhugiri on 26 Mar 2024 near slack. Too few and too slow to weigh against the physics, but worth watching.
+- **Which way it runs inside.** Water in a lagoon goes where the surface slopes, so without eddies its direction is that of the one flow driven by pressure alone that carries every opening's water. Over all 21 lagoons and three hours, more than 1.5 km from any opening, the map's direction is within 45° of that flow in 99 % of moving cells and never opposite, but for the lee of a few reefs. At the simulation's 15 lagoon sites at Huvadhoo it is within 90° of the simulated direction in 82 % of hours and 34° off at the median (model 60: 84 % and 37°); given the simulation's own speeds at the openings, 90 % and 27°. So most of what is left comes from the openings, not from how the water spreads. The lagoon dive sites' own model, which has no reefs in it, runs within 90° of the map at 98 % of site hours.
+- **Left out:** the slope across the short way (about 1 cm on Huvadhoo's west side in the simulation), and depths that vary inside a lagoon: the Rasheed grid reads its satellite-seen lagoons far too shallow (South Malé 16 m on average where the published mean is 50, Vaavu 17 where it is 73).
 
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 
