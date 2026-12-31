@@ -12,24 +12,27 @@ import kotlin.math.sin
 /**
  * How the map draws the current-flow particles, as the web's lib/flow-layer.ts: the speed classes and their strokes,
  * how many particles a screen holds, how fast they move on screen, and which atolls are near the view. Sizes are dp,
- * where the web's are CSS pixels.
+ * where the web's are CSS pixels. The plankton itself is in FlowPlankton.kt; the trails here are the plain drawing kept for
+ * phones that cannot draw it.
  */
 object FlowDraw {
-  /** One speed class: from [fromKnots] up, a stroke of [widthDp] in [rgb] at [alpha] at the trail's head. */
-  data class SpeedClass(val fromKnots: Double, val label: String, val rgb: Int, val widthDp: Float, val alpha: Float)
+  /**
+   * One speed class, from [fromKnots] up. The plankton (ui/map/PlanktonGl.kt) glows in [glow] round a [heart]; the plain
+   * drawing for phones that cannot draw it is a stroke of [widthDp] in [line] at [alpha] at the trail's head.
+   */
+  data class SpeedClass(val fromKnots: Double, val label: String, val heart: Int, val glow: Int, val line: Int, val widthDp: Float, val alpha: Float)
 
   /**
-   * Slack and drifting, mild, strong, very strong (lib/flow-layer.ts FLOW_CLASSES: same edges; the web moved to grey,
-   * white, blue and red strokes in Dec 2026 and this still has the earlier pale colours until the app follows). The
-   * edges sit between the band speeds ([KNOTS]), so a channel's jet draws in its band's class; very strong takes the
-   * map's stop colour.
+   * Slack and drifting, mild, strong, very strong (lib/flow-layer.ts FLOW_CLASSES: same edges and colours). The edges sit
+   * between the band speeds ([KNOTS]), so a channel's jet draws in its band's class. Deep blue slack, blue mild, ice blue
+   * strong, rose very strong, each brighter than the one before.
    */
   val CLASSES: List<SpeedClass> =
     listOf(
-      SpeedClass(0.0, "Slack", 0xD6E8EE, 1f, 0.38f),
-      SpeedClass(0.55, "Mild", 0xEEF7F9, 1.1f, 0.55f),
-      SpeedClass(1.8, "Strong", 0xA8DEF0, 1.4f, 0.7f),
-      SpeedClass(4.6, "Very strong", 0xFFA0A8, 1.7f, 0.8f),
+      SpeedClass(0.0, "Slack", heart = 0x96C8FF, glow = 0x3273FF, line = 0x78B0FF, widthDp = 1f, alpha = 0.45f),
+      SpeedClass(0.55, "Mild", heart = 0xDCF3FF, glow = 0x268EFF, line = 0x9CD0FF, widthDp = 1.1f, alpha = 0.6f),
+      SpeedClass(1.8, "Strong", heart = 0xF0FEFF, glow = 0x46CDFF, line = 0xB9EEFF, widthDp = 1.4f, alpha = 0.75f),
+      SpeedClass(4.6, "Very strong", heart = 0xFFECF2, glow = 0xFF548C, line = 0xFF9EBE, widthDp = 1.7f, alpha = 0.85f),
     )
 
   /** The class a speed in knots draws in. */

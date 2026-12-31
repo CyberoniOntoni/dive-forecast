@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { flowGolden, flowGoldenSolved, type FlowGoldenInput } from "../tests/flow-golden";
+import { flowGolden, flowGoldenPlankton, flowGoldenSolved, type FlowGoldenInput } from "../tests/flow-golden";
 import { readRimReefs } from "../lib/rim-reefs";
 import { SEA_MARGIN_KM } from "../lib/flow-raster";
 import { encodeVectors, type FlowAtoll } from "../lib/flow-wire";
@@ -11,7 +11,7 @@ import { flowOutlineShapes } from "../lib/shelter-grid";
  * flow-golden.json): one real outline with its islands and reef tops, a made-up hour of flow round it, and what
  * lib/flow-raster.ts builds from them. The app's FlowFieldTest builds the same from the same inputs and compares;
  * tests/flow-golden.test.ts checks the file still matches the web code. Rerun after changing lib/flow-raster.ts,
- * lib/flow-balance.ts, gatesOf or wallsOf in lib/flow-layer.ts.
+ * lib/flow-balance.ts, the motes of lib/flow-plankton.ts, or gatesOf, wallsOf or stirred in lib/flow-layer.ts.
  *
  *   npx tsx scripts/flow-golden.ts
  */
@@ -98,5 +98,5 @@ const input: FlowGoldenInput = {
   land: [{ south: box.north + 0.15, north: box.north + 0.16, west: box.west, east: box.west + 0.02 }],
 };
 const file = path.join(process.cwd(), "android/app/src/test/resources/flow-golden.json");
-fs.writeFileSync(file, `${JSON.stringify({ input, output: flowGolden(input), solved: flowGoldenSolved(input) })}\n`);
+fs.writeFileSync(file, `${JSON.stringify({ input, output: flowGolden(input), solved: flowGoldenSolved(input), plankton: flowGoldenPlankton(input) })}\n`);
 console.log(`Wrote ${path.relative(process.cwd(), file)}`);

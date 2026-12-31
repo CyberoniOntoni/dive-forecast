@@ -86,12 +86,15 @@ What it does:
   round it shaded by felt wave height, with the web legend's hour picker and a tap readout (`GET /api/v1/shelter`,
   `/shelter/shapes/{wayId}`, `/shelter/point`). The shading is drawn as the web draws it: `domain/ShelterField.kt` ports
   `fieldPixels` (checked pixel for pixel against it), and `ui/map/ShelterRaster.kt` scales each atoll's cells up and
-  cuts them to its outline and islands once, where the web cuts on screen. "Current flow" drifts particles with fading
-  trails through each atoll near the view at the pins' hour, as the web's layer: `ui/map/FlowViewModel.kt` reads
+  cuts them to its outline and islands once, where the web cuts on screen. "Current flow" fills the water of each atoll near
+  the view with glowing plankton at the pins' hour, as the web's layer: `ui/map/FlowViewModel.kt` reads
   `GET /api/v1/flow` and `/flow/shapes/{wayId}` and builds each atoll's raster off the main thread with
-  `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), and `ui/map/FlowOverlay.kt`
-  steps and draws them over the map every frame (`domain/FlowDraw.kt`: the web's speed classes (not yet its Dec 2026 stroke colours), particle count and
-  on-screen speed). With the phone's animations off it draws still streamlines; under the list or another screen, or
+  `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), `domain/FlowPlankton.kt`
+  moves the motes (the web's `lib/flow-plankton.ts`, in the same golden file), and `ui/map/PlanktonView.kt` and
+  `PlanktonGl.kt` draw them with OpenGL ES 3 and the web's own shaders on a see-through view inside the map's, on a
+  thread of their own, leaving the pins' places clear. A phone that keeps missing frames gets half the motes at half the detail; one that is still too
+  slow, or cannot draw them, gets the plain trails of `ui/map/FlowOverlay.kt` in the same colours (`domain/FlowDraw.kt`).
+  With the phone's animations off it is one still picture, made anew where the map comes to rest; under the list or another screen, or
   with the app in the background, it draws, fetches and builds nothing. A new field or new arrows build again only
   the atolls they change, nearest the middle of the view first, and outline shapes are kept on the phone a day, as
   the server says. Its legend is folded until tapped.

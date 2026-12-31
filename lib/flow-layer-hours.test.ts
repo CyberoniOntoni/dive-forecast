@@ -7,7 +7,7 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
   let looks = 0;
   let wiped = 0;
   const heard = new Map<string, () => void>();
-  const made: { cls: string; textContent: string }[] = [];
+  const made: { cls: string; textContent: string; style: { display?: string } }[] = [];
   const element = (cls = "") => {
     const item = { cls, textContent: "", style: {}, dataset: {}, append() {}, setAttribute() {}, remove() {}, getContext: (kind: string) => kind !== "2d" ? null : ({ clearRect: () => (wiped += 1) }) };
     made.push(item);
@@ -22,7 +22,7 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
       }
     },
     DomUtil: { create: (_tag: string, cls: string) => element(cls), setPosition() {} },
-    DomEvent: { disableClickPropagation() {}, disableScrollPropagation() {}, on() {} },
+    DomEvent: { disableClickPropagation() {}, disableScrollPropagation() {}, on: (_on: unknown, name: string, call: (event: unknown) => void) => heard.set(name, () => call({ preventDefault() {} })) },
   };
   const pane = element("pane");
   const map = {
@@ -47,6 +47,10 @@ function mount(load: (time: string) => Promise<FlowFieldView>) {
       heard.get("zoomstart")?.();
       heard.get("zoomend")?.();
     },
+    /** Something the page tells the map or a canvas. */
+    tell: (name: string) => heard.get(name)?.(),
+    /** The plankton's canvas: the first the layer makes. */
+    seaStyle: () => made.find((item) => item.cls.startsWith("dive-flow-canvas"))!.style,
     opacity: () => (pane.style as { opacity?: string }).opacity,
     /** How often the drawing was wiped. */
     wiped: () => wiped,
@@ -65,6 +69,17 @@ describe("the flow layer's hour", () => {
     vi.stubGlobal("cancelAnimationFrame", () => {});
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("hides the plankton's canvas once the graphics chip is taken back, or it covers the map in white", () => {
+    const { tell, seaStyle } = mount(() => new Promise(() => {}));
+    // Showing, as in a browser with WebGL.
+    seaStyle().display = "";
+    tell("webglcontextlost");
+    expect(seaStyle().display).toBe("none");
+    // Given back but of no use: it stays away.
+    tell("webglcontextrestored");
+    expect(seaStyle().display).toBe("none");
+  });
 
   it("asks for a newly picked hour at once, and keeps it when the earlier one answers late", async () => {
     const answers = new Map<string, (value: FlowFieldView) => void>();

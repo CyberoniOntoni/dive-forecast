@@ -196,9 +196,11 @@ fun SiteMapView(
   imagery: List<ApiBounds> = emptyList(),
   /** The phone reaches the internet (rememberOnline); without, a saved atoll's imagery shows through the base. */
   online: Boolean = true,
-  /** The current-flow rasters to drift particles through (FlowViewModel); empty draws no flow. */
+  /** The current-flow rasters to drift the plankton through (FlowViewModel); empty draws no flow. */
   flowRasters: List<FlowRaster> = emptyList(),
-  /** The phone's animations are off: the flow is drawn as still streamlines. */
+  /** Some of them are still being made. */
+  flowBuilding: Boolean = false,
+  /** The phone's animations are off: the flow is one still picture. */
   flowStill: Boolean = false,
   /** Asked first on every tap, pins included: true takes the tap, as when it only closes the map key. */
   onAnyTap: () -> Boolean = { false },
@@ -384,12 +386,16 @@ fun SiteMapView(
     showShelter(s, shelterIds, shelterImages, shelterOpacity)
   }
 
-  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers): faint trails, so the
-  // pins still read through them.
+  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers), pins included: the glow
+  // leaves the pins' own places clear, and names read through it.
+  var plainFlow by remember { mutableStateOf(false) }
   Box(modifier) {
     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
     val m = map
-    if (m != null && style != null && flowRasters.isNotEmpty()) FlowOverlay(m, flowRasters, flowStill, Modifier.fillMaxSize())
+    if (m != null && style != null) {
+      if (!plainFlow) PlanktonOverlay(mapView, m, flowRasters, flowBuilding, flowStill, onUnfit = { plainFlow = true })
+      else if (flowRasters.isNotEmpty()) FlowOverlay(m, flowRasters, flowStill, Modifier.fillMaxSize())
+    }
   }
 }
 
@@ -687,10 +693,10 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
   style.addLayerBelow(
     CircleLayer(HIGHLIGHT, HIGHLIGHT_SOURCE)
       .withProperties(
-        circleRadius(badgeRadius(1.5f)),
+        circleRadius(badgeRadius(HIGHLIGHT_SCALE)),
         circleColor(Color.TRANSPARENT),
         circleStrokeColor(colors.foam.toArgb()),
-        circleStrokeWidth(3f),
+        circleStrokeWidth(HIGHLIGHT_WIDTH),
         circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP),
       ),
     NAMES,
@@ -702,7 +708,46 @@ private const val PIN_ROOM_PADDING = 8f
 
 /** A badge's radius in dp at each zoom, times [scale]: 13 dp (26 dp across) from zoom 13, smaller over the chain. */
 private fun badgeRadius(scale: Float) =
-  interpolate(linear(), zoom(), stop(5, 6f * scale), stop(8, 8.5f * scale), stop(11, 11.5f * scale), stop(13, 13f * scale))
+  interpolate(linear(), zoom(), *BADGE_STOPS.map { (at, radius) -> stop(at, radius * scale) }.toTypedArray())
+
+private val BADGE_STOPS = listOf(5f to 6f, 8f to 8.5f, 11f to 11.5f, 13f to 13f)
+
+/** [badgeRadius] worked out at a zoom. */
+internal fun badgeRadiusAt(zoom: Float): Float {
+  val above = BADGE_STOPS.indexOfFirst { it.first > zoom }
+  if (above == 0) return BADGE_STOPS.first().second
+  if (above < 0) return BADGE_STOPS.last().second
+  val (fromZoom, from) = BADGE_STOPS[above - 1]
+  val (toZoom, to) = BADGE_STOPS[above]
+  return from + (to - from) * (zoom - fromZoom) / (toZoom - fromZoom)
+}
+
+/** How far the ring of a very strong site is kept clear, times its badge: past that it has all but faded. */
+private const val PULSE_ROOM = 1.45f
+
+/** The foam ring of the site the diver was sent to see: this many times its badge, and this wide, dp. */
+private const val HIGHLIGHT_SCALE = 1.5f
+private const val HIGHLIGHT_WIDTH = 3f
+
+/** A site's badge or a bubble of several, as the map draws it now, with the ring round it. */
+internal class MapPin(val lat: Double, val lon: Double, val radiusDp: Float)
+
+/** The badges and bubbles in a view of [width] by [height] px, always in the same order. */
+internal fun pinsShown(map: MapLibreMap, width: Int, height: Int): List<MapPin> {
+  val badge = badgeRadiusAt(map.cameraPosition.zoom.toFloat())
+  return map.queryRenderedFeatures(RectF(0f, 0f, width.toFloat(), height.toFloat()), BADGES, CLUSTERS, HIGHLIGHT).mapNotNull { feature ->
+    val point = feature.geometry() as? Point ?: return@mapNotNull null
+    val radius =
+      when {
+        feature.hasProperty("point_count") -> BUBBLE_RADIUS + 1
+        // Only the badges say whether they pulse: the ring round one site is a bare point.
+        !feature.hasProperty("pulse") -> badge * HIGHLIGHT_SCALE + HIGHLIGHT_WIDTH + 1
+        feature.getBooleanProperty("pulse") -> badge * PULSE_ROOM + 1
+        else -> badge + 1
+      }
+    MapPin(point.latitude(), point.longitude(), radius)
+  }.sortedWith(compareBy({ it.lat }, { it.lon }, { it.radiusDp }))
+}
 
 private fun colorHex(argb: Int) = String.format(Locale.ROOT, "#%06x", argb and 0xFFFFFF)
 
