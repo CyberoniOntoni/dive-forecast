@@ -31,6 +31,14 @@ vi.mock("./marine", async (actual) => ({
   limitOpenMeteoTime: (ms: number | null) => limits.push(ms),
 }));
 
+let gridRefreshes = 0;
+vi.mock("./ocean-grid", () => ({
+  refreshOceanGrid: async () => {
+    gridRefreshes += 1;
+    throw new Error("grid down");
+  },
+}));
+
 const runChecks: string[] = [];
 vi.mock("./model-runs", () => ({
   checkModelRun: async (model: string) => (runChecks.push(model), null),
@@ -59,6 +67,8 @@ describe("warmCaches", () => {
     expect(result.offshoreFailed).toBe(offshore.length);
     expect(result.saved).toBe(true);
     expect(result.dropped).toBe(5);
+    // The ocean's grid is asked for in every run, and one that fails stops nothing.
+    expect(gridRefreshes).toBe(1);
     // Each part has its own time to ask in, well inside Cloudflare's 15 minutes, and pages after the run have no limit.
     expect(limits).toEqual([MAP_ASK_MS, OFFSHORE_ASK_MS, null]);
     expect(MAP_ASK_MS + OFFSHORE_ASK_MS).toBeLessThanOrEqual(10 * 60 * 1000);

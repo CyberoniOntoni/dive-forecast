@@ -6,6 +6,7 @@ import { buildMapNowcasts, dropOldNowcasts } from "./nowcast-cache";
 import { clearLagoonMemo } from "./load-site";
 import { limitOpenMeteoTime } from "./marine";
 import { checkModelRun } from "./model-runs";
+import { refreshOceanGrid } from "./ocean-grid";
 import { ready } from "./ready";
 import { saveSeriesBundle } from "./series-bundle";
 import { rimForAtoll } from "./rim";
@@ -88,6 +89,8 @@ async function warm(now: number): Promise<WarmResult> {
   // Waves only for atolls with a forecast: a flow-only outline (no sites) has no sea state to show.
   const waved = atolls.filter((atoll) => !atoll.flowOnly);
   const offshore = await Promise.all(waved.map((atoll) => loadOffshore(atoll, options).catch(() => null)));
+  // Last, so its calls to Open-Meteo hold nothing else up: only the flow layer's open sea reads it.
+  await refreshOceanGrid().catch((error: unknown) => console.warn("Ocean grid refresh failed", error));
   // An atoll with an outline that got no wave side or no wind (no outline means no offshore samples at all).
   const offshoreFailed = offshore.filter(
     (item, index) => rimForAtoll(waved[index]) != null && (item == null || item.sides.length === 0 || item.wind == null),

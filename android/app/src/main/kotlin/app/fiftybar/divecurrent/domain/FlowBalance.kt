@@ -39,14 +39,7 @@ internal object FlowBalance {
 
   private class Mouths(val mouths: List<Mouth>, val lengths: DoubleArray, val widths: DoubleArray)
 
-  /** Balances [raster] in place (lib/flow-balance.ts balanceFlow). Does nothing when no opening reaches it. */
-  fun balance(raster: FlowRaster, channels: List<FlowChannel>, rim: List<ApiFlowRim>) {
-    val rows = raster.rows
-    val columns = raster.columns
-    val kind = raster.kind
-    val size = rows * columns
-    val kmLon = (raster.stepLat / raster.stepLon) * KM_PER_DEG_LAT
-    val cellM = raster.stepLat * KM_PER_DEG_LAT * 1000
+  private fun openingsOf(channels: List<FlowChannel>, rim: List<ApiFlowRim>): List<Opening> {
     val openings = ArrayList<Opening>()
     for (channel in channels) {
       val areaM2 = channel.areaM2 ?: continue
@@ -56,19 +49,49 @@ internal object FlowBalance {
       openings +=
         Opening(stretch.lat, stretch.lon, stretch.lengthM / 2000, (stretch.knots * stretch.lengthM * stretch.depthM) / KNOTS_PER_MS, stretch.lengthM * stretch.depthM)
     }
-    val found = findMouths(raster, openings, kmLon, cellM)
+    return openings
+  }
+
+  /**
+   * Balances [raster] in place (lib/flow-balance.ts balanceFlow). Does nothing when no opening reaches it. A
+   * neighbouring atoll ([FlowRaster.neighbour]) takes water in and lets it out at its own openings ([beside]).
+   */
+  fun balance(raster: FlowRaster, channels: List<FlowChannel>, rim: List<ApiFlowRim>, beside: FlowBeside = FlowBeside()) {
+    val rows = raster.rows
+    val columns = raster.columns
+    val kind = raster.kind
+    val size = rows * columns
+    val kmLon = (raster.stepLat / raster.stepLon) * KM_PER_DEG_LAT
+    val cellM = raster.stepLat * KM_PER_DEG_LAT * 1000
+    val own = openingsOf(channels, rim)
+    val ownMouths = findMouths(raster, own, kmLon, cellM, neighbours = false)
+    if (ownMouths.mouths.isEmpty()) return
+    // Only those on the raster: one past its edge would take the nearest side it finds here.
+    val theirs =
+      if (raster.neighbour == null) {
+        emptyList()
+      } else {
+        openingsOf(beside.channels, beside.rim).filter { it.lat >= raster.south && it.lat <= raster.north && it.lon >= raster.west && it.lon <= raster.east }
+      }
+    val other = findMouths(raster, theirs, kmLon, cellM, neighbours = true)
+    val openings = own + theirs
+    val found =
+      Mouths(
+        ownMouths.mouths + other.mouths.map { Mouth(it.northward, it.at, it.inward, it.lengthM, it.opening + own.size) },
+        ownMouths.lengths + other.lengths,
+        ownMouths.widths + other.widths,
+      )
     val mouths = found.mouths
-    if (mouths.isEmpty()) return
 
     val depth = DoubleArray(size) { if (kind[it] == FlowField.KIND_LAGOON) LAGOON_DEPTH_M else SEA_DEPTH_M }
     val reachCells = ceil((MOUTH_DEPTH_KM * 1000) / cellM).toInt()
     for (mouth in mouths) {
-      val own = min(MOUTH_DEPTH_MAX_M, max(MOUTH_DEPTH_MIN_M, openings[mouth.opening].areaM2 / found.widths[mouth.opening]))
+      val deep = min(MOUTH_DEPTH_MAX_M, max(MOUTH_DEPTH_MIN_M, openings[mouth.opening].areaM2 / found.widths[mouth.opening]))
       val row = mouth.at / columns
       val column = mouth.at % columns
       for (r in max(0, row - reachCells)..min(rows - 1, row + reachCells)) {
         for (c in max(0, column - reachCells)..min(columns - 1, column + reachCells)) {
-          if ((r - row) * (r - row) + (c - column) * (c - column) <= reachCells * reachCells) depth[r * columns + c] = own
+          if ((r - row) * (r - row) + (c - column) * (c - column) <= reachCells * reachCells) depth[r * columns + c] = deep
         }
       }
     }
@@ -98,7 +121,7 @@ internal object FlowBalance {
       val opening = openings[mouth.opening]
       val share = (opening.inflowM3s * mouth.lengthM) / found.lengths[mouth.opening]
       (if (mouth.northward) fluxNorth else fluxEast)[mouth.at] += mouth.inward * share
-      if (!counted[mouth.opening]) inflow += opening.inflowM3s
+      if (!counted[mouth.opening] && mouth.opening < own.size) inflow += opening.inflowM3s
       counted[mouth.opening] = true
     }
 
@@ -106,12 +129,13 @@ internal object FlowBalance {
     val lift = inflow / lagoonCells
     val need = DoubleArray(size)
     for (cell in 0 until size) {
-      if (kind[cell] == FlowField.KIND_LAND) continue
       if (kind[cell] == FlowField.KIND_LAGOON) need[cell] += lift
       need[cell] += fluxNorth[cell] + fluxEast[cell]
       if (cell + columns < size) need[cell + columns] -= fluxNorth[cell]
       if ((cell + 1) % columns != 0) need[cell + 1] -= fluxEast[cell]
     }
+    // What a neighbour takes in or lets out is its own lagoon's.
+    for (cell in 0 until size) if (kind[cell] == FlowField.KIND_LAND) need[cell] = 0.0
     val open = DoubleArray(size)
     for (row in 0 until rows) {
       for (column in 0 until columns) {
@@ -163,7 +187,7 @@ internal object FlowBalance {
     }
   }
 
-  private fun findMouths(raster: FlowRaster, list: List<Opening>, kmLon: Double, sideM: Double): Mouths {
+  private fun findMouths(raster: FlowRaster, list: List<Opening>, kmLon: Double, sideM: Double, neighbours: Boolean): Mouths {
     val rows = raster.rows
     val columns = raster.columns
     val sides = ArrayList<Mouth>()
@@ -174,9 +198,12 @@ internal object FlowBalance {
       val dx = (opening.lon - lon) * kmLon
       return sqrt(dx * dx + dy * dy) - opening.halfKm
     }
+    // A neighbour's sides are the sea's with its cells, taken as its lagoon.
+    fun kindOf(at: Int): Byte =
+      if (!neighbours) raster.kind[at] else if (FlowField.isNeighbour(raster, at)) FlowField.KIND_LAGOON else if (raster.kind[at] != FlowField.KIND_SEA) FlowField.KIND_LAND else FlowField.KIND_SEA
     fun add(cell: Int, other: Int, northward: Boolean) {
-      val a = raster.kind[cell]
-      val b = raster.kind[other]
+      val a = kindOf(cell)
+      val b = kindOf(other)
       if (a == b || a == FlowField.KIND_LAND || b == FlowField.KIND_LAND) return
       val lat = raster.south + ((cell / columns) + (if (northward) 1.0 else 0.5)) * raster.stepLat
       val lon = raster.west + ((cell % columns) + (if (northward) 0.5 else 1.0)) * raster.stepLon

@@ -490,6 +490,22 @@ describe("reef tops as the walls", () => {
 });
 
 describe("buildSeaRaster", () => {
+  it("takes the sea from the ocean model's grid when there is one, between the atolls as beside them", () => {
+    const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 74.3, 14, 2, 0)];
+    // A stream running north at 4 knots between them that no ring point feels.
+    const columns = 7;
+    const sea = {
+      south: 3, west: 73.05, stepLat: 0.5, stepLon: 0.25, rows: 4, columns, scale: 2,
+      vectors: encodeVectors(Array(4 * columns).fill(0), Array.from({ length: 4 * columns }, (_, cell) => (cell % columns === 3 ? 2 : 0))),
+    };
+    const out = [0, 0];
+    velocityAt(buildSeaRaster(points, [], sea)!, 4.0, 73.925, out);
+    expect(out[1]).toBeGreaterThan(3.8);
+    const beside = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [] }, [], points, [], { sea });
+    velocityAt(beside, 4.0, 73.645, out);
+    expect(out[0]).toBeCloseTo(0, 1);
+  });
+
   it("fills the sea between two atolls from both sides' ring points", () => {
     const north = ringOf(5.0, 73.5, 10, 1, 0);
     const south = ringOf(4.0, 73.5, 10, -1, 0);
@@ -723,12 +739,12 @@ describe("FlowParticles", () => {
     }
   });
 
-  it("hands a particle from one atoll's margin into its neighbour's lagoon across an open rim", () => {
+  it.each([false, true])("hands a particle from one atoll's margin into its neighbour's lagoon across an open rim (drawn as a wall there: %s)", (walled) => {
     // The neighbour 3 km east has reef tops only at its far east side, so its west rim is open water.
     const shift = 0.23;
     const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
     const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
-    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [] }, []);
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [], ...(walled ? { neighbours: [east] } : {}) }, []);
     const b = buildFlowRaster(
       { ...atoll(uniformLagoon(0, 0), points), wayId: "2" },
       { outline: east, islands: [], reefs: [reefTop(3.9, 73.828, 4.1, 73.832)] },

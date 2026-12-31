@@ -6,6 +6,7 @@ import { readSeaOpenings } from "./openings";
 import {
   allRims,
   anyRim,
+  flowLayerRims,
   boxesOverlap,
   KM_PER_DEG_LAT,
   padBox,
@@ -498,6 +499,14 @@ export function shelterShapes(wayId: string): { outline: RimRing; islands: RimRi
 export function flowOutlineShapes(wayId: string, padKm: number): { outline: RimRing; islands: RimRing[] } | null {
   const outline = anyRim(wayId);
   return outline ? islandsAround(outline, padKm) : null;
+}
+
+/** The other outlines that reach within `padKm` of an outline's box: its neighbours across a strait. */
+export function outlinesBeside(wayId: string, padKm: number): RimRing[] {
+  const outline = anyRim(wayId);
+  if (!outline) return [];
+  const box = padBox(ringBox(outline), padKm / KM_PER_DEG_LAT);
+  return [...flowLayerRims()].filter(([other, rim]) => other !== wayId && boxesOverlap(ringBox(rim), box)).map(([, rim]) => rim);
 }
 
 function islandsAround(outline: RimRing, padKm: number): { outline: RimRing; islands: RimRing[] } {

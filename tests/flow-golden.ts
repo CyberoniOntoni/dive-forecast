@@ -6,7 +6,7 @@
  */
 import { gatesOf, wallsOf } from "@/lib/flow-layer";
 import { buildFlowRaster, buildSeaRaster, FlowParticles, type FlowRaster, type FlowShapes } from "@/lib/flow-raster";
-import type { FlowAtoll, FlowGap, FlowRim } from "@/lib/flow-wire";
+import { encodeVectors, type FlowAtoll, type FlowGap, type FlowRim, type FlowSea } from "@/lib/flow-wire";
 
 export type FlowGoldenInput = {
   atoll: FlowAtoll;
@@ -83,7 +83,8 @@ export function flowGolden(input: FlowGoldenInput) {
 
 /**
  * The same outline and arrows in a solved lagoon (balanceFlow): each gap with a section, the first one's report turning
- * it round, and an open stretch between the second gap and the third.
+ * it round, and an open stretch between the second gap and the third. The sea comes from the ocean model's grid, and a
+ * neighbouring atoll reaches into the sea margin in the east, with a channel and an open stretch of its own on the strait.
  */
 export function flowGoldenSolved(input: FlowGoldenInput) {
   const outline = input.shapes.outline;
@@ -97,8 +98,22 @@ export function flowGoldenSolved(input: FlowGoldenInput) {
     { lat, lon, lengthM: 900, depthM: 15, knots: -0.4 },
     { lat: corner[0], lon: corner[1] + 0.009, lengthM: 300, depthM: 25, knots: 0.8 },
   ];
+  const box = input.atoll.box!;
+  const [south, north] = [box.south * 0.7 + box.north * 0.3, box.south * 0.2 + box.north * 0.8];
+  const [west, east] = [box.east + 0.02, box.east + 0.09];
+  const neighbours: [number, number][][] = [[[south, west], [north, west], [north, east], [south, east], [south, west]]];
+  const cells = Array.from({ length: 12 }, (_, index) => index);
+  const sea: FlowSea = {
+    south: box.south - 0.2, west: box.west - 0.2, stepLat: (box.north - box.south + 0.4) / 4, stepLon: (box.east - box.west + 0.4) / 3, rows: 4, columns: 3, scale: 2,
+    vectors: encodeVectors(cells.map((cell) => 0.3 + 0.05 * cell), cells.map((cell) => 0.4 - 0.08 * cell)),
+  };
+  const beside = {
+    channels: [{ lat: (south + north) / 2, lon: west, headingDeg: 90, knots: 0.7, widthKm: 0.8, areaM2: 24000, inward: true }],
+    rim: [{ lat: south + 0.01, lon: west, lengthM: 700, depthM: 15, knots: -0.5 }],
+  };
   const atoll: FlowAtoll = { ...input.atoll, gaps, rim };
   const arrows = new Map(input.arrows.map(({ id, ...arrow }) => [id, arrow]));
   const gates = gatesOf(atoll, arrows);
-  return { gaps, rim, gates, raster: rasterOut(buildFlowRaster(atoll, input.shapes, gates, atoll.ocean, wallsOf({ atolls: [atoll] }, arrows))) };
+  const raster = buildFlowRaster(atoll, { ...input.shapes, neighbours }, gates, atoll.ocean, wallsOf({ atolls: [atoll] }, arrows), { sea, ...beside });
+  return { gaps, rim, gates, neighbours, sea, beside, raster: rasterOut(raster) };
 }

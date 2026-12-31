@@ -578,6 +578,17 @@ The owner saw water run hard south inside a big northern atoll. It was Thiladhun
 - **Which way it runs inside.** Water in a lagoon goes where the surface slopes, so without eddies its direction is that of the one flow driven by pressure alone that carries every opening's water. Over all 21 lagoons and three hours, more than 1.5 km from any opening, the map's direction is within 45° of that flow in 99 % of moving cells and never opposite, but for the lee of a few reefs. At the simulation's 15 lagoon sites at Huvadhoo it is within 90° of the simulated direction in 82 % of hours and 34° off at the median (model 60: 84 % and 37°); given the simulation's own speeds at the openings, 90 % and 27°. So most of what is left comes from the openings, not from how the water spreads. The lagoon dive sites' own model, which has no reefs in it, runs within 90° of the map at 98 % of site hours.
 - **Left out:** the slope across the short way (about 1 cm on Huvadhoo's west side in the simulation), and depths that vary inside a lagoon: the Rasheed grid reads its satellite-seen lagoons far too shallow (South Malé 16 m on average where the published mean is 50, Vaavu 17 where it is 73).
 
+### 4.17 A current round a long atoll, and the sea between the atolls (2026-12-31, model 62)
+
+The owner still saw water go in circles inside Thiladhunmathi and Miladhunmadulu, an odd flow in the strait between Raa and Baa, and asked whether the ocean is sampled right.
+
+- **The circle.** At 06:00 on 31 Dec water came in over the north-east rim (6.59 to 6.86° N), ran south inside at a knot and left at 6.2 to 6.5° N. §4.15 takes every atoll as a circle and reads an opening's place on it from the way its reef faces. Down a side 140 km long with a bay in it, that swings the push from +2.9 to −2.1 cm within 40 km, from the bend of the bay alone.
+- **The fix.** Potential flow round the ellipse that has the outline's area moments (`lib/flow-round.ts`), with the same wake term and the current's mean at the same 15 km points. For a circle it is the old formula. Nothing was fitted.
+- **What did worse:** following the outline's every corner with source panels, with the mean current or each point's own: 76 to 79 % of the Huvadhoo simulation's hours the right way. A bay's water stands still, and does not feel the headlands' suction.
+- **Against the Huvadhoo simulation:** 83 % of hours the right way, off by 0.28 m/s (model 61: 85 %, 0.26). Huvadhoo is nearly round, so it says little about long atolls. **Against dives:** 10 of the 15 the right way (was 9). Neither settles it; the physics does. Neighbouring openings run opposite ways less often at most atolls, more at Addu (0 to 11 %) and Maamakunudhoo (0 to 7 %).
+- **The ocean.** The forecast's own samples, 3 and 15 km off the reefs, agree with the ocean model. The map's open sea did not: blended from the 12 points round each atoll, it was off by 0.8 knots on average and 20° at the median, and missed the streams between the atolls (2 to 3 knots west at 4.9 to 5° N, 2.7° N, and in the One and Half Degree Channel). It now comes from the model on a 1/6° grid (`lib/ocean-grid.ts`): 0.1 knots, 1°.
+- **Raa and Baa.** Each atoll's raster knew only its own reefs, so in the strait each drew the sea running through the other, and the 160,000 m³/s Baa sends in there was missing from Raa's side. Each now has the other's outline as a wall with its openings in it.
+
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 
 ### 5.1 The Opposite Neighbor Challenge

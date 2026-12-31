@@ -51,7 +51,7 @@ function cut(rim: RimRing): LagoonParts {
   const kmPerLon = KM_PER_DEG_LON * Math.cos((rim[0][0] * Math.PI) / 180);
   const toKm = (lat: number, lon: number): [number, number] => [(lon - rim[0][1]) * kmPerLon, (lat - rim[0][0]) * KM_PER_DEG_LAT];
   const points = rim.map(([lat, lon]) => toKm(lat, lon));
-  const [east, north] = longWay(points);
+  const [east, north] = longWay(points).along;
   const along = ([x, y]: readonly [number, number]) => x * east + y * north;
   const across = ([x, y]: readonly [number, number]) => y * east - x * north;
   const turned = points.map((point) => [along(point), across(point)] as const);
@@ -89,8 +89,8 @@ function cut(rim: RimRing): LagoonParts {
   };
 }
 
-/** The unit vector along which the area inside the outline is spread out the most. */
-function longWay(points: readonly (readonly [number, number])[]): [number, number] {
+/** The middle of the area inside an outline, the unit vector along which it is spread out the most, and its variance along that and across it. */
+export function longWay(points: readonly (readonly [number, number])[]): { middle: [number, number]; along: [number, number]; spreads: [number, number] } {
   let area = 0;
   let [mx, my, xx, yy, xy] = [0, 0, 0, 0, 0];
   points.forEach(([x1, y1], index) => {
@@ -104,8 +104,10 @@ function longWay(points: readonly (readonly [number, number])[]): [number, numbe
     xy += ((x1 * y2 + 2 * x1 * y1 + 2 * x2 * y2 + x2 * y1) * cross) / 24;
   });
   const [cx, cy] = [mx / area, my / area];
-  const turn = Math.atan2(2 * (xy / area - cx * cy), xx / area - cx * cx - (yy / area - cy * cy)) / 2;
-  return [Math.cos(turn), Math.sin(turn)];
+  const [east, north, both] = [xx / area - cx * cx, yy / area - cy * cy, xy / area - cx * cy];
+  const turn = Math.atan2(2 * both, east - north) / 2;
+  const apart = Math.hypot((east - north) / 2, both);
+  return { middle: [cx, cy], along: [Math.cos(turn), Math.sin(turn)], spreads: [(east + north) / 2 + apart, (east + north) / 2 - apart] };
 }
 
 /** How much of the line across at `along` lies inside the outline, km. */

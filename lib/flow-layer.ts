@@ -1,7 +1,7 @@
 import { SECTION_TO_CORE } from "./flow-balance";
 import type { Control, LatLng, Layer, Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { parseWall } from "./forecast";
-import { flowRasterSteps, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
+import { flowRasterSteps, buildSeaRaster, DEFAULT_CHANNEL_KM, FlowParticles, screenFactor, stopsBetween, velocityAt, cellAt, landAt, shoreBetween, type FlowBeside, type FlowChannel, type FlowRaster, type FlowShapes, type FlowVector, type OceanPoint } from "./flow-raster";
 import { gridInParts, Motes, openPlankton, sameChance, type Plankton, type ViewBoxPx, type WaterGrid } from "./flow-plankton";
 import { FLOW_LIMITED_RETRY_MS, isFlowLimited, type FlowAtoll, type FlowFieldView } from "./flow-wire";
 
@@ -450,7 +450,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
           const box = atoll.box ?? shapeBoxes.get(atoll.wayId);
           return box ? [box] : [];
         });
-        open.raster = buildSeaRaster(open.points, [...(open.for.land ?? []), ...outlines]);
+        open.raster = buildSeaRaster(open.points, [...(open.for.land ?? []), ...outlines], open.for.sea);
       }
       if (open.raster) active.push(open.raster);
     }
@@ -538,7 +538,10 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
         scheduleBuild();
         return;
       }
-      const steps = flowRasterSteps(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows));
+      const steps = flowRasterSteps(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows), {
+        sea: builtFor.sea,
+        ...openingsBeside(builtFor, wayId, shape.neighbours ?? [], arrows),
+      });
       const buildOn = () => {
         buildTimer = null;
         // A new hour or new arrows meanwhile: its own atolls wait for this one to stop.
@@ -1215,7 +1218,7 @@ function sameArrows(a: FlowArrows, b: FlowArrows): boolean {
 
 /** Whether two loads of a field carry the same flow, compared without serialising the lagoon grids. */
 function sameField(a: FlowFieldView, b: FlowFieldView): boolean {
-  if (a.time !== b.time || a.atolls.length !== b.atolls.length) return false;
+  if (a.time !== b.time || a.atolls.length !== b.atolls.length || a.sea?.vectors !== b.sea?.vectors) return false;
   return a.atolls.every((atoll, index) => {
     const other = b.atolls[index];
     return (
@@ -1241,6 +1244,31 @@ export function wallsOf(field: Pick<FlowFieldView, "atolls">, arrows: FlowArrows
     }
   }
   return walls;
+}
+
+/** How far past a neighbour's outline (degrees) its openings are looked for. */
+const BESIDE_DEG = 0.01;
+
+/** The other atolls' openings on the outlines beside an atoll (FlowShapes.neighbours), for the water of the strait between them. */
+export function openingsBeside(
+  field: Pick<FlowFieldView, "atolls">,
+  wayId: string,
+  neighbours: NonNullable<FlowShapes["neighbours"]>,
+  arrows: FlowArrows,
+): Pick<FlowBeside, "channels" | "rim"> {
+  if (neighbours.length === 0) return {};
+  const boxes = neighbours.map((ring) => {
+    const lats = ring.map(([lat]) => lat);
+    const lons = ring.map(([, lon]) => lon);
+    return { south: Math.min(...lats), north: Math.max(...lats), west: Math.min(...lons), east: Math.max(...lons) };
+  });
+  const near = ({ lat, lon }: { lat: number; lon: number }) =>
+    boxes.some((box) => lat >= box.south - BESIDE_DEG && lat <= box.north + BESIDE_DEG && lon >= box.west - BESIDE_DEG && lon <= box.east + BESIDE_DEG);
+  const others = field.atolls.filter((atoll) => atoll.wayId !== wayId);
+  return {
+    channels: others.flatMap((atoll) => gatesOf(atoll, arrows)).filter(near),
+    rim: others.flatMap((atoll) => atoll.rim ?? []).filter(near),
+  };
 }
 
 /**

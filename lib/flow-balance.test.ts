@@ -107,6 +107,39 @@ describe("balanceFlow", () => {
   });
 });
 
+describe("a neighbour across a strait", () => {
+  // Its reef 3 km off the east side, with a pass running out into the strait.
+  const OTHER: RimRing = RIM.map(([lat, lon]) => [lat, lon + 0.227]);
+  const theirs = { ...pass(73.627, false, 1), lat: 3.95 };
+  const make = (channels: FlowChannel[]) => buildFlowRaster(atoll([]), { outline: RIM, islands: [], neighbours: [OTHER] }, [IN, OUT], ocean, [], { channels });
+
+  it("is a wall in the sea margin, marked as the neighbour's, and leaves the atoll's own cells alone", () => {
+    const raster = make([]);
+    const plain = build([IN, OUT]);
+    const over = at(raster, 4, 73.64);
+    expect([raster.kind[over], raster.neighbour![over]]).toEqual([KIND_LAND, 1]);
+    expect(plain.kind[over]).toBe(KIND_SEA);
+    expect(raster.neighbour![at(raster, 4, 73.61)]).toBe(0);
+    expect(raster.kind[at(raster, 4, 73.55)]).toBe(KIND_LAGOON);
+  });
+
+  it("lets its pass's water into the strait, and none of it into this lagoon", () => {
+    const shut = make([]);
+    const open = make([theirs]);
+    // The strait runs on faster past the pass, by the water the pass brings (24,000 m² at a knot over the sea's 60 m).
+    const strait = (raster: FlowRaster, lat: number) => {
+      let sum = 0;
+      for (let lon = 73.6 + raster.stepLon / 2; lon < 73.627; lon += raster.stepLon) sum += raster.vNorth[at(raster, lat, lon)];
+      return sum * raster.stepLon * 111320 * Math.cos((4 * Math.PI) / 180) * 60;
+    };
+    const north = strait(open, 4.05) - strait(shut, 4.05);
+    const south = strait(open, 3.91) - strait(shut, 3.91);
+    expect((north - south) / 24000).toBeGreaterThan(0.85);
+    expect((north - south) / 24000).toBeLessThan(1.15);
+    expect(eastward(open, 73.5) / eastward(shut, 73.5)).toBeCloseTo(1, 2);
+  });
+});
+
 describe("showCores", () => {
   it("draws the core at the band a report moved the forecast to, faster or slower, and carries the same water", () => {
     const [plain, fast, slow] = [undefined, 4, 0.1].map((coreKnots) => build([{ ...IN, knots: 0.4, coreKnots }, { ...OUT, knots: 0.4 }]));

@@ -5,6 +5,8 @@ import app.fiftybar.divecurrent.data.api.ApiFlowBox
 import app.fiftybar.divecurrent.data.api.ApiFlowLagoon
 import app.fiftybar.divecurrent.data.api.ApiFlowOcean
 import app.fiftybar.divecurrent.data.api.ApiFlowReef
+import app.fiftybar.divecurrent.data.api.ApiFlowRim
+import app.fiftybar.divecurrent.data.api.ApiFlowSea
 import app.fiftybar.divecurrent.data.api.ApiFlowShapes
 import java.util.Base64
 import kotlin.math.PI
@@ -60,17 +62,24 @@ class FlowRing(val lat: DoubleArray, val lon: DoubleArray) {
   }
 }
 
-/** An outline, its islands, and its reef tops (each shape its outer ring then its pools); no reef tops: the outline is the wall. */
-class FlowShapes(val outline: FlowRing, val islands: List<FlowRing>, val reefs: List<List<FlowRing>>) {
+/**
+ * An outline, its islands, and its reef tops (each shape its outer ring then its pools); no reef tops: the outline is the
+ * wall. [neighbours] are the outlines of the other atolls that reach into the raster's sea margin.
+ */
+class FlowShapes(val outline: FlowRing, val islands: List<FlowRing>, val reefs: List<List<FlowRing>>, val neighbours: List<FlowRing> = emptyList()) {
   companion object {
     fun of(api: ApiFlowShapes): FlowShapes =
       FlowShapes(
         FlowRing.of(api.outline),
         api.islands.map { FlowRing.of(it) },
         api.reefs.map { shape -> shape.map { FlowRing.decoded(it) } },
+        api.neighbours.map { FlowRing.of(it) },
       )
   }
 }
+
+/** What is outside an atoll this hour: the ocean's current, and the openings of the atolls beside it. */
+data class FlowBeside(val sea: ApiFlowSea? = null, val channels: List<FlowChannel> = emptyList(), val rim: List<ApiFlowRim> = emptyList())
 
 /** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
 data class FlowVector(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double)
@@ -119,6 +128,8 @@ class FlowRaster(
   val vNorth = FloatArray(rows * columns)
   val kind = ByteArray(rows * columns)
   val gate = ByteArray(rows * columns)
+  /** 1 where a cell is land because a neighbouring atoll is there ([FlowShapes.neighbours]): that atoll's raster draws it. */
+  var neighbour: ByteArray? = null
   /**
    * Where islands cover part of a cell that is not land: its 4 × 4 sub-cells (~50 m) whose centres an island covers,
    * bit (sub-row × 4 + sub-column) from the south-west (lib/flow-raster.ts shore). Null on the open sea.
@@ -198,6 +209,8 @@ object FlowField {
   private const val PASSAGE_MAX_KM = 3.0
   private const val PASSAGE_POOL_KM = 0.4
   private const val SEA_REACH_KM = 30.0
+  /** How far past a neighbour's outline (degrees) its openings are looked for. */
+  private const val BESIDE_DEG = 0.01
   /** One step of a lagoon cell's speed on the wire (lib/flow-wire.ts FLOW_QUANTUM_KN). */
   private const val FLOW_QUANTUM_KN = 0.025
 
@@ -445,6 +458,16 @@ object FlowField {
     return x * x * (3 - 2 * x)
   }
 
+  /** The sea's current at a place, knots, from the ocean model's grid, or from the ring points without one. */
+  private fun seaCurrent(sea: ApiFlowSea?, points: List<ApiFlowOcean>, frame: Frame): (Double, Double, DoubleArray) -> Unit {
+    val decoded = sea?.let { decodeVectors(it.vectors) } ?: return { lat, lon, out -> oceanAt(points, lat, lon, frame, out) }
+    val grid = ApiFlowLagoon(sea.south, sea.west, sea.stepLat, sea.stepLon, sea.rows, sea.columns, "")
+    return { lat, lon, out ->
+      out[0] = bilinear(grid, decoded.first, lat, lon) * sea.scale
+      out[1] = bilinear(grid, decoded.second, lat, lon) * sea.scale
+    }
+  }
+
   private fun oceanAt(points: List<ApiFlowOcean>, lat: Double, lon: Double, frame: Frame, out: DoubleArray) {
     var east = 0.0
     var north = 0.0
@@ -634,6 +657,7 @@ object FlowField {
     channels: List<FlowChannel>,
     ocean: List<ApiFlowOcean> = atoll.ocean,
     walls: List<FlowVector> = emptyList(),
+    beside: FlowBeside = FlowBeside(),
   ): FlowRaster {
     val outline = shapes.outline
     var south = Double.POSITIVE_INFINITY
@@ -660,6 +684,7 @@ object FlowField {
     east = raster.east
     fillRings(raster, raster.kind, listOf(outline), KIND_LAGOON)
     for (island in shapes.islands) fillRings(raster, raster.kind, listOf(island), KIND_LAND)
+    if (shapes.neighbours.isNotEmpty()) wallOffNeighbours(raster, shapes.neighbours)
     raster.shore = shoreBits(raster, shapes.islands)
     val reefTops = if (shapes.reefs.isNotEmpty()) reefMask(raster, shapes.reefs, frame) else null
     if (reefTops != null) fringeIslands(raster, reefTops, outline, frame)
@@ -690,6 +715,7 @@ object FlowField {
     raster.oceanReach = reach
     raster.seaPoints = seaPoints
     val sea = DoubleArray(2)
+    val seaAt = seaCurrent(beside.sea, seaPoints, frame)
 
     for (row in 0 until rows) {
       val lat = south + (row + 0.5) * raster.stepLat
@@ -706,7 +732,7 @@ object FlowField {
             vn = bilinear(lagoon.grid, lagoon.north, lat, lon) * scale
           }
         } else {
-          oceanAt(seaPoints, lat, lon, frame, sea)
+          seaAt(lat, lon, sea)
           ve = sea[0]
           vn = sea[1]
         }
@@ -761,7 +787,7 @@ object FlowField {
     }
     slideAroundLand(raster, frame)
     atoll.rim?.let {
-      FlowBalance.balance(raster, channels, it)
+      FlowBalance.balance(raster, channels, it, beside)
       FlowBalance.showCores(raster, channels)
     }
     return raster
@@ -1101,11 +1127,36 @@ object FlowField {
     }
   }
 
+  /** Makes land of the sea inside other atolls' outlines, and marks it as theirs. */
+  private fun wallOffNeighbours(raster: FlowRaster, outlines: List<FlowRing>) {
+    val own = raster.kind.copyOf()
+    for (outline in outlines) fillRings(raster, raster.kind, listOf(outline), KIND_LAND)
+    val neighbour = ByteArray(own.size)
+    for (cell in own.indices) {
+      if (own[cell] != KIND_SEA) raster.kind[cell] = own[cell] else if (raster.kind[cell] == KIND_LAND) neighbour[cell] = 1
+    }
+    raster.neighbour = neighbour
+  }
+
+  /** The other atolls' openings on the outlines beside an atoll (lib/flow-layer.ts openingsBeside), with the ocean's current. */
+  fun besideOf(atolls: List<ApiFlowAtoll>, wayId: String, neighbours: List<FlowRing>, arrows: Map<String, FlowVector>, sea: ApiFlowSea?): FlowBeside {
+    if (neighbours.isEmpty()) return FlowBeside(sea)
+    val boxes = neighbours.filter { it.size > 0 }.map { ApiFlowBox(it.lat.min(), it.lat.max(), it.lon.min(), it.lon.max()) }
+    fun near(lat: Double, lon: Double) =
+      boxes.any { lat >= it.south - BESIDE_DEG && lat <= it.north + BESIDE_DEG && lon >= it.west - BESIDE_DEG && lon <= it.east + BESIDE_DEG }
+    val others = atolls.filter { it.wayId != wayId }
+    return FlowBeside(
+      sea,
+      others.flatMap { gatesOf(it, arrows) }.filter { near(it.lat, it.lon) },
+      others.flatMap { it.rim.orEmpty() }.filter { near(it.lat, it.lon) },
+    )
+  }
+
   /**
-   * The open sea between the atolls (lib/flow-raster.ts buildSeaRaster): every atoll's ring points blended on cells of
-   * about 2 km; [land] (islands out there and the outlines' boxes) stops the water. Null with no points.
+   * The open sea between the atolls (lib/flow-raster.ts buildSeaRaster): the ocean model's current ([sea]), or without
+   * it every atoll's ring points blended, on cells of about 2 km; [land] (islands out there and the outlines' boxes) stops the water. Null with no points.
    */
-  fun buildSeaRaster(points: List<ApiFlowOcean>, land: List<ApiFlowBox> = emptyList()): FlowRaster? {
+  fun buildSeaRaster(points: List<ApiFlowOcean>, land: List<ApiFlowBox> = emptyList(), sea: ApiFlowSea? = null): FlowRaster? {
     if (points.isEmpty()) return null
     var south = Double.POSITIVE_INFINITY
     var north = Double.NEGATIVE_INFINITY
@@ -1129,12 +1180,13 @@ object FlowField {
       for (row in rowFrom..rowTo) for (column in columnFrom..columnTo) raster.kind[row * columns + column] = KIND_LAND
     }
     val out = DoubleArray(2)
+    val seaAt = seaCurrent(sea, points, frame)
     for (row in 0 until rows) {
       val lat = raster.south + (row + 0.5) * raster.stepLat
       for (column in 0 until columns) {
         val cell = row * columns + column
         if (raster.kind[cell] == KIND_LAND) continue
-        oceanAt(points, lat, raster.west + (column + 0.5) * raster.stepLon, frame, out)
+        seaAt(lat, raster.west + (column + 0.5) * raster.stepLon, out)
         raster.vEast[cell] = out[0].toFloat()
         raster.vNorth[cell] = out[1].toFloat()
       }
@@ -1228,10 +1280,13 @@ object FlowField {
     for (other in rasters.indices) {
       if (other == at || rasters[other].regional) continue
       val cell = cellAt(rasters[other], lat, lon)
-      if (cell >= 0 && rasters[other].kind[cell] != KIND_SEA) return true
+      // What it only has as its neighbour's is that one's to say.
+      if (cell >= 0 && rasters[other].kind[cell] != KIND_SEA && !isNeighbour(rasters[other], cell)) return true
     }
     return false
   }
+
+  internal fun isNeighbour(raster: FlowRaster, cell: Int): Boolean = cell >= 0 && raster.neighbour?.get(cell)?.toInt() == 1
 
   /** How far a point is inside a raster's box, km (lib/flow-raster.ts depthIn). */
   private fun depthIn(raster: FlowRaster, lat: Double, lon: Double): Double {
@@ -1446,17 +1501,18 @@ class FlowParticles(val count: Int, val trail: Int, private val random: () -> Do
       val nextLon = lon + ve * degPerKnotSecond * lonScale * seconds
       val from = FlowField.cellAt(raster, lat, lon)
       val to = FlowField.cellAt(raster, nextLat, nextLon)
+      val intoNeighbour = FlowField.isNeighbour(raster, to)
       val handed =
         if (raster.regional || to < 0) {
           handOff(rasters, at, nextLat, nextLon)
-        } else if (raster.kind[to] == FlowField.KIND_SEA && !FlowField.stopsBetween(raster, from, to)) {
+        } else if (intoNeighbour || (raster.kind[to] == FlowField.KIND_SEA && !FlowField.stopsBetween(raster, from, to))) {
           FlowField.openLagoonOf(rasters, at, lat, lon, nextLat, nextLon)
         } else {
           -1
         }
       // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
       val handedShore = handed >= 0 &&
-        (FlowField.shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || FlowField.shoreBetween(raster, lat, lon, nextLat, nextLon))
+        (FlowField.shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || (!intoNeighbour && FlowField.shoreBetween(raster, lat, lon, nextLat, nextLon)))
       if (handed >= 0 && !handedShore) {
         rasterOf[index] = handed
         this.lat[index] = nextLat

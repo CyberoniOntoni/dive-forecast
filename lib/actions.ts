@@ -12,7 +12,7 @@ import { forecastAtReport } from "./forecast-log";
 import { alongHeadingFor, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
-import { flowOutlineShapes, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
+import { flowOutlineShapes, outlinesBeside, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
 import { ShelterLimited, WALL_HOUR } from "./shelter-limits";
 import { withReportedPins } from "./flow-field";
 import { flowHourInWindow, mapFlowField } from "./flow-field-cache";
@@ -42,6 +42,7 @@ import {
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
 import { turnedRound } from "./nowcast-glance";
+import { oceanGridAt } from "./ocean-grid";
 import { reportAwards } from "./points";
 import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
@@ -914,16 +915,18 @@ export async function getShelterShapes(wayId: string): Promise<{ outline: RimRin
  * gets none (`reefs` left out), so the layer walls its whole outline but for the gaps, as before there were any.
  * The reefs in its lagoon go with the islands: solid, and the water goes round them (readLagoonReefs), but for
  * those just behind the rim, which go with the reef tops so that a gap's passage can cut them (readReefBanks).
+ * An outline another atoll reaches beside (`neighbours`) comes with that atoll's outline, so a strait has both sides.
  */
 export async function getFlowShapes(
   wayId: string,
-): Promise<{ outline: RimRing; islands: RimRing[]; reefs?: number[][][] } | null> {
+): Promise<{ outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: RimRing[] } | null> {
   await readyWith("rim-reefs.json");
   if (typeof wayId !== "string" || !/^\d+$/.test(wayId)) throw new Error("Bad outline");
   // Islands over the flow raster's whole sea margin (and a little more, for the box's longitude scale).
   const shapes = flowOutlineShapes(wayId, SEA_MARGIN_KM + 1);
   if (!shapes) return null;
-  const walls = { ...shapes, islands: [...shapes.islands, ...readLagoonReefs(wayId)] };
+  const neighbours = outlinesBeside(wayId, SEA_MARGIN_KM + 1);
+  const walls = { ...shapes, ...(neighbours.length > 0 ? { neighbours } : {}), islands: [...shapes.islands, ...readLagoonReefs(wayId)] };
   const reefs = readRimReefs().get(wayId);
   return reefs && reefs.length > 0 ? { ...walls, reefs: [...reefs, ...readReefBanks(wayId)] } : walls;
 }
@@ -949,7 +952,9 @@ async function requireShelterTurn(kind: "view" | "point"): Promise<void> {
 export async function getFlowField(time: string): Promise<FlowFieldView> {
   await ready();
   if (typeof time !== "string" || !WALL_HOUR.test(time) || !flowHourInWindow(time)) throw new Error("Bad time");
-  return withReportedPins(await mapFlowField(time, requestIpGroup));
+  const [field, sea] = await Promise.all([mapFlowField(time, requestIpGroup), oceanGridAt(time)]);
+  // Joined as it is served: the grid has its own refresh, and an hour's saved field need not be made again for it.
+  return { ...withReportedPins(field), ...(sea ? { sea } : {}) };
 }
 
 export type { BoatTrip } from "./boat-route-data";
