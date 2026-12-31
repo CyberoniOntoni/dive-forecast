@@ -15,7 +15,7 @@ export type WindHour = { time: string; speedMs: number; fromDeg: number };
 export type WindFetch = PointFetch<WindHour>;
 
 /** Wind cache files start with "wind_", beside the sea-level and wave files for the same point. */
-const windPoints = pointFetcher<WindHour>({
+export const windPoints = pointFetcher<WindHour>({
   prefix: "wind_",
   request: requestWind,
   readHours: (parsed) => (Array.isArray(parsed.hours) ? (parsed.hours as WindHour[]) : null),
