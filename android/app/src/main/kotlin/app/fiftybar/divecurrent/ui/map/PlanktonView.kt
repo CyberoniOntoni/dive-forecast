@@ -28,6 +28,7 @@ import app.fiftybar.divecurrent.domain.PlanktonSea
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -101,6 +102,9 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     val pins: FloatArray,
   )
 
+  /** What a still picture was made of: any of it new, and it is made again. */
+  private class Picture(val place: MapPlace, val rasters: List<FlowRaster>, val pins: FloatArray)
+
   private val density = resources.displayMetrics.density
   private val thread = HandlerThread("plankton").apply { start() }
   private val work = Handler(thread.looper)
@@ -122,7 +126,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
   private var movedMs = 0.0
   private var zoomedMs = 0.0
   /** The still picture asked for, and since when one was needed. */
-  private var pictured: Pair<MapPlace, List<FlowRaster>>? = null
+  private var pictured: Picture? = null
   private var neededMs = 0.0
   /** The pins on the map when it was last asked, and when that was. */
   private var pins: List<MapPin> = emptyList()
@@ -202,7 +206,9 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
   /** With animations off: the picture moves with the map, and a new one is made where the map comes to rest. */
   private fun picture(map: MapLibreMap, place: MapPlace, rasters: List<FlowRaster>, building: Boolean, ms: Double) {
     val now = pictured
-    if (now != null && now.second === rasters && now.first == place) return
+    // The pins may come, or change, after the picture was made.
+    val pins = pinsAt(map, place, ms)
+    if (now != null && now.rasters === rasters && now.place == place && samePlaces(now.pins, pins)) return
     val before = drawn
     if (before != null) stick(before, place)
     if (!resting) return
@@ -210,9 +216,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     if (building && ms - neededMs < HOLD_MS) return
     sendAway(0)
     stand()
-    pictured = place to rasters
-    pinsMs = Double.NEGATIVE_INFINITY
-    send(Frame(place, ms, rasters, false, true, epoch, false, pinsAt(map, place, ms)))
+    pictured = Picture(place, rasters, pins)
+    send(Frame(place, ms, rasters, false, true, epoch, false, pins))
   }
 
   /** Where the pins are in the view now. The map is asked which it draws, bubbles or badges, only now and then. */
@@ -322,6 +327,12 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     private var wide = 1
     private var high = 1
     private val asked = IntArray(1)
+    /** The canvas to try again on after the graphics chip was taken back and would not open, when, and how often it failed. */
+    private var retry: SurfaceTexture? = null
+    private var retryMs = 0.0
+    private var failures = 0
+    /** It has drawn on this phone, so a failure to open is a passing one. */
+    private var worked = false
 
     fun open(on: SurfaceTexture, width: Int, height: Int) {
       close()
@@ -336,7 +347,13 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       high = (height / density * fine).roundToInt().coerceAtLeast(1)
       on.setDefaultBufferSize(wide, high)
       val made = if (start(on)) PlanktonGl.open(FlowDraw.CLASSES.map { it.glow }, FlowDraw.CLASSES.map { it.fromKnots }) else null
-      if (made == null) return giveUp()
+      if (made == null) {
+        failures += 1
+        if (!worked || failures > MOST_FAILURES) return giveUp()
+        close()
+        retry = on
+        return
+      }
       gl = made
       sea = PlanktonSea(made, sampling).also { it.coarse = coarse }
       last = 0.0
@@ -380,6 +397,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       gl = null
       sea = null
       surface = null
+      retry = null
       if (display != EGL14.EGL_NO_DISPLAY) {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window)
@@ -407,7 +425,12 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
 
     fun paint() {
       val frame = next.getAndSet(null) ?: return
-      val made = gl ?: return
+      retry?.let {
+        if (frame.ms < retryMs) return askAgain()
+        retryMs = frame.ms + RETRY_MS
+        open(it, viewWidth, viewHeight)
+      }
+      val made = gl ?: return askAgain()
       val water = sea ?: return
       if (frame.epoch != showing) {
         // Sent away since: what is made next comes in anew.
@@ -451,12 +474,19 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       if (drew) show(ENTER_MS)
     }
 
+    /** A still picture is sent once: one that could not be drawn is sent again. */
+    private fun askAgain() {
+      post { pictured = null }
+    }
+
     private fun show(ms: Long) {
       if (!EGL14.eglSwapBuffers(display, window)) {
         // The phone took the graphics chip back, as it may in the background: start again on the same surface.
         if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) surface?.let { open(it, viewWidth, viewHeight) }
-        return
+        return askAgain()
       }
+      worked = true
+      failures = 0
       if (entered) return
       entered = true
       val of = showing
@@ -464,7 +494,14 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     }
   }
 
-  private companion object {
+  internal companion object {
+    /** Whether two lists of pins ([PlanktonGl.pins]) are the same to about a dp. */
+    fun samePlaces(a: FloatArray, b: FloatArray): Boolean = a.size == b.size && a.indices.all { abs(a[it] - b[it]) < 1.5f }
+
+    /** After the graphics chip was taken back: how long between tries to open it again, ms, and how many. */
+    const val RETRY_MS = 500.0
+    const val MOST_FAILURES = 10
+
     /** EGL_OPENGL_ES3_BIT_KHR, which EGL14 has no name for. */
     const val EGL_OPENGL_ES3_BIT = 0x40
     const val MOST_PIXELS = 4_000_000.0

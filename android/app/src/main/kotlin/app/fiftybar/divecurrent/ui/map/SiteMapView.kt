@@ -725,13 +725,13 @@ internal fun badgeRadiusAt(zoom: Float): Float {
 /** A site's badge or a bubble of several, as the map draws it now. */
 internal class MapPin(val lat: Double, val lon: Double, val radiusDp: Float)
 
-/** The badges and bubbles in a view of [width] by [height] px. */
+/** The badges and bubbles in a view of [width] by [height] px, always in the same order. */
 internal fun pinsShown(map: MapLibreMap, width: Int, height: Int): List<MapPin> {
   val badge = badgeRadiusAt(map.cameraPosition.zoom.toFloat()) + 1
   return map.queryRenderedFeatures(RectF(0f, 0f, width.toFloat(), height.toFloat()), BADGES, CLUSTERS).mapNotNull { feature ->
     val point = feature.geometry() as? Point ?: return@mapNotNull null
     MapPin(point.latitude(), point.longitude(), if (feature.hasProperty("point_count")) BUBBLE_RADIUS + 1 else badge)
-  }
+  }.sortedWith(compareBy({ it.lat }, { it.lon }))
 }
 
 private fun colorHex(argb: Int) = String.format(Locale.ROOT, "#%06x", argb and 0xFFFFFF)
