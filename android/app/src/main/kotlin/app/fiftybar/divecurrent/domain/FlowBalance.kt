@@ -29,6 +29,7 @@ internal object FlowBalance {
   private const val EDGE_KM = 2.0
   private const val TOP_KNOTS = 6.0
   private const val POOL_MIN_M3S = 5.0
+  private const val POND_KM2 = 10.0
   /** The web's Math.SQRT2. */
   private const val SQRT2 = 1.4142135623730951
 
@@ -74,6 +75,18 @@ internal object FlowBalance {
         openingsOf(beside.channels, beside.rim).filter { it.lat >= raster.south && it.lat <= raster.north && it.lon >= raster.west && it.lon <= raster.east }
       }
     val other = findMouths(raster, theirs, kmLon, cellM, neighbours = true)
+    if (other.mouths.isNotEmpty()) {
+      // The cells round their mouths: the water there is not turned off their outline.
+      val pass = ByteArray(size)
+      for (mouth in other.mouths) {
+        for (cell in intArrayOf(mouth.at, mouth.at + (if (mouth.northward) columns else 1))) {
+          val row = cell / columns
+          val column = cell % columns
+          for (r in max(0, row - 1)..min(rows - 1, row + 1)) for (c in max(0, column - 1)..min(columns - 1, column + 1)) pass[r * columns + c] = 1
+        }
+      }
+      raster.neighbourPass = pass
+    }
     val openings = own + theirs
     val found =
       Mouths(
@@ -144,7 +157,7 @@ internal object FlowBalance {
         if (row == 0 || row == rows - 1 || column == 0 || column == columns - 1) open[cell] = 2 * SEA_DEPTH_M
       }
     }
-    drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast)
+    drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast, (POND_KM2 * 1e6) / (cellM * cellM))
     val pressure = solvePressure(Grid(rows, columns, easeNorth, easeEast, open), need)
 
     fun speed(flux: Double, sideM: Double) = (flux * KNOTS_PER_MS) / (sideM * cellM)
@@ -267,7 +280,7 @@ internal object FlowBalance {
   private class Pool(val cells: IntArray, val kind: Byte, val surplus: Double, val open: Boolean)
 
   /** Hands a shut-in pool's surplus on to the main water (lib/flow-balance.ts drainPools). */
-  private fun drainPools(kind: ByteArray, rows: Int, columns: Int, easeNorth: DoubleArray, easeEast: DoubleArray, open: DoubleArray, need: DoubleArray, fluxNorth: DoubleArray, fluxEast: DoubleArray) {
+  private fun drainPools(kind: ByteArray, rows: Int, columns: Int, easeNorth: DoubleArray, easeEast: DoubleArray, open: DoubleArray, need: DoubleArray, fluxNorth: DoubleArray, fluxEast: DoubleArray, pondCells: Double) {
     val size = rows * columns
     val pool = IntArray(size) { -1 }
     val pools = ArrayList<Pool>()
@@ -306,7 +319,7 @@ internal object FlowBalance {
     for ((id, item) in pools.withIndex()) {
       if (id == main || item.open) continue
       // Nothing drives the water in it but what crosses its own mouth.
-      for (cell in item.cells) {
+      if (item.cells.size < pondCells) for (cell in item.cells) {
         if (easeNorth[cell] > 0) {
           need[cell] -= fluxNorth[cell]
           need[cell + columns] += fluxNorth[cell]

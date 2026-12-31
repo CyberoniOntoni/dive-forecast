@@ -141,6 +141,8 @@ class FlowRaster(
   val gate = ByteArray(rows * columns)
   /** 1 where a cell is land because a neighbouring atoll is there ([FlowBeside.outlines]): that atoll's raster draws it. */
   var neighbour: ByteArray? = null
+  /** 1 at and round the neighbours' openings, where the balanced water runs in and out of them. */
+  var neighbourPass: ByteArray? = null
   /**
    * Where islands cover part of a cell that is not land: its 4 × 4 sub-cells (~50 m) whose centres an island covers,
    * bit (sub-row × 4 + sub-column) from the south-west (lib/flow-raster.ts shore). Null on the open sea.
@@ -187,6 +189,7 @@ object FlowField {
   /** With no along-reef samples, the ocean's along-reef part counts everywhere as if from a ring point this far off, km. */
   private const val WALL_PIN_BACKGROUND_KM = 8.0
   private const val WALL_PIN_REACH_KM = 8.0
+  private const val WALL_PIN_SIDE_KM = 2.0
   /** A particle on one atoll's sea moves to a neighbour's only once the neighbour's outline is this much nearer, km. */
   const val HAND_OVER_KM = 0.5
   private const val SEA_CELL_KM = 2.0
@@ -513,7 +516,7 @@ object FlowField {
    * reefAlong): the ring points' along-reef model, signed so times the outline's [turn], and the wall sites' forecasts,
    * each its arrow's part along the tangent, blended by inverse distance squared. Null with neither.
    */
-  private fun reefAlong(reef: List<ApiFlowReef>, walls: List<FlowWall>, lat: Double, lon: Double, te: Double, tn: Double, turn: Double, frame: Frame, fallback: Double): Double? {
+  private fun reefAlong(reef: List<ApiFlowReef>, walls: List<FlowWall>, lat: Double, lon: Double, te: Double, tn: Double, turn: Double, offKm: Double, frame: Frame, fallback: Double): Double? {
     if (reef.isEmpty() && walls.isEmpty()) return null
     // With no ring point values the ocean's own along-reef part counts too, so a pin's reach stays local.
     val background = if (reef.isEmpty()) 1 / (WALL_PIN_BACKGROUND_KM * WALL_PIN_BACKGROUND_KM + 1) else 0.0
@@ -529,8 +532,10 @@ object FlowField {
     for (wall in walls) {
       val dx = (lon - wall.lon) * frame.kmLon
       val dy = (lat - wall.lat) * KM_PER_DEG_LAT
-      // Without ring points a pin's word fades out by WALL_PIN_REACH_KM.
-      val share = if (reef.isEmpty()) 1 - smooth(sqrt(dx * dx + dy * dy) / WALL_PIN_REACH_KM) else 1.0
+      // Without ring points a pin's word fades out by WALL_PIN_REACH_KM, and across the lagoon (lib/flow-raster.ts).
+      val inwardKm = (dx * tn - dy * te) * turn - offKm
+      val share =
+        if (reef.isEmpty()) (1 - smooth(sqrt(dx * dx + dy * dy) / WALL_PIN_REACH_KM)) * (1 - smooth(inwardKm / WALL_PIN_SIDE_KM - 1)) else 1.0
       if (share <= 0) continue
       val weight = share / (dx * dx + dy * dy + 1)
       value += wall.knots * (wall.east * te + wall.north * tn) * weight
@@ -763,7 +768,7 @@ object FlowField {
           val te = band.tangentEast[cell].toDouble()
           val tn = band.tangentNorth[cell].toDouble()
           val plain = (ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN)
-          val modelled = if (kind == KIND_LAGOON) null else reefAlong(if (solved) emptyList() else reef, wallPins, lat, lon, te, tn, turn, frame, plain)
+          val modelled = if (kind == KIND_LAGOON) null else reefAlong(if (solved) emptyList() else reef, wallPins, lat, lon, te, tn, turn, d, frame, plain)
           val along = modelled ?: plain
           val share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM))
           ve = ve * (1 - share) + along * te * share
@@ -808,7 +813,7 @@ object FlowField {
     }
     if (solved) atoll.rim?.let { FlowBalance.balance(raster, channels, it, beside) }
     // After the balance, not before: it would keep the spin of the turn off the land (lib/flow-raster.ts).
-    slideAroundLand(raster, frame, if (solved) neighbourPasses(raster, beside, frame) else null)
+    slideAroundLand(raster, frame)
     if (solved) FlowBalance.showCores(raster, channels)
     return raster
   }
@@ -817,17 +822,17 @@ object FlowField {
    * Within SLIDE_KM of the nearest island or reef-top cell, the part of each cell's flow heading at it is taken away
    * (lib/flow-raster.ts slideAroundLand), so water slides round land instead of stopping dead against it.
    */
-  private fun slideAroundLand(raster: FlowRaster, frame: Frame, passes: ByteArray?) {
+  private fun slideAroundLand(raster: FlowRaster, frame: Frame) {
     val cellLatKm = raster.stepLat * KM_PER_DEG_LAT
     val cellLonKm = raster.stepLon * frame.kmLon
-    val (dr, dc) = nearestLand(raster, cellLatKm, cellLonKm, passes)
+    val (dr, dc) = nearestLand(raster, cellLatKm, cellLonKm)
     val half = min(cellLatKm, cellLonKm) / 2
     for (cell in 0 until raster.rows * raster.columns) {
       if (raster.kind[cell] == KIND_LAND) continue
       // A gate's own cells keep their stream past the land nearby (the reef beside a passage is its bank), but not
       // into an island in the cell itself, where particles would stop.
       // Nor is the water at a neighbour's opening turned off that neighbour's own outline beside it.
-      val inPass = passes != null && passes[cell].toInt() != 0 && dr[cell] != NO_LAND &&
+      val inPass = raster.neighbourPass?.get(cell)?.toInt() == 1 && dr[cell] != NO_LAND &&
         raster.neighbour?.get(cell + dr[cell] * raster.columns + dc[cell])?.toInt() == 1
       if (raster.gate[cell].toInt() == 0 && !inPass && dr[cell] != NO_LAND) {
         val toEast = dc[cell] * cellLonKm
@@ -877,32 +882,15 @@ object FlowField {
     raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - into * share * north).toFloat()
   }
 
-  private const val NEIGHBOUR_PASS_KM = 0.3
-
-  /** The cells at the neighbouring atolls' openings (1), where water is not turned off their outline (lib/flow-raster.ts neighbourPasses). */
-  private fun neighbourPasses(raster: FlowRaster, beside: FlowBeside, frame: Frame): ByteArray? {
-    val neighbour = raster.neighbour ?: return null
-    val passes = ByteArray(neighbour.size)
-    fun open(lat: Double, lon: Double, halfKm: Double) {
-      val reachKm = halfKm + NEIGHBOUR_PASS_KM
-      forCellsNear(raster, lat, lon, reachKm, frame) { cell, dx, dy ->
-        if (dx * dx + dy * dy <= reachKm * reachKm && (neighbour[cell].toInt() != 0 || raster.kind[cell] == KIND_SEA)) passes[cell] = 1
-      }
-    }
-    for (channel in beside.channels) if (channel.areaM2 != null) open(channel.lat, channel.lon, channel.widthKm / 2)
-    for (stretch in beside.rim) open(stretch.lat, stretch.lon, stretch.lengthM / 2000)
-    return passes
-  }
-
   /** Each cell's offset (rows, columns) to its nearest land cell by two sweeps (lib/flow-raster.ts nearestLand). */
-  private fun nearestLand(raster: FlowRaster, cellLatKm: Double, cellLonKm: Double, passes: ByteArray?): Pair<ShortArray, ShortArray> {
+  private fun nearestLand(raster: FlowRaster, cellLatKm: Double, cellLonKm: Double): Pair<ShortArray, ShortArray> {
     val rows = raster.rows
     val columns = raster.columns
     val dr = ShortArray(rows * columns) { NO_LAND }
     val dc = ShortArray(rows * columns) { NO_LAND }
     val shore = raster.shore
     for (cell in 0 until rows * columns) {
-      if (passes != null && passes[cell].toInt() != 0 && raster.neighbour?.get(cell)?.toInt() == 1) continue
+      if (raster.neighbourPass?.get(cell)?.toInt() == 1 && raster.neighbour?.get(cell)?.toInt() == 1) continue
       if (raster.kind[cell] == KIND_LAND || (shore != null && Integer.bitCount(shore[cell].toInt() and 0xFFFF) >= SHORE_SEED_BITS)) {
         dr[cell] = 0
         dc[cell] = 0
@@ -1146,9 +1134,9 @@ object FlowField {
         val s = max(0.0, along)
         val half = half0 + JET_SPREAD * s
         val ratio = across / half
-        val weight = exp(-(ratio * ratio)) * (1 - smooth(s / JET_DOWN_KM))
+        val weight = exp(-(ratio * ratio)) * (1 - smooth(s / JET_DOWN_KM)) * jetShare(site, raster.kind[cell], s)
         if (weight < 0.01) return@forCellsNear
-        val speed = site.knots * sqrt(half0 / half) * jetShare(site, raster.kind[cell], s)
+        val speed = site.knots * sqrt(half0 / half)
         if (s < half0 && abs(across) < half0) raster.gate[cell] = 1
         blend.weight[cell] = (blend.weight[cell] + weight).toFloat()
         blend.east[cell] = (blend.east[cell] + weight * speed * he).toFloat()
@@ -1158,7 +1146,7 @@ object FlowField {
     return blend
   }
 
-  /** How much of its speed a solved channel's jet keeps in water deeper than its own (lib/flow-raster.ts jetShare). */
+  /** How much of a solved channel's jet is laid over water deeper than its own (lib/flow-raster.ts jetShare). */
   private fun jetShare(channel: FlowChannel, kind: Byte, alongKm: Double): Double {
     val areaM2 = channel.areaM2 ?: return 1.0
     if (alongKm <= JET_FULL_KM) return 1.0

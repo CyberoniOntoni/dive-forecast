@@ -151,6 +151,13 @@ describe("closed circles beside the channels", () => {
     expect(far(wide) / far(same)).toBeGreaterThan(0.85);
   });
 
+  it("does not draw a shallow pass's outflow turning back where the sea already runs away from the reef", () => {
+    const east = ocean.map((point) => ({ ...point, east: 0.6, north: 0 }));
+    const shallow = { knots: 0.6, areaM2: 8000 };
+    const raster = buildFlowRaster({ ...atoll([]), ocean: east, lagoon: calm }, { outline: RIM, islands: [] }, [{ ...IN, ...shallow }, { ...OUT, ...shallow }]);
+    for (let lon = 73.602; lon < 73.63; lon += 0.002) expect(raster.vEast[at(raster, 4, lon)]).toBeGreaterThan(0);
+  });
+
   it("does not run the ring points' along-reef current against the sea, but follows a wall site's own forecast", () => {
     // The ring points say south along the east reef; the sea runs north.
     const north = ocean.map((point) => ({ ...point, east: 0, north: 0.6 }));
@@ -172,6 +179,15 @@ describe("the current along the reef", () => {
     const raster = buildFlowRaster({ ...atoll([]), ocean: north }, { outline: RIM, islands: [] }, [IN, OUT], undefined, pins);
     expect(northward(raster, 3.93)).toBeLessThan(-0.3);
     expect(northward(raster, 4.08)).toBeGreaterThan(0.2);
+  });
+
+  it("is not steered by a wall site across the lagoon of a small atoll", () => {
+    const small: RimRing = [[3.975, 73.475], [3.975, 73.525], [4.025, 73.525], [4.025, 73.475], [3.975, 73.475]];
+    const [west, east] = [{ ...IN, lat: 4.015, lon: 73.475 }, { ...OUT, lat: 4.015, lon: 73.525 }];
+    const make = (walls: { lat: number; lon: number; headingDeg: number; knots: number }[]) =>
+      buildFlowRaster({ ...atoll([]), ocean: north }, { outline: small, islands: [] }, [west, east], undefined, walls);
+    const off = (raster: FlowRaster) => raster.vNorth[at(raster, 3.99, 73.53)];
+    expect(off(make([{ lat: 3.99, lon: 73.475, headingDeg: 180, knots: 3 }]))).toBeGreaterThan(off(make([])) * 0.8);
   });
 
   it("keeps the ring points' forecast at an hour the lagoon's solution leaves out", () => {
@@ -198,6 +214,18 @@ describe("what the balance leaves to the drawing", () => {
     expect(plain.vEast[cell]).toBeGreaterThan(0.1);
     expect(raster.kind[cell]).toBe(KIND_LAGOON);
     expect(raster.vEast[cell]).toBeLessThan(0.02);
+  });
+
+  it("keeps the jets of a lagoon the reef splits in two", () => {
+    const wall = (lon: number) => [[encodeRing([[lon, 3.89], [lon, 4.11], [lon + 0.004, 4.11], [lon + 0.004, 3.89], [lon, 3.89]])]];
+    const south = [{ lat: 3.9, lon: 73.45, headingDeg: 0, knots: 1, widthKm: 0.8, areaM2: 24000, inward: true }, { lat: 4.1, lon: 73.45, headingDeg: 0, knots: 1, widthKm: 0.8, areaM2: 24000, inward: false }];
+    const both = [...south, ...south.map((gate) => ({ ...gate, lon: 73.55 }))];
+    // The western half is the smaller one, then the larger.
+    const [smaller, larger] = [73.49, 73.506].map((lon) => {
+      const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs: wall(lon) }, both);
+      return raster.vNorth[at(raster, 3.91, 73.45)];
+    });
+    expect(smaller / larger).toBeGreaterThan(0.85);
   });
 
   it("keeps the water still in a pond the reef shuts in", () => {
@@ -253,6 +281,15 @@ describe("a neighbour across a strait", () => {
     while (raster.kind[last + 1] === KIND_SEA) last += 1;
     expect(raster.vEast[last]).toBeGreaterThan(0.5);
     expect(raster.vEast[last]).toBeGreaterThan(raster.vEast[last - 3]);
+  });
+
+  it("runs the strait's water into a pass whose listed point lies inside its reef", () => {
+    const calm = ocean.map((point) => ({ ...point, east: 0, north: 0 }));
+    const into = { ...pass(73.635, true, 1), lat: 3.95, widthKm: 0.3, areaM2: 9000 };
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [] }, [IN, OUT], calm, [], { outlines: [OTHER], channels: [into] });
+    let last = at(raster, 3.95, 73.62);
+    while (raster.kind[last + 1] === KIND_SEA) last += 1;
+    expect(raster.vEast[last]).toBeGreaterThan(0.4);
   });
 
   it("turns the strait's water off an islet beside its pass", () => {
