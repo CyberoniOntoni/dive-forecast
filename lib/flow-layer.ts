@@ -540,7 +540,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
       }
       const steps = flowRasterSteps(atoll, shape, gatesOf(atoll, arrows), oceanFor(builtFor).points, wallsOf(builtFor, arrows), {
         sea: builtFor.sea,
-        ...openingsBeside(builtFor, wayId, shape.neighbours ?? [], arrows),
+        ...atollsBeside(builtFor, wayId, shape.neighbours ?? [], arrows),
       });
       const buildOn = () => {
         buildTimer = null;
@@ -1249,15 +1249,20 @@ export function wallsOf(field: Pick<FlowFieldView, "atolls">, arrows: FlowArrows
 /** How far past a neighbour's outline (degrees) its openings are looked for. */
 const BESIDE_DEG = 0.01;
 
-/** The other atolls' openings on the outlines beside an atoll (FlowShapes.neighbours), for the water of the strait between them. */
-export function openingsBeside(
+/**
+ * The outlines beside an atoll (FlowShapes.neighbours) whose atolls are in the field, and the openings on them, for the
+ * water of the strait between. One left out this hour has no raster of its own, so it must not stop the sea.
+ */
+export function atollsBeside(
   field: Pick<FlowFieldView, "atolls">,
   wayId: string,
   neighbours: NonNullable<FlowShapes["neighbours"]>,
   arrows: FlowArrows,
-): Pick<FlowBeside, "channels" | "rim"> {
-  if (neighbours.length === 0) return {};
-  const boxes = neighbours.map((ring) => {
+): Pick<FlowBeside, "outlines" | "channels" | "rim"> {
+  const drawn = new Set(field.atolls.map((atoll) => atoll.wayId));
+  const outlines = neighbours.filter((other) => drawn.has(other.wayId)).map((other) => other.outline);
+  if (outlines.length === 0) return {};
+  const boxes = outlines.map((ring) => {
     const lats = ring.map(([lat]) => lat);
     const lons = ring.map(([, lon]) => lon);
     return { south: Math.min(...lats), north: Math.max(...lats), west: Math.min(...lons), east: Math.max(...lons) };
@@ -1266,6 +1271,7 @@ export function openingsBeside(
     boxes.some((box) => lat >= box.south - BESIDE_DEG && lat <= box.north + BESIDE_DEG && lon >= box.west - BESIDE_DEG && lon <= box.east + BESIDE_DEG);
   const others = field.atolls.filter((atoll) => atoll.wayId !== wayId);
   return {
+    outlines,
     channels: others.flatMap((atoll) => gatesOf(atoll, arrows)).filter(near),
     rim: others.flatMap((atoll) => atoll.rim ?? []).filter(near),
   };

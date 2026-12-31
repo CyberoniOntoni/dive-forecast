@@ -114,6 +114,6 @@ export function flowGoldenSolved(input: FlowGoldenInput) {
   const atoll: FlowAtoll = { ...input.atoll, gaps, rim };
   const arrows = new Map(input.arrows.map(({ id, ...arrow }) => [id, arrow]));
   const gates = gatesOf(atoll, arrows);
-  const raster = buildFlowRaster(atoll, { ...input.shapes, neighbours }, gates, atoll.ocean, wallsOf({ atolls: [atoll] }, arrows), { sea, ...beside });
+  const raster = buildFlowRaster(atoll, input.shapes, gates, atoll.ocean, wallsOf({ atolls: [atoll] }, arrows), { sea, outlines: neighbours, ...beside });
   return { gaps, rim, gates, neighbours, sea, beside, raster: rasterOut(raster) };
 }

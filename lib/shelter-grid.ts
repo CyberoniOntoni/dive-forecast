@@ -502,11 +502,11 @@ export function flowOutlineShapes(wayId: string, padKm: number): { outline: RimR
 }
 
 /** The other outlines that reach within `padKm` of an outline's box: its neighbours across a strait. */
-export function outlinesBeside(wayId: string, padKm: number): RimRing[] {
+export function outlinesBeside(wayId: string, padKm: number): { wayId: string; outline: RimRing }[] {
   const outline = anyRim(wayId);
   if (!outline) return [];
   const box = padBox(ringBox(outline), padKm / KM_PER_DEG_LAT);
-  return [...flowLayerRims()].filter(([other, rim]) => other !== wayId && boxesOverlap(ringBox(rim), box)).map(([, rim]) => rim);
+  return [...flowLayerRims()].filter(([other, rim]) => other !== wayId && boxesOverlap(ringBox(rim), box)).map(([other, rim]) => ({ wayId: other, outline: rim }));
 }
 
 function islandsAround(outline: RimRing, padKm: number): { outline: RimRing; islands: RimRing[] } {

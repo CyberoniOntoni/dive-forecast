@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STRENGTH_KNOTS } from "./route-current";
-import { FLOW_CLASSES, flowClass, gatesOf, stirred } from "./flow-layer";
+import { atollsBeside, FLOW_CLASSES, flowClass, gatesOf, stirred } from "./flow-layer";
+import { buildFlowRaster, cellAt, KIND_LAND, KIND_SEA } from "./flow-raster";
 import { FLOW_KNOTS, type FlowAtoll } from "./flow-wire";
 
 const atoll = (extra: Partial<FlowAtoll>): FlowAtoll => ({ wayId: "1", atollId: "a", lagoon: null, ocean: [], channels: [], walls: [], ...extra });
@@ -75,5 +76,27 @@ describe("the look of a speed", () => {
     }
     expect(stirred(0)).toBeGreaterThan(0.2);
     expect(stirred(3)).toBeGreaterThan(stirred(1.2) + 0.15);
+  });
+});
+
+describe("atollsBeside", () => {
+  const square = (west: number): [number, number][] => [[3.9, west], [4.1, west], [4.1, west + 0.2], [3.9, west + 0.2], [3.9, west]];
+  const bare = (wayId: string): FlowAtoll => ({ wayId, atollId: wayId, lagoon: null, ocean: [], channels: [], walls: [] });
+  const other = { ...bare("2"), rim: [{ lat: 4, lon: 73.63, lengthM: 500, depthM: 15, knots: 0.3 }] };
+  const shapes = { outline: square(73.4), islands: [], neighbours: [{ wayId: "2", outline: square(73.63) }] };
+  const over = (atolls: FlowAtoll[]) => {
+    const beside = atollsBeside({ atolls }, "1", shapes.neighbours, new Map());
+    const raster = buildFlowRaster(bare("1"), shapes, [], [], [], beside);
+    return { beside, kind: raster.kind[cellAt(raster, 4, 73.64)] };
+  };
+
+  it("walls off a neighbour in the hour's field, with its openings", () => {
+    const { beside, kind } = over([bare("1"), other]);
+    expect(beside.rim).toEqual(other.rim);
+    expect(kind).toBe(KIND_LAND);
+  });
+
+  it("lets the sea run over a neighbour left out this hour, which no raster draws", () => {
+    expect(over([bare("1")]).kind).toBe(KIND_SEA);
   });
 });

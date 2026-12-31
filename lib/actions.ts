@@ -919,7 +919,7 @@ export async function getShelterShapes(wayId: string): Promise<{ outline: RimRin
  */
 export async function getFlowShapes(
   wayId: string,
-): Promise<{ outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: RimRing[] } | null> {
+): Promise<{ outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: { wayId: string; outline: RimRing }[] } | null> {
   await readyWith("rim-reefs.json");
   if (typeof wayId !== "string" || !/^\d+$/.test(wayId)) throw new Error("Bad outline");
   // Islands over the flow raster's whole sea margin (and a little more, for the box's longitude scale).

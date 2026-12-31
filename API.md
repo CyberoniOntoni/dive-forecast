@@ -622,8 +622,9 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
 reefs, solid to the water like land; `reefs` are the
 Atlas reef tops along the rim and just behind it (`data/rim-reefs.json`), each shape its outer ring then its pools, in the Atlas tiles'
 delta encoding (1e-5 degree steps, longitude first). With no reef tops the outline itself is the wall but for the gates.
-`neighbours` (absent when there are none, and before model 62) are the outlines of the other atolls that reach into the raster's sea margin, each a
-ring of [lat, lon]: the sea stops at them but for those atolls' own gaps and open rim (`balanceFlow`).
+`neighbours` (absent when there are none, and before model 62) are the other atolls that reach into the raster's sea margin, each
+`{wayId, outline}` with its ring of [lat, lon]: the sea stops at them but for those atolls' own gaps and open rim (`balanceFlow`). Wall off
+only those among the hour's `atolls`: one left out (`missing`) has nothing else drawn there, so the sea runs over it.
 `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`; 404 for an unknown outline.
 
 ## Ratings and reviews

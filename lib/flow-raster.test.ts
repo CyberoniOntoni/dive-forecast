@@ -744,7 +744,7 @@ describe("FlowParticles", () => {
     const shift = 0.23;
     const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
     const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
-    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [], ...(walled ? { neighbours: [east] } : {}) }, []);
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [] }, [], points, [], walled ? { outlines: [east] } : {});
     const b = buildFlowRaster(
       { ...atoll(uniformLagoon(0, 0), points), wayId: "2" },
       { outline: east, islands: [], reefs: [reefTop(3.9, 73.828, 4.1, 73.832)] },

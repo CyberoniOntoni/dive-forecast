@@ -12,7 +12,7 @@
  *    channel it matches the speed that channel's water has once spread over a half circle (lagoonScale);
  *  - outside, the ocean model's surface current on its grid (FlowFieldView.sea), or, in a field without it, blended from
  *    the ring points of this atoll and its neighbours; a neighbouring atoll in the raster's sea margin is a wall that
- *    lets water through only at its own openings (FlowShapes.neighbours, FlowBeside), so a strait has both its sides;
+ *    lets water through only at its own openings (FlowBeside), so a strait has both its sides;
  *  - on both sides of the outline where reef or an island backs it, the part running at it taken away close to it, so
  *    the water slides along; outside, within WALL_BAND_KM, turned to the along-reef model's current at the ring
  *    points (FlowAtoll.reef). Across open water between reefs the water goes on through, the part crossing the
@@ -127,10 +127,13 @@ export type FlowShapes = {
   islands: readonly RimRing[];
   reefs?: readonly (readonly (readonly number[])[])[];
   /** The outlines of the other atolls that reach into the raster's sea margin. */
-  neighbours?: readonly RimRing[];
+  neighbours?: readonly { wayId: string; outline: RimRing }[];
 };
-/** What is outside an atoll this hour: the ocean's current, and the other atolls' openings. */
-export type FlowBeside = { sea?: FlowSea | null; channels?: readonly FlowChannel[]; rim?: readonly FlowRim[] };
+/**
+ * What is outside an atoll this hour: the ocean's current, the outlines beside it of the atolls in this hour's field
+ * (walls; one left out has no raster to draw its water, so the sea runs over it), and those atolls' openings.
+ */
+export type FlowBeside = { sea?: FlowSea | null; outlines?: readonly RimRing[]; channels?: readonly FlowChannel[]; rim?: readonly FlowRim[] };
 
 export type FlowRaster = {
   wayId: string;
@@ -149,7 +152,7 @@ export type FlowRaster = {
   vNorth: Float32Array;
   kind: Uint8Array;
   gate: Uint8Array;
-  /** 1 where a cell is land because a neighbouring atoll is there (FlowShapes.neighbours): that atoll's raster draws it. */
+  /** 1 where a cell is land because a neighbouring atoll is there (FlowBeside.outlines): that atoll's raster draws it. */
   neighbour?: Uint8Array;
   /**
    * Water crosses the outline anywhere that is not land: the reef tops were drawn in as land (but for the channels'
@@ -633,7 +636,7 @@ export function* flowRasterSteps(
   ({ south, west, north, east } = raster);
   fillRing(raster, outline, KIND_LAGOON);
   for (const island of shapes.islands) fillRing(raster, island, KIND_LAND);
-  if (shapes.neighbours && shapes.neighbours.length > 0) wallOffNeighbours(raster, shapes.neighbours);
+  if (beside.outlines && beside.outlines.length > 0) wallOffNeighbours(raster, beside.outlines);
   raster.shore = shoreBits(raster, shapes.islands);
   const reefTops =
     shapes.reefs && shapes.reefs.length > 0

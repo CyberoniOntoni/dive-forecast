@@ -1197,10 +1197,10 @@ export type ApiFlowShapes = {
   /** The reef tops along the rim: each shape its outer ring then its pools, rings in the Atlas tiles' delta encoding. */
   reefs: number[][][];
   /** The outlines of the other atolls that reach into the outline's flow raster; absent when there are none. */
-  neighbours?: number[][][];
+  neighbours?: { wayId: string; outline: number[][] }[];
 };
 
-export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: RimRing[] }): ApiFlowShapes {
+export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: { wayId: string; outline: RimRing }[] }): ApiFlowShapes {
   const ring = (points: RimRing) => points.map(([lat, lon]) => [roundCoord(lat), roundCoord(lon)]);
   return {
     apiVersion: API_VERSION,
@@ -1208,7 +1208,7 @@ export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands
     outline: ring(shapes.outline),
     islands: shapes.islands.map(ring),
     reefs: (shapes.reefs ?? []).map((shape) => shape.map((flat) => [...flat])),
-    ...(shapes.neighbours ? { neighbours: shapes.neighbours.map(ring) } : {}),
+    ...(shapes.neighbours ? { neighbours: shapes.neighbours.map(({ wayId: id, outline }) => ({ wayId: id, outline: ring(outline) })) } : {}),
   };
 }
 

@@ -700,9 +700,12 @@ data class ApiFlowShapes(
   val islands: List<List<List<Double>>> = emptyList(),
   /** The reef tops: each shape its outer ring then its pools, each ring the Atlas tiles' delta encoding. */
   val reefs: List<List<List<Long>>> = emptyList(),
-  /** The outlines of other atolls beside this one, [lat, lon] pairs. */
-  val neighbours: List<List<List<Double>>> = emptyList(),
+  /** The other atolls beside this one. */
+  val neighbours: List<ApiFlowNeighbour> = emptyList(),
 )
+
+/** Another atoll that reaches into an outline's flow raster; [outline] in [lat, lon] pairs. */
+@Serializable data class ApiFlowNeighbour(val wayId: String, val outline: List<List<Double>> = emptyList())
 
 /** GET /api/v1/shelter/point: the sea state at a tapped spot, with the words to show. */
 @Serializable

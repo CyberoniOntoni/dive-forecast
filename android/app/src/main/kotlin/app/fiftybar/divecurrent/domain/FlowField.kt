@@ -64,22 +64,33 @@ class FlowRing(val lat: DoubleArray, val lon: DoubleArray) {
 
 /**
  * An outline, its islands, and its reef tops (each shape its outer ring then its pools); no reef tops: the outline is the
- * wall. [neighbours] are the outlines of the other atolls that reach into the raster's sea margin.
+ * wall. [neighbours] are the other atolls that reach into the raster's sea margin.
  */
-class FlowShapes(val outline: FlowRing, val islands: List<FlowRing>, val reefs: List<List<FlowRing>>, val neighbours: List<FlowRing> = emptyList()) {
+class FlowShapes(val outline: FlowRing, val islands: List<FlowRing>, val reefs: List<List<FlowRing>>, val neighbours: List<FlowNeighbour> = emptyList()) {
   companion object {
     fun of(api: ApiFlowShapes): FlowShapes =
       FlowShapes(
         FlowRing.of(api.outline),
         api.islands.map { FlowRing.of(it) },
         api.reefs.map { shape -> shape.map { FlowRing.decoded(it) } },
-        api.neighbours.map { FlowRing.of(it) },
+        api.neighbours.map { FlowNeighbour(it.wayId, FlowRing.of(it.outline)) },
       )
   }
 }
 
-/** What is outside an atoll this hour: the ocean's current, and the openings of the atolls beside it. */
-data class FlowBeside(val sea: ApiFlowSea? = null, val channels: List<FlowChannel> = emptyList(), val rim: List<ApiFlowRim> = emptyList())
+/** Another atoll's outline. */
+class FlowNeighbour(val wayId: String, val outline: FlowRing)
+
+/**
+ * What is outside an atoll this hour: the ocean's current, the openings of the atolls beside it, and their outlines, which
+ * are walls. Only atolls in this hour's field: one left out has no raster to draw its water, so the sea runs over it.
+ */
+data class FlowBeside(
+  val sea: ApiFlowSea? = null,
+  val channels: List<FlowChannel> = emptyList(),
+  val rim: List<ApiFlowRim> = emptyList(),
+  val outlines: List<FlowRing> = emptyList(),
+)
 
 /** A site's forecast arrow on the map: where it is, where the water heads, and how fast (knots). */
 data class FlowVector(val lat: Double, val lon: Double, val headingDeg: Double, val knots: Double)
@@ -128,7 +139,7 @@ class FlowRaster(
   val vNorth = FloatArray(rows * columns)
   val kind = ByteArray(rows * columns)
   val gate = ByteArray(rows * columns)
-  /** 1 where a cell is land because a neighbouring atoll is there ([FlowShapes.neighbours]): that atoll's raster draws it. */
+  /** 1 where a cell is land because a neighbouring atoll is there ([FlowBeside.outlines]): that atoll's raster draws it. */
   var neighbour: ByteArray? = null
   /**
    * Where islands cover part of a cell that is not land: its 4 × 4 sub-cells (~50 m) whose centres an island covers,
@@ -684,7 +695,7 @@ object FlowField {
     east = raster.east
     fillRings(raster, raster.kind, listOf(outline), KIND_LAGOON)
     for (island in shapes.islands) fillRings(raster, raster.kind, listOf(island), KIND_LAND)
-    if (shapes.neighbours.isNotEmpty()) wallOffNeighbours(raster, shapes.neighbours)
+    if (beside.outlines.isNotEmpty()) wallOffNeighbours(raster, beside.outlines)
     raster.shore = shoreBits(raster, shapes.islands)
     val reefTops = if (shapes.reefs.isNotEmpty()) reefMask(raster, shapes.reefs, frame) else null
     if (reefTops != null) fringeIslands(raster, reefTops, outline, frame)
@@ -1138,10 +1149,12 @@ object FlowField {
     raster.neighbour = neighbour
   }
 
-  /** The other atolls' openings on the outlines beside an atoll (lib/flow-layer.ts openingsBeside), with the ocean's current. */
-  fun besideOf(atolls: List<ApiFlowAtoll>, wayId: String, neighbours: List<FlowRing>, arrows: Map<String, FlowVector>, sea: ApiFlowSea?): FlowBeside {
-    if (neighbours.isEmpty()) return FlowBeside(sea)
-    val boxes = neighbours.filter { it.size > 0 }.map { ApiFlowBox(it.lat.min(), it.lat.max(), it.lon.min(), it.lon.max()) }
+  /** The outlines beside an atoll whose atolls are in the field and the openings on them (lib/flow-layer.ts atollsBeside), with the ocean's current. */
+  fun besideOf(atolls: List<ApiFlowAtoll>, wayId: String, neighbours: List<FlowNeighbour>, arrows: Map<String, FlowVector>, sea: ApiFlowSea?): FlowBeside {
+    val drawn = atolls.mapTo(HashSet()) { it.wayId }
+    val outlines = neighbours.filter { it.wayId in drawn }.map { it.outline }
+    if (outlines.isEmpty()) return FlowBeside(sea)
+    val boxes = outlines.filter { it.size > 0 }.map { ApiFlowBox(it.lat.min(), it.lat.max(), it.lon.min(), it.lon.max()) }
     fun near(lat: Double, lon: Double) =
       boxes.any { lat >= it.south - BESIDE_DEG && lat <= it.north + BESIDE_DEG && lon >= it.west - BESIDE_DEG && lon <= it.east + BESIDE_DEG }
     val others = atolls.filter { it.wayId != wayId }
@@ -1149,6 +1162,7 @@ object FlowField {
       sea,
       others.flatMap { gatesOf(it, arrows) }.filter { near(it.lat, it.lon) },
       others.flatMap { it.rim.orEmpty() }.filter { near(it.lat, it.lon) },
+      outlines,
     )
   }
 

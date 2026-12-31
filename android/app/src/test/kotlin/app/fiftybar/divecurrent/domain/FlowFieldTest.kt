@@ -165,9 +165,21 @@ class FlowFieldTest {
     val solvedGates = FlowField.gatesOf(atoll, arrows)
     assertEquals(golden.solved.gates.map { listOf(it.knots, it.headingDeg, it.areaM2, it.inward) }, solvedGates.map { listOf(it.knots, it.headingDeg, it.areaM2, it.inward) })
     val s = golden.solved
-    val besideNeighbour = FlowShapes(shapes.outline, shapes.islands, shapes.reefs, s.neighbours.map { FlowRing.of(it) })
-    val beside = FlowBeside(s.sea, s.beside.channels, s.beside.rim)
-    assertRaster("solved", s.raster, FlowField.buildFlowRaster(atoll, besideNeighbour, solvedGates, atoll.ocean, walls, beside))
+    val beside = FlowBeside(s.sea, s.beside.channels, s.beside.rim, s.neighbours.map { FlowRing.of(it) })
+    assertRaster("solved", s.raster, FlowField.buildFlowRaster(atoll, shapes, solvedGates, atoll.ocean, walls, beside))
+  }
+
+  @Test
+  fun `walls off only the atolls beside it that are in this hour's field`() {
+    val here = golden.input.atoll
+    val beside = FlowNeighbour("beside", FlowRing.of(golden.solved.neighbours.first()))
+    val (lat, lon) = golden.solved.neighbours.first().first()
+    val there = here.copy(wayId = "beside", gaps = emptyList(), channels = emptyList(), rim = listOf(ApiFlowRim(lat, lon, 500.0, 15.0, 0.3)))
+    val both = FlowField.besideOf(listOf(here, there), here.wayId, listOf(beside), arrows, null)
+    assertEquals(listOf(beside.outline), both.outlines)
+    assertEquals(there.rim, both.rim)
+    // Left out this hour: no raster draws its water, so the sea runs over it.
+    assertEquals(FlowBeside(), FlowField.besideOf(listOf(here), here.wayId, listOf(beside), arrows, null))
   }
 
   @Test

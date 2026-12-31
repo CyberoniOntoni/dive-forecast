@@ -111,7 +111,7 @@ describe("a neighbour across a strait", () => {
   // Its reef 3 km off the east side, with a pass running out into the strait.
   const OTHER: RimRing = RIM.map(([lat, lon]) => [lat, lon + 0.227]);
   const theirs = { ...pass(73.627, false, 1), lat: 3.95 };
-  const make = (channels: FlowChannel[]) => buildFlowRaster(atoll([]), { outline: RIM, islands: [], neighbours: [OTHER] }, [IN, OUT], ocean, [], { channels });
+  const make = (channels: FlowChannel[]) => buildFlowRaster(atoll([]), { outline: RIM, islands: [] }, [IN, OUT], ocean, [], { outlines: [OTHER], channels });
 
   it("is a wall in the sea margin, marked as the neighbour's, and leaves the atoll's own cells alone", () => {
     const raster = make([]);
