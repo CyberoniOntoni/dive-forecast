@@ -707,8 +707,26 @@ export function SiteMap({
     router.refresh();
   }
 
+  // On a phone a docked panel lies over the bottom of the map. `--map-room` is the height it leaves clear, so the layer
+  // menu and the map key end above it, also while it is swiped or its content grows.
+  const frameRef = useRef<HTMLDivElement>(null);
+  const hasTrip = trip != null;
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const panels = Array.from(frame.querySelectorAll<HTMLElement>("aside"));
+    const measure = () => {
+      const covered = Math.max(0, ...panels.map((panel) => panel.offsetHeight));
+      frame.style.setProperty("--map-room", `${frame.clientHeight - covered}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const element of [frame, ...panels]) observer.observe(element);
+    return () => observer.disconnect();
+  }, [navigating, hasTrip]);
+
   return (
-    <div className="relative h-full min-h-0 w-full min-w-0 flex-1">
+    <div ref={frameRef} className="relative h-full min-h-0 w-full min-w-0 flex-1">
       <style>{MAP_STYLE}</style>
       <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden lg:flex-row">
         {navigating || trip ? (

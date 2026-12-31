@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { AddSiteForm } from "@/components/AddSiteForm";
 import { MapTimePicker, type MapTime } from "@/components/MapTimePicker";
 import { DOCKED_PANEL_CLASS, GRAB_HANDLE_CLASS } from "@/components/map-panel";
 import { SEARCH_FIELD_CLASS, SiteName } from "@/components/site-ui";
+import { useSheetSwipe } from "@/components/useSheetSwipe";
 import { loadSheetOpen, saveSheetOpen, siteCountLabel, type MapView } from "@/lib/map-view";
 import {
   atollChoices,
@@ -121,38 +122,47 @@ export function CurrentOverlay({
   /** On a phone the open list covers most of the map, so it folds down to show the site; the search stays. */
   function showOnMap(siteId: string) {
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
-      onAddingChange(false);
-      saveSheetOpen(false);
-      setToggled(false);
+      setSheetOpen(false);
     }
     onSpotlight(siteId);
   }
 
-  function toggleSheet() {
+  function setSheetOpen(open: boolean) {
     // Closing the sheet also leaves add mode, so a collapsed sheet does not keep a hidden form.
-    if (expanded) onAddingChange(false);
-    saveSheetOpen(!expanded);
-    setToggled(!expanded);
+    if (!open) onAddingChange(false);
+    saveSheetOpen(open);
+    setToggled(open);
   }
+
+  const sheetRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const swiping = useSheetSwipe(sheetRef, barRef, {
+    open: expanded,
+    // A half-filled add form is not lost to a pull on the form itself; its bar still swipes.
+    listSwipes: !adding,
+    onSettle: setSheetOpen,
+  });
+  const listShown = expanded || swiping;
 
   return (
     <aside
+      ref={sheetRef}
       aria-label={time.shown ? "Currents at the picked hour" : "Currents now"}
-      data-open={expanded ? "true" : "false"}
+      data-open={listShown ? "true" : "false"}
       data-adding={adding ? "true" : undefined}
       className={SHEET_CLASS}
     >
       <style>{SHEET_STYLE}</style>
       {/* On a phone held sideways the open picker is taller than the open sheet: there this scrolls with the list. */}
-      <div className="sticky top-0 z-10 border-b border-foam/15 bg-ink [@media(max-height:500px)]:static">
+      <div ref={barRef} className="sticky top-0 z-10 border-b border-foam/15 bg-ink [@media(max-height:500px)]:static">
         <button
           type="button"
           className="relative flex min-h-14 w-full items-center justify-between gap-3 px-4 pt-1 text-left text-sm font-medium lg:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-incoming"
           aria-expanded={expanded}
           aria-controls="now-sheet-body"
-          onClick={toggleSheet}
+          onClick={() => setSheetOpen(!expanded)}
         >
-          {/* The sheet's grab handle: says the bar opens, as on a phone's own sheets. */}
+          {/* The sheet's grab handle: says the bar opens and swipes (useSheetSwipe), as on a phone's own sheets. */}
           <span aria-hidden="true" className={`absolute top-1.5 left-1/2 -translate-x-1/2 ${GRAB_HANDLE_CLASS}`} />
           <span className="tabular-nums">{countLabel}</span>
           <span className="flex items-center gap-2 text-foam/80">
@@ -171,7 +181,7 @@ export function CurrentOverlay({
         {/* In reach with the phone sheet closed too: the map above shows the picked hour. */}
         <MapTimePicker time={time} maldivesWall={maldivesWall} />
       </div>
-      <div id="now-sheet-body" className={expanded ? "block" : "hidden lg:block"}>
+      <div id="now-sheet-body" className={listShown ? "block" : "hidden lg:block"}>
         {/* Search and atoll share one row, and "Add site" another, so an open phone sheet shows sites. */}
         <div className="flex flex-col gap-2 px-3 pt-3 pb-2" role="search">
           <div className="flex min-w-0 gap-2">
