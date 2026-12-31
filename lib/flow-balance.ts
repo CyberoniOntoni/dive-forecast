@@ -29,8 +29,6 @@ const EDGE_KM = 2;
 const TOP_KNOTS = 6;
 /** Pools holding less of a surplus than this are left to it, m³/s. */
 const POOL_MIN_M3S = 5;
-/** A pool smaller than this is a pond the reef shuts in, km², if it is also under a quarter of the lagoon. */
-const POND_KM2 = 10;
 
 /**
  * What divers meet in a pass over the mean speed of its whole section, which is what the lagoon's solution gives: the
@@ -172,7 +170,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     }
   }
   yield;
-  drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast, (POND_KM2 * 1e6) / (cellM * cellM));
+  drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast, raster.mouth);
   yield;
   const pressure = yield* solvePressure({ rows, columns, easeNorth, easeEast, open }, need);
 
@@ -291,8 +289,8 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
 /**
  * Water shut in by the raster's reefs, though not by the real ones (a pass too narrow for a 200 m cell behind its
  * mouth), must still go where it was going: what a pool has over or short is taken from it at its cell nearest the main
- * water, and handed on there. Without it no flow could balance. The current drawn in a pond, a pool under POND_KM2, is left out. The main water is the largest lagoon pool, and for the
- * sea the part that reaches the raster's edge.
+ * water, and handed on there. Without it no flow could balance. The current drawn in a pond, a pool with no mouth of its
+ * own, is left out. The main water is the largest lagoon pool, and for the sea the part that reaches the raster's edge.
  */
 function drainPools(
   kind: Uint8Array,
@@ -304,7 +302,7 @@ function drainPools(
   need: Float64Array,
   fluxNorth: Float64Array,
   fluxEast: Float64Array,
-  pondCells: number,
+  mouth: Uint8Array,
 ): void {
   const size = rows * columns;
   const pool = new Int32Array(size).fill(-1);
@@ -341,15 +339,12 @@ function drainPools(
   pools.forEach((item, id) => {
     if (item.kind === KIND_LAGOON && (main < 0 || item.cells.length > pools[main].cells.length)) main = id;
   });
-  // A pond is small beside the lagoon too: two halves of a small one are both its basins.
-  const small = main < 0 ? pondCells : Math.min(pondCells, pools[main].cells.length / 4);
   const from = new Int32Array(size);
   const seen = new Int32Array(size).fill(-1);
   pools.forEach((item, id) => {
     if (id === main || item.open) return;
-    // Nothing drives the water of a pond but what crosses its own mouth: a current drawn over it could only go round and
-    // round. A larger basin has passes of its own, and keeps their jets.
-    for (const cell of item.cells.length < small ? item.cells : []) {
+    // Nothing drives the water of a pond with no opening of its own: a current drawn over it could only go round and round.
+    for (const cell of item.cells.some((each) => mouth[each] === 1) ? [] : item.cells) {
       if (easeNorth[cell] > 0) {
         need[cell] -= fluxNorth[cell];
         need[cell + columns] += fluxNorth[cell];

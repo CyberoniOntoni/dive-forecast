@@ -29,7 +29,6 @@ internal object FlowBalance {
   private const val EDGE_KM = 2.0
   private const val TOP_KNOTS = 6.0
   private const val POOL_MIN_M3S = 5.0
-  private const val POND_KM2 = 10.0
   /** The web's Math.SQRT2. */
   private const val SQRT2 = 1.4142135623730951
 
@@ -164,7 +163,7 @@ internal object FlowBalance {
         if (row == 0 || row == rows - 1 || column == 0 || column == columns - 1) open[cell] = 2 * SEA_DEPTH_M
       }
     }
-    drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast, (POND_KM2 * 1e6) / (cellM * cellM))
+    drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast, crossing)
     val pressure = solvePressure(Grid(rows, columns, easeNorth, easeEast, open), need)
 
     fun speed(flux: Double, sideM: Double) = (flux * KNOTS_PER_MS) / (sideM * cellM)
@@ -287,7 +286,7 @@ internal object FlowBalance {
   private class Pool(val cells: IntArray, val kind: Byte, val surplus: Double, val open: Boolean)
 
   /** Hands a shut-in pool's surplus on to the main water (lib/flow-balance.ts drainPools). */
-  private fun drainPools(kind: ByteArray, rows: Int, columns: Int, easeNorth: DoubleArray, easeEast: DoubleArray, open: DoubleArray, need: DoubleArray, fluxNorth: DoubleArray, fluxEast: DoubleArray, pondCells: Double) {
+  private fun drainPools(kind: ByteArray, rows: Int, columns: Int, easeNorth: DoubleArray, easeEast: DoubleArray, open: DoubleArray, need: DoubleArray, fluxNorth: DoubleArray, fluxEast: DoubleArray, mouth: ByteArray) {
     val size = rows * columns
     val pool = IntArray(size) { -1 }
     val pools = ArrayList<Pool>()
@@ -321,13 +320,12 @@ internal object FlowBalance {
     }
     var main = -1
     pools.forEachIndexed { id, item -> if (item.kind == FlowField.KIND_LAGOON && (main < 0 || item.cells.size > pools[main].cells.size)) main = id }
-    val small = if (main < 0) pondCells else min(pondCells, pools[main].cells.size / 4.0)
     val from = IntArray(size)
     val seen = IntArray(size) { -1 }
     for ((id, item) in pools.withIndex()) {
       if (id == main || item.open) continue
       // Nothing drives the water in it but what crosses its own mouth.
-      if (item.cells.size < small) for (cell in item.cells) {
+      if (item.cells.none { mouth[it].toInt() == 1 }) for (cell in item.cells) {
         if (easeNorth[cell] > 0) {
           need[cell] -= fluxNorth[cell]
           need[cell + columns] += fluxNorth[cell]

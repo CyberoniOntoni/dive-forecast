@@ -801,9 +801,11 @@ function wallOffNeighbours(raster: FlowRaster, outlines: readonly RimRing[]): vo
 
 /** Within this of an island or a reef top, the part of the water running into it is taken away, km. */
 const SLIDE_KM = 0.6;
+/** The same where the balance has already led the water round it: farther off it would only take water away. */
+const SLIDE_BALANCED_KM = 0.3;
 
 /**
- * Water does not run into land: within SLIDE_KM of the nearest island or reef-top cell, the part of each cell's flow
+ * Water does not run into land: within SLIDE_KM (SLIDE_BALANCED_KM once balanced) of the nearest island or reef-top cell, the part of each cell's flow
  * heading at it is taken away, all of it next to the land and less farther off, so a jet or a current meeting an
  * island slides round it instead of stopping dead against it (Ukulhas, North Ari, 10 Dec 2026). The part along the
  * shore stays; nothing is added.
@@ -814,6 +816,7 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
   const cellLonKm = stepLon * frame.kmLon;
   const near = nearestLand(raster, cellLatKm, cellLonKm);
   const { neighbour, neighbourPass } = raster;
+  const reach = raster.mouth ? SLIDE_BALANCED_KM : SLIDE_KM;
   const half = Math.min(cellLatKm, cellLonKm) / 2;
   for (let cell = 0; cell < rows * columns; cell += 1) {
     if (kind[cell] === KIND_LAND) continue;
@@ -827,7 +830,7 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
       const d = Math.sqrt(toEast * toEast + toNorth * toNorth);
       // Measured to the land cell's centre: the shore is half a cell nearer.
       const shore = Math.max(0, d - half);
-      if (d > 0 && shore < SLIDE_KM) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / SLIDE_KM));
+      if (d > 0 && shore < reach) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / reach));
     }
     // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
     const bits = raster.shore ? raster.shore[cell] : 0;

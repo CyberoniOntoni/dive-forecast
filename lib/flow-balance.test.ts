@@ -170,6 +170,23 @@ describe("closed circles beside the channels", () => {
   });
 });
 
+describe("islands across the lagoon", () => {
+  it("lose hardly any of the water that gathers into the gap between them", () => {
+    const bar = (south: number, north: number) => [encodeRing([[73.498, south], [73.502, south], [73.502, north], [73.498, north], [73.498, south]])];
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs: [bar(3.89, 3.995), bar(4.005, 4.11)] }, [IN, OUT]);
+    const through = (lon: number) => {
+      const column = Math.floor((lon - raster.west) / raster.stepLon);
+      let sum = 0;
+      for (let row = 0; row < raster.rows; row += 1) {
+        const lat = raster.south + row * raster.stepLat;
+        if (lat > 3.9 && lat < 4.1) sum += raster.vEast[row * raster.columns + column];
+      }
+      return sum;
+    };
+    for (let lon = 73.48; lon < 73.52; lon += raster.stepLon) expect(through(lon)).toBeGreaterThan(through(73.47) * 0.88);
+  });
+});
+
 describe("the atoll's own mouths", () => {
   it("carry the balanced water, the reef beside them or not", () => {
     // A mile of open rim on the slant between two reef tops: the water beside the reef is not turned off it.
@@ -243,7 +260,7 @@ describe("what the balance leaves to the drawing", () => {
   });
 
   it("keeps the jets of both halves of a small lagoon", () => {
-    // Some 20 km², split in two of under 10 km² each.
+    // Some 20 km², split in two.
     const small: RimRing = [[3.98, 73.48], [3.98, 73.52], [4.02, 73.52], [4.02, 73.48], [3.98, 73.48]];
     const [smaller, larger] = [73.496, 73.504].map((lon) => {
       const reef = [encodeRing([[lon - 0.002, 3.97], [lon - 0.002, 4.03], [lon + 0.002, 4.03], [lon + 0.002, 3.97], [lon - 0.002, 3.97]])];

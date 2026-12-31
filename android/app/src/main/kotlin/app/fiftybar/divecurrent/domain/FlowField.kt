@@ -219,6 +219,7 @@ object FlowField {
   private const val WALLED_KM = 0.4
   private const val OPEN_REACH_KM = 1.5
   private const val SLIDE_KM = 0.6
+  private const val SLIDE_BALANCED_KM = 0.3
   private const val ACROSS_GATE_KM = 5.0
   private const val ACROSS_HANDOVER_KM = 1.0
   private const val NO_LAND: Short = 32767
@@ -821,10 +822,11 @@ object FlowField {
   }
 
   /**
-   * Within SLIDE_KM of the nearest island or reef-top cell, the part of each cell's flow heading at it is taken away
+   * Within SLIDE_KM (SLIDE_BALANCED_KM once balanced) of the nearest island or reef-top cell, the part of each cell's flow heading at it is taken away
    * (lib/flow-raster.ts slideAroundLand), so water slides round land instead of stopping dead against it.
    */
   private fun slideAroundLand(raster: FlowRaster, frame: Frame) {
+    val reach = if (raster.mouth != null) SLIDE_BALANCED_KM else SLIDE_KM
     val cellLatKm = raster.stepLat * KM_PER_DEG_LAT
     val cellLonKm = raster.stepLon * frame.kmLon
     val (dr, dc) = nearestLand(raster, cellLatKm, cellLonKm)
@@ -841,7 +843,7 @@ object FlowField {
         val toNorth = dr[cell] * cellLatKm
         val d = sqrt(toEast * toEast + toNorth * toNorth)
         val shore = max(0.0, d - half)
-        if (d > 0 && shore < SLIDE_KM) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / SLIDE_KM))
+        if (d > 0 && shore < reach) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / reach))
       }
       // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
       val bits = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
