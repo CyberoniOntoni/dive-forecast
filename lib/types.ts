@@ -27,7 +27,7 @@ export type Atoll = {
   oceanLon: number;
   /** Published OSM outline the ocean sample was offset from. */
   rimSourceUrl: string;
-  /** Published lagoon mean depth, metres. Catalog data; not read by constriction, head, or the lagoon flow. */
+  /** Published lagoon mean depth, metres. Read by the solved lagoon (lib/basin.ts): how the wind heaps it and what its water weighs. */
   lagoonMeanDepthM?: number;
   /** Source for the published lagoon mean depth. */
   lagoonDepthSourceUrl?: string;

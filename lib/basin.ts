@@ -1,6 +1,5 @@
 /**
- * An atoll's lagoon as one body of water. It has one level (a flow simulation of Huvadhoo, 70 km across, has it level
- * to 2 minutes and 2 cm), and what comes in through all its openings, less what leaves, is what lifts it:
+ * An atoll's lagoon as one body of water. What comes in through all its openings, less what leaves, is what lifts it:
  *
  *   lagoon area × d(level)/dt  =  sum over the openings of  area × speed
  *
@@ -14,11 +13,18 @@
  * side before the other, and inside, the wind heaps the lagoon's water against its lee side (windSetUpM). Up to model 59 each channel ran on its own tide slope and push, graded against its own peak,
  * and nothing made the water in equal the water out: the speeds shown would have filled a lagoon by 0.6 to 8 m an hour
  * where the tide lifts it 0.17 at most. HYDRODYNAMICS_PLAN.md § 4.15 has the tests.
+ *
+ * The lagoon's surface slopes too: its water has to be got moving from one end to the other. So it is cut into parts of
+ * about 10 km (lib/lagoon-parts.ts), each filled as above by its own openings and by its neighbours, through the
+ * lagoon's cross-section between them. Its ends come out 1 to 2 cm apart at Huvadhoo, as in a flow simulation of it, and
+ * 5 to 10 at Thiladhunmathi, 140 km long. With one level throughout (model 60) the sea standing higher at one end there
+ * drove 650,000 m³/s down the whole lagoon, at 1.3 to 3 knots. § 4.16.
  */
 import { meanOfPoints } from "./atoll-ring";
 import { driftWeight } from "./drift-smoothing";
 import { inwardDriftMs, meanSeaLevels, parseWall, tideLevels } from "./forecast";
 import { distanceKm } from "./geometry";
+import { onePart, type LagoonParts, type PartLink, type PartShare } from "./lagoon-parts";
 import { KM_PER_DEG_LAT, KM_PER_DEG_LON } from "./rim";
 import type { MarineHour } from "./types";
 import type { WindHour } from "./wind";
@@ -69,8 +75,8 @@ const HOUR_MS = 60 * 60 * 1000;
 export type HeadPlace = { lat: number; lon: number; pushDeg: number; hours: readonly MarineHour[] };
 /** Where the water crosses the rim: a channel or a stretch of open rim. */
 export type BasinPlace = { lat: number; lon: number; pushDeg: number; widthM?: number; depthM?: number };
-/** The wind over a lagoon by hour, the middle of the lagoon and its mean depth. */
-export type LagoonWind = { hours: readonly WindHour[]; centre: { lat: number; lon: number }; depthM?: number };
+/** The wind over a lagoon by hour, and the middle of the lagoon. */
+export type LagoonWind = { hours: readonly WindHour[]; centre: { lat: number; lon: number } };
 export type BasinOpening = BasinPlace & { areaM2: number };
 
 export type Basin = {
@@ -99,6 +105,11 @@ function nextSpeed(speed: number, headM: number, { inertia, loss }: Section): nu
   return (headM + inertia * speed) / (inertia + loss * Math.abs(speed));
 }
 type Section = { inertia: number; loss: number };
+/** The lagoon's own cross-section between two parts: the bed's friction and the weight of the water, and no jet. */
+const linkSection = ({ lengthM, narrowing }: PartLink, depthM: number): Section => ({
+  inertia: lengthM / GRAVITY / STEP_S,
+  loss: narrowing * MANNING * MANNING * lengthM * depthM ** (-4 / 3),
+});
 const sectionOf = ({ widthM, depthM }: Pick<BasinPlace, "widthM" | "depthM">): Section => ({
   inertia: openingLengthM(widthM) / GRAVITY / STEP_S,
   loss: headLoss(widthM, depthM),
@@ -117,8 +128,8 @@ export function headLoss(widthM?: number, depthM = FITTED_DEPTH_M): number {
  * How much higher the wind holds the lagoon at a place than on average, metres: its surface slopes up downwind by the
  * wind's pull over the water's depth, about 7 mm over 30 km at 8 m/s, where some 2 cm drive a typical channel.
  */
-export function windSetUpM(at: { lat: number; lon: number }, { speedMs, fromDeg }: Pick<WindHour, "speedMs" | "fromDeg">, wind: Pick<LagoonWind, "centre" | "depthM">): number {
-  const slope = (WIND_PULL * speedMs * speedMs) / (wind.depthM ?? LAGOON_DEPTH_M);
+export function windSetUpM(at: { lat: number; lon: number }, { speedMs, fromDeg }: Pick<WindHour, "speedMs" | "fromDeg">, wind: Pick<LagoonWind, "centre">, depthM = LAGOON_DEPTH_M): number {
+  const slope = (WIND_PULL * speedMs * speedMs) / depthM;
   const from = (fromDeg * Math.PI) / 180;
   const eastM = (at.lon - wind.centre.lon) * KM_PER_DEG_LON * 1000;
   const northM = (at.lat - wind.centre.lat) * KM_PER_DEG_LAT * 1000;
@@ -203,8 +214,8 @@ const meanByTime = (points: readonly ReadonlyMap<string, number>[]): Map<string,
 const byTime = (hours: readonly MarineHour[], values: readonly (number | null)[]): Map<string, number> =>
   new Map(hours.flatMap(({ time }, index) => (values[index] == null ? [] : [[time, values[index] as number] as const])));
 
-/** Consecutive hours the lagoon is solved over, and its level over the ring's tide at the end of every step. */
-type Run = { times: string[]; levels: Float64Array };
+/** Consecutive hours the lagoon is solved over, and each part's level over the ring's tide at the end of every step. */
+type Run = { times: string[]; levels: Float64Array[] };
 
 /**
  * Solves the lagoon through the week. `ring` is the sea round the outline (the ring points): its mean is the level heads
@@ -216,6 +227,9 @@ type Run = { times: string[]; levels: Float64Array };
  */
 export function solveBasin(input: {
   areaM2: number;
+  /** The lagoon's parts (lib/lagoon-parts.ts), and its mean depth where known. Without them it has one level. */
+  parts?: LagoonParts;
+  depthM?: number;
   ring: readonly HeadPlace[];
   approach?: readonly (readonly MarineHour[])[];
   places: readonly HeadPlace[];
@@ -223,7 +237,7 @@ export function solveBasin(input: {
   /** Hours it has none for are solved without. */
   wind?: LagoonWind;
 }): Basin | null {
-  const { areaM2, ring, openings } = input;
+  const { areaM2, ring, openings, depthM = LAGOON_DEPTH_M } = input;
   if (ring.length === 0 || openings.length === 0) return null;
   const ringMean = meanByTime(ring.map(({ hours }) => byTime(hours, meanSeaLevels(hours))));
   const ringTide = meanByTime(ring.map(({ hours }) => byTime(hours, onTheHour(hours))));
@@ -256,37 +270,57 @@ export function solveBasin(input: {
         return total > 0 ? sum / total : null;
       };
       const blowing = windAt.get(time);
-      heads.set(time, (blend(near) ?? blend(far)!) - (blowing ? windSetUpM(at, blowing, input.wind!) : 0));
+      heads.set(time, (blend(near) ?? blend(far)!) - (blowing ? windSetUpM(at, blowing, input.wind!, depthM) : 0));
     });
     return heads;
   };
 
+  const parts = input.parts ?? onePart(areaM2);
+  const links = parts.links.map((link) => ({ areaM2: link.widthM * depthM, section: linkSection(link, depthM) }));
   const riseMh = new Map<string, number>();
-  const drives = openings.map((opening) => ({ areaM2: opening.areaM2, section: sectionOf(opening), heads: headsAt(opening) }));
+  const drives = openings.map((opening) => ({ areaM2: opening.areaM2, section: sectionOf(opening), heads: headsAt(opening), shares: parts.shareAt(opening) }));
   const runs = consecutive(times).map((hours): Run => {
-    const levels: number[] = [];
+    const kept: number[][] = parts.areasM2.map(() => []);
     const speeds = drives.map(() => 0);
-    let level = 0;
+    const along = links.map(() => 0);
+    let levels = parts.areasM2.map(() => 0);
     stepThrough(hours, (time, next, share, record) => {
       // Levels over the ring's tide: the lagoon falls behind by what the tide rises.
       const tideRise = (ringTide.get(next)! - ringTide.get(time)!) / STEPS_PER_HOUR;
-      let through = 0;
-      let slope = 0;
-      drives.forEach(({ areaM2: size, section: { inertia, loss }, heads }, index) => {
-        const head = between(heads.get(time)!, heads.get(next)!, share);
+      // One row a part: what it gains is what comes in through its openings and from its neighbours, all at the new levels.
+      const own = parts.areasM2.map((area) => area / STEP_S);
+      const beside = links.map(() => 0);
+      const right = levels.map((level, part) => (level - tideRise) * own[part]);
+      const heads = drives.map(({ heads: byHour }) => between(byHour.get(time)!, byHour.get(next)!, share));
+      drives.forEach(({ areaM2: size, section: { inertia, loss }, shares }, index) => {
         const give = size / (inertia + loss * Math.abs(speeds[index]));
-        through += give * (head + inertia * speeds[index]);
-        slope += give;
+        const through = give * (heads[index] + inertia * speeds[index]);
+        for (const { part, share: mine } of shares) {
+          right[part] += mine * through;
+          own[part] += mine * mine * give;
+        }
+        if (shares.length > 1) beside[shares[0].part] += shares[0].share * shares[1].share * give;
       });
-      const fill = STEP_S / areaM2;
-      level = (level - tideRise + fill * through) / (1 + fill * slope);
-      drives.forEach(({ section, heads }, index) => {
-        speeds[index] = nextSpeed(speeds[index], between(heads.get(time)!, heads.get(next)!, share) - level, section);
+      links.forEach(({ areaM2: size, section: { inertia, loss } }, index) => {
+        const give = size / (inertia + loss * Math.abs(along[index]));
+        const through = give * inertia * along[index];
+        right[index] -= through;
+        right[index + 1] += through;
+        own[index] += give;
+        own[index + 1] += give;
+        beside[index] -= give;
       });
-      levels.push(level);
+      levels = solveRow(own, beside, right);
+      drives.forEach(({ section, shares }, index) => {
+        speeds[index] = nextSpeed(speeds[index], heads[index] - levelOf(shares, (part) => levels[part]), section);
+      });
+      links.forEach(({ section }, index) => {
+        along[index] = nextSpeed(along[index], levels[index] - levels[index + 1], section);
+      });
+      levels.forEach((level, part) => kept[part].push(level));
       if (record) riseMh.set(record, (drives.reduce((sum, { areaM2: size }, index) => sum + size * speeds[index], 0) * 3600) / areaM2);
     });
-    return { times: hours, levels: Float64Array.from(levels) };
+    return { times: hours, levels: kept.map((steps) => Float64Array.from(steps)) };
   });
 
   return {
@@ -294,12 +328,13 @@ export function solveBasin(input: {
     speedsAt: (place) => {
       const heads = headsAt(place);
       const section = sectionOf(openings.find((opening) => opening.lat === place.lat && opening.lon === place.lon) ?? place);
+      const shares = parts.shareAt(place);
       const speeds = new Map<string, number>();
       for (const { times: hours, levels } of runs) {
         let speed = 0;
         let step = 0;
         stepThrough(hours, (time, next, share, record) => {
-          speed = nextSpeed(speed, between(heads.get(time)!, heads.get(next)!, share) - levels[step], section);
+          speed = nextSpeed(speed, between(heads.get(time)!, heads.get(next)!, share) - levelOf(shares, (part) => levels[part][step]), section);
           step += 1;
           if (record) speeds.set(record, speed);
         });
@@ -307,6 +342,25 @@ export function solveBasin(input: {
       return speeds;
     },
   };
+}
+
+/** The lagoon's level at a place between two parts' middles. */
+const levelOf = (shares: PartShare, level: (part: number) => number): number => shares.reduce((sum, { part, share }) => sum + share * level(part), 0);
+
+/** Solves a symmetric system whose rows only touch the rows beside them: `own` its diagonal, `beside` the entries next to it. */
+function solveRow(own: readonly number[], beside: readonly number[], right: readonly number[]): number[] {
+  const pivots = [...own];
+  const values = [...right];
+  for (let row = 1; row < pivots.length; row += 1) {
+    const factor = beside[row - 1] / pivots[row - 1];
+    pivots[row] -= factor * beside[row - 1];
+    values[row] -= factor * values[row - 1];
+  }
+  for (let row = pivots.length - 1; row >= 0; row -= 1) {
+    if (row + 1 < pivots.length) values[row] -= beside[row] * values[row + 1];
+    values[row] /= pivots[row];
+  }
+  return values;
 }
 
 const between = (from: number, to: number, share: number): number => from + (to - from) * share;

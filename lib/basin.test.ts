@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DISCHARGE, headLoss, openingLengthM, windSetUpM, pressureRound, solveBasin, type BasinOpening, type HeadPlace } from "./basin";
+import { onePart, type LagoonParts } from "./lagoon-parts";
 import type { MarineHour } from "./types";
 
 /** Four days: a tide of `rangeM` and a steady current toward `towardDeg`, the sea standing `levelM` higher. */
@@ -171,6 +172,7 @@ describe("solveBasin", () => {
     const basin = solveBasin({ areaM2: AREA_M2, ring: place, places: place, openings, wind })!;
     // A west wind, 10 m/s over 45 m: 7 mm up at each end's 20 km from the middle, so √(2g × 7 mm) × C.
     expect(windSetUpM(EAST, wind.hours[0], wind)).toBeCloseTo(0.0069, 3);
+    expect(windSetUpM(EAST, wind.hours[0], wind, 90)).toBeCloseTo(0.0069 / 2, 3);
     expect(basin.speedsAt(EAST).get(MID)!).toBeCloseTo(-0.18, 1);
     expect(basin.speedsAt(WEST).get(MID)!).toBeCloseTo(0.18, 1);
     for (const [time, rise] of basin.riseMh) expect(((basin.speedsAt(WEST).get(time)! + basin.speedsAt(EAST).get(time)!) * 20000 * 3600) / AREA_M2).toBeCloseTo(rise, 6);
@@ -188,6 +190,52 @@ describe("solveBasin", () => {
       return own.get(MID)!;
     };
     expect(Math.abs(speed(4))).toBeLessThan(Math.abs(speed(20)));
+  });
+
+  describe("a long lagoon in parts", () => {
+    // 140 km from south to north and 28 km wide: 14 parts, an opening at either end.
+    const SOUTH = { lat: 5, lon: 73.2, pushDeg: 0 };
+    const NORTH = { lat: 6.27, lon: 73.2, pushDeg: 180 };
+    const COUNT = 14;
+    const area = 28_000 * 140_000;
+    const parts: LagoonParts = {
+      areasM2: Array.from({ length: COUNT }, () => area / COUNT),
+      links: Array.from({ length: COUNT - 1 }, () => ({ lengthM: 10_000, widthM: 28_000, narrowing: 1 })),
+      shareAt: ({ lat }) => {
+        const at = Math.min(Math.max(((lat - SOUTH.lat) / (NORTH.lat - SOUTH.lat)) * COUNT - 0.5, 0), COUNT - 1);
+        const part = Math.min(Math.floor(at), COUNT - 2);
+        return [{ part, share: part + 1 - at }, { part: part + 1, share: at - part }];
+      },
+    };
+    const openings = [opening(SOUTH, 400_000), opening(NORTH, 400_000), opening({ ...SOUTH, lat: 5.6 }, 100_000)];
+    /** The north's sea `higherM` over the south's, and its tide 0.8 m high or `rangeM`. */
+    const run = (higherM: number, cut?: LagoonParts, rangeM?: number) => {
+      const places = [at(SOUTH, sea(0)), at(NORTH, sea(0, 90, higherM, rangeM))];
+      return solveBasin({ areaM2: area, parts: cut, ring: places, places, openings })!;
+    };
+    it("still lets in, less what leaves, what lifts it", () => {
+      const basin = run(0.06, parts);
+      const speeds = openings.map((item) => basin.speedsAt(item));
+      for (const [time, rise] of basin.riseMh) {
+        const inflow = openings.reduce((sum, item, index) => sum + item.areaM2 * speeds[index].get(time)!, 0);
+        expect((inflow * 3600) / area).toBeCloseTo(rise, 6);
+      }
+    });
+
+    it("does not let a tide higher at one end push water through to the other as if the lagoon had no length", () => {
+      // What runs straight through: half the difference between what comes in at one end and at the other.
+      const through = (cut?: LagoonParts) => {
+        const basin = run(0, cut, 1.1);
+        const [south, north] = [basin.speedsAt(SOUTH), basin.speedsAt(NORTH)];
+        return Math.max(...[...north].map(([time, speed]) => Math.abs(speed - south.get(time)!) / 2));
+      };
+      expect(through()).toBeGreaterThan(0.4);
+      expect(through(parts)).toBeLessThan(0.6 * through());
+    });
+
+    it("runs as one with one part", () => {
+      expect([...run(0.06, onePart(area)).speedsAt(NORTH)]).toEqual([...run(0.06).speedsAt(NORTH)]);
+    });
   });
 
   it("is null with no opening, no ring or no series", () => {
