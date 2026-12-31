@@ -1,5 +1,7 @@
 package app.fiftybar.divecurrent.domain
 
+import java.util.concurrent.Executor
+import java.util.concurrent.FutureTask
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
@@ -85,12 +87,9 @@ data class MapAnchor(val scale: Double, val x: Double, val y: Double) {
   }
 }
 
-/** Samples [rasters] over a box a few rows at a time, so the flow on screen never stops for it (gridInParts). */
+/** Samples [rasters] over a box (gridInParts; the web does it a few rows a frame, the app on a thread of its own). */
 class WaterSampler(private val rasters: List<FlowRaster>, left: Double, top: Double, width: Double, height: Double, private val anchor: MapAnchor) {
   private val grid: WaterGrid
-  private val velocity = DoubleArray(2)
-  private var row = 0
-  private var wet = 0
 
   init {
     val cell = max(CELL_DP, sqrt(width * height / MOST_CELLS))
@@ -111,10 +110,10 @@ class WaterSampler(private val rasters: List<FlowRaster>, left: Double, top: Dou
     return box
   }
 
-  /** Works for about [budgetNs] and gives the grid once whole. */
-  fun work(budgetNs: Long): WaterGrid? {
-    val from = System.nanoTime()
-    do {
+  fun sample(): WaterGrid {
+    val velocity = DoubleArray(2)
+    var wet = 0
+    for (row in 0 until grid.rows) {
       val lat = anchor.lat(grid.top + (row + 0.5) * grid.cell)
       for (column in 0 until grid.columns) {
         val lon = anchor.lon(grid.left + (column + 0.5) * grid.cell)
@@ -129,9 +128,7 @@ class WaterSampler(private val rasters: List<FlowRaster>, left: Double, top: Dou
         grid.wet[into] = 1
         wet += 1
       }
-      row += 1
-    } while (row < grid.rows && System.nanoTime() - from < budgetNs)
-    if (row < grid.rows) return null
+    }
     grid.share = wet.toDouble() / (grid.rows * grid.columns)
     return grid
   }
@@ -489,9 +486,10 @@ data class MapPlace(val scale: Double, val x: Double, val y: Double, val width: 
 
 /**
  * The plankton over a moving map (drawSea in lib/flow-layer.ts): samples the water round the view, runs a new flow
- * ahead out of sight so it comes in with its glow, and keeps the motes on the water while the map is dragged.
+ * ahead out of sight so it comes in with its glow, and keeps the motes on the water while the map is dragged. The water
+ * is sampled on [sampling], which takes longer than a frame may; everything else happens on the caller's thread.
  */
-class PlanktonSea(private val surface: PlanktonSurface) {
+class PlanktonSea(private val surface: PlanktonSurface, private val sampling: Executor) {
   /** Whether the flow is on screen; until then it is made out of sight. */
   var shown = false
     private set
@@ -502,7 +500,7 @@ class PlanktonSea(private val surface: PlanktonSurface) {
   private var stale = true
   private var anchor: MapAnchor? = null
   private var grid: WaterGrid? = null
-  private var making: WaterSampler? = null
+  private var making: FutureTask<WaterGrid>? = null
   private var motes: Motes? = null
   private var lastView: DpView? = null
   private var soaking = -1
@@ -514,6 +512,11 @@ class PlanktonSea(private val surface: PlanktonSurface) {
     if (next.size == rasters.size && next.indices.all { next[it] === rasters[it] }) return
     rasters = next
     stale = true
+    dropMaking()
+  }
+
+  private fun dropMaking() {
+    making?.cancel(false)
     making = null
   }
 
@@ -544,7 +547,7 @@ class PlanktonSea(private val surface: PlanktonSurface) {
       from = MapAnchor(place.scale, floor(place.x + 0.5), floor(place.y + 0.5))
       anchor = from
       grid = null
-      making = null
+      dropMaking()
       leave()
     }
     val view = DpView(place.x - from.x, place.y - from.y, place.width, place.height)
@@ -560,12 +563,12 @@ class PlanktonSea(private val surface: PlanktonSurface) {
       } ?: true
     if ((stale || near) && making == null) {
       stale = false
-      making = WaterSampler(rasters, view.left - wide, view.top - high, view.width + 2 * wide, view.height + 2 * high, from)
+      val sampler = WaterSampler(rasters, view.left - wide, view.top - high, view.width + 2 * wide, view.height + 2 * high, from)
+      making = FutureTask(sampler::sample).also { sampling.execute(it) }
     }
-    making?.let { sampler ->
-      val made = sampler.work(if (still) Long.MAX_VALUE else if (shown) GRID_PART_NS else GRID_PART_UNSEEN_NS)
-      if (made != null) {
-        grid = made
+    making?.let { task ->
+      if (still || task.isDone) {
+        grid = task.get()
         making = null
         // A flow still on its way in starts over on the new water.
         if (!shown) soaking = -1
@@ -617,9 +620,6 @@ class PlanktonSea(private val surface: PlanktonSurface) {
     private const val COUNT_SLACK = 0.2
     /** The water is sampled this far past the view, as a share of it, so a drag stays on it. */
     private const val GRID_MARGIN = 0.25
-    /** A new sampling is made in parts, this long in each frame: short while the last one is on screen, longer while nothing is. */
-    private const val GRID_PART_NS = 3_000_000L
-    private const val GRID_PART_UNSEEN_NS = 14_000_000L
     /** A new flow runs this many steps this long, seconds, out of sight, a few a frame, so it comes in whole with its glow. */
     private const val SOAK_STEPS = 12
     const val SOAK_STEP_S = 0.2

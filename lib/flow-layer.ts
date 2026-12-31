@@ -828,6 +828,7 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
   const openSea = () => {
     if (!seaCanvas || tired) return;
     sea = openPlankton(seaCanvas, FLOW_CLASSES.map((item) => item.glow), FLOW_CLASSES.map((item) => item.from));
+    seaCanvas.style.display = sea ? "" : "none";
     grid = making = motes = null;
     stale = true;
   };
@@ -1108,6 +1109,8 @@ export function flowLayer(L: LeafletLib, map: LeafletMap, source: FlowSource | u
     L.DomEvent.on(seaCanvas, "webglcontextlost", (event: Event) => {
       event.preventDefault();
       sea = null;
+      // A dead canvas is no longer see-through: Chrome paints it white with a sad face in the corner, over the whole map.
+      if (seaCanvas) seaCanvas.style.display = "none";
       // Any drifters left from before know nothing of the maps loaded since.
       particles = null;
       // A still picture has no next frame to put this right.

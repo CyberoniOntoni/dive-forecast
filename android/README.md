@@ -92,7 +92,7 @@ What it does:
   `domain/FlowField.kt` (the web's `lib/flow-raster.ts`, held to it by a golden file), `domain/FlowPlankton.kt`
   moves the motes (the web's `lib/flow-plankton.ts`, in the same golden file), and `ui/map/PlanktonView.kt` and
   `PlanktonGl.kt` draw them with OpenGL ES 3 and the web's own shaders on a see-through view inside the map's, on a
-  thread of their own. A phone that keeps missing frames gets half the motes at half the detail; one that is still too
+  thread of their own, leaving the pins' places clear. A phone that keeps missing frames gets half the motes at half the detail; one that is still too
   slow, or cannot draw them, gets the plain trails of `ui/map/FlowOverlay.kt` in the same colours (`domain/FlowDraw.kt`).
   With the phone's animations off it is one still picture, made anew where the map comes to rest; under the list or another screen, or
   with the app in the background, it draws, fetches and builds nothing. A new field or new arrows build again only

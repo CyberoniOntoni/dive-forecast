@@ -25,6 +25,7 @@ import app.fiftybar.divecurrent.domain.FlowRaster
 import app.fiftybar.divecurrent.domain.MapAnchor
 import app.fiftybar.divecurrent.domain.MapPlace
 import app.fiftybar.divecurrent.domain.PlanktonSea
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.min
@@ -96,6 +97,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     val epoch: Int,
     /** The map has been left alone a while. */
     val resting: Boolean,
+    /** [PlanktonGl.pins]. */
+    val pins: FloatArray,
   )
 
   private val density = resources.displayMetrics.density
@@ -103,6 +106,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
   private val work = Handler(thread.looper)
   private val next = AtomicReference<Frame?>()
   private val settled = AtomicBoolean()
+  private val sampling = Executors.newSingleThreadExecutor { Thread(it, "plankton-water") }
   private val painter = Painter()
   private var closed = false
 
@@ -120,6 +124,9 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
   /** The still picture asked for, and since when one was needed. */
   private var pictured: Pair<MapPlace, List<FlowRaster>>? = null
   private var neededMs = 0.0
+  /** The pins on the map when it was last asked, and when that was. */
+  private var pins: List<MapPin> = emptyList()
+  private var pinsMs = Double.NEGATIVE_INFINITY
 
   init {
     isOpaque = false
@@ -137,6 +144,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
   fun rested() {
     resting = true
     settled.set(true)
+    pinsMs = Double.NEGATIVE_INFINITY
   }
 
   /** The flow melts away; the next frame starts it anew. */
@@ -172,7 +180,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       stand()
       drawn = null
     }
-    if (still) return picture(place, rasters, building, ms)
+    if (still) return picture(map, place, rasters, building, ms)
     val before = drawn
     if (before != null && !place.sameZoom(before)) {
       if (!zooming) {
@@ -188,11 +196,11 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       zooming = false
       stand()
     }
-    send(Frame(place, ms, rasters, building, false, epoch, ms - movedMs > REST_AFTER_MS))
+    send(Frame(place, ms, rasters, building, false, epoch, ms - movedMs > REST_AFTER_MS, pinsAt(map, place, ms)))
   }
 
   /** With animations off: the picture moves with the map, and a new one is made where the map comes to rest. */
-  private fun picture(place: MapPlace, rasters: List<FlowRaster>, building: Boolean, ms: Double) {
+  private fun picture(map: MapLibreMap, place: MapPlace, rasters: List<FlowRaster>, building: Boolean, ms: Double) {
     val now = pictured
     if (now != null && now.second === rasters && now.first == place) return
     val before = drawn
@@ -203,7 +211,23 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     sendAway(0)
     stand()
     pictured = place to rasters
-    send(Frame(place, ms, rasters, false, true, epoch, false))
+    pinsMs = Double.NEGATIVE_INFINITY
+    send(Frame(place, ms, rasters, false, true, epoch, false, pinsAt(map, place, ms)))
+  }
+
+  /** Where the pins are in the view now. The map is asked which it draws, bubbles or badges, only now and then. */
+  private fun pinsAt(map: MapLibreMap, place: MapPlace, ms: Double): FloatArray {
+    if (ms - pinsMs > PINS_EVERY_MS) {
+      pinsMs = ms
+      pins = pinsShown(map, width, height)
+    }
+    val at = FloatArray(4 * pins.size)
+    pins.forEachIndexed { index, pin ->
+      at[4 * index] = (place.scale * (pin.lon + 180) / 360 - place.x).toFloat()
+      at[4 * index + 1] = (MapAnchor.worldY(pin.lat, place.scale) - place.y).toFloat()
+      at[4 * index + 2] = pin.radiusDp
+    }
+    return at
   }
 
   private fun send(frame: Frame) {
@@ -245,7 +269,11 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     closed = true
     animate().cancel()
     next.set(null)
-    work.post { painter.close() }
+    work.post {
+      painter.close()
+      // Not before: a frame under way may still ask for water.
+      sampling.shutdown()
+    }
     thread.quitSafely()
   }
 
@@ -291,6 +319,9 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     private var entered = false
     private var viewWidth = 0
     private var viewHeight = 0
+    private var wide = 1
+    private var high = 1
+    private val asked = IntArray(1)
 
     fun open(on: SurfaceTexture, width: Int, height: Int) {
       close()
@@ -301,23 +332,31 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       // Twice as fine as a dp at most, as the web's: finer is not seen in soft light and costs a phone dear.
       val area = width / density.toDouble() * (height / density)
       val fine = min(min(if (coarse) 1.0 else 2.0, density.toDouble()), sqrt(MOST_PIXELS / area.coerceAtLeast(1.0)))
-      val wide = (width / density * fine).roundToInt().coerceAtLeast(1)
-      val high = (height / density * fine).roundToInt().coerceAtLeast(1)
+      wide = (width / density * fine).roundToInt().coerceAtLeast(1)
+      high = (height / density * fine).roundToInt().coerceAtLeast(1)
       on.setDefaultBufferSize(wide, high)
       val made = if (start(on)) PlanktonGl.open(FlowDraw.CLASSES.map { it.glow }, FlowDraw.CLASSES.map { it.fromKnots }) else null
       if (made == null) return giveUp()
-      made.canvasWidth = wide
-      made.canvasHeight = high
       gl = made
-      sea = PlanktonSea(made).also { it.coarse = coarse }
+      sea = PlanktonSea(made, sampling).also { it.coarse = coarse }
       last = 0.0
+    }
+
+    /**
+     * Back from the background the view takes its canvas for full size again and says nothing: the size is asked for
+     * anew each frame, and the drawing fits the canvas there is.
+     */
+    private fun fit(made: PlanktonGl) {
+      surface?.setDefaultBufferSize(wide, high)
+      if (EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, asked, 0) && asked[0] > 0) made.canvasWidth = asked[0]
+      if (EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, asked, 0) && asked[0] > 0) made.canvasHeight = asked[0]
     }
 
     private fun start(on: SurfaceTexture): Boolean {
       display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
       val version = IntArray(2)
       if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, version, 0, version, 1)) return false
-      val asked =
+      val wanted =
         intArrayOf(
           EGL14.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
           EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
@@ -329,7 +368,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
         )
       val configs = arrayOfNulls<EGLConfig>(1)
       val found = IntArray(1)
-      if (!EGL14.eglChooseConfig(display, asked, 0, configs, 0, 1, found, 0) || found[0] < 1) return false
+      if (!EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, found, 0) || found[0] < 1) return false
       context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
       if (context == EGL14.EGL_NO_CONTEXT) return false
       window = EGL14.eglCreateWindowSurface(display, configs[0], on, intArrayOf(EGL14.EGL_NONE), 0)
@@ -379,6 +418,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
         last = 0.0
       }
       water.setRasters(frame.rasters)
+      fit(made)
+      made.pins = frame.pins
       if (settled.getAndSet(false)) water.settled(frame.place)
       if (!water.shown && frame.building && frame.ms < holdUntil) return
       if (frame.still) {
@@ -439,6 +480,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     /** With the map left alone this long, ms, frames come at half the pace: the drift looks the same and the battery lasts. */
     const val REST_AFTER_MS = 20_000.0
     const val REST_FRAME_MS = 28.0
+    /** How often the map is asked which pins it draws, ms, besides when it comes to rest. */
+    const val PINS_EVERY_MS = 1_000.0
     /** Frames usually further apart than this, ms, are too slow; a phone saving its battery shows 30 a second at best. */
     const val TIRED_MS = 37.0
   }

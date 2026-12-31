@@ -223,7 +223,7 @@ class FlowFieldTest {
   fun `the plankton's water and motes are the web's`() {
     val expected = golden.plankton
     val anchor = MapAnchor(expected.anchor.scale, expected.anchor.x, expected.anchor.y)
-    val grid = WaterSampler(listOf(raster, sea), 0.0, 0.0, 360.0, 480.0, anchor).work(Long.MAX_VALUE)!!
+    val grid = WaterSampler(listOf(raster, sea), 0.0, 0.0, 360.0, 480.0, anchor).sample()
     assertEquals(expected.columns, grid.columns)
     assertEquals(expected.rows, grid.rows)
     assertEquals(expected.share, grid.share, 1e-9)

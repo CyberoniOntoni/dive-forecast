@@ -126,16 +126,8 @@ class FlowPlanktonTest {
   }
 
   @Test
-  fun `samples in parts and finds no water where there is no raster`() {
-    val sampler = WaterSampler(emptyList(), 0.0, 0.0, 80.0, 40.0, MapAnchor(1e6, 0.0, 0.0))
-    var grid: WaterGrid? = null
-    var turns = 0
-    while (grid == null) {
-      grid = sampler.work(0)
-      turns += 1
-    }
-    assertEquals(10, turns)
-    assertEquals(0.0, grid.share, 0.0)
+  fun `finds no water where there is no raster`() {
+    assertEquals(0.0, WaterSampler(emptyList(), 0.0, 0.0, 80.0, 40.0, MapAnchor(1e6, 0.0, 0.0)).sample().share, 0.0)
   }
 
   /** What the graphics chip was asked for. */
@@ -179,7 +171,7 @@ class FlowPlanktonTest {
   @Test
   fun `a new flow is run ahead out of sight before it shows, and a drag keeps it on the water`() {
     val asked = Asked()
-    val sea = PlanktonSea(asked).apply { setRasters(listOf(open)) }
+    val sea = PlanktonSea(asked, Runnable::run).apply { setRasters(listOf(open)) }
     assertFalse(sea.shown)
     sea.untilShown(place)
     assertTrue(sea.shown)
@@ -197,9 +189,27 @@ class FlowPlanktonTest {
   }
 
   @Test
+  fun `goes on with the water it has while the new is sampled, and shows nothing until the first is`() {
+    val asked = Asked()
+    val waiting = ArrayDeque<Runnable>()
+    val sea = PlanktonSea(asked, waiting::add).apply { setRasters(listOf(open)) }
+    repeat(20) { assertFalse(sea.draw(place, 1.0 / 60)) }
+    assertEquals(1, waiting.size)
+    waiting.removeFirst().run()
+    sea.untilShown(place)
+    // A drag past half the margin asks once for more water and goes on.
+    val dragged = place.copy(x = place.x + 60)
+    repeat(20) { assertTrue(sea.draw(dragged, 1.0 / 60)) }
+    assertEquals(1, waiting.size)
+    waiting.removeFirst().run()
+    assertTrue(sea.draw(dragged, 1.0 / 60))
+    assertTrue(waiting.isEmpty())
+  }
+
+  @Test
   fun `another zoom or a jump elsewhere starts the flow anew`() {
     val asked = Asked()
-    val sea = PlanktonSea(asked).apply { setRasters(listOf(open)) }
+    val sea = PlanktonSea(asked, Runnable::run).apply { setRasters(listOf(open)) }
     sea.untilShown(place)
     val near = MapPlace(world * 2, place.x * 2, place.y * 2, 360.0, 700.0)
     sea.draw(near, 1.0 / 60)
@@ -217,7 +227,7 @@ class FlowPlanktonTest {
   fun `a still picture comes at once and is the same each time`() {
     val asked = Asked()
     fun picture(): FloatArray {
-      val sea = PlanktonSea(asked).apply { setRasters(listOf(open)) }
+      val sea = PlanktonSea(asked, Runnable::run).apply { setRasters(listOf(open)) }
       assertEquals(1, sea.untilShown(place, still = true))
       return asked.motes
     }
@@ -226,7 +236,7 @@ class FlowPlanktonTest {
 
   @Test
   fun `says so when the graphics chip has no room for it`() {
-    val sea = PlanktonSea(Asked(room = false)).apply { setRasters(listOf(open)) }
+    val sea = PlanktonSea(Asked(room = false), Runnable::run).apply { setRasters(listOf(open)) }
     repeat(200) { assertFalse(sea.draw(place, 1.0 / 60)) }
     assertTrue(sea.full)
     assertFalse(sea.shown)

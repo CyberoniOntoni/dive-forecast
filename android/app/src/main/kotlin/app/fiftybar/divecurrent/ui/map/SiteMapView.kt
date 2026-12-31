@@ -386,8 +386,8 @@ fun SiteMapView(
     showShelter(s, shelterIds, shelterImages, shelterOpacity)
   }
 
-  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers), pins included. The glow
-  // is light added to the map, so the pins still read through it.
+  // The flow is drawn over the map view (a TextureView, so nothing can sit between its layers), pins included: the glow
+  // leaves the pins' own places clear, and names read through it.
   var plainFlow by remember { mutableStateOf(false) }
   Box(modifier) {
     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -708,7 +708,31 @@ private const val PIN_ROOM_PADDING = 8f
 
 /** A badge's radius in dp at each zoom, times [scale]: 13 dp (26 dp across) from zoom 13, smaller over the chain. */
 private fun badgeRadius(scale: Float) =
-  interpolate(linear(), zoom(), stop(5, 6f * scale), stop(8, 8.5f * scale), stop(11, 11.5f * scale), stop(13, 13f * scale))
+  interpolate(linear(), zoom(), *BADGE_STOPS.map { (at, radius) -> stop(at, radius * scale) }.toTypedArray())
+
+private val BADGE_STOPS = listOf(5f to 6f, 8f to 8.5f, 11f to 11.5f, 13f to 13f)
+
+/** [badgeRadius] worked out at a zoom. */
+internal fun badgeRadiusAt(zoom: Float): Float {
+  val above = BADGE_STOPS.indexOfFirst { it.first > zoom }
+  if (above == 0) return BADGE_STOPS.first().second
+  if (above < 0) return BADGE_STOPS.last().second
+  val (fromZoom, from) = BADGE_STOPS[above - 1]
+  val (toZoom, to) = BADGE_STOPS[above]
+  return from + (to - from) * (zoom - fromZoom) / (toZoom - fromZoom)
+}
+
+/** A site's badge or a bubble of several, as the map draws it now. */
+internal class MapPin(val lat: Double, val lon: Double, val radiusDp: Float)
+
+/** The badges and bubbles in a view of [width] by [height] px. */
+internal fun pinsShown(map: MapLibreMap, width: Int, height: Int): List<MapPin> {
+  val badge = badgeRadiusAt(map.cameraPosition.zoom.toFloat()) + 1
+  return map.queryRenderedFeatures(RectF(0f, 0f, width.toFloat(), height.toFloat()), BADGES, CLUSTERS).mapNotNull { feature ->
+    val point = feature.geometry() as? Point ?: return@mapNotNull null
+    MapPin(point.latitude(), point.longitude(), if (feature.hasProperty("point_count")) BUBBLE_RADIUS + 1 else badge)
+  }
+}
 
 private fun colorHex(argb: Int) = String.format(Locale.ROOT, "#%06x", argb and 0xFFFFFF)
 

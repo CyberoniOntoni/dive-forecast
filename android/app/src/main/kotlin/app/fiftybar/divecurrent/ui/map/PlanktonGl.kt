@@ -17,7 +17,7 @@ import kotlin.math.pow
  * half-float textures because light adds up far past white before it is developed. Every call belongs on the thread
  * whose context is current; [open] gives null where the graphics chip cannot draw it.
  */
-internal class PlanktonGl private constructor(private val kind: Kind, private val sharp: Program, private val soft: Program, private val fade: Program, private val blur: Program, private val develop: Program) : PlanktonSurface {
+internal class PlanktonGl private constructor(private val kind: Kind, private val sharp: Program, private val soft: Program, private val fade: Program, private val blur: Program, private val develop: Program, private val spare: Program) : PlanktonSurface {
   /** A texture format light can be added up in. */
   private class Kind(val internal: Int, val format: Int, val type: Int)
 
@@ -32,6 +32,8 @@ internal class PlanktonGl private constructor(private val kind: Kind, private va
   /** The canvas, px: set before drawing. */
   var canvasWidth = 1
   var canvasHeight = 1
+  /** Round places left clear for the pins, which the map draws under all this: x, y and radius in dp of the view, and a spare number, each. */
+  var pins = FloatArray(0)
   private val corners: Int
   private val placed: Int
   private var wake: Array<Target>? = null
@@ -177,8 +179,27 @@ internal class PlanktonGl private constructor(private val kind: Kind, private va
     GLES20.glEnable(GLES20.GL_BLEND)
     GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_COLOR)
     scatter(sharp, motes.count, width, height, 0.55 * max(1.0, 2 * width / canvasWidth))
+    clearPins(width, height)
     GLES20.glDisable(GLES20.GL_BLEND)
     return true
+  }
+
+  /** The web draws its pins over the glow; here the glow makes way for them. */
+  private fun clearPins(width: Double, height: Double) {
+    if (pins.isEmpty()) return
+    val places = ByteBuffer.allocateDirect(pins.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    places.put(pins).position(0)
+    GLES20.glUseProgram(spare.made)
+    GLES20.glUniform2f(spare.at("size"), width.toFloat(), height.toFloat())
+    GLES20.glBlendFunc(GLES20.GL_ZERO, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, placed)
+    GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, pins.size * 4, places, GLES20.GL_DYNAMIC_DRAW)
+    GLES20.glDisableVertexAttribArray(2)
+    GLES20.glDisableVertexAttribArray(3)
+    GLES20.glEnableVertexAttribArray(1)
+    GLES20.glVertexAttribPointer(1, 4, GLES20.GL_FLOAT, false, 16, 0)
+    GLES30.glVertexAttribDivisor(1, 1)
+    GLES30.glDrawArraysInstanced(GLES20.GL_TRIANGLE_STRIP, 0, 4, pins.size / 4)
   }
 
   override fun clear() {
@@ -215,13 +236,14 @@ internal class PlanktonGl private constructor(private val kind: Kind, private va
       val fade = program(FLAT_VERTEX, FADE) ?: return null
       val blur = program(FLAT_VERTEX, BLUR) ?: return null
       val develop = program(FLAT_VERTEX, DEVELOP) ?: return null
+      val spare = program(PIN_VERTEX, PIN) ?: return null
       val tints = FloatArray(3 * glows.size) { at -> (((glows[at / 3] shr (16 - 8 * (at % 3))) and 0xff) / 255.0).pow(1.35).toFloat() }
       for (each in listOf(sharp, soft)) {
         GLES20.glUseProgram(each.made)
         GLES20.glUniform3fv(each.at("glows[0]"), glows.size, tints, 0)
         GLES20.glUniform3f(each.at("edges"), edges[1].toFloat(), edges[2].toFloat(), edges[3].toFloat())
       }
-      return PlanktonGl(kind, sharp, soft, fade, blur, develop)
+      return PlanktonGl(kind, sharp, soft, fade, blur, develop, spare)
     }
 
     private fun target(width: Int, height: Int, kind: Kind): Target? {
@@ -278,6 +300,28 @@ internal class PlanktonGl private constructor(private val kind: Kind, private va
     private const val WAKE_DP = 2.0
   }
 }
+
+/** A round place kept clear for a pin, its edge soft over 2 dp. */
+private const val PIN_VERTEX = """
+attribute vec2 corner;
+attribute vec4 place;
+uniform vec2 size;
+varying vec2 at;
+varying float reach;
+void main() {
+  reach = place.z;
+  at = (corner * 2.0 - 1.0) * (reach + 1.0);
+  vec2 clip = (place.xy + at) / size * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+}"""
+
+private const val PIN = """
+precision highp float;
+varying vec2 at;
+varying float reach;
+void main() {
+  gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - smoothstep(reach - 1.0, reach + 1.0, length(at)));
+}"""
 
 // The web's shaders, word for word (lib/flow-plankton.ts): 0.34 is its SHUTTER_S, the seconds of its path a mote is smeared
 // over as on film, and 0.0104720 a whole turn in TURN_S. tests/flow-golden.test.ts checks they are still the same.
