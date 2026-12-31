@@ -156,6 +156,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     if (hidden) return
     hidden = true
     sendAway(LEAVE_MS)
+    // Once it has melted away: the rasters of a wide view are large, and a layer switched off lets them go.
+    postDelayed({ if (hidden && !closed) work.post(painter::forget) }, LEAVE_MS)
   }
 
   private fun sendAway(ms: Long) {
@@ -206,15 +208,16 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
   /** With animations off: the picture moves with the map, and a new one is made where the map comes to rest. */
   private fun picture(map: MapLibreMap, place: MapPlace, rasters: List<FlowRaster>, building: Boolean, ms: Double) {
     val now = pictured
+    drawn?.let { stick(it, place) }
     // The pins may come, or change, after the picture was made.
     val pins = pinsAt(map, place, ms)
     if (now != null && now.rasters === rasters && now.place == place && samePlaces(now.pins, pins)) return
-    val before = drawn
-    if (before != null) stick(before, place)
     if (!resting) return
     if (neededMs == 0.0) neededMs = ms
     if (building && ms - neededMs < HOLD_MS) return
-    sendAway(0)
+    // At the same place the old picture stays up until the new one takes its place, so nothing blinks.
+    if (now == null || now.place != place) sendAway(0)
+    neededMs = 0.0
     stand()
     pictured = Picture(place, rasters, pins)
     send(Frame(place, ms, rasters, false, true, epoch, false, pins))
@@ -409,6 +412,11 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       context = EGL14.EGL_NO_CONTEXT
       window = EGL14.EGL_NO_SURFACE
       if (entered) leave()
+    }
+
+    /** The layer is off: the rasters, the water and the motes go; the graphics stay ready. */
+    fun forget() {
+      sea?.forget()
     }
 
     private fun giveUp() {

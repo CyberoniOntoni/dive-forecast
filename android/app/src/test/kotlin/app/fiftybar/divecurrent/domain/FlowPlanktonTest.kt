@@ -3,6 +3,7 @@ package app.fiftybar.divecurrent.domain
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
+import java.lang.ref.WeakReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -153,8 +154,10 @@ class FlowPlanktonTest {
   }
 
   /** Open sea running east at a knot, four degrees wide. */
-  private val open =
+  private fun openSea() =
     FlowRaster("sea", 2.0, 71.0, 6.0, 75.0, 0.1, 0.1, 40, 40, regional = true).also { it.vEast.fill(1f) }
+
+  private val open = openSea()
 
   private val world = 512.0 * 1024
   private val place = MapPlace(world, world * 253 / 360, MapAnchor.worldY(4.0, world), 360.0, 700.0)
@@ -232,6 +235,28 @@ class FlowPlanktonTest {
       return asked.motes
     }
     assertArrayEquals(picture(), picture(), 0f)
+  }
+
+  /** Gives it rasters nobody else keeps. */
+  private fun PlanktonSea.given(): WeakReference<FlowRaster> {
+    val raster = openSea()
+    setRasters(listOf(raster))
+    return WeakReference(raster)
+  }
+
+  @Test
+  fun `a layer switched off lets its rasters go, and starts anew when switched on`() {
+    val asked = Asked()
+    val sea = PlanktonSea(asked, Runnable::run)
+    val gone = sea.given()
+    sea.untilShown(place)
+    sea.forget()
+    assertFalse(sea.shown)
+    repeat(50) { if (gone.get() != null) System.gc().also { Thread.sleep(10) } }
+    assertEquals(null, gone.get())
+    sea.setRasters(listOf(open))
+    sea.untilShown(place)
+    assertEquals(24, asked.soaked)
   }
 
   @Test

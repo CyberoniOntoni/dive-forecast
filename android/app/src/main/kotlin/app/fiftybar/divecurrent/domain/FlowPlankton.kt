@@ -526,6 +526,18 @@ class PlanktonSea(private val surface: PlanktonSurface, private val sampling: Ex
     soaking = -1
   }
 
+  /** Lets the rasters go, and what was made of them; [setRasters] starts it again. */
+  fun forget() {
+    leave()
+    dropMaking()
+    rasters = emptyList()
+    stale = true
+    anchor = null
+    grid = null
+    motes = null
+    lastView = null
+  }
+
   /** The map came to rest: a jump elsewhere starts the flow again there; a drag keeps the flow it has. */
   fun settled(place: MapPlace) {
     val from = anchor ?: return
