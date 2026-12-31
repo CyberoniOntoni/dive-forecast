@@ -19,7 +19,7 @@ const SERIES_STALE_MS = 12 * 60 * 60 * 1000;
  * SMOC publishes one run a day, so a series refreshed once per run (and once per Maldives day) is up to a day old in
  * normal running: it is stale only past a day and six hours, when a run was missed.
  */
-const SMOC_STALE_MS = 30 * 60 * 60 * 1000;
+export const SMOC_STALE_MS = 30 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * How long a data centre keeps its edge copy of a series: as long as a SMOC series can be current. A copy that is due

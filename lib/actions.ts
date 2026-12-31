@@ -42,7 +42,7 @@ import {
 } from "./site-photos";
 import { unstable_rethrow as rethrowIfNextError } from "next/navigation";
 import { turnedRound } from "./nowcast-glance";
-import { oceanGridAt } from "./ocean-grid";
+import { oceanGridAt, refreshOceanGridBehind } from "./ocean-grid";
 import { reportAwards } from "./points";
 import { SAME_DIVE_HOURS, type ReportAward } from "./points-rules";
 import {
@@ -953,6 +953,7 @@ export async function getFlowField(time: string): Promise<FlowFieldView> {
   await ready();
   if (typeof time !== "string" || !WALL_HOUR.test(time) || !flowHourInWindow(time)) throw new Error("Bad time");
   const [field, sea] = await Promise.all([mapFlowField(time, requestIpGroup), oceanGridAt(time)]);
+  refreshOceanGridBehind();
   // Joined as it is served: the grid has its own refresh, and an hour's saved field need not be made again for it.
   return { ...withReportedPins(field), ...(sea ? { sea } : {}) };
 }

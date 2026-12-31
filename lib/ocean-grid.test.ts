@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeVectors } from "./flow-wire";
 import { marineCacheDir } from "./marine";
 import { clearModelRuns } from "./model-runs";
-import { clearOceanGrid, oceanGridAt, refreshOceanGrid } from "./ocean-grid";
+import { clearOceanGrid, oceanGridAt, refreshOceanGrid, refreshOceanGridBehind } from "./ocean-grid";
 
 const NOW = Date.parse("2026-12-31T01:00:00Z");
 const TIMES = ["2026-12-31T06:00", "2026-12-31T07:00", "2026-12-31T08:00"];
@@ -43,7 +43,7 @@ describe("the ocean grid", () => {
     // Whole and fresh: nothing more to ask for.
     expect(await refreshOceanGrid(NOW + 60 * 60 * 1000)).toBe(0);
     clearOceanGrid();
-    const sea = (await oceanGridAt(TIMES[0]))!;
+    const sea = (await oceanGridAt(TIMES[0], NOW))!;
     expect(sea.rows * sea.columns).toBe(asked.flatMap(({ lats }) => lats).length);
     const { east, north } = decodeVectors(sea.vectors);
     // Every row where the model has it: the vectors come back in the order of the rows.
@@ -68,11 +68,11 @@ describe("the ocean grid", () => {
   it("is none for an hour the model does not reach, and while a band is missing", async () => {
     await refreshOceanGrid(NOW);
     failing = true;
-    expect(await oceanGridAt(TIMES[0])).toBeNull();
+    expect(await oceanGridAt(TIMES[0], NOW)).toBeNull();
     failing = false;
     await refreshOceanGrid(NOW);
-    expect(await oceanGridAt(TIMES[1])).not.toBeNull();
-    expect(await oceanGridAt(TIMES[2])).toBeNull();
+    expect(await oceanGridAt(TIMES[1], NOW)).not.toBeNull();
+    expect(await oceanGridAt(TIMES[2], NOW)).toBeNull();
   });
 
   it("keeps the grid it has when a day old one cannot be refreshed", async () => {
@@ -80,6 +80,37 @@ describe("the ocean grid", () => {
     await refreshOceanGrid(NOW);
     failing = true;
     expect(await refreshOceanGrid(NOW + 25 * 60 * 60 * 1000)).toBe(0);
-    expect(await oceanGridAt(TIMES[0])).not.toBeNull();
+    expect(await oceanGridAt(TIMES[0], NOW + 25 * 60 * 60 * 1000)).not.toBeNull();
+    // Past a missed run the ring points are newer.
+    expect(await oceanGridAt(TIMES[0], NOW + 31 * 60 * 60 * 1000)).toBeNull();
+  });
+
+  it("does not save a part over a whole grid it could not read", async () => {
+    await refreshOceanGrid(NOW);
+    await refreshOceanGrid(NOW);
+    const whole = fs.readFileSync(file(), "utf8");
+    clearOceanGrid();
+    const read = vi.spyOn(fs, "readFileSync").mockImplementation(() => {
+      throw Object.assign(new Error("busy"), { code: "EIO" });
+    });
+    await expect(refreshOceanGrid(NOW)).rejects.toThrow("busy");
+    expect(await oceanGridAt(TIMES[0], NOW)).toBeNull();
+    read.mockRestore();
+    expect(fs.readFileSync(file(), "utf8")).toBe(whole);
+    expect(await oceanGridAt(TIMES[0], NOW)).not.toBeNull();
+  });
+
+  it("asks for nothing by itself when read, and behind a page on Node for one band at a time", async () => {
+    await oceanGridAt(TIMES[0], NOW);
+    expect(asked).toHaveLength(0);
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      refreshOceanGridBehind();
+      refreshOceanGridBehind();
+      await vi.waitFor(() => expect(fs.existsSync(file())).toBe(true), { interval: 1 });
+      expect(asked).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

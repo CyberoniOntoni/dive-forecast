@@ -1,10 +1,10 @@
 import fs from "fs";
 import path from "path";
 import { cacheGet, cachePut } from "./cache-bucket";
-import { runInBackground, workerEnv } from "./cloudflare";
+import { workerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { encodeVectors, KNOTS_PER_MS, type FlowSea } from "./flow-wire";
-import { fetchOpenMeteoJson, marineCacheDir, marineHoursFromBatch, withRequestSlot } from "./marine";
+import { fetchOpenMeteoJson, marineCacheDir, marineHoursFromBatch, SMOC_STALE_MS, withRequestSlot } from "./marine";
 import { latestRunReadyAt } from "./model-runs";
 
 /**
@@ -41,36 +41,58 @@ type Grid = { bands: (Band | null)[] };
 
 /** This process's copy: plain values, shared across requests. */
 let kept: { at: number; grid: Grid } | null = null;
-/** On Node, the refresh under way, and when the last one began. */
-let refreshing: Promise<unknown> | null = null;
+/** On Node, whether a refresh is under way, and when the last one began. */
+let refreshing = false;
 let askedAt = -Infinity;
 const ASK_EVERY_MS = 60 * 1000;
+const BAND_EVERY_MS = 20 * 1000;
 
 const emptyGrid = (): Grid => ({ bands: Array.from({ length: BANDS }, () => null) });
 const rowsOf = (band: number) => Math.min(BAND_ROWS, ROWS - band * BAND_ROWS);
 
-/** The current over the whole chain at a wall hour ("YYYY-MM-DDTHH:00"), or null until every band has that hour. */
-export async function oceanGridAt(time: string): Promise<FlowSea | null> {
-  const grid = await readGrid();
-  // A worker's warm-up keeps the grid; on Node a page asks for what is due, behind its answer.
-  if (!workerEnv() && !refreshing && Date.now() - askedAt >= ASK_EVERY_MS && dueBands(grid).length > 0) {
-    askedAt = Date.now();
-    refreshing = refreshOceanGrid().finally(() => (refreshing = null));
-    runInBackground(refreshing);
-  }
+/**
+ * The current over the whole chain at a wall hour ("YYYY-MM-DDTHH:00"). Null until every band has that hour, and once
+ * one is older than a missed model run, as the forecast's own series are then stale: the ring points are newer.
+ */
+export async function oceanGridAt(time: string, now = Date.now()): Promise<FlowSea | null> {
+  // A store that failed this once: no grid for this answer, and the next one looks again.
+  const grid = await readGrid().catch(() => null);
   const parts: string[] = [];
-  for (const band of grid.bands) {
+  for (const band of grid?.bands ?? []) {
     const vectors = band?.vectors[band.times.indexOf(time)];
-    if (vectors == null) return null;
+    if (!band || vectors == null || now - band.fetchedAt > SMOC_STALE_MS) return null;
     parts.push(vectors);
   }
+  if (parts.length === 0) return null;
   return { south: SOUTH - STEP_DEG / 2, west: WEST - STEP_DEG / 2, stepLat: STEP_DEG, stepLon: STEP_DEG, rows: ROWS, columns: COLUMNS, scale: SCALE, vectors: joinVectors(parts) };
 }
 
-/** Asks for the bands that are due, oldest first, at most BANDS_PER_REFRESH, and saves the grid. Returns how many came. */
-export async function refreshOceanGrid(now = Date.now()): Promise<number> {
+/**
+ * On Node, which has no warm-up: asks for the bands that are due behind a page, once the forecast's own series are in, one
+ * at a time and far enough apart to leave the forecast most of the minute's calls and all but one of its slots.
+ */
+export function refreshOceanGridBehind(): void {
+  if (workerEnv() || refreshing || Date.now() - askedAt < ASK_EVERY_MS) return;
+  askedAt = Date.now();
+  refreshing = true;
+  const next = (): void => {
+    void refreshOceanGrid(Date.now(), 1)
+      .catch(() => 0)
+      .then((came) => {
+        if (came === 0) refreshing = false;
+        else setTimeout(next, BAND_EVERY_MS).unref();
+      });
+  };
+  next();
+}
+
+/**
+ * Asks for the bands that are due, oldest first, at most `most`, and saves the grid. Returns how many came. Throws when
+ * the kept grid cannot be read: what is asked for now would be saved over it.
+ */
+export async function refreshOceanGrid(now = Date.now(), most = BANDS_PER_REFRESH): Promise<number> {
   const grid = await readGrid(true);
-  const due = dueBands(grid, now).slice(0, BANDS_PER_REFRESH);
+  const due = dueBands(grid, now).slice(0, most);
   if (due.length === 0) return 0;
   const fetched = await Promise.all(due.map((band) => fetchBand(band, now)));
   const bands = [...grid.bands];
@@ -119,21 +141,20 @@ async function fetchBand(band: number, now: number): Promise<Band | null> {
   for (let at = 0; at < times.length; at += 1) {
     const east: number[] = [];
     const north: number[] = [];
-    let known = 0;
+    let whole = true;
     for (const hours of points) {
       const { currentVelocityMs: speed, currentDirectionDeg: direction } = hours[at];
       if (speed == null || direction == null) {
-        east.push(0);
-        north.push(0);
-        continue;
+        whole = false;
+        break;
       }
-      known += 1;
       const radians = (direction * Math.PI) / 180;
       east.push((speed * KNOTS_PER_MS * Math.sin(radians)) / SCALE);
       north.push((speed * KNOTS_PER_MS * Math.cos(radians)) / SCALE);
     }
-    // The model's last hours can be empty: the grid ends there.
-    if (known < points.length / 2) {
+    // The model's last hours can be empty: the grid ends there. It has every point (cell_selection), so a hole in an hour
+    // is a broken answer, and drawn as still water it would slow the sea round it.
+    if (!whole) {
       times.length = at;
       break;
     }
@@ -147,27 +168,29 @@ function joinVectors(parts: readonly string[]): string {
   return btoa(parts.map((part) => atob(part)).join(""));
 }
 
+/** The kept grid, empty when there is none yet. Throws when the store cannot be read. */
 async function readGrid(fresh = false): Promise<Grid> {
   const now = Date.now();
   if (!fresh && kept && now - kept.at >= 0 && now - kept.at < KEEP_MS) return kept.grid;
-  let grid: Grid | null = null;
   const env = workerEnv();
-  try {
-    if (!env) grid = parseGrid(fs.readFileSync(/*turbopackIgnore: true*/ gridFile(), "utf8"));
-    else {
-      if (!fresh) grid = parseGrid(await edgeRead(KEY));
-      if (!grid) {
-        const text = await cacheGet(env, KEY);
-        grid = parseGrid(text);
-        if (text && grid) edgeWrite(KEY, text, EDGE_SECONDS);
-      }
-    }
-  } catch {
-    // None yet, or the store failed: the copy this process has, else none.
+  let grid = env ? (fresh ? null : parseGrid(await edgeRead(KEY))) : parseGrid(readFile());
+  if (env && !grid) {
+    const text = await cacheGet(env, KEY);
+    grid = parseGrid(text);
+    if (text && grid) edgeWrite(KEY, text, EDGE_SECONDS);
   }
-  grid ??= kept?.grid ?? emptyGrid();
+  grid ??= emptyGrid();
   kept = { at: now, grid };
   return grid;
+}
+
+function readFile(): string | null {
+  try {
+    return fs.readFileSync(/*turbopackIgnore: true*/ gridFile(), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }
 
 async function saveGrid(grid: Grid): Promise<void> {
@@ -204,6 +227,6 @@ function parseGrid(text: string | null): Grid | null {
 /** Forgets the process's copy. For tests. */
 export function clearOceanGrid(): void {
   kept = null;
-  refreshing = null;
+  refreshing = false;
   askedAt = -Infinity;
 }
