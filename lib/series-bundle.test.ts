@@ -188,6 +188,28 @@ describe("the series file", () => {
     expect(await (await import("./wind")).fetchWind(4.1, 73.1, { wait: false })).toMatchObject({ fetchedAt: WARMED + 35 * MINUTE });
   });
 
+  it("is not undone by an older data centre copy whose read was already under way", async () => {
+    await warmUp();
+    vi.setSystemTime(WARMED + 20 * MINUTE);
+    const isolate = await newIsolate();
+    const [lat, lon] = POINTS[0];
+    const name = isolate.marineCacheName(lat, lon);
+    const current = objects.get(`marine-cache/${name}`)!;
+    store(lat, lon, name, WARMED - 24 * HOUR);
+    let arrive = () => {};
+    const slow = new Promise<void>((resolve) => (arrive = resolve));
+    const old = objects.get(`marine-cache/${name}`)!;
+    objects.set(`marine-cache/${name}`, current);
+    vi.stubGlobal("caches", {
+      default: { match: async (key: string) => (key.includes("marine-cache") ? (await slow, new Response(old)) : undefined), put: async () => {} },
+    });
+    const early = isolate.fetchMarine(lat, lon, { wait: false });
+    await isolate.loadSeriesBundle();
+    arrive();
+    expect(await early).toMatchObject({ fetchedAt: WARMED - MINUTE });
+    expect(await isolate.fetchMarine(lat, lon, { wait: false })).toMatchObject({ fetchedAt: WARMED - MINUTE });
+  });
+
   it("checks due points one by one when the last warm-up was missed", async () => {
     await warmUp();
     // A day on, no newer file: another isolate has refreshed one point since.

@@ -469,8 +469,12 @@ export function pointFetcher<T>(source: PointSource<T>) {
     return check;
   }
 
-  /** Keeps the newest series this isolate has seen, so its memory never goes back to an older one. */
-  function remember(name: string, series: CachedSeries<T> | null) {
+  /**
+   * Keeps the newest series this isolate has seen, and returns it: a read that began before a newer one came in
+   * (importSeries, another request's fetch) must not put the older one back.
+   */
+  function remember(name: string, read: CachedSeries<T> | null) {
+    const series = newest(remembered.get(name), read);
     if (series) remembered.set(name, series);
     learnCell(name, series);
     return series;
@@ -632,7 +636,7 @@ export function pointFetcher<T>(source: PointSource<T>) {
    */
   function importSeries(points: Iterable<[string, CachedSeries<T>]>, savedAt: number, nextRunAt: number): void {
     for (const [name, series] of points) {
-      remember(name, newest(remembered.get(name), series));
+      remember(name, series);
       inSharedFile.set(name, { fetchedAt: series.fetchedAt, savedAt, nextRunAt });
     }
   }
