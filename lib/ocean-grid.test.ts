@@ -12,22 +12,25 @@ const file = () => path.join(marineCacheDir(), "ocean-grid-v1.json");
 
 let asked: { lats: number[]; lons: number[] }[] = [];
 let failing = false;
+/** An hour at which the first point of every answer has no value. */
+let hole: number | null = null;
 /** A current of (lat + 2) / 2 knots running east at every point, none in the last hour. */
 const answer = (url: string) => {
   const query = new URL(url).searchParams;
   const lats = query.get("latitude")!.split(",").map(Number);
   asked.push({ lats, lons: query.get("longitude")!.split(",").map(Number) });
-  return lats.map((lat) => ({
+  return lats.map((lat, point) => ({
     latitude: lat,
     longitude: 73,
     hourly_units: { ocean_current_velocity: "kn" },
-    hourly: { time: TIMES, ocean_current_velocity: [(lat + 2) / 2, (lat + 2) / 2, null], ocean_current_direction: [90, 90, null] },
+    hourly: { time: TIMES, ocean_current_velocity: [0, 1, 2].map((hour) => (hour === 2 || (point === 0 && hour === hole) ? null : (lat + 2) / 2)), ocean_current_direction: [90, 90, null] },
   }));
 };
 
 beforeEach(() => {
   asked = [];
   failing = false;
+  hole = null;
   clearOceanGrid();
   clearModelRuns();
   fs.rmSync(file(), { force: true });
@@ -110,6 +113,41 @@ describe("the ocean grid", () => {
       await vi.waitFor(() => expect(fs.existsSync(file())).toBe(true), { interval: 1 });
       expect(asked).toHaveLength(1);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the grid it has when an answer has a hole at one point, and asks again", async () => {
+    await refreshOceanGrid(NOW);
+    await refreshOceanGrid(NOW);
+    const later = NOW + 25 * 60 * 60 * 1000;
+    // In the middle, and at one point's end while the others go on.
+    for (hole of [0, 1]) {
+      expect(await refreshOceanGrid(later)).toBe(0);
+      expect(await oceanGridAt(TIMES[1], later)).not.toBeNull();
+    }
+    hole = null;
+    expect(await refreshOceanGrid(later)).toBe(4);
+  });
+
+  it("stops asking behind a page when the grid cannot be saved", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"], now: NOW });
+    const write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {
+      throw Object.assign(new Error("read-only"), { code: "EROFS" });
+    });
+    try {
+      // Pages opened all through the next half hour.
+      for (let minute = 0; minute < 30; minute += 1) {
+        refreshOceanGridBehind();
+        await vi.advanceTimersByTimeAsync(60 * 1000);
+      }
+      expect(asked).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(31 * 60 * 1000);
+      refreshOceanGridBehind();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(asked).toHaveLength(2);
+    } finally {
+      write.mockRestore();
       vi.useRealTimers();
     }
   });

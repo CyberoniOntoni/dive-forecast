@@ -44,7 +44,8 @@ let kept: { at: number; grid: Grid } | null = null;
 /** On Node, whether a refresh is under way, and when the last one began. */
 let refreshing = false;
 let askedAt = -Infinity;
-const ASK_EVERY_MS = 60 * 1000;
+/** As often as the warm-up on Cloudflare, so a store or a feed that keeps failing costs one band an hour. */
+const ASK_EVERY_MS = 60 * 60 * 1000;
 const BAND_EVERY_MS = 20 * 1000;
 
 const emptyGrid = (): Grid => ({ bands: Array.from({ length: BANDS }, () => null) });
@@ -77,7 +78,10 @@ export function refreshOceanGridBehind(): void {
   refreshing = true;
   const next = (): void => {
     void refreshOceanGrid(Date.now(), 1)
-      .catch(() => 0)
+      .catch((error: unknown) => {
+        console.warn("Ocean grid refresh failed", error);
+        return 0;
+      })
       .then((came) => {
         if (came === 0) refreshing = false;
         else setTimeout(next, BAND_EVERY_MS).unref();
@@ -88,7 +92,7 @@ export function refreshOceanGridBehind(): void {
 
 /**
  * Asks for the bands that are due, oldest first, at most `most`, and saves the grid. Returns how many came. Throws when
- * the kept grid cannot be read: what is asked for now would be saved over it.
+ * the kept grid cannot be read, as what is asked for now would be saved over it, and when the new one cannot be saved.
  */
 export async function refreshOceanGrid(now = Date.now(), most = BANDS_PER_REFRESH): Promise<number> {
   const grid = await readGrid(true);
@@ -152,9 +156,10 @@ async function fetchBand(band: number, now: number): Promise<Band | null> {
       east.push((speed * KNOTS_PER_MS * Math.sin(radians)) / SCALE);
       north.push((speed * KNOTS_PER_MS * Math.cos(radians)) / SCALE);
     }
-    // The model's last hours can be empty: the grid ends there. It has every point (cell_selection), so a hole in an hour
-    // is a broken answer, and drawn as still water it would slow the sea round it.
+    // The model's last hours can be empty, at every point alike: the grid ends there. It has every point
+    // (cell_selection), so a hole with values beside or after it is a broken answer: the band kept stands, and is due still.
     if (!whole) {
+      if (points.some((hours) => hours.slice(at).some((hour) => hour.currentVelocityMs != null))) return null;
       times.length = at;
       break;
     }
@@ -196,19 +201,15 @@ function readFile(): string | null {
 async function saveGrid(grid: Grid): Promise<void> {
   const text = JSON.stringify(grid);
   const env = workerEnv();
-  try {
-    if (env) {
-      await cachePut(env, KEY, text);
-      edgeWrite(KEY, text, EDGE_SECONDS);
-      return;
-    }
-    const file = gridFile();
-    fs.mkdirSync(/*turbopackIgnore: true*/ marineCacheDir(), { recursive: true });
-    fs.writeFileSync(/*turbopackIgnore: true*/ `${file}.tmp`, text);
-    fs.renameSync(/*turbopackIgnore: true*/ `${file}.tmp`, file);
-  } catch (error) {
-    console.warn("Failed to save the ocean grid", error);
+  if (env) {
+    await cachePut(env, KEY, text);
+    edgeWrite(KEY, text, EDGE_SECONDS);
+    return;
   }
+  const file = gridFile();
+  fs.mkdirSync(/*turbopackIgnore: true*/ marineCacheDir(), { recursive: true });
+  fs.writeFileSync(/*turbopackIgnore: true*/ `${file}.tmp`, text);
+  fs.renameSync(/*turbopackIgnore: true*/ `${file}.tmp`, file);
 }
 
 const gridFile = () => path.join(/*turbopackIgnore: true*/ marineCacheDir(), FILE);
