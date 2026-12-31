@@ -198,7 +198,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     if (zooming && before != null) {
       // The last frame grows or shrinks with the map as it melts away; the flow comes back once the map rests.
       stick(before, place)
-      if (alpha > 0f || (!resting && ms - zoomedMs < ZOOM_OVER_MS)) return
+      if (alpha > 0f || (!resting && ms - zoomedMs < REST_OVER_MS)) return
       zooming = false
       stand()
     }
@@ -212,7 +212,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     // The pins may come, or change, after the picture was made.
     val pins = pinsAt(map, place, ms)
     if (now != null && now.rasters === rasters && now.place == place && samePlaces(now.pins, pins)) return
-    if (!resting) return
+    if (!resting && ms - movedMs < REST_OVER_MS) return
     if (neededMs == 0.0) neededMs = ms
     if (building && ms - neededMs < HOLD_MS) return
     // At the same place the old picture stays up until the new one takes its place, so nothing blinks.
@@ -334,8 +334,10 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     private var retry: SurfaceTexture? = null
     private var retryMs = 0.0
     private var failures = 0
-    /** It has drawn on this phone, so a failure to open is a passing one. */
+    /** It has opened on this phone, so a failure to open is a passing one. */
     private var worked = false
+    /** The graphics chip said it has no room, and nothing was drawn since. */
+    private var roomless = false
 
     fun open(on: SurfaceTexture, width: Int, height: Int) {
       close()
@@ -357,6 +359,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
         retry = on
         return
       }
+      worked = true
       gl = made
       sea = PlanktonSea(made, sampling).also { it.coarse = coarse }
       last = 0.0
@@ -414,6 +417,14 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       if (entered) leave()
     }
 
+    /** No room is also what a graphics chip that was taken back says: only one opened anew is believed. */
+    private fun noRoom() {
+      if (roomless) return giveUp()
+      roomless = true
+      surface?.let { open(it, viewWidth, viewHeight) }
+      askAgain()
+    }
+
     /** The layer is off: the rasters, the water and the motes go; the graphics stay ready. */
     fun forget() {
       sea?.forget()
@@ -455,7 +466,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       if (!water.shown && frame.building && frame.ms < holdUntil) return
       if (frame.still) {
         water.leave()
-        if (water.draw(frame.place, PlanktonSea.SOAK_STEP_S, still = true)) show(0) else if (water.full) giveUp()
+        if (water.draw(frame.place, PlanktonSea.SOAK_STEP_S, still = true)) show(0) else if (water.full) noRoom()
         return
       }
       val since = frame.ms - last
@@ -474,7 +485,7 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       val seconds = if (last > 0) min(FlowDraw.MAX_STEP_S, since / 1000) else 0.0
       last = frame.ms
       val drew = water.draw(frame.place, seconds)
-      if (water.full) return giveUp()
+      if (water.full) return noRoom()
       if (entered && !water.shown) {
         holdUntil = frame.ms + HOLD_MS
         leave()
@@ -493,8 +504,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
         if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) surface?.let { open(it, viewWidth, viewHeight) }
         return askAgain()
       }
-      worked = true
       failures = 0
+      roomless = false
       if (entered) return
       entered = true
       val of = showing
@@ -518,8 +529,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     const val ENTER_MS = 450L
     /** How long a new view waits for the atolls in it, ms, so they come in together with the sea. */
     const val HOLD_MS = 700.0
-    /** A zoom is taken for over this long after its last change, ms, even if the map never said it rests. */
-    const val ZOOM_OVER_MS = 1_000.0
+    /** A move is taken for over this long after its last change, ms, even if the map never said it rests. */
+    const val REST_OVER_MS = 1_000.0
     /** Frames closer together than this are skipped, ms: a 120 Hz screen draws the flow at 60, a 90 Hz one at 90. */
     const val MIN_FRAME_MS = 9.5
     /** With the map left alone this long, ms, frames come at half the pace: the drift looks the same and the battery lasts. */

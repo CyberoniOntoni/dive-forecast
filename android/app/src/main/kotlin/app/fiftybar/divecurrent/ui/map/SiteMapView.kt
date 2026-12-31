@@ -693,10 +693,10 @@ private fun addSiteLayers(context: Context, style: Style, colors: CurrentColors)
   style.addLayerBelow(
     CircleLayer(HIGHLIGHT, HIGHLIGHT_SOURCE)
       .withProperties(
-        circleRadius(badgeRadius(1.5f)),
+        circleRadius(badgeRadius(HIGHLIGHT_SCALE)),
         circleColor(Color.TRANSPARENT),
         circleStrokeColor(colors.foam.toArgb()),
-        circleStrokeWidth(3f),
+        circleStrokeWidth(HIGHLIGHT_WIDTH),
         circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP),
       ),
     NAMES,
@@ -722,16 +722,31 @@ internal fun badgeRadiusAt(zoom: Float): Float {
   return from + (to - from) * (zoom - fromZoom) / (toZoom - fromZoom)
 }
 
-/** A site's badge or a bubble of several, as the map draws it now. */
+/** How far the ring of a very strong site is kept clear, times its badge: past that it has all but faded. */
+private const val PULSE_ROOM = 1.45f
+
+/** The foam ring of the site the diver was sent to see: this many times its badge, and this wide, dp. */
+private const val HIGHLIGHT_SCALE = 1.5f
+private const val HIGHLIGHT_WIDTH = 3f
+
+/** A site's badge or a bubble of several, as the map draws it now, with the ring round it. */
 internal class MapPin(val lat: Double, val lon: Double, val radiusDp: Float)
 
 /** The badges and bubbles in a view of [width] by [height] px, always in the same order. */
 internal fun pinsShown(map: MapLibreMap, width: Int, height: Int): List<MapPin> {
-  val badge = badgeRadiusAt(map.cameraPosition.zoom.toFloat()) + 1
-  return map.queryRenderedFeatures(RectF(0f, 0f, width.toFloat(), height.toFloat()), BADGES, CLUSTERS).mapNotNull { feature ->
+  val badge = badgeRadiusAt(map.cameraPosition.zoom.toFloat())
+  return map.queryRenderedFeatures(RectF(0f, 0f, width.toFloat(), height.toFloat()), BADGES, CLUSTERS, HIGHLIGHT).mapNotNull { feature ->
     val point = feature.geometry() as? Point ?: return@mapNotNull null
-    MapPin(point.latitude(), point.longitude(), if (feature.hasProperty("point_count")) BUBBLE_RADIUS + 1 else badge)
-  }.sortedWith(compareBy({ it.lat }, { it.lon }))
+    val radius =
+      when {
+        feature.hasProperty("point_count") -> BUBBLE_RADIUS + 1
+        // Only the badges say whether they pulse: the ring round one site is a bare point.
+        !feature.hasProperty("pulse") -> badge * HIGHLIGHT_SCALE + HIGHLIGHT_WIDTH + 1
+        feature.getBooleanProperty("pulse") -> badge * PULSE_ROOM + 1
+        else -> badge + 1
+      }
+    MapPin(point.latitude(), point.longitude(), radius)
+  }.sortedWith(compareBy({ it.lat }, { it.lon }, { it.radiusDp }))
 }
 
 private fun colorHex(argb: Int) = String.format(Locale.ROOT, "#%06x", argb and 0xFFFFFF)
