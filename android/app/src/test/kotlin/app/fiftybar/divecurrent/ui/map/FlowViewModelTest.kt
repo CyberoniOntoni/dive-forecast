@@ -9,6 +9,7 @@ import app.fiftybar.divecurrent.data.api.ApiFlowOcean
 import app.fiftybar.divecurrent.data.api.ApiFlowShapes
 import app.fiftybar.divecurrent.domain.FlowVector
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -92,6 +94,36 @@ class FlowViewModelTest {
       flow.setVisible(true)
       runCurrent()
       assertEquals(2, source.fieldCalls)
+    }
+
+  @Test
+  fun `says it is building until every atoll near the view is there, or could not load`() =
+    runTest(dispatcher) {
+      class Held(val opens: CompletableDeferred<Boolean>) : FlowSource {
+        val source = FakeSource().apply { fields += field(atoll("a"), atoll("b")) }
+
+        override suspend fun flowField(time: String) = source.flowField(time)
+
+        override suspend fun flowShapes(wayId: String): ApiFlowShapes {
+          if (wayId == "b" && !opens.await()) throw ApiException.Network(IOException("offline"))
+          return source.flowShapes(wayId)
+        }
+      }
+      for (loads in listOf(true, false)) {
+        val held = Held(CompletableDeferred())
+        val flow = FlowViewModel(held, dispatcher, clock = { testScheduler.currentTime + 1_000_000 }).apply {
+          setOn(true)
+          setHour(hour, emptyMap())
+          onView(view.copy(west = 72.9, east = 74.1))
+        }
+        runCurrent()
+        assertTrue(flow.raster("a") != null && flow.raster("b") == null)
+        assertTrue(flow.state.value.building)
+        held.opens.complete(loads)
+        runCurrent()
+        assertEquals(loads, flow.raster("b") != null)
+        assertFalse(flow.state.value.building)
+      }
     }
 
   @Test
