@@ -4,7 +4,7 @@ import { cacheGet, cachePut } from "./cache-bucket";
 import { workerEnv } from "./cloudflare";
 import { edgeRead, edgeWrite } from "./edge-cache";
 import { encodeVectors, KNOTS_PER_MS, type FlowSea } from "./flow-wire";
-import { fetchOpenMeteoJson, marineCacheDir, marineHoursFromBatch, SMOC_STALE_MS, withRequestSlot } from "./marine";
+import { fetchOpenMeteoJson, marineCacheDir, marineHoursFromBatch, marineRequestsInFlight, SMOC_STALE_MS, withRequestSlot } from "./marine";
 import { latestRunReadyAt } from "./model-runs";
 
 /**
@@ -47,6 +47,8 @@ let askedAt = -Infinity;
 /** As often as the warm-up on Cloudflare, so a store or a feed that keeps failing costs one band an hour. */
 const ASK_EVERY_MS = 60 * 60 * 1000;
 const BAND_EVERY_MS = 20 * 1000;
+/** Looks in a row, BAND_EVERY_MS apart, that must find no other Open-Meteo request: its calls count for a minute. */
+const QUIET_LOOKS = 3;
 
 const emptyGrid = (): Grid => ({ bands: Array.from({ length: BANDS }, () => null) });
 const rowsOf = (band: number) => Math.min(BAND_ROWS, ROWS - band * BAND_ROWS);
@@ -69,14 +71,19 @@ export async function oceanGridAt(time: string, now = Date.now()): Promise<FlowS
 }
 
 /**
- * On Node, which has no warm-up: asks for the bands that are due behind a page, once the forecast's own series are in, one
- * at a time and far enough apart to leave the forecast most of the minute's calls and all but one of its slots.
+ * On Node, which has no warm-up: asks for the bands that are due behind a page, once no series of the forecast
+ * has been on its way for a minute (a first map load asks for hundreds, after its page has gone out), one at a time and
+ * far enough apart to leave the forecast most of the minute's calls and all but one of its slots.
  */
 export function refreshOceanGridBehind(): void {
   if (workerEnv() || refreshing || Date.now() - askedAt < ASK_EVERY_MS) return;
   askedAt = Date.now();
   refreshing = true;
+  let quiet = 0;
+  const later = () => void setTimeout(next, BAND_EVERY_MS).unref();
   const next = (): void => {
+    quiet = marineRequestsInFlight() > 0 ? 0 : quiet + 1;
+    if (quiet < QUIET_LOOKS) return later();
     void refreshOceanGrid(Date.now(), 1)
       .catch((error: unknown) => {
         console.warn("Ocean grid refresh failed", error);
@@ -84,10 +91,10 @@ export function refreshOceanGridBehind(): void {
       })
       .then((came) => {
         if (came === 0) refreshing = false;
-        else setTimeout(next, BAND_EVERY_MS).unref();
+        else later();
       });
   };
-  next();
+  later();
 }
 
 /**

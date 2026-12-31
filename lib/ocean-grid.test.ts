@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeVectors } from "./flow-wire";
-import { marineCacheDir } from "./marine";
+import { marineCacheDir, withRequestSlot } from "./marine";
 import { clearModelRuns } from "./model-runs";
 import { clearOceanGrid, oceanGridAt, refreshOceanGrid, refreshOceanGridBehind } from "./ocean-grid";
 
@@ -103,15 +103,28 @@ describe("the ocean grid", () => {
     expect(await oceanGridAt(TIMES[0], NOW)).not.toBeNull();
   });
 
-  it("asks for nothing by itself when read, and behind a page on Node for one band at a time", async () => {
+  it("asks for nothing by itself when read, and behind a page on Node for one band at a time, once the forecast's own requests are done", async () => {
     await oceanGridAt(TIMES[0], NOW);
     expect(asked).toHaveLength(0);
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"], now: NOW });
     try {
+      let done = () => {};
+      const series = withRequestSlot(() => new Promise<void>((resolve) => (done = resolve)));
       refreshOceanGridBehind();
       refreshOceanGridBehind();
-      await vi.waitFor(() => expect(fs.existsSync(file())).toBe(true), { interval: 1 });
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+      expect(asked).toHaveLength(0);
+      done();
+      await series;
+      // Their calls count for a minute more.
+      await vi.advanceTimersByTimeAsync(39 * 1000);
+      expect(asked).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(22 * 1000);
       expect(asked).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(20 * 1000);
+      expect(asked).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(asked).toHaveLength(7);
     } finally {
       vi.useRealTimers();
     }
@@ -144,7 +157,7 @@ describe("the ocean grid", () => {
       expect(asked).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(31 * 60 * 1000);
       refreshOceanGridBehind();
-      await vi.advanceTimersByTimeAsync(1000);
+      await vi.advanceTimersByTimeAsync(61 * 1000);
       expect(asked).toHaveLength(2);
     } finally {
       write.mockRestore();

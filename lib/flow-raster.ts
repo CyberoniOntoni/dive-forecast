@@ -313,14 +313,16 @@ export function landAt(raster: FlowRaster, lat: number, lon: number): boolean {
 /**
  * Whether an island's sub-cell lies on the straight step from one point to another (landAt every half sub-cell along
  * it, the end included): at low zoom a step spans several sub-cells, and an islet smaller than a cell must not be
- * stepped over.
+ * stepped over. With `ownOnly`, a neighbour's cells are not land.
  */
-export function shoreBetween(raster: FlowRaster, lat1: number, lon1: number, lat2: number, lon2: number): boolean {
+export function shoreBetween(raster: FlowRaster, lat1: number, lon1: number, lat2: number, lon2: number, ownOnly = false): boolean {
   const span = Math.max(Math.abs(lat2 - lat1) / raster.stepLat, Math.abs(lon2 - lon1) / raster.stepLon) * SHORE_SPLIT;
   const steps = Math.max(1, Math.ceil(2 * span));
   for (let step = 1; step <= steps; step += 1) {
     const t = step / steps;
-    if (landAt(raster, lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)) return true;
+    const lat = lat1 + (lat2 - lat1) * t;
+    const lon = lon1 + (lon2 - lon1) * t;
+    if (landAt(raster, lat, lon) && !(ownOnly && raster.neighbour?.[cellAt(raster, lat, lon)] === 1)) return true;
   }
   return false;
 }
@@ -1412,11 +1414,21 @@ export function stopsBetween(raster: FlowRaster, from: number, to: number): bool
 }
 
 /**
- * Whether land lies on the straight line from cell `from` to cell `to`: at low zoom a step spans several cells, and a
- * reef top one or two cells thick must not be stepped over.
+ * Whether the atoll's own land, or its outline where that is the wall (openRim unset), lies between a cell and one that is
+ * its neighbour's: a long step at low zoom can span the reef and the whole strait.
  */
-function landBetween(raster: FlowRaster, from: number, to: number): boolean {
-  const { columns, kind } = raster;
+function ownWallBetween(raster: FlowRaster, from: number, to: number): boolean {
+  if (from < 0) return false;
+  return (!raster.openRim && raster.kind[from] === KIND_LAGOON && !raster.gate[from]) || landBetween(raster, from, to, true);
+}
+
+/**
+ * Whether land lies on the straight line from cell `from` to cell `to`: at low zoom a step spans several cells, and a
+ * reef top one or two cells thick must not be stepped over. With `ownOnly`, a neighbour's cells are not land.
+ */
+function landBetween(raster: FlowRaster, from: number, to: number, ownOnly = false): boolean {
+  const { columns, kind, neighbour } = raster;
+  const isLand = (cell: number) => kind[cell] === KIND_LAND && !(ownOnly && neighbour?.[cell] === 1);
   const row1 = Math.floor(from / columns);
   const column1 = from - row1 * columns;
   const row2 = Math.floor(to / columns);
@@ -1428,10 +1440,10 @@ function landBetween(raster: FlowRaster, from: number, to: number): boolean {
     const t = step / steps;
     const row = Math.round(row1 + (row2 - row1) * t);
     const column = Math.round(column1 + (column2 - column1) * t);
-    if (kind[row * columns + column] === KIND_LAND) return true;
+    if (isLand(row * columns + column)) return true;
     // A diagonal move passes between two corner cells: land on either is a wall (a reef line drawn corner to corner).
     if (row !== lastRow && column !== lastColumn) {
-      if (kind[lastRow * columns + column] === KIND_LAND || kind[row * columns + lastColumn] === KIND_LAND) return true;
+      if (isLand(lastRow * columns + column) || isLand(row * columns + lastColumn)) return true;
     }
     lastRow = row;
     lastColumn = column;
@@ -1779,17 +1791,17 @@ export class FlowParticles {
       // Between rasters: from the open sea onto an atoll's raster where one covers the point, and off the edge of an
       // atoll's raster onto the open sea. Only onto water of the same kind it is on (sea), so no reef is crossed.
       // Into a neighbour's lagoon through its openings, where this raster has only that atoll's outline or still has sea:
-      // onto the neighbour's raster.
+      // onto the neighbour's raster. What this atoll has itself on the way stops it even so.
       const intoNeighbour = to >= 0 && raster.neighbour?.[to] === 1;
       const handed =
         raster.regional || to < 0
           ? this.handOff(rasters, at, nextLat, nextLon)
-          : intoNeighbour || (raster.kind[to] === KIND_SEA && !stopsBetween(raster, from, to))
+          : (intoNeighbour && !ownWallBetween(raster, from, to)) || (raster.kind[to] === KIND_SEA && !stopsBetween(raster, from, to))
             ? openLagoonOf(rasters, at, { lat, lon }, nextLat, nextLon)
             : -1;
       // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
       const handedShore =
-        handed >= 0 && (shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || (!intoNeighbour && shoreBetween(raster, lat, lon, nextLat, nextLon)));
+        handed >= 0 && (shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || shoreBetween(raster, lat, lon, nextLat, nextLon, intoNeighbour));
       if (handed >= 0 && !handedShore) {
         this.rasterOf[index] = handed;
         this.lat[index] = nextLat;

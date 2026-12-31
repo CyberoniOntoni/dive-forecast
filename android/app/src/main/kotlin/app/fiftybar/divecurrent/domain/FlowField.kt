@@ -381,12 +381,14 @@ object FlowField {
    * Whether an island's sub-cell lies on the straight step between two points (lib/flow-raster.ts shoreBetween):
    * [landAt] every half sub-cell along it, the end included.
    */
-  fun shoreBetween(raster: FlowRaster, lat1: Double, lon1: Double, lat2: Double, lon2: Double): Boolean {
+  fun shoreBetween(raster: FlowRaster, lat1: Double, lon1: Double, lat2: Double, lon2: Double, ownOnly: Boolean = false): Boolean {
     val span = max(abs(lat2 - lat1) / raster.stepLat, abs(lon2 - lon1) / raster.stepLon) * SHORE_SPLIT
     val steps = max(1, ceil(2 * span).toInt())
     for (step in 1..steps) {
       val t = step.toDouble() / steps
-      if (landAt(raster, lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)) return true
+      val lat = lat1 + (lat2 - lat1) * t
+      val lon = lon1 + (lon2 - lon1) * t
+      if (landAt(raster, lat, lon) && !(ownOnly && isNeighbour(raster, cellAt(raster, lat, lon)))) return true
     }
     return false
   }
@@ -1238,9 +1240,18 @@ object FlowField {
 
   private fun jsRound(value: Double): Int = floor(value + 0.5).toInt()
 
-  private fun landBetween(raster: FlowRaster, from: Int, to: Int): Boolean {
+  /**
+   * Whether the atoll's own land, or its outline where that is the wall (openRim unset), lies between a cell and one that
+   * is its neighbour's: a long step at low zoom can span the reef and the whole strait.
+   */
+  internal fun ownWallBetween(raster: FlowRaster, from: Int, to: Int): Boolean =
+    from >= 0 &&
+      ((!raster.openRim && raster.kind[from] == KIND_LAGOON && raster.gate[from].toInt() == 0) || landBetween(raster, from, to, ownOnly = true))
+
+  /** With [ownOnly], a neighbour's cells are not land. */
+  private fun landBetween(raster: FlowRaster, from: Int, to: Int, ownOnly: Boolean = false): Boolean {
+    fun isLand(cell: Int) = raster.kind[cell] == KIND_LAND && !(ownOnly && isNeighbour(raster, cell))
     val columns = raster.columns
-    val kind = raster.kind
     val row1 = from / columns
     val column1 = from - row1 * columns
     val row2 = to / columns
@@ -1252,9 +1263,9 @@ object FlowField {
       val t = step.toDouble() / steps
       val row = jsRound(row1 + (row2 - row1) * t)
       val column = jsRound(column1 + (column2 - column1) * t)
-      if (kind[row * columns + column] == KIND_LAND) return true
+      if (isLand(row * columns + column)) return true
       if (row != lastRow && column != lastColumn) {
-        if (kind[lastRow * columns + column] == KIND_LAND || kind[row * columns + lastColumn] == KIND_LAND) return true
+        if (isLand(lastRow * columns + column) || isLand(row * columns + lastColumn)) return true
       }
       lastRow = row
       lastColumn = column
@@ -1519,14 +1530,14 @@ class FlowParticles(val count: Int, val trail: Int, private val random: () -> Do
       val handed =
         if (raster.regional || to < 0) {
           handOff(rasters, at, nextLat, nextLon)
-        } else if (intoNeighbour || (raster.kind[to] == FlowField.KIND_SEA && !FlowField.stopsBetween(raster, from, to))) {
+        } else if ((intoNeighbour && !FlowField.ownWallBetween(raster, from, to)) || (raster.kind[to] == FlowField.KIND_SEA && !FlowField.stopsBetween(raster, from, to))) {
           FlowField.openLagoonOf(rasters, at, lat, lon, nextLat, nextLon)
         } else {
           -1
         }
       // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
       val handedShore = handed >= 0 &&
-        (FlowField.shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || (!intoNeighbour && FlowField.shoreBetween(raster, lat, lon, nextLat, nextLon)))
+        (FlowField.shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || FlowField.shoreBetween(raster, lat, lon, nextLat, nextLon, intoNeighbour))
       if (handed >= 0 && !handedShore) {
         rasterOf[index] = handed
         this.lat[index] = nextLat

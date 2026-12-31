@@ -713,7 +713,7 @@ export async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Open-Meteo requests running now. For tests. */
+/** Open-Meteo requests running now. */
 export function marineRequestsInFlight(): number {
   return requestSlots().active;
 }

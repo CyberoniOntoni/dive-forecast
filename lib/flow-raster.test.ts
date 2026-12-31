@@ -768,6 +768,30 @@ describe("FlowParticles", () => {
     expect(handed).toBeGreaterThan(0);
   });
 
+  it.each([true, false])("lets no long step over the atoll's own reef into its neighbour's lagoon (reef tops drawn: %s)", (tops) => {
+    const shift = 0.23;
+    const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
+    const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
+    // Reef all down this atoll's east side; the neighbour's west side is open.
+    const a = buildFlowRaster(atoll(uniformLagoon(2, 0), points), { outline: RIM, islands: [], ...(tops ? { reefs: [reefTop(3.8, 73.594, 4.2, 73.6)] } : {}) }, [], points, [], { outlines: [east] });
+    const b = buildFlowRaster(
+      { ...atoll(uniformLagoon(0, 0), points), wayId: "2" },
+      { outline: east, islands: [], reefs: [reefTop(3.9, 73.828, 4.1, 73.832)] },
+      [],
+    );
+    const inside = { south: 3.95, west: 73.55, north: 4.05, east: 73.59 };
+    const flock = new FlowParticles(300, 4, seeded(23));
+    // Steps of some 6 km, as a new flock at low zoom takes.
+    let handed = 0;
+    for (let step = 0; step < 60; step += 1) {
+      const before = Array.from({ length: flock.count }, (_, index) => flock.rasterOf_(index));
+      const ages = Float32Array.from(flock.age);
+      flock.step(0.12, [a, b], inside, 0.7, true);
+      for (let index = 0; index < flock.count; index += 1) if (before[index] === 0 && flock.age[index] > ages[index] && flock.rasterOf_(index) === 1) handed += 1;
+    }
+    expect(handed).toBe(0);
+  });
+
   it("feeds each running gate by its width, whatever named it", () => {
     // A 200 m gap and a 1.8 km gap on the east rim, both flooding at the same speed.
     const narrow = { ...EAST_PASS, lat: 3.95, widthKm: 0.2 };
