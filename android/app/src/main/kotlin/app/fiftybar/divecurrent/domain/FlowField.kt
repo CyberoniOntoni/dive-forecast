@@ -808,7 +808,7 @@ object FlowField {
     }
     if (solved) atoll.rim?.let { FlowBalance.balance(raster, channels, it, beside) }
     // After the balance, not before: it would keep the spin of the turn off the land (lib/flow-raster.ts).
-    slideAroundLand(raster, frame, neighbourPasses(raster, beside, frame))
+    slideAroundLand(raster, frame, if (solved) neighbourPasses(raster, beside, frame) else null)
     if (solved) FlowBalance.showCores(raster, channels)
     return raster
   }
@@ -823,10 +823,13 @@ object FlowField {
     val (dr, dc) = nearestLand(raster, cellLatKm, cellLonKm, passes)
     val half = min(cellLatKm, cellLonKm) / 2
     for (cell in 0 until raster.rows * raster.columns) {
-      if (raster.kind[cell] == KIND_LAND || (passes != null && passes[cell].toInt() != 0)) continue
+      if (raster.kind[cell] == KIND_LAND) continue
       // A gate's own cells keep their stream past the land nearby (the reef beside a passage is its bank), but not
       // into an island in the cell itself, where particles would stop.
-      if (raster.gate[cell].toInt() == 0 && dr[cell] != NO_LAND) {
+      // Nor is the water at a neighbour's opening turned off that neighbour's own outline beside it.
+      val inPass = passes != null && passes[cell].toInt() != 0 && dr[cell] != NO_LAND &&
+        raster.neighbour?.get(cell + dr[cell] * raster.columns + dc[cell])?.toInt() == 1
+      if (raster.gate[cell].toInt() == 0 && !inPass && dr[cell] != NO_LAND) {
         val toEast = dc[cell] * cellLonKm
         val toNorth = dr[cell] * cellLatKm
         val d = sqrt(toEast * toEast + toNorth * toNorth)
@@ -899,7 +902,7 @@ object FlowField {
     val dc = ShortArray(rows * columns) { NO_LAND }
     val shore = raster.shore
     for (cell in 0 until rows * columns) {
-      if (passes != null && passes[cell].toInt() != 0) continue
+      if (passes != null && passes[cell].toInt() != 0 && raster.neighbour?.get(cell)?.toInt() == 1) continue
       if (raster.kind[cell] == KIND_LAND || (shore != null && Integer.bitCount(shore[cell].toInt() and 0xFFFF) >= SHORE_SEED_BITS)) {
         dr[cell] = 0
         dc[cell] = 0
@@ -1159,7 +1162,7 @@ object FlowField {
   private fun jetShare(channel: FlowChannel, kind: Byte, alongKm: Double): Double {
     val areaM2 = channel.areaM2 ?: return 1.0
     if (alongKm <= JET_FULL_KM) return 1.0
-    return min(1.0, areaM2 / (channel.widthKm * 1000) / (if (kind == KIND_LAGOON) FlowBalance.LAGOON_DEPTH_M else FlowBalance.SEA_DEPTH_M))
+    return min(1.0, areaM2 / (widthOf(channel) * 1000) / (if (kind == KIND_LAGOON) FlowBalance.LAGOON_DEPTH_M else FlowBalance.SEA_DEPTH_M))
   }
 
   private fun applyBlend(raster: FlowRaster, blend: Blend) {

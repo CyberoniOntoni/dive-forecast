@@ -140,6 +140,17 @@ describe("closed circles beside the channels", () => {
     expect(circles(raster)).toBe(0);
   });
 
+  it("sends all of a very wide channel's water off in the jet it draws narrower", () => {
+    // 4 km wide and 20 m deep, drawn 2 km wide: the water of 40 m, all the lagoon's depth, so it is not slowed.
+    const wide = { widthKm: 4, areaM2: 80000 };
+    const same = { widthKm: 2, areaM2: 80000 };
+    const far = (width: typeof wide) => {
+      const raster = buildFlowRaster({ ...atoll([]), ocean: still, lagoon: calm }, { outline: RIM, islands: [] }, [{ ...IN, ...width }, { ...OUT, ...width }]);
+      return raster.vEast[at(raster, 4, 73.412)];
+    };
+    expect(far(wide) / far(same)).toBeGreaterThan(0.85);
+  });
+
   it("does not run the ring points' along-reef current against the sea, but follows a wall site's own forecast", () => {
     // The ring points say south along the east reef; the sea runs north.
     const north = ocean.map((point) => ({ ...point, east: 0, north: 0.6 }));
@@ -242,6 +253,27 @@ describe("a neighbour across a strait", () => {
     while (raster.kind[last + 1] === KIND_SEA) last += 1;
     expect(raster.vEast[last]).toBeGreaterThan(0.5);
     expect(raster.vEast[last]).toBeGreaterThan(raster.vEast[last - 3]);
+  });
+
+  it("turns the strait's water off an islet beside its pass", () => {
+    const into = { ...pass(73.627, true, 1), lat: 3.95 };
+    const make2 = (islands: RimRing[]) => buildFlowRaster(atoll([]), { outline: RIM, islands }, [IN, OUT], ocean, [], { outlines: [OTHER], channels: [into] });
+    const plain = make2([]);
+    const cell = at(plain, 3.95, 73.6235);
+    const west = plain.west + (cell % plain.columns) * plain.stepLon;
+    const south = plain.south + Math.floor(cell / plain.columns) * plain.stepLat;
+    const [a, b, c, d] = [west + 0.55 * plain.stepLon, west + 0.99 * plain.stepLon, south + 0.01 * plain.stepLat, south + 0.99 * plain.stepLat];
+    const raster = make2([[[c, a], [c, b], [d, b], [d, a], [c, a]]]);
+    expect(plain.vEast[cell]).toBeGreaterThan(0.4);
+    expect(raster.kind[cell]).toBe(KIND_SEA);
+    expect(raster.vEast[cell]).toBeLessThan(0.02);
+  });
+
+  it("turns the sea off its outline where this atoll's own lagoon is not solved", () => {
+    const raster = buildFlowRaster(atoll(), { outline: RIM, islands: [] }, [], ocean, [], { outlines: [OTHER], channels: [theirs] });
+    let last = at(raster, 3.95, 73.62);
+    while (raster.kind[last + 1] === KIND_SEA) last += 1;
+    expect(raster.vEast[last]).toBeLessThan(0.1);
   });
 
   it("lets its pass's water into the strait, and none of it into this lagoon", () => {
