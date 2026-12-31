@@ -160,6 +160,8 @@ export type FlowRaster = {
   gate: Uint8Array;
   /** 1 where a cell is land because a neighbouring atoll is there (FlowBeside.outlines): that atoll's raster draws it. */
   neighbour?: Uint8Array;
+  /** 1 in the cells either side of the balanced water's crossings of this atoll's outline. */
+  mouth?: Uint8Array;
   /** 1 at and round the neighbours' openings, where the balanced water runs in and out of them. */
   neighbourPass?: Uint8Array;
   /**
@@ -819,7 +821,7 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
     // it runs into), but not into an island in the cell itself, where particles would stop.
     // Nor is the water at a neighbour's opening turned off that neighbour's own outline beside it.
     const inPass = neighbourPass?.[cell] === 1 && near.dr[cell] !== NO_LAND && neighbour?.[cell + near.dr[cell] * columns + near.dc[cell]] === 1;
-    if (!raster.gate[cell] && !inPass && near.dr[cell] !== NO_LAND) {
+    if (!raster.gate[cell] && !raster.mouth?.[cell] && !inPass && near.dr[cell] !== NO_LAND) {
       const toEast = near.dc[cell] * cellLonKm;
       const toNorth = near.dr[cell] * cellLatKm;
       const d = Math.sqrt(toEast * toEast + toNorth * toNorth);

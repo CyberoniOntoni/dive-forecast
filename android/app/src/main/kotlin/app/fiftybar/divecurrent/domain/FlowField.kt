@@ -141,6 +141,8 @@ class FlowRaster(
   val gate = ByteArray(rows * columns)
   /** 1 where a cell is land because a neighbouring atoll is there ([FlowBeside.outlines]): that atoll's raster draws it. */
   var neighbour: ByteArray? = null
+  /** 1 in the cells either side of the balanced water's crossings of this atoll's outline. */
+  var mouth: ByteArray? = null
   /** 1 at and round the neighbours' openings, where the balanced water runs in and out of them. */
   var neighbourPass: ByteArray? = null
   /**
@@ -834,7 +836,7 @@ object FlowField {
       // Nor is the water at a neighbour's opening turned off that neighbour's own outline beside it.
       val inPass = raster.neighbourPass?.get(cell)?.toInt() == 1 && dr[cell] != NO_LAND &&
         raster.neighbour?.get(cell + dr[cell] * raster.columns + dc[cell])?.toInt() == 1
-      if (raster.gate[cell].toInt() == 0 && !inPass && dr[cell] != NO_LAND) {
+      if (raster.gate[cell].toInt() == 0 && raster.mouth?.get(cell)?.toInt() != 1 && !inPass && dr[cell] != NO_LAND) {
         val toEast = dc[cell] * cellLonKm
         val toNorth = dr[cell] * cellLatKm
         val d = sqrt(toEast * toEast + toNorth * toNorth)

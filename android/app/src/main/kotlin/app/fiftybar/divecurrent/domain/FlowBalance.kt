@@ -75,6 +75,13 @@ internal object FlowBalance {
         openingsOf(beside.channels, beside.rim).filter { it.lat >= raster.south && it.lat <= raster.north && it.lon >= raster.west && it.lon <= raster.east }
       }
     val other = findMouths(raster, theirs, kmLon, cellM, neighbours = true)
+    // The cells either side of the atoll's own mouths, which carry what the balance gives them.
+    val crossing = ByteArray(size)
+    for (mouth in ownMouths.mouths) {
+      crossing[mouth.at] = 1
+      crossing[mouth.at + (if (mouth.northward) columns else 1)] = 1
+    }
+    raster.mouth = crossing
     if (other.mouths.isNotEmpty()) {
       // The cells round their mouths: the water there is not turned off their outline.
       val pass = ByteArray(size)
@@ -314,12 +321,13 @@ internal object FlowBalance {
     }
     var main = -1
     pools.forEachIndexed { id, item -> if (item.kind == FlowField.KIND_LAGOON && (main < 0 || item.cells.size > pools[main].cells.size)) main = id }
+    val small = if (main < 0) pondCells else min(pondCells, pools[main].cells.size / 4.0)
     val from = IntArray(size)
     val seen = IntArray(size) { -1 }
     for ((id, item) in pools.withIndex()) {
       if (id == main || item.open) continue
       // Nothing drives the water in it but what crosses its own mouth.
-      if (item.cells.size < pondCells) for (cell in item.cells) {
+      if (item.cells.size < small) for (cell in item.cells) {
         if (easeNorth[cell] > 0) {
           need[cell] -= fluxNorth[cell]
           need[cell + columns] += fluxNorth[cell]

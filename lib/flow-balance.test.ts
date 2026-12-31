@@ -170,6 +170,20 @@ describe("closed circles beside the channels", () => {
   });
 });
 
+describe("the atoll's own mouths", () => {
+  it("carry the balanced water, the reef beside them or not", () => {
+    // A mile of open rim on the slant between two reef tops: the water beside the reef is not turned off it.
+    const slant: RimRing = [[3.9, 73.4], [3.9, 73.6], [4.02, 73.6], [4.1, 73.52], [4.1, 73.4], [3.9, 73.4]];
+    const top = (lat: number, lon: number) => [encodeRing([[lon - 0.006, lat - 0.006], [lon + 0.006, lat - 0.006], [lon + 0.006, lat + 0.006], [lon - 0.006, lat + 0.006], [lon - 0.006, lat - 0.006]])];
+    const stretch = { lat: 4.06, lon: 73.56, lengthM: 800, depthM: 15, knots: -1 };
+    const raster = buildFlowRaster(atoll([stretch]), { outline: slant, islands: [], reefs: [top(4.07, 73.55), top(4.05, 73.57)] }, [IN]);
+    const crossing = [...raster.mouth!.keys()].filter((cell) => raster.mouth![cell] && raster.west + (cell % raster.columns) * raster.stepLon > 73.5);
+    expect(crossing.length).toBeGreaterThan(3);
+    // Out is north-east: no cell of the mouth has lost either part of it.
+    for (const cell of crossing) expect(Math.min(raster.vEast[cell], raster.vNorth[cell])).toBeGreaterThan(0.1);
+  });
+});
+
 describe("the current along the reef", () => {
   const north = ocean.map((point) => ({ ...point, east: 0, north: 0.4 }));
   const northward = (raster: FlowRaster, lat: number) => raster.vNorth[at(raster, lat, 73.605)];
@@ -226,6 +240,19 @@ describe("what the balance leaves to the drawing", () => {
       return raster.vNorth[at(raster, 3.91, 73.45)];
     });
     expect(smaller / larger).toBeGreaterThan(0.85);
+  });
+
+  it("keeps the jets of both halves of a small lagoon", () => {
+    // Some 20 km², split in two of under 10 km² each.
+    const small: RimRing = [[3.98, 73.48], [3.98, 73.52], [4.02, 73.52], [4.02, 73.48], [3.98, 73.48]];
+    const [smaller, larger] = [73.496, 73.504].map((lon) => {
+      const reef = [encodeRing([[lon - 0.002, 3.97], [lon - 0.002, 4.03], [lon + 0.002, 4.03], [lon + 0.002, 3.97], [lon - 0.002, 3.97]])];
+      const gate = (lat: number, at: number, inward: boolean) => ({ lat, lon: at, headingDeg: 0, knots: 1, widthKm: 0.4, areaM2: 12000, inward });
+      const both = [73.487, 73.513].flatMap((at) => [gate(3.98, at, true), gate(4.02, at, false)]);
+      const raster = buildFlowRaster(atoll([]), { outline: small, islands: [], reefs: [reef] }, both);
+      return raster.vNorth[at(raster, 3.988, 73.487)];
+    });
+    expect(smaller / larger).toBeGreaterThan(0.8);
   });
 
   it("keeps the water still in a pond the reef shuts in", () => {

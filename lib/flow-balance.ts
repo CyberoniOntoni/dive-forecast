@@ -29,7 +29,7 @@ const EDGE_KM = 2;
 const TOP_KNOTS = 6;
 /** Pools holding less of a surplus than this are left to it, m³/s. */
 const POOL_MIN_M3S = 5;
-/** A pool smaller than this is a pond the reef shuts in, km². */
+/** A pool smaller than this is a pond the reef shuts in, km², if it is also under a quarter of the lagoon. */
 const POND_KM2 = 10;
 
 /**
@@ -79,6 +79,12 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   const onRaster = ({ lat, lon }: Opening) => lat >= south && lat <= raster.north && lon >= west && lon <= raster.east;
   const theirs = raster.neighbour ? openingsOf(beside.channels ?? [], beside.rim ?? []).filter(onRaster) : [];
   const other = findMouths(raster, theirs, kmLon, cellM, true);
+  // The cells either side of the atoll's own mouths, which carry what the balance gives them.
+  raster.mouth = new Uint8Array(size);
+  for (const { northward, at } of found.mouths) {
+    raster.mouth[at] = 1;
+    raster.mouth[at + (northward ? columns : 1)] = 1;
+  }
   if (other.mouths.length > 0) {
     // The cells round their mouths, about a cell and a half: the water there is not turned off their outline.
     const pass = new Uint8Array(size);
@@ -335,13 +341,15 @@ function drainPools(
   pools.forEach((item, id) => {
     if (item.kind === KIND_LAGOON && (main < 0 || item.cells.length > pools[main].cells.length)) main = id;
   });
+  // A pond is small beside the lagoon too: two halves of a small one are both its basins.
+  const small = main < 0 ? pondCells : Math.min(pondCells, pools[main].cells.length / 4);
   const from = new Int32Array(size);
   const seen = new Int32Array(size).fill(-1);
   pools.forEach((item, id) => {
     if (id === main || item.open) return;
     // Nothing drives the water of a pond but what crosses its own mouth: a current drawn over it could only go round and
     // round. A larger basin has passes of its own, and keeps their jets.
-    for (const cell of item.cells.length < pondCells ? item.cells : []) {
+    for (const cell of item.cells.length < small ? item.cells : []) {
       if (easeNorth[cell] > 0) {
         need[cell] -= fluxNorth[cell];
         need[cell + columns] += fluxNorth[cell];
