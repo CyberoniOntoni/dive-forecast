@@ -601,7 +601,7 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   within 0.4 km of the outline) the part of the water crossing the outline is `across` and the gates' speeds along
   the outline's normal, blended by inverse distance, at half their band speed, within 1.5 km outside and 0.8 km inside
   (`acrossAt`); the part along it stays. `walls` are the catalog wall sites (outer and strait walls): near each pin the water along the reef
-  follows that site's own forecast arrow, blended with `reef` by inverse distance (`wallsOf`, any atoll's walls, so
+  follows that site's own forecast arrow, blended with `reef` by inverse distance, or, where the atoll has `rim`, with the ocean's own along-reef part instead (`wallsOf`, any atoll's walls, so
   a strait follows the pins on both sides); within 1 km of a pin it turns along the reef even where no reef top is
   mapped. Where the atoll's lagoon was solved as one body of water (model 60, 30 Dec 2026) it has `rim`, its stretches of open
   rim (`lat`, `lon`, `lengthM`, `depthM`, `knots` positive in; often empty), and its gaps have `areaM2`, their section, and

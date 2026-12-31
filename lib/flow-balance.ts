@@ -14,8 +14,8 @@ import { KIND_LAGOON, KIND_LAND, KIND_SEA, type FlowBeside, type FlowChannel, ty
 const KM_PER_DEG_LAT = 110.57;
 const KNOTS_PER_MS = 1.94384;
 /** How deep the moving water is taken to be: the lagoons' typical floor, and as much of the open sea as passes the reef, metres. */
-const LAGOON_DEPTH_M = 40;
-const SEA_DEPTH_M = 60;
+export const LAGOON_DEPTH_M = 40;
+export const SEA_DEPTH_M = 60;
 /** A cell side on the outline belongs to the opening whose edge is nearest, up to this far, km. */
 const MOUTH_REACH_KM = 0.4;
 /** An opening with no such side takes the nearest ones up to this far from its edge, km. */
@@ -77,6 +77,26 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   const onRaster = ({ lat, lon }: Opening) => lat >= south && lat <= raster.north && lon >= west && lon <= raster.east;
   const theirs = raster.neighbour ? openingsOf(beside.channels ?? [], beside.rim ?? []).filter(onRaster) : [];
   const other = findMouths(raster, theirs, kmLon, cellM, true);
+  // The cells either side of the atoll's own mouths, which carry what the balance gives them.
+  raster.mouth = new Uint8Array(size);
+  for (const { northward, at } of found.mouths) {
+    raster.mouth[at] = 1;
+    raster.mouth[at + (northward ? columns : 1)] = 1;
+  }
+  if (other.mouths.length > 0) {
+    // The cells round their mouths, about a cell and a half: the water there is not turned off their outline.
+    const pass = new Uint8Array(size);
+    for (const { northward, at } of other.mouths) {
+      for (const cell of [at, at + (northward ? columns : 1)]) {
+        const row = Math.floor(cell / columns);
+        const column = cell % columns;
+        for (let r = Math.max(0, row - 1); r <= Math.min(rows - 1, row + 1); r += 1) {
+          for (let c = Math.max(0, column - 1); c <= Math.min(columns - 1, column + 1); c += 1) pass[r * columns + c] = 1;
+        }
+      }
+    }
+    raster.neighbourPass = pass;
+  }
   const openings = [...own, ...theirs];
   const mouths = [...found.mouths, ...other.mouths.map((mouth) => ({ ...mouth, opening: mouth.opening + own.length }))];
   const lengths = [...found.lengths, ...other.lengths];
@@ -150,7 +170,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     }
   }
   yield;
-  drainPools(kind, rows, columns, easeNorth, easeEast, open, need);
+  drainPools(kind, rows, columns, easeNorth, easeEast, open, need, fluxNorth, fluxEast, raster.mouth);
   yield;
   const pressure = yield* solvePressure({ rows, columns, easeNorth, easeEast, open }, need);
 
@@ -269,8 +289,8 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
 /**
  * Water shut in by the raster's reefs, though not by the real ones (a pass too narrow for a 200 m cell behind its
  * mouth), must still go where it was going: what a pool has over or short is taken from it at its cell nearest the main
- * water, and handed on there. Without it no flow could balance. The main water is the largest lagoon pool, and for the
- * sea the part that reaches the raster's edge.
+ * water, and handed on there. Without it no flow could balance. The current drawn in a pond, a pool with no mouth of its
+ * own, is left out. The main water is the largest lagoon pool, and for the sea the part that reaches the raster's edge.
  */
 function drainPools(
   kind: Uint8Array,
@@ -280,6 +300,9 @@ function drainPools(
   easeEast: Float64Array,
   open: Float64Array,
   need: Float64Array,
+  fluxNorth: Float64Array,
+  fluxEast: Float64Array,
+  mouth: Uint8Array,
 ): void {
   const size = rows * columns;
   const pool = new Int32Array(size).fill(-1);
@@ -320,6 +343,19 @@ function drainPools(
   const seen = new Int32Array(size).fill(-1);
   pools.forEach((item, id) => {
     if (id === main || item.open) return;
+    // Nothing drives the water of a pond with no opening of its own: a current drawn over it could only go round and round.
+    for (const cell of item.cells.some((each) => mouth[each] === 1) ? [] : item.cells) {
+      if (easeNorth[cell] > 0) {
+        need[cell] -= fluxNorth[cell];
+        need[cell + columns] += fluxNorth[cell];
+        fluxNorth[cell] = 0;
+      }
+      if (easeEast[cell] > 0) {
+        need[cell] -= fluxEast[cell];
+        need[cell + 1] += fluxEast[cell];
+        fluxEast[cell] = 0;
+      }
+    }
     const isMain = (cell: number) => (item.kind === KIND_LAGOON ? pool[cell] === main : pool[cell] >= 0 && pools[pool[cell]].open);
     if (Math.abs(item.surplus) >= POOL_MIN_M3S) {
       // Out from the pool over whatever is in the way, to the first cell of the main water.
