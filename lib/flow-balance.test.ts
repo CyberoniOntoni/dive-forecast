@@ -107,6 +107,50 @@ describe("balanceFlow", () => {
   });
 });
 
+describe("closed circles beside the channels", () => {
+  /** The places water runs round and round: the flow's heading turns full circle round a block of four cells of one kind, spinning more than it stretches. */
+  function circles(raster: FlowRaster): number {
+    const { rows, columns, kind, vEast, vNorth } = raster;
+    const heading = (cell: number) => Math.atan2(vNorth[cell], vEast[cell]);
+    const turn = (from: number, to: number) => {
+      const d = heading(to) - heading(from);
+      return d > Math.PI ? d - 2 * Math.PI : d <= -Math.PI ? d + 2 * Math.PI : d;
+    };
+    let count = 0;
+    for (let row = 0; row + 1 < rows; row += 1) {
+      for (let column = 0; column + 1 < columns; column += 1) {
+        const a = row * columns + column;
+        const [b, c, d] = [a + 1, a + columns + 1, a + columns];
+        if (kind[a] === KIND_LAND || [b, c, d].some((cell) => kind[cell] !== kind[a])) continue;
+        if (Math.round((turn(a, b) + turn(b, c) + turn(c, d) + turn(d, a)) / (2 * Math.PI)) !== 1) continue;
+        const [ex, nx, ey, ny] = [vEast[b] - vEast[a], vNorth[b] - vNorth[a], vEast[d] - vEast[a], vNorth[d] - vNorth[a]];
+        if (ex * ny - ey * nx > ((ex + ny) / 2) ** 2) count += 1;
+      }
+    }
+    return count;
+  }
+  const still = ocean.map((point) => ({ ...point, east: 0, north: 0 }));
+  const calm = { ...lagoon, vectors: encodeVectors(Array(36).fill(0), Array(36).fill(0)) };
+
+  it("sends a shallow pass's water away without running it back in a circle", () => {
+    // 10 m deep into a lagoon taken as 40: a jet at the pass's own speed would carry four times its water.
+    const shallow = { areaM2: 8000 };
+    const raster = buildFlowRaster({ ...atoll([]), ocean: still, lagoon: calm }, { outline: RIM, islands: [] }, [{ ...IN, ...shallow }, { ...OUT, ...shallow }]);
+    expect(circles(raster)).toBe(0);
+  });
+
+  it("does not run the ring points' along-reef current against the sea, but follows a wall site's own forecast", () => {
+    // The ring points say south along the east reef; the sea runs north.
+    const north = ocean.map((point) => ({ ...point, east: 0, north: 0.6 }));
+    const reef = [3.95, 4, 4.05].map((lat) => ({ lat, lon: 73.6, knots: 1.5 }));
+    const wall = { lat: 3.95, lon: 73.6, headingDeg: 180, knots: 3 };
+    const [ring, back] = [1, -1].map((way) => ({ ...atoll([]), ocean: north, reef: reef.map((point) => ({ ...point, knots: way * point.knots })) }));
+    const off = (raster: FlowRaster, lat: number) => raster.vNorth[at(raster, lat, 73.605)];
+    for (const field of [ring, back]) expect(off(buildFlowRaster(field, { outline: RIM, islands: [] }, [IN, OUT]), 3.95)).toBeGreaterThan(0.2);
+    expect(off(buildFlowRaster(ring, { outline: RIM, islands: [] }, [IN, OUT], undefined, [wall]), 3.95)).toBeLessThan(-0.5);
+  });
+});
+
 describe("a neighbour across a strait", () => {
   // Its reef 3 km off the east side, with a pass running out into the strait.
   const OTHER: RimRing = RIM.map(([lat, lon]) => [lat, lon + 0.227]);

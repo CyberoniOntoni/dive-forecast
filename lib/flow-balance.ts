@@ -14,8 +14,8 @@ import { KIND_LAGOON, KIND_LAND, KIND_SEA, type FlowBeside, type FlowChannel, ty
 const KM_PER_DEG_LAT = 110.57;
 const KNOTS_PER_MS = 1.94384;
 /** How deep the moving water is taken to be: the lagoons' typical floor, and as much of the open sea as passes the reef, metres. */
-const LAGOON_DEPTH_M = 40;
-const SEA_DEPTH_M = 60;
+export const LAGOON_DEPTH_M = 40;
+export const SEA_DEPTH_M = 60;
 /** A cell side on the outline belongs to the opening whose edge is nearest, up to this far, km. */
 const MOUTH_REACH_KM = 0.4;
 /** An opening with no such side takes the nearest ones up to this far from its edge, km. */

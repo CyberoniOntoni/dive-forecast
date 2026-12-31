@@ -755,7 +755,7 @@ object FlowField {
           val te = band.tangentEast[cell].toDouble()
           val tn = band.tangentNorth[cell].toDouble()
           val plain = (ve * te + vn * tn) * (if (kind == KIND_LAGOON) 1.0 else WALL_GAIN)
-          val modelled = if (kind == KIND_LAGOON) null else reefAlong(reef, wallPins, lat, lon, te, tn, turn, frame, plain)
+          val modelled = if (kind == KIND_LAGOON) null else reefAlong(if (atoll.rim != null) emptyList() else reef, wallPins, lat, lon, te, tn, turn, frame, plain)
           val along = modelled ?: plain
           val share = (1 - smooth(d / reach)) * smooth(0.5 + (band.open[cell] - d) / (2 * PIECE_KM))
           ve = ve * (1 - share) + along * te * share
@@ -784,7 +784,8 @@ object FlowField {
       }
     }
 
-    addFans(raster, channels, frame)
+    // Where the water is balanced below, only the jets are drawn: the balance keeps any spin it is given (lib/flow-raster.ts).
+    addFans(raster, channels, frame, draw = atoll.rim == null)
     applyBlend(raster, jetBlend(raster, channels, frame))
     if (reefTops != null) {
       // Only the passages open the reef: the fan's and jet's gate cells are the water in the mouth, not its banks.
@@ -798,7 +799,7 @@ object FlowField {
       }
       raster.openRim = true
     }
-    slideAroundLand(raster, frame)
+    if (atoll.rim == null) slideAroundLand(raster, frame)
     atoll.rim?.let {
       FlowBalance.balance(raster, channels, it, beside)
       FlowBalance.showCores(raster, channels)
@@ -1076,7 +1077,7 @@ object FlowField {
     val north = FloatArray(size)
   }
 
-  private fun addFans(raster: FlowRaster, channels: List<FlowChannel>, frame: Frame) {
+  private fun addFans(raster: FlowRaster, channels: List<FlowChannel>, frame: Frame, draw: Boolean) {
     for (site in channels) {
       if (!inRaster(raster, site.lat, site.lon)) continue
       val half = widthOf(site) / 2
@@ -1088,7 +1089,7 @@ object FlowField {
         val r = hypot(dx, dy)
         if (r <= max(half, 0.15)) raster.gate[cell] = 1
         val along = dx * he + dy * hn
-        if (along > 0 || r > FAN_KM) return@forCellsNear
+        if (!draw || along > 0 || r > FAN_KM) return@forCellsNear
         val speed = site.knots * half / max(r, half)
         val towardEast = if (r > 0) -dx / r else he
         val towardNorth = if (r > 0) -dy / r else hn
@@ -1120,7 +1121,7 @@ object FlowField {
         val ratio = across / half
         val weight = exp(-(ratio * ratio)) * (1 - smooth(s / JET_DOWN_KM))
         if (weight < 0.01) return@forCellsNear
-        val speed = site.knots * sqrt(half0 / half)
+        val speed = site.knots * sqrt(half0 / half) * jetShare(site, raster.kind[cell])
         if (s < half0 && abs(across) < half0) raster.gate[cell] = 1
         blend.weight[cell] = (blend.weight[cell] + weight).toFloat()
         blend.east[cell] = (blend.east[cell] + weight * speed * he).toFloat()
@@ -1128,6 +1129,12 @@ object FlowField {
       }
     }
     return blend
+  }
+
+  /** How much of its speed a solved channel's jet keeps in water deeper than its own (lib/flow-raster.ts jetShare). */
+  private fun jetShare(channel: FlowChannel, kind: Byte): Double {
+    val areaM2 = channel.areaM2 ?: return 1.0
+    return min(1.0, areaM2 / (channel.widthKm * 1000) / (if (kind == KIND_LAGOON) FlowBalance.LAGOON_DEPTH_M else FlowBalance.SEA_DEPTH_M))
   }
 
   private fun applyBlend(raster: FlowRaster, blend: Blend) {

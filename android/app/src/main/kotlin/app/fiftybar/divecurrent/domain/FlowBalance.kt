@@ -19,8 +19,8 @@ import kotlin.math.sqrt
 internal object FlowBalance {
   private const val KM_PER_DEG_LAT = 110.57
   private const val KNOTS_PER_MS = 1.94384
-  private const val LAGOON_DEPTH_M = 40.0
-  private const val SEA_DEPTH_M = 60.0
+  const val LAGOON_DEPTH_M = 40.0
+  const val SEA_DEPTH_M = 60.0
   private const val MOUTH_REACH_KM = 0.4
   private const val FAR_MOUTH_KM = 1.5
   private const val MOUTH_DEPTH_KM = 0.35
