@@ -28,6 +28,7 @@ export const MAP_KEY_STYLE = `
 .dive-map-key-button[aria-expanded="true"]{background:var(--foam);color:var(--ink)}
 .dive-map-key-button:focus-visible{outline:2px solid var(--incoming);outline-offset:2px}
 .dive-map-key-panel{width:min(260px, calc(100vw - 88px));max-height:max(160px, calc(100dvh - 300px));overflow:auto;overscroll-behavior:contain;background:var(--glass);backdrop-filter:blur(10px);color:var(--foam);border-radius:14px;border:1px solid color-mix(in srgb, var(--foam) 14%, transparent);box-shadow:0 8px 24px -10px rgba(0,0,0,.6);padding:10px 12px;font:500 12px/1.3 var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif}
+@media (max-width:1023px){.dive-map-key-panel{box-sizing:border-box;max-height:max(44px, calc(var(--map-room, 100dvh) - 232px))}}
 .dive-map-key-panel[hidden]{display:none}
 .dive-map-key-legends>.dive-atlas-legend{float:none;clear:none;margin:0 0 10px!important;padding:0 0 10px;background:none;backdrop-filter:none;border:0;border-bottom:1px solid color-mix(in srgb, var(--foam) 14%, transparent);border-radius:0;box-shadow:none;max-width:none}
 .dive-map-key-credits-title{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;margin:0;padding:0;background:none;border:0;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}
