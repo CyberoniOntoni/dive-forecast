@@ -19,13 +19,16 @@
  * lagoon's cross-section between them. Its ends come out 1 to 2 cm apart at Huvadhoo, as in a flow simulation of it, and
  * 5 to 10 at Thiladhunmathi, 140 km long. With one level throughout (model 60) the sea standing higher at one end there
  * drove 650,000 m³/s down the whole lagoon, at 1.3 to 3 knots. § 4.16.
+ *
+ * The current's pressure is that round an ellipse of the atoll's own length, width and turn (lib/flow-round.ts). § 4.17.
  */
 import { meanOfPoints } from "./atoll-ring";
 import { driftWeight } from "./drift-smoothing";
 import { inwardDriftMs, meanSeaLevels, parseWall, tideLevels } from "./forecast";
+import { atollEllipse, pressureRoundEllipse } from "./flow-round";
 import { distanceKm } from "./geometry";
 import { onePart, type LagoonParts, type PartLink, type PartShare } from "./lagoon-parts";
-import { KM_PER_DEG_LAT, KM_PER_DEG_LON } from "./rim";
+import { KM_PER_DEG_LAT, KM_PER_DEG_LON, type RimRing } from "./rim";
 import type { MarineHour } from "./types";
 import type { WindHour } from "./wind";
 
@@ -48,7 +51,8 @@ export const LAGOON_DEPTH_M = 45;
  */
 export const DISCHARGE = 0.5;
 /**
- * The pressure of a current round an atoll, in velocity heads (U²/2g) of the current 15 km off, at an opening whose side
+ * Without an outline to take an ellipse from (lib/flow-round.ts), the atoll is a circle. The pressure of a current round
+ * it, in velocity heads (U²/2g) of the current 15 km off, at an opening whose side
  * faces `turn` degrees off the way it runs: cos(turn) + 2·cos(2·turn). The second term is the textbook flow round a
  * cylinder (1 − 4·sin² less its constant, which moves every opening alike and so drives nothing): high where the current meets the
  * atoll, low where it runs past the sides, high again behind. The first is the wake, which does not give all of it back.
@@ -232,6 +236,8 @@ export function solveBasin(input: {
   depthM?: number;
   ring: readonly HeadPlace[];
   approach?: readonly (readonly MarineHour[])[];
+  /** The atoll's outline: the current's pressure is then that round its ellipse (lib/flow-round.ts), else round a circle by the way each place faces. */
+  rim?: RimRing;
   places: readonly HeadPlace[];
   openings: readonly BasinOpening[];
   /** Hours it has none for are solved without. */
@@ -247,24 +253,31 @@ export function solveBasin(input: {
   const known = carried(heard, times);
   if (times.length === 0) return null;
 
+  const ellipse = input.rim ? atollEllipse(input.rim) : null;
+  // By place and hour: every opening reads it again at each place near it.
+  const pressures = known.map(({ place }) =>
+    times.map((time) => {
+      const { eastMs, northMs } = current.get(time)!;
+      const heads = ellipse ? pressureRoundEllipse(ellipse, place, eastMs, northMs) : pressureRound(place.pushDeg - (Math.atan2(eastMs, northMs) * 180) / Math.PI);
+      return (heads * (eastMs * eastMs + northMs * northMs)) / (2 * GRAVITY);
+    }),
+  );
+
   const windAt = new Map(input.wind?.hours.map((hour) => [hour.time, hour]));
   const headsAt = (at: BasinPlace): Map<string, number> => {
     const near = known.map(({ place }) => driftWeight(distanceKm(place, at), place.pushDeg - at.pushDeg));
     const far = known.map(({ place }) => Math.exp(-distanceKm(place, at) / FAR_KM));
     const heads = new Map<string, number>();
     times.forEach((time, hour) => {
-      const { eastMs, northMs } = current.get(time)!;
-      const toward = (Math.atan2(eastMs, northMs) * 180) / Math.PI;
-      const pressure = (eastMs * eastMs + northMs * northMs) / (2 * GRAVITY);
       const blend = (weights: readonly number[]) => {
         let sum = 0;
         let total = 0;
-        known.forEach(({ place, heads: own, share }, index) => {
+        known.forEach(({ heads: own, share }, index) => {
           const value = weights[index] > 0 ? own.get(time) : undefined;
           if (value === undefined) return;
           // The pressure where it is felt, so that neighbours share it as they share the level.
           const weight = weights[index] * share(hour);
-          sum += weight * (value + pressure * pressureRound(place.pushDeg - toward));
+          sum += weight * (value + pressures[index][hour]);
           total += weight;
         });
         return total > 0 ? sum / total : null;

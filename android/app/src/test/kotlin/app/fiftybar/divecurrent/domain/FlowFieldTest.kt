@@ -5,6 +5,7 @@ import app.fiftybar.divecurrent.data.api.ApiFlowBox
 import app.fiftybar.divecurrent.data.api.ApiFlowGap
 import app.fiftybar.divecurrent.data.api.ApiFlowOcean
 import app.fiftybar.divecurrent.data.api.ApiFlowRim
+import app.fiftybar.divecurrent.data.api.ApiFlowSea
 import app.fiftybar.divecurrent.data.api.ApiFlowShapes
 import app.fiftybar.divecurrent.data.api.ApiJson
 import kotlin.math.PI
@@ -57,8 +58,22 @@ class FlowFieldTest {
   @Serializable
   private data class Output(val gates: List<FlowChannel>, val walls: List<Wall>, val raster: Raster, val sea: Raster, val particles: Particles)
 
-  /** The same outline and arrows in a solved lagoon (FlowBalance): its gaps with their sections, and its open rim. */
-  @Serializable private data class Solved(val gaps: List<ApiFlowGap>, val rim: List<ApiFlowRim>, val gates: List<FlowChannel>, val raster: Raster)
+  @Serializable private data class Beside(val channels: List<FlowChannel>, val rim: List<ApiFlowRim>)
+
+  /**
+   * The same outline and arrows in a solved lagoon (FlowBalance): its gaps with their sections, and its open rim. The sea
+   * is the ocean model's grid, and a neighbouring atoll with openings of its own reaches into the sea margin.
+   */
+  @Serializable
+  private data class Solved(
+    val gaps: List<ApiFlowGap>,
+    val rim: List<ApiFlowRim>,
+    val gates: List<FlowChannel>,
+    val neighbours: List<List<List<Double>>>,
+    val sea: ApiFlowSea,
+    val beside: Beside,
+    val raster: Raster,
+  )
 
   @Serializable private data class Golden(val input: Input, val output: Output, val solved: Solved)
 
@@ -149,7 +164,22 @@ class FlowFieldTest {
     val atoll = golden.input.atoll.copy(gaps = golden.solved.gaps, rim = golden.solved.rim)
     val solvedGates = FlowField.gatesOf(atoll, arrows)
     assertEquals(golden.solved.gates.map { listOf(it.knots, it.headingDeg, it.areaM2, it.inward) }, solvedGates.map { listOf(it.knots, it.headingDeg, it.areaM2, it.inward) })
-    assertRaster("solved", golden.solved.raster, FlowField.buildFlowRaster(atoll, shapes, solvedGates, atoll.ocean, walls))
+    val s = golden.solved
+    val beside = FlowBeside(s.sea, s.beside.channels, s.beside.rim, s.neighbours.map { FlowRing.of(it) })
+    assertRaster("solved", s.raster, FlowField.buildFlowRaster(atoll, shapes, solvedGates, atoll.ocean, walls, beside))
+  }
+
+  @Test
+  fun `walls off only the atolls beside it that are in this hour's field`() {
+    val here = golden.input.atoll
+    val beside = FlowNeighbour("beside", FlowRing.of(golden.solved.neighbours.first()))
+    val (lat, lon) = golden.solved.neighbours.first().first()
+    val there = here.copy(wayId = "beside", gaps = emptyList(), channels = emptyList(), rim = listOf(ApiFlowRim(lat, lon, 500.0, 15.0, 0.3)))
+    val both = FlowField.besideOf(listOf(here, there), here.wayId, listOf(beside), arrows, null)
+    assertEquals(listOf(beside.outline), both.outlines)
+    assertEquals(there.rim, both.rim)
+    // Left out this hour: no raster draws its water, so the sea runs over it.
+    assertEquals(FlowBeside(), FlowField.besideOf(listOf(here), here.wayId, listOf(beside), arrows, null))
   }
 
   @Test

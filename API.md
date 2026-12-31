@@ -568,6 +568,8 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   "time": "2026-11-28T15:00",
   "missing": 0,
   "land": [{ "south": 4.1, "north": 4.11, "west": 73.2, "east": 73.21 }],
+  "sea": { "south": -1.083, "west": 72.083, "stepLat": 0.1667, "stepLon": 0.1667, "rows": 52, "columns": 13, "scale": 2,
+    "vectors": "<base64>" },
   "atolls": [
     { "wayId": "671807065", "atollId": "south-male", "box": { "south": 3.6, "north": 4.1, "west": 73.3, "east": 73.6 },
       "lagoon": { "south": 3.6, "west": 73.3, "stepLat": 0.009, "stepLon": 0.009, "rows": 56, "columns": 34,
@@ -585,8 +587,9 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
   past the forecast week.
 - Speeds are knots. `lagoon` is the lagoon model's flow on a grid over the outline's box (row 0 south, column 0 west,
   cell centres half a step in), `vectors` base64 of signed byte pairs (east, north) in 0.025 knot steps; null when the
-  rim has too few openings this hour. `ocean` is the surface current at the ring points 3 km off the outline (the open
-  sea is blended from every atoll's). `gaps` are every reef gap's flow (`headingDeg` where the water goes); one over
+  rim has too few openings this hour. `sea` (since model 62) is the ocean model's surface current over the whole chain on an even grid, laid out as `lagoon`,
+  its vectors times `scale`: the open sea and each raster's sea are read from it. Absent while the server has no grid for that hour. `ocean` is the
+  surface current at the ring points 3 km off the outline; without `sea` the open sea is blended from every atoll's. `gaps` are every reef gap's flow (`headingDeg` where the water goes); one over
   1.5 km wide is slowed for its width, and `bandKnots` is then its speed before that, which the open
   rim beside it and the cut-offs for a running gap read (absent otherwise, and before 22 Dec 2026; app
   builds up to 1.0.10 read `knots` for those too, and draw that open rim a little slow). A gap with
@@ -619,6 +622,9 @@ round each atoll and the open sea between them itself, from a port of `lib/flow-
 reefs, solid to the water like land; `reefs` are the
 Atlas reef tops along the rim and just behind it (`data/rim-reefs.json`), each shape its outer ring then its pools, in the Atlas tiles'
 delta encoding (1e-5 degree steps, longitude first). With no reef tops the outline itself is the wall but for the gates.
+`neighbours` (absent when there are none, and before model 62) are the other atolls that reach into the raster's sea margin, each
+`{wayId, outline}` with its ring of [lat, lon]: the sea stops at them but for those atolls' own gaps and open rim (`balanceFlow`). Wall off
+only those among the hour's `atolls`: one left out (`missing`) has nothing else drawn there, so the sea runs over it.
 `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`; 404 for an unknown outline.
 
 ## Ratings and reviews

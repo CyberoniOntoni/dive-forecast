@@ -44,7 +44,7 @@ import { EDIT_ALREADY_LOOKED_AT, EDIT_NOTE_MAX, WIKI_LABELS, WIKI_MAX, writtenBy
 import type { SiteHistory, SiteWiki, WikiResult } from "./wiki-actions";
 import { reviewDate, reviewSummaryLine } from "./review-words";
 import { ringBox, type RimRing } from "./rim";
-import type { FlowAtoll, FlowFieldView, FlowGap, FlowReef, FlowRim } from "./flow-wire";
+import type { FlowAtoll, FlowFieldView, FlowGap, FlowReef, FlowRim, FlowSea } from "./flow-wire";
 import type { ShelterAtoll, ShelterView } from "./shelter-grid";
 import { SCALE_MAX_M, SCALE_STOPS, SCALE_TICKS, SHELTER_OPACITY, shelterReadout } from "./shelter-layer";
 import type { PlanLeg, PlanSummary, SavePlanResult } from "./plan-actions";
@@ -1120,6 +1120,8 @@ export type ApiFlowField = {
   missing: number;
   /** Islands outside every outline, and those of an outline left out this hour (`missing`), as boxes: the open sea stops there. */
   land: FlowBox[];
+  /** The ocean model's current over the whole chain; absent while there is none: the ring points then stand in. */
+  sea?: FlowSea;
   atolls: ApiFlowAtoll[];
 };
 
@@ -1140,6 +1142,8 @@ export type ApiFlowAtoll = {
   rim?: FlowRim[];
 };
 
+const seaOut = ({ south, west, stepLat, stepLon, rows, columns, scale, vectors }: FlowSea): FlowSea => ({ south, west, stepLat, stepLon, rows, columns, scale, vectors });
+
 export function apiFlowField(view: FlowFieldView): ApiFlowField {
   const box = (item: FlowBox): FlowBox => ({ south: item.south, north: item.north, west: item.west, east: item.east });
   return {
@@ -1147,6 +1151,7 @@ export function apiFlowField(view: FlowFieldView): ApiFlowField {
     time: view.time,
     missing: view.missing ?? 0,
     land: (view.land ?? []).map(box),
+    ...(view.sea ? { sea: seaOut(view.sea) } : {}),
     atolls: view.atolls.map((atoll) => ({
       wayId: atoll.wayId,
       atollId: atoll.atollId,
@@ -1191,9 +1196,11 @@ export type ApiFlowShapes = {
   islands: number[][][];
   /** The reef tops along the rim: each shape its outer ring then its pools, rings in the Atlas tiles' delta encoding. */
   reefs: number[][][];
+  /** The outlines of the other atolls that reach into the outline's flow raster; absent when there are none. */
+  neighbours?: { wayId: string; outline: number[][] }[];
 };
 
-export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands: RimRing[]; reefs?: number[][][] }): ApiFlowShapes {
+export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: { wayId: string; outline: RimRing }[] }): ApiFlowShapes {
   const ring = (points: RimRing) => points.map(([lat, lon]) => [roundCoord(lat), roundCoord(lon)]);
   return {
     apiVersion: API_VERSION,
@@ -1201,6 +1208,7 @@ export function apiFlowShapes(wayId: string, shapes: { outline: RimRing; islands
     outline: ring(shapes.outline),
     islands: shapes.islands.map(ring),
     reefs: (shapes.reefs ?? []).map((shape) => shape.map((flat) => [...flat])),
+    ...(shapes.neighbours ? { neighbours: shapes.neighbours.map(({ wayId: id, outline }) => ({ wayId: id, outline: ring(outline) })) } : {}),
   };
 }
 

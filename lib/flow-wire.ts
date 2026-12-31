@@ -105,6 +105,23 @@ export type FlowFieldView = {
    * between the atolls (water stops there). An outline left out is not boxed. Absent in fields saved before it was added.
    */
   land?: { south: number; north: number; west: number; east: number }[];
+  /** The ocean model's surface current over the whole chain (lib/ocean-grid.ts). Absent while it is not fetched yet, and in older fields. */
+  sea?: FlowSea;
+};
+
+/**
+ * The ocean model's current on an even grid, row 0 at the south, column 0 at the west, cell centres half a step in.
+ * `vectors` as in FlowAtoll.lagoon, times `scale`: the open sea runs past the 3.2 knots its bytes reach.
+ */
+export type FlowSea = {
+  south: number;
+  west: number;
+  stepLat: number;
+  stepLon: number;
+  rows: number;
+  columns: number;
+  scale: number;
+  vectors: string;
 };
 
 /**

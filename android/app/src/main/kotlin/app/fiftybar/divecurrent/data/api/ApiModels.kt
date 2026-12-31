@@ -609,6 +609,21 @@ data class ApiFlowField(
   /** Islands outside every outline, and those of an outline left out this hour (missing), as boxes: the open sea stops there. */
   val land: List<ApiFlowBox> = emptyList(),
   val atolls: List<ApiFlowAtoll> = emptyList(),
+  /** The ocean model's current over the whole chain; null while the server has none: the ring points stand in. */
+  val sea: ApiFlowSea? = null,
+)
+
+/** As [ApiFlowLagoon], with [vectors] times [scale] (the open sea runs past what a signed byte holds). */
+@Serializable
+data class ApiFlowSea(
+  val south: Double,
+  val west: Double,
+  val stepLat: Double,
+  val stepLon: Double,
+  val rows: Int,
+  val columns: Int,
+  val scale: Double = 1.0,
+  val vectors: String,
 )
 
 @Serializable data class ApiFlowBox(val south: Double, val north: Double, val west: Double, val east: Double)
@@ -685,7 +700,12 @@ data class ApiFlowShapes(
   val islands: List<List<List<Double>>> = emptyList(),
   /** The reef tops: each shape its outer ring then its pools, each ring the Atlas tiles' delta encoding. */
   val reefs: List<List<List<Long>>> = emptyList(),
+  /** The other atolls beside this one. */
+  val neighbours: List<ApiFlowNeighbour> = emptyList(),
 )
+
+/** Another atoll that reaches into an outline's flow raster; [outline] in [lat, lon] pairs. */
+@Serializable data class ApiFlowNeighbour(val wayId: String, val outline: List<List<Double>> = emptyList())
 
 /** GET /api/v1/shelter/point: the sea state at a tapped spot, with the words to show. */
 @Serializable

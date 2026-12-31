@@ -19,7 +19,7 @@ const SERIES_STALE_MS = 12 * 60 * 60 * 1000;
  * SMOC publishes one run a day, so a series refreshed once per run (and once per Maldives day) is up to a day old in
  * normal running: it is stale only past a day and six hours, when a run was missed.
  */
-const SMOC_STALE_MS = 30 * 60 * 60 * 1000;
+export const SMOC_STALE_MS = 30 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * How long a data centre keeps its edge copy of a series: as long as a SMOC series can be current. A copy that is due
@@ -701,7 +701,7 @@ export function limitOpenMeteoTime(ms: number | null): void {
 }
 
 /** Runs an Open-Meteo request once one of the MAX_REQUESTS slots is free. Shared by every pointFetcher. */
-async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {
+export async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {
   const slots = requestSlots();
   if (slots.active >= MAX_REQUESTS) await new Promise<void>((resolve) => slots.waiting.push(resolve));
   slots.active += 1;
@@ -713,7 +713,7 @@ async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Open-Meteo requests running now. For tests. */
+/** Open-Meteo requests running now. */
 export function marineRequestsInFlight(): number {
   return requestSlots().active;
 }
@@ -727,6 +727,17 @@ export function marineHoursFromApi(body: unknown): MarineHour[] | null {
     currentVelocityMs: velocityToMs(asNumber(hourly.velocity[index]), hourly.velocityUnit),
     currentDirectionDeg: asNumber(hourly.direction[index]),
   }));
+}
+
+/** The currents of an answer to a request for several points, in the order asked for; null when any is missing. */
+export function marineHoursFromBatch(body: unknown): MarineHour[][] | null {
+  if (!Array.isArray(body)) return null;
+  const points = body.map((item: unknown) => {
+    const hourly = item && typeof item === "object" ? (item as { hourly?: { time?: unknown } }).hourly : undefined;
+    // Sea level is not asked for: an empty column stands in.
+    return hourly ? marineHoursFromApi({ ...(item as object), hourly: { sea_level_height_msl: [], ...hourly } }) : null;
+  });
+  return points.every((hours) => hours != null) ? points : null;
 }
 
 function readHourly(body: unknown): HourlyColumns | null {

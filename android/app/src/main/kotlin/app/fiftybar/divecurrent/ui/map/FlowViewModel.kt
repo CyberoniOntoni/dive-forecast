@@ -9,6 +9,7 @@ import app.fiftybar.divecurrent.data.api.ApiFlowBox
 import app.fiftybar.divecurrent.data.api.ApiFlowField
 import app.fiftybar.divecurrent.data.api.ApiFlowOcean
 import app.fiftybar.divecurrent.data.api.ApiFlowShapes
+import app.fiftybar.divecurrent.domain.FlowBeside
 import app.fiftybar.divecurrent.domain.FlowChannel
 import app.fiftybar.divecurrent.domain.FlowDraw
 import app.fiftybar.divecurrent.domain.FlowField
@@ -69,7 +70,7 @@ class FlowViewModel(
   val state: StateFlow<FlowUiState> = _state.asStateFlow()
 
   /** One atoll's raster and what it was built from, so a new field or new arrows keep it when its own part is the same. */
-  private class Built(val raster: FlowRaster, val atoll: ApiFlowAtoll, val gates: List<FlowChannel>)
+  private class Built(val raster: FlowRaster, val atoll: ApiFlowAtoll, val gates: List<FlowChannel>, val beside: FlowBeside)
 
   private var on = false
   private var visible = true
@@ -311,8 +312,13 @@ class FlowViewModel(
   private fun stillCurrent(entry: Built, atoll: ApiFlowAtoll): Boolean =
     entry.atoll == atoll &&
       entry.gates == FlowField.gatesOf(atoll, arrows) &&
+      entry.beside == besideOf(atoll.wayId) &&
       entry.raster.seaPoints == FlowField.oceanFor(entry.raster, ocean) &&
       entry.raster.walls == FlowField.wallsFor(entry.raster, FlowField.wallsOf(field?.atolls.orEmpty(), arrows))
+
+  /** The ocean's current now, and the openings of the atolls beside [wayId]'s outline (its shapes are in once it is built). */
+  private fun besideOf(wayId: String): FlowBeside =
+    FlowField.besideOf(field?.atolls.orEmpty(), wayId, shapes[wayId]?.neighbours.orEmpty(), arrows, field?.sea)
 
   private fun boxOf(wayId: String, box: ApiFlowBox?): ApiFlowBox? = box ?: shapeBoxes[wayId]
 
@@ -343,7 +349,7 @@ class FlowViewModel(
       if (seaFor !== current) {
         // The outline boxes are read here, on the main thread that writes them, not inside the background build.
         val outlines = current.atolls.mapNotNull { boxOf(it.wayId, it.box) }
-        val next = withContext(buildDispatcher) { FlowField.buildSeaRaster(current.atolls.flatMap { it.ocean }, current.land + outlines) }
+        val next = withContext(buildDispatcher) { FlowField.buildSeaRaster(current.atolls.flatMap { it.ocean }, current.land + outlines, current.sea) }
         if (field !== current) continue
         sea = next
         seaFor = current
@@ -365,8 +371,9 @@ class FlowViewModel(
       val gates = FlowField.gatesOf(atoll, arrows)
       val around = ocean
       val walls = FlowField.wallsOf(current.atolls, arrows)
-      val raster = withContext(buildDispatcher) { FlowField.buildFlowRaster(atoll, shape, gates, around, walls) }
-      val entry = Built(raster, atoll, gates)
+      val beside = FlowField.besideOf(current.atolls, atoll.wayId, shape.neighbours, arrows, current.sea)
+      val raster = withContext(buildDispatcher) { FlowField.buildFlowRaster(atoll, shape, gates, around, walls, beside) }
+      val entry = Built(raster, atoll, gates, beside)
       // Kept only if nothing it was built from changed meanwhile; otherwise the loop builds it again.
       val now = field?.atolls?.firstOrNull { it.wayId == atoll.wayId } ?: continue
       if (!stillCurrent(entry, now)) continue

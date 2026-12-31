@@ -9,7 +9,7 @@
  * The same steps in the same order run in the Android app (domain/FlowBalance.kt), so only + - * / and sqrt are used.
  */
 import type { FlowRim } from "./flow-wire";
-import { KIND_LAGOON, KIND_LAND, KIND_SEA, type FlowChannel, type FlowRaster } from "./flow-raster";
+import { KIND_LAGOON, KIND_LAND, KIND_SEA, type FlowBeside, type FlowChannel, type FlowRaster } from "./flow-raster";
 
 const KM_PER_DEG_LAT = 110.57;
 const KNOTS_PER_MS = 1.94384;
@@ -48,19 +48,21 @@ type Mouth = { northward: boolean; at: number; inward: number; lengthM: number; 
  * Balances the raster in place: water crosses the outline (a side between a sea and a lagoon cell) only at an opening,
  * a channel with a section (areaM2) or a stretch of open rim. Does nothing when none of them reaches it. A generator:
  * it stops every few milliseconds of work, so a page can draw and answer taps in between (lib/flow-layer.ts).
+ * A neighbouring atoll in the sea margin (FlowRaster.neighbour) takes water in and lets it out at its own openings
+ * (`beside`), whose sides the sea shares with it.
  */
-export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[], rim: readonly FlowRim[]): Generator<void, void> {
+export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[], rim: readonly FlowRim[], beside: FlowBeside = {}): Generator<void, void> {
   const { rows, columns, kind, south, west, stepLat, stepLon } = raster;
   const size = rows * columns;
   const kmLon = (stepLat / stepLon) * KM_PER_DEG_LAT; // Cells are square on the ground.
   const cellM = stepLat * KM_PER_DEG_LAT * 1000;
-  const openings: Opening[] = [
-    ...channels.flatMap((channel): Opening[] =>
+  const openingsOf = (list: readonly FlowChannel[], stretches: readonly FlowRim[]): Opening[] => [
+    ...list.flatMap((channel): Opening[] =>
       channel.areaM2 == null
         ? []
         : [{ lat: channel.lat, lon: channel.lon, halfKm: channel.widthKm / 2, areaM2: channel.areaM2, inflowM3s: ((channel.inward ? 1 : -1) * channel.knots * channel.areaM2) / KNOTS_PER_MS }],
     ),
-    ...rim.map((stretch): Opening => ({
+    ...stretches.map((stretch): Opening => ({
       lat: stretch.lat,
       lon: stretch.lon,
       halfKm: stretch.lengthM / 2000,
@@ -68,8 +70,17 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
       inflowM3s: (stretch.knots * stretch.lengthM * stretch.depthM) / KNOTS_PER_MS,
     })),
   ];
-  const { mouths, lengths, widths } = findMouths(raster, openings, kmLon, cellM);
-  if (mouths.length === 0) return;
+  const own = openingsOf(channels, rim);
+  const found = findMouths(raster, own, kmLon, cellM, false);
+  if (found.mouths.length === 0) return;
+  // Only those on the raster: one past its edge would take the nearest side it finds here.
+  const onRaster = ({ lat, lon }: Opening) => lat >= south && lat <= raster.north && lon >= west && lon <= raster.east;
+  const theirs = raster.neighbour ? openingsOf(beside.channels ?? [], beside.rim ?? []).filter(onRaster) : [];
+  const other = findMouths(raster, theirs, kmLon, cellM, true);
+  const openings = [...own, ...theirs];
+  const mouths = [...found.mouths, ...other.mouths.map((mouth) => ({ ...mouth, opening: mouth.opening + own.length }))];
+  const lengths = [...found.lengths, ...other.lengths];
+  const widths = [...found.widths, ...other.widths];
   yield;
 
   const depth = new Float64Array(size);
@@ -77,12 +88,12 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   const reachCells = Math.ceil((MOUTH_DEPTH_KM * 1000) / cellM);
   for (const mouth of mouths) {
     const { areaM2 } = openings[mouth.opening];
-    const own = Math.min(MOUTH_DEPTH_RANGE_M[1], Math.max(MOUTH_DEPTH_RANGE_M[0], areaM2 / widths[mouth.opening]));
+    const deep = Math.min(MOUTH_DEPTH_RANGE_M[1], Math.max(MOUTH_DEPTH_RANGE_M[0], areaM2 / widths[mouth.opening]));
     const row = Math.floor(mouth.at / columns);
     const column = mouth.at % columns;
     for (let r = Math.max(0, row - reachCells); r <= Math.min(rows - 1, row + reachCells); r += 1) {
       for (let c = Math.max(0, column - reachCells); c <= Math.min(columns - 1, column + reachCells); c += 1) {
-        if ((r - row) * (r - row) + (c - column) * (c - column) <= reachCells * reachCells) depth[r * columns + c] = own;
+        if ((r - row) * (r - row) + (c - column) * (c - column) <= reachCells * reachCells) depth[r * columns + c] = deep;
       }
     }
   }
@@ -112,7 +123,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   for (const { northward, at, inward, lengthM, opening } of mouths) {
     const share = (openings[opening].inflowM3s * lengthM) / lengths[opening];
     (northward ? fluxNorth : fluxEast)[at] += inward * share;
-    if (!counted[opening]) inflow += openings[opening].inflowM3s;
+    if (!counted[opening] && opening < own.length) inflow += openings[opening].inflowM3s;
     counted[opening] = true;
   }
 
@@ -122,12 +133,13 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   const lift = inflow / lagoonCells;
   const need = new Float64Array(size);
   for (let cell = 0; cell < size; cell += 1) {
-    if (kind[cell] === KIND_LAND) continue;
     if (kind[cell] === KIND_LAGOON) need[cell] += lift;
     need[cell] += fluxNorth[cell] + fluxEast[cell];
     if (cell + columns < size) need[cell + columns] -= fluxNorth[cell];
     if ((cell + 1) % columns !== 0) need[cell + 1] -= fluxEast[cell];
   }
+  // What a neighbour takes in or lets out is its own lagoon's.
+  for (let cell = 0; cell < size; cell += 1) if (kind[cell] === KIND_LAND) need[cell] = 0;
   // The raster's edge is open sea: water comes and goes there.
   const open = new Float64Array(size);
   for (let row = 0; row < rows; row += 1) {
@@ -178,7 +190,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     }
   }
 
-  function findMouths(of: FlowRaster, list: readonly Opening[], lonKm: number, sideM: number): { mouths: Mouth[]; lengths: number[]; widths: number[] } {
+  function findMouths(of: FlowRaster, list: readonly Opening[], lonKm: number, sideM: number, neighbours: boolean): { mouths: Mouth[]; lengths: number[]; widths: number[] } {
     const sides: Mouth[] = [];
     const places: { lat: number; lon: number }[] = [];
     const awayKm = (opening: Opening, { lat, lon }: { lat: number; lon: number }) => {
@@ -187,8 +199,10 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
       return Math.sqrt(dx * dx + dy * dy) - opening.halfKm;
     };
     const add = (cell: number, other: number, northward: boolean) => {
-      const a = of.kind[cell];
-      const b = of.kind[other];
+      // A neighbour's sides are the sea's with its cells, taken as its lagoon.
+      const kindOf = (at: number) => (neighbours && of.neighbour?.[at] === 1 ? KIND_LAGOON : neighbours && of.kind[at] !== KIND_SEA ? KIND_LAND : of.kind[at]);
+      const a = kindOf(cell);
+      const b = kindOf(other);
       if (a === b || a === KIND_LAND || b === KIND_LAND) return;
       const place = {
         lat: south + (Math.floor(cell / columns) + (northward ? 1 : 0.5)) * stepLat,

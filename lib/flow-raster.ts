@@ -10,8 +10,9 @@
  * currents are as slow as the channels' flow spread over the lagoon makes them (continuity). Made of, in order:
  *  - inside the outline, the lagoon model's flow pattern (FlowAtoll.lagoon), scaled so that just inside each running
  *    channel it matches the speed that channel's water has once spread over a half circle (lagoonScale);
- *  - outside, the ocean model's surface current, blended from the ring points of this atoll and its neighbours (the
- *    points the forecast already fetches, so the open sea costs no extra requests);
+ *  - outside, the ocean model's surface current on its grid (FlowFieldView.sea), or, in a field without it, blended from
+ *    the ring points of this atoll and its neighbours; a neighbouring atoll in the raster's sea margin is a wall that
+ *    lets water through only at its own openings (FlowBeside), so a strait has both its sides;
  *  - on both sides of the outline where reef or an island backs it, the part running at it taken away close to it, so
  *    the water slides along; outside, within WALL_BAND_KM, turned to the along-reef model's current at the ring
  *    points (FlowAtoll.reef). Across open water between reefs the water goes on through, the part crossing the
@@ -24,7 +25,7 @@
  */
 import { balanceFlow, SECTION_TO_CORE, showCores } from "./flow-balance";
 import { decodeRing } from "./atlas-overlays";
-import { decodeVectors, type FlowAtoll, type FlowReef } from "./flow-wire";
+import { decodeVectors, type FlowAtoll, type FlowReef, type FlowRim, type FlowSea } from "./flow-wire";
 import type { RimRing } from "./rim";
 
 export const KIND_SEA = 0;
@@ -121,7 +122,18 @@ type FlowWall = { lat: number; lon: number; east: number; north: number; knots: 
  * lib/rim-reefs.ts: each shape its outer ring, then the pools in it). With `reefs`, the reef tops and islands are the walls and water crosses the outline anywhere
  * else; without (shapes from before they were sent), the whole outline is a wall but for the channels' gates.
  */
-export type FlowShapes = { outline: RimRing; islands: readonly RimRing[]; reefs?: readonly (readonly (readonly number[])[])[] };
+export type FlowShapes = {
+  outline: RimRing;
+  islands: readonly RimRing[];
+  reefs?: readonly (readonly (readonly number[])[])[];
+  /** The outlines of the other atolls that reach into the raster's sea margin. */
+  neighbours?: readonly { wayId: string; outline: RimRing }[];
+};
+/**
+ * What is outside an atoll this hour: the ocean's current, the outlines beside it of the atolls in this hour's field
+ * (walls; one left out has no raster to draw its water, so the sea runs over it), and those atolls' openings.
+ */
+export type FlowBeside = { sea?: FlowSea | null; outlines?: readonly RimRing[]; channels?: readonly FlowChannel[]; rim?: readonly FlowRim[] };
 
 export type FlowRaster = {
   wayId: string;
@@ -140,6 +152,8 @@ export type FlowRaster = {
   vNorth: Float32Array;
   kind: Uint8Array;
   gate: Uint8Array;
+  /** 1 where a cell is land because a neighbouring atoll is there (FlowBeside.outlines): that atoll's raster draws it. */
+  neighbour?: Uint8Array;
   /**
    * Water crosses the outline anywhere that is not land: the reef tops were drawn in as land (but for the channels'
    * gates), so the outline itself is no wall.
@@ -299,14 +313,16 @@ export function landAt(raster: FlowRaster, lat: number, lon: number): boolean {
 /**
  * Whether an island's sub-cell lies on the straight step from one point to another (landAt every half sub-cell along
  * it, the end included): at low zoom a step spans several sub-cells, and an islet smaller than a cell must not be
- * stepped over.
+ * stepped over. With `ownOnly`, a neighbour's cells are not land.
  */
-export function shoreBetween(raster: FlowRaster, lat1: number, lon1: number, lat2: number, lon2: number): boolean {
+export function shoreBetween(raster: FlowRaster, lat1: number, lon1: number, lat2: number, lon2: number, ownOnly = false): boolean {
   const span = Math.max(Math.abs(lat2 - lat1) / raster.stepLat, Math.abs(lon2 - lon1) / raster.stepLon) * SHORE_SPLIT;
   const steps = Math.max(1, Math.ceil(2 * span));
   for (let step = 1; step <= steps; step += 1) {
     const t = step / steps;
-    if (landAt(raster, lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)) return true;
+    const lat = lat1 + (lat2 - lat1) * t;
+    const lon = lon1 + (lon2 - lon1) * t;
+    if (landAt(raster, lat, lon) && !(ownOnly && raster.neighbour?.[cellAt(raster, lat, lon)] === 1)) return true;
   }
   return false;
 }
@@ -415,6 +431,13 @@ function blendNear<T extends { lat: number; lon: number }>(
   if (total <= 0) return false;
   for (let index = 0; index < out.length; index += 1) out[index] /= total;
   return true;
+}
+
+/** The sea's current at a place, knots, from the ocean model's grid, or from the ring points without one. */
+function seaCurrent(sea: FlowSea | null | undefined, points: readonly OceanPoint[], frame: Frame): (lat: number, lon: number) => [number, number] {
+  if (!sea) return (lat, lon) => oceanAt(points, lat, lon, frame);
+  const { east, north } = decodeVectors(sea.vectors);
+  return (lat, lon) => [bilinear(sea, east, lat, lon) * sea.scale, bilinear(sea, north, lat, lon) * sea.scale];
 }
 
 const oceanPart = (point: OceanPoint, k: number) => (k === 0 ? point.east : point.north);
@@ -587,6 +610,7 @@ export function* flowRasterSteps(
   channels: readonly FlowChannel[],
   ocean: readonly OceanPoint[] = atoll.ocean,
   walls: readonly FlowVector[] = [],
+  beside: FlowBeside = {},
 ): Generator<void, FlowRaster> {
   const outline = shapes.outline;
   let south = Infinity;
@@ -614,6 +638,7 @@ export function* flowRasterSteps(
   ({ south, west, north, east } = raster);
   fillRing(raster, outline, KIND_LAGOON);
   for (const island of shapes.islands) fillRing(raster, island, KIND_LAND);
+  if (beside.outlines && beside.outlines.length > 0) wallOffNeighbours(raster, beside.outlines);
   raster.shore = shoreBits(raster, shapes.islands);
   const reefTops =
     shapes.reefs && shapes.reefs.length > 0
@@ -646,6 +671,8 @@ export function* flowRasterSteps(
     (point) => point.lat >= south - nearLat && point.lat <= north + nearLat && point.lon >= west - nearLon && point.lon <= east + nearLon,
   );
 
+  const seaAt = seaCurrent(beside.sea, seaPoints, frame);
+
   for (let row = 0; row < rows; row += 1) {
     const lat = south + (row + 0.5) * stepLat;
     for (let column = 0; column < columns; column += 1) {
@@ -661,7 +688,7 @@ export function* flowRasterSteps(
           vn = bilinear(lagoon.grid, lagoon.north, lat, lon) * scale;
         }
       } else {
-        [ve, vn] = oceanAt(seaPoints, lat, lon, frame);
+        [ve, vn] = seaAt(lat, lon);
       }
       const d = band.distance[cell];
       const reach = kind === KIND_LAGOON ? LAGOON_EDGE_KM : WALL_BAND_KM;
@@ -726,10 +753,22 @@ export function* flowRasterSteps(
   slideAroundLand(raster, frame);
   if (atoll.rim) {
     yield;
-    yield* balanceFlow(raster, channels, atoll.rim);
+    yield* balanceFlow(raster, channels, atoll.rim, beside);
     showCores(raster, channels);
   }
   return raster;
+}
+
+/** Makes land of the sea inside other atolls' outlines, and marks it as theirs. */
+function wallOffNeighbours(raster: FlowRaster, outlines: readonly RimRing[]): void {
+  const own = raster.kind.slice();
+  for (const outline of outlines) fillRing(raster, outline, KIND_LAND);
+  const neighbour = new Uint8Array(own.length);
+  for (let cell = 0; cell < own.length; cell += 1) {
+    if (own[cell] !== KIND_SEA) raster.kind[cell] = own[cell];
+    else if (raster.kind[cell] === KIND_LAND) neighbour[cell] = 1;
+  }
+  raster.neighbour = neighbour;
 }
 
 /** Within this of an island or a reef top, the part of the water running into it is taken away, km. */
@@ -1213,14 +1252,14 @@ function applyBlend(raster: FlowRaster, blend: Blend): void {
 const SEA_REACH_KM = 30;
 
 /**
- * The open sea between the atolls: the ring points' current (every atoll's, `points`) blended on cells of about
- * SEA_CELL_KM, no gates. `land` is what water cannot cross out there, as boxes: islands outside every outline, and
+ * The open sea between the atolls: the ocean model's current (`sea`), or without it the ring points' (every atoll's,
+ * `points`) blended, on cells of about SEA_CELL_KM, no gates. `land` is what water cannot cross out there, as boxes: islands outside every outline, and
  * the outlines' own boxes, so a particle stops at an atoll whose own raster is not built (one that is built covers
  * a margin round its box and takes the particle over first). Particles drift through it and pass to an atoll's
  * raster where one covers them (FlowParticles.step), so the ocean current shows between the atolls and carries on
  * along their reefs and into their channels. Null with no points.
  */
-export function buildSeaRaster(points: readonly OceanPoint[], land: readonly Box[] = []): FlowRaster | null {
+export function buildSeaRaster(points: readonly OceanPoint[], land: readonly Box[] = [], sea: FlowSea | null = null): FlowRaster | null {
   if (points.length === 0) return null;
   const box: Box = { south: Infinity, north: -Infinity, west: Infinity, east: -Infinity };
   for (const point of points) {
@@ -1232,6 +1271,7 @@ export function buildSeaRaster(points: readonly OceanPoint[], land: readonly Box
   const frame = frameAt((box.south + box.north) / 2);
   const raster = emptyRaster("sea", padded(box, SEA_REACH_KM, frame), frame, SEA_CELL_KM, MAX_SEA_CELLS);
   raster.regional = true;
+  const seaAt = seaCurrent(sea, points, frame);
   const { south, west, stepLat, stepLon, rows, columns } = raster;
   for (const item of land) {
     // Every cell the box touches: a 2 km cell holds land when any of it is land.
@@ -1248,7 +1288,7 @@ export function buildSeaRaster(points: readonly OceanPoint[], land: readonly Box
     for (let column = 0; column < columns; column += 1) {
       const cell = row * columns + column;
       if (raster.kind[cell] === KIND_LAND) continue;
-      const [ve, vn] = oceanAt(points, lat, west + (column + 0.5) * stepLon, frame);
+      const [ve, vn] = seaAt(lat, west + (column + 0.5) * stepLon);
       raster.vEast[cell] = ve;
       raster.vNorth[cell] = vn;
     }
@@ -1270,7 +1310,8 @@ function otherAtollSaysNotSea(rasters: readonly FlowRaster[], at: number, lat: n
   for (let other = 0; other < rasters.length; other += 1) {
     if (other === at || rasters[other].regional) continue;
     const cell = cellAt(rasters[other], lat, lon);
-    if (cell >= 0 && rasters[other].kind[cell] !== KIND_SEA) return true;
+    // What it only has as its neighbour's is that one's to say.
+    if (cell >= 0 && rasters[other].kind[cell] !== KIND_SEA && rasters[other].neighbour?.[cell] !== 1) return true;
   }
   return false;
 }
@@ -1373,11 +1414,21 @@ export function stopsBetween(raster: FlowRaster, from: number, to: number): bool
 }
 
 /**
- * Whether land lies on the straight line from cell `from` to cell `to`: at low zoom a step spans several cells, and a
- * reef top one or two cells thick must not be stepped over.
+ * Whether the atoll's own land, or its outline where that is the wall (openRim unset), lies between a cell and one that is
+ * its neighbour's: a long step at low zoom can span the reef and the whole strait.
  */
-function landBetween(raster: FlowRaster, from: number, to: number): boolean {
-  const { columns, kind } = raster;
+function ownWallBetween(raster: FlowRaster, from: number, to: number): boolean {
+  if (from < 0) return false;
+  return (!raster.openRim && raster.kind[from] === KIND_LAGOON && !raster.gate[from]) || landBetween(raster, from, to, true);
+}
+
+/**
+ * Whether land lies on the straight line from cell `from` to cell `to`: at low zoom a step spans several cells, and a
+ * reef top one or two cells thick must not be stepped over. With `ownOnly`, a neighbour's cells are not land.
+ */
+function landBetween(raster: FlowRaster, from: number, to: number, ownOnly = false): boolean {
+  const { columns, kind, neighbour } = raster;
+  const isLand = (cell: number) => kind[cell] === KIND_LAND && !(ownOnly && neighbour?.[cell] === 1);
   const row1 = Math.floor(from / columns);
   const column1 = from - row1 * columns;
   const row2 = Math.floor(to / columns);
@@ -1389,10 +1440,10 @@ function landBetween(raster: FlowRaster, from: number, to: number): boolean {
     const t = step / steps;
     const row = Math.round(row1 + (row2 - row1) * t);
     const column = Math.round(column1 + (column2 - column1) * t);
-    if (kind[row * columns + column] === KIND_LAND) return true;
+    if (isLand(row * columns + column)) return true;
     // A diagonal move passes between two corner cells: land on either is a wall (a reef line drawn corner to corner).
     if (row !== lastRow && column !== lastColumn) {
-      if (kind[lastRow * columns + column] === KIND_LAND || kind[row * columns + lastColumn] === KIND_LAND) return true;
+      if (isLand(lastRow * columns + column) || isLand(row * columns + lastColumn)) return true;
     }
     lastRow = row;
     lastColumn = column;
@@ -1739,16 +1790,18 @@ export class FlowParticles {
       const to = cellAt(raster, nextLat, nextLon);
       // Between rasters: from the open sea onto an atoll's raster where one covers the point, and off the edge of an
       // atoll's raster onto the open sea. Only onto water of the same kind it is on (sea), so no reef is crossed.
-      // Into a neighbour's lagoon across its open rim, where this raster still has sea: onto the neighbour's raster.
+      // Into a neighbour's lagoon through its openings, where this raster has only that atoll's outline or still has sea:
+      // onto the neighbour's raster. What this atoll has itself on the way stops it even so.
+      const intoNeighbour = to >= 0 && raster.neighbour?.[to] === 1;
       const handed =
         raster.regional || to < 0
           ? this.handOff(rasters, at, nextLat, nextLon)
-          : raster.kind[to] === KIND_SEA && !stopsBetween(raster, from, to)
+          : (intoNeighbour && !ownWallBetween(raster, from, to)) || (raster.kind[to] === KIND_SEA && !stopsBetween(raster, from, to))
             ? openLagoonOf(rasters, at, { lat, lon }, nextLat, nextLon)
             : -1;
       // An islet on the step stops it whichever raster marks it: the one handed to, or the one being left.
       const handedShore =
-        handed >= 0 && (shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || shoreBetween(raster, lat, lon, nextLat, nextLon));
+        handed >= 0 && (shoreBetween(rasters[handed], lat, lon, nextLat, nextLon) || shoreBetween(raster, lat, lon, nextLat, nextLon, intoNeighbour));
       if (handed >= 0 && !handedShore) {
         this.rasterOf[index] = handed;
         this.lat[index] = nextLat;

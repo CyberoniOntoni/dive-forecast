@@ -490,6 +490,22 @@ describe("reef tops as the walls", () => {
 });
 
 describe("buildSeaRaster", () => {
+  it("takes the sea from the ocean model's grid when there is one, between the atolls as beside them", () => {
+    const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 74.3, 14, 2, 0)];
+    // A stream running north at 4 knots between them that no ring point feels.
+    const columns = 7;
+    const sea = {
+      south: 3, west: 73.05, stepLat: 0.5, stepLon: 0.25, rows: 4, columns, scale: 2,
+      vectors: encodeVectors(Array(4 * columns).fill(0), Array.from({ length: 4 * columns }, (_, cell) => (cell % columns === 3 ? 2 : 0))),
+    };
+    const out = [0, 0];
+    velocityAt(buildSeaRaster(points, [], sea)!, 4.0, 73.925, out);
+    expect(out[1]).toBeGreaterThan(3.8);
+    const beside = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [] }, [], points, [], { sea });
+    velocityAt(beside, 4.0, 73.645, out);
+    expect(out[0]).toBeCloseTo(0, 1);
+  });
+
   it("fills the sea between two atolls from both sides' ring points", () => {
     const north = ringOf(5.0, 73.5, 10, 1, 0);
     const south = ringOf(4.0, 73.5, 10, -1, 0);
@@ -723,12 +739,12 @@ describe("FlowParticles", () => {
     }
   });
 
-  it("hands a particle from one atoll's margin into its neighbour's lagoon across an open rim", () => {
+  it.each([false, true])("hands a particle from one atoll's margin into its neighbour's lagoon across an open rim (drawn as a wall there: %s)", (walled) => {
     // The neighbour 3 km east has reef tops only at its far east side, so its west rim is open water.
     const shift = 0.23;
     const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
     const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
-    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [] }, []);
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [] }, [], points, [], walled ? { outlines: [east] } : {});
     const b = buildFlowRaster(
       { ...atoll(uniformLagoon(0, 0), points), wayId: "2" },
       { outline: east, islands: [], reefs: [reefTop(3.9, 73.828, 4.1, 73.832)] },
@@ -750,6 +766,30 @@ describe("FlowParticles", () => {
       }
     }
     expect(handed).toBeGreaterThan(0);
+  });
+
+  it.each([true, false])("lets no long step over the atoll's own reef into its neighbour's lagoon (reef tops drawn: %s)", (tops) => {
+    const shift = 0.23;
+    const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
+    const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
+    // Reef all down this atoll's east side; the neighbour's west side is open.
+    const a = buildFlowRaster(atoll(uniformLagoon(2, 0), points), { outline: RIM, islands: [], ...(tops ? { reefs: [reefTop(3.8, 73.594, 4.2, 73.6)] } : {}) }, [], points, [], { outlines: [east] });
+    const b = buildFlowRaster(
+      { ...atoll(uniformLagoon(0, 0), points), wayId: "2" },
+      { outline: east, islands: [], reefs: [reefTop(3.9, 73.828, 4.1, 73.832)] },
+      [],
+    );
+    const inside = { south: 3.95, west: 73.55, north: 4.05, east: 73.59 };
+    const flock = new FlowParticles(300, 4, seeded(23));
+    // Steps of some 6 km, as a new flock at low zoom takes.
+    let handed = 0;
+    for (let step = 0; step < 60; step += 1) {
+      const before = Array.from({ length: flock.count }, (_, index) => flock.rasterOf_(index));
+      const ages = Float32Array.from(flock.age);
+      flock.step(0.12, [a, b], inside, 0.7, true);
+      for (let index = 0; index < flock.count; index += 1) if (before[index] === 0 && flock.age[index] > ages[index] && flock.rasterOf_(index) === 1) handed += 1;
+    }
+    expect(handed).toBe(0);
   });
 
   it("feeds each running gate by its width, whatever named it", () => {

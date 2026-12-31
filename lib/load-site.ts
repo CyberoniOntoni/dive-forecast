@@ -203,6 +203,7 @@ export function solvedLagoon(
   const basin = solveBasin({
     areaM2: rimAreaKm2(outline.rim) * 1e6,
     parts: lagoonParts(outline.rim),
+    rim: outline.rim,
     depthM: outline.depthM,
     ring: seaRound,
     approach: around.length >= MIN_APPROACH_POINTS ? around : [],
