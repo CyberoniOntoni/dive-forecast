@@ -197,13 +197,16 @@ describe("the series file", () => {
     const current = objects.get(`marine-cache/${name}`)!;
     store(lat, lon, name, WARMED - 24 * HOUR);
     let arrive = () => {};
+    let begun = () => {};
+    const reading = new Promise<void>((resolve) => (begun = resolve));
     const slow = new Promise<void>((resolve) => (arrive = resolve));
     const old = objects.get(`marine-cache/${name}`)!;
     objects.set(`marine-cache/${name}`, current);
     vi.stubGlobal("caches", {
-      default: { match: async (key: string) => (key.includes("marine-cache") ? (await slow, new Response(old)) : undefined), put: async () => {} },
+      default: { match: async (key: string) => (key.includes("marine-cache") ? (begun(), await slow, new Response(old)) : undefined), put: async () => {} },
     });
     const early = isolate.fetchMarine(lat, lon, { wait: false });
+    await reading;
     await isolate.loadSeriesBundle();
     arrive();
     expect(await early).toMatchObject({ fetchedAt: WARMED - MINUTE });
