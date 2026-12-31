@@ -152,6 +152,25 @@ describe("closed circles beside the channels", () => {
   });
 });
 
+describe("the current along the reef", () => {
+  const north = ocean.map((point) => ({ ...point, east: 0, north: 0.4 }));
+  const northward = (raster: FlowRaster, lat: number) => raster.vNorth[at(raster, lat, 73.605)];
+
+  it("is steered by wall sites only near them, however many they are", () => {
+    const pins = [3.91, 3.92, 3.93, 3.94, 3.95].map((lat) => ({ lat, lon: 73.6, headingDeg: 180, knots: 1.5 }));
+    const raster = buildFlowRaster({ ...atoll([]), ocean: north }, { outline: RIM, islands: [] }, [IN, OUT], undefined, pins);
+    expect(northward(raster, 3.93)).toBeLessThan(-0.3);
+    expect(northward(raster, 4.08)).toBeGreaterThan(0.2);
+  });
+
+  it("keeps the ring points' forecast at an hour the lagoon's solution leaves out", () => {
+    const reef = [3.95, 4, 4.05].map((lat) => ({ lat, lon: 73.6, knots: 1.5 }));
+    const gap = { ...IN, areaM2: undefined };
+    const field = (rim?: FlowRim[]) => buildFlowRaster({ ...atoll(rim), ocean: north, reef }, { outline: RIM, islands: [] }, [gap]);
+    expect(northward(field([]), 3.95)).toBeCloseTo(northward(field(), 3.95), 5);
+  });
+});
+
 describe("what the balance leaves to the drawing", () => {
   const speed = (raster: FlowRaster, lat: number, lon: number) => Math.hypot(raster.vEast[at(raster, lat, lon)], raster.vNorth[at(raster, lat, lon)]);
 
@@ -213,6 +232,16 @@ describe("a neighbour across a strait", () => {
     expect(plain.kind[over]).toBe(KIND_SEA);
     expect(raster.neighbour![at(raster, 4, 73.61)]).toBe(0);
     expect(raster.kind[at(raster, 4, 73.55)]).toBe(KIND_LAGOON);
+  });
+
+  it("lets the strait's water run on into its pass", () => {
+    const calm = ocean.map((point) => ({ ...point, east: 0, north: 0 }));
+    const into = { ...pass(73.627, true, 1), lat: 3.95 };
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [] }, [IN, OUT], calm, [], { outlines: [OTHER], channels: [into] });
+    let last = at(raster, 3.95, 73.62);
+    while (raster.kind[last + 1] === KIND_SEA) last += 1;
+    expect(raster.vEast[last]).toBeGreaterThan(0.5);
+    expect(raster.vEast[last]).toBeGreaterThan(raster.vEast[last - 3]);
   });
 
   it("lets its pass's water into the strait, and none of it into this lagoon", () => {

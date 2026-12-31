@@ -57,6 +57,8 @@ const WALL_PIN_NEAR_KM = 10;
  * so a wall pin steers the water near it and not the whole outline.
  */
 const WALL_PIN_BACKGROUND_KM = 8;
+/** And a pin steers nothing past this, km. */
+const WALL_PIN_REACH_KM = 8;
 /** The open-sea raster's cells, km, and its most cells. The ring points are a few km apart round each atoll and tens of
  * km apart between them, so finer cells would show nothing more. */
 const SEA_CELL_KM = 2;
@@ -496,15 +498,21 @@ function reefAlong(
   const background = reef.length === 0 ? 1 / (WALL_PIN_BACKGROUND_KM * WALL_PIN_BACKGROUND_KM + 1) : 0;
   let sum = fallback * background;
   let total = background;
-  const add = (point: { lat: number; lon: number }, value: number) => {
+  const add = (point: { lat: number; lon: number }, value: number, share = 1) => {
     const dx = (lon - point.lon) * frame.kmLon;
     const dy = (lat - point.lat) * KM_PER_DEG_LAT;
-    const weight = 1 / (dx * dx + dy * dy + 1);
+    const weight = share / (dx * dx + dy * dy + 1);
     sum += value * weight;
     total += weight;
   };
   for (const point of reef) add(point, point.knots * turn);
-  for (const wall of walls) add(wall, wall.knots * (wall.east * te + wall.north * tn));
+  for (const wall of walls) {
+    // Without ring points a pin's word fades out by WALL_PIN_REACH_KM, or several pins together would steer the far side.
+    const dx = (lon - wall.lon) * frame.kmLon;
+    const dy = (lat - wall.lat) * KM_PER_DEG_LAT;
+    const share = reef.length === 0 ? 1 - smooth(Math.sqrt(dx * dx + dy * dy) / WALL_PIN_REACH_KM) : 1;
+    if (share > 0) add(wall, wall.knots * (wall.east * te + wall.north * tn), share);
+  }
   return total > 0 ? sum / total : null;
 }
 
@@ -663,6 +671,8 @@ export function* flowRasterSteps(
   }
   const reef = atoll.reef ?? [];
   const hasAcross = reef.some((point) => point.across != null);
+  // An hour the lagoon's solution leaves out has `rim` too, but nothing in it to balance.
+  const solved = atoll.rim != null && (atoll.rim.length > 0 || channels.some((channel) => channel.areaM2 != null));
   const turn = ringTurn(outline, frame);
   const lagoon = atoll.lagoon ? { grid: atoll.lagoon, ...decodeVectors(atoll.lagoon.vectors) } : null;
   // A solved lagoon's flow is in real knots already.
@@ -701,7 +711,7 @@ export function* flowRasterSteps(
         const te = band.tangentEast[cell];
         const tn = band.tangentNorth[cell];
         const plain = (ve * te + vn * tn) * (kind === KIND_LAGOON ? 1 : WALL_GAIN);
-        const modelled = kind === KIND_LAGOON ? null : reefAlong(atoll.rim ? [] : reef, wallPins, lat, lon, te, tn, turn, frame, plain);
+        const modelled = kind === KIND_LAGOON ? null : reefAlong(solved ? [] : reef, wallPins, lat, lon, te, tn, turn, frame, plain);
         const along = modelled != null ? modelled : plain;
         // Where an open stretch of the outline is nearer than the reef, the water there goes straight on: the turn
         // hands over across about one piece where reef gives way to open water.
@@ -756,12 +766,12 @@ export function* flowRasterSteps(
     raster.openRim = true;
   }
   yield;
-  if (atoll.rim) yield* balanceFlow(raster, channels, atoll.rim, beside);
+  if (solved && atoll.rim) yield* balanceFlow(raster, channels, atoll.rim, beside);
   yield;
   // After the balance, not before: turned off the land first, the water would carry the spin of that turn into it. The
   // balance does not see an island smaller than a cell, nor turn the water at the raster's edge.
-  slideAroundLand(raster, frame);
-  if (atoll.rim) showCores(raster, channels);
+  slideAroundLand(raster, frame, neighbourPasses(raster, beside, frame));
+  if (solved) showCores(raster, channels);
   return raster;
 }
 
@@ -777,6 +787,28 @@ function wallOffNeighbours(raster: FlowRaster, outlines: readonly RimRing[]): vo
   raster.neighbour = neighbour;
 }
 
+/** A neighbour's opening is let through this far past its edge, km: about a cell and a half. */
+const NEIGHBOUR_PASS_KM = 0.3;
+
+/**
+ * The cells at the neighbouring atolls' openings (1): their outlines are land in this raster, but there the water runs
+ * in and out, so it is not turned off them. Null with no neighbour.
+ */
+function neighbourPasses(raster: FlowRaster, beside: FlowBeside, frame: Frame): Uint8Array | null {
+  const { neighbour } = raster;
+  if (!neighbour) return null;
+  const passes = new Uint8Array(neighbour.length);
+  const open = (lat: number, lon: number, halfKm: number) => {
+    const reachKm = halfKm + NEIGHBOUR_PASS_KM;
+    forCellsNear(raster, lat, lon, reachKm, frame, (cell, dx, dy) => {
+      if (dx * dx + dy * dy <= reachKm * reachKm && (neighbour[cell] || raster.kind[cell] === KIND_SEA)) passes[cell] = 1;
+    });
+  };
+  for (const channel of beside.channels ?? []) if (channel.areaM2 != null) open(channel.lat, channel.lon, channel.widthKm / 2);
+  for (const stretch of beside.rim ?? []) open(stretch.lat, stretch.lon, stretch.lengthM / 2000);
+  return passes;
+}
+
 /** Within this of an island or a reef top, the part of the water running into it is taken away, km. */
 const SLIDE_KM = 0.6;
 
@@ -786,14 +818,14 @@ const SLIDE_KM = 0.6;
  * island slides round it instead of stopping dead against it (Ukulhas, North Ari, 10 Dec 2026). The part along the
  * shore stays; nothing is added.
  */
-function slideAroundLand(raster: FlowRaster, frame: Frame): void {
+function slideAroundLand(raster: FlowRaster, frame: Frame, passes: Uint8Array | null): void {
   const { rows, columns, stepLat, stepLon, kind } = raster;
   const cellLatKm = stepLat * KM_PER_DEG_LAT;
   const cellLonKm = stepLon * frame.kmLon;
-  const near = nearestLand(raster, cellLatKm, cellLonKm);
+  const near = nearestLand(raster, cellLatKm, cellLonKm, passes);
   const half = Math.min(cellLatKm, cellLonKm) / 2;
   for (let cell = 0; cell < rows * columns; cell += 1) {
-    if (kind[cell] === KIND_LAND) continue;
+    if (kind[cell] === KIND_LAND || (passes && passes[cell])) continue;
     // A gate's own cells keep their stream past the land nearby (the reef beside a passage is its bank, not something
     // it runs into), but not into an island in the cell itself, where particles would stop.
     if (!raster.gate[cell] && near.dr[cell] !== NO_LAND) {
@@ -869,11 +901,12 @@ const NO_LAND = 32767;
  * (a vector distance transform: one pass over the raster each way, near enough exact on ~200 m cells). NO_LAND where
  * the raster has none.
  */
-function nearestLand(raster: FlowRaster, cellLatKm: number, cellLonKm: number): { dr: Int16Array; dc: Int16Array } {
+function nearestLand(raster: FlowRaster, cellLatKm: number, cellLonKm: number, passes: Uint8Array | null): { dr: Int16Array; dc: Int16Array } {
   const { rows, columns, kind } = raster;
   const dr = new Int16Array(rows * columns).fill(NO_LAND);
   const dc = new Int16Array(rows * columns).fill(NO_LAND);
   for (let cell = 0; cell < rows * columns; cell += 1) {
+    if (passes && passes[cell]) continue;
     // An island covering a quarter of a cell or more counts too, so water slides round islets smaller than a cell.
     if (kind[cell] === KIND_LAND || (raster.shore != null && bitCount(raster.shore[cell]) >= SHORE_SEED_BITS)) {
       dr[cell] = 0;
