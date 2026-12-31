@@ -500,8 +500,12 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
 
     private fun show(ms: Long) {
       if (!EGL14.eglSwapBuffers(display, window)) {
-        // The phone took the graphics chip back, as it may in the background: start again on the same surface.
-        if (EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) surface?.let { open(it, viewWidth, viewHeight) }
+        // The phone took the graphics chip or the canvas back, as it may in the background: start again on the same surface.
+        val on = surface
+        failures += 1
+        if (failures > MOST_FAILURES) return giveUp()
+        close()
+        retry = on
         return askAgain()
       }
       failures = 0
