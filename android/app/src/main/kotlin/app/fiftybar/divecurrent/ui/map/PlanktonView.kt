@@ -214,9 +214,11 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     if (now != null && now.rasters === rasters && now.place == place && samePlaces(now.pins, pins)) return
     if (!resting && ms - movedMs < REST_OVER_MS) return
     if (neededMs == 0.0) neededMs = ms
-    if (building && ms - neededMs < HOLD_MS) return
+    val samePlace = now != null && now.place == place
+    // Each new picture has its specks elsewhere: while atolls come in, not one for every atoll.
+    if (building && ms - neededMs < (if (samePlace) STILL_AGAIN_MS else HOLD_MS)) return
     // At the same place the old picture stays up until the new one takes its place, so nothing blinks.
-    if (now == null || now.place != place) sendAway(0)
+    if (!samePlace) sendAway(0)
     neededMs = 0.0
     stand()
     pictured = Picture(place, rasters, pins)
@@ -345,9 +347,10 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
       surface = on
       viewWidth = width
       viewHeight = height
-      // Twice as fine as a dp at most, as the web's: finer is not seen in soft light and costs a phone dear.
+      // One and a half times as fine as a dp at most: finer is hardly seen in soft light, and the web's 2 cost the
+      // test phone 6 frames a second.
       val area = width / density.toDouble() * (height / density)
-      val fine = min(min(if (coarse) 1.0 else 2.0, density.toDouble()), sqrt(MOST_PIXELS / area.coerceAtLeast(1.0)))
+      val fine = min(min(if (coarse) 1.0 else 1.5, density.toDouble()), sqrt(MOST_PIXELS / area.coerceAtLeast(1.0)))
       wide = (width / density * fine).roundToInt().coerceAtLeast(1)
       high = (height / density * fine).roundToInt().coerceAtLeast(1)
       on.setDefaultBufferSize(wide, high)
@@ -533,6 +536,8 @@ internal class PlanktonView(context: Context, private val onUnfit: () -> Unit) :
     const val ENTER_MS = 450L
     /** How long a new view waits for the atolls in it, ms, so they come in together with the sea. */
     const val HOLD_MS = 700.0
+    /** How long a still picture stays while more atolls come in, ms. */
+    const val STILL_AGAIN_MS = 3_000.0
     /** A move is taken for over this long after its last change, ms, even if the map never said it rests. */
     const val REST_OVER_MS = 1_000.0
     /** Frames closer together than this are skipped, ms: a 120 Hz screen draws the flow at 60, a 90 Hz one at 90. */
