@@ -13,7 +13,9 @@ export const LAGOON_BANDS = { slack: 0.03, mild: 0.3, strong: 1 };
 
 /**
  * The same for the plain model, which a pin that data/lagoon-paths.json does not cover runs on (lagoonVelocity without
- * pulls): it knows no narrows, so its fast hours are slower. Twice model 62's 0.015 / 0.13 / 0.35, as its speeds are.
+ * pulls): it knows no narrows, so its fast hours are slower. Twice model 62's 0.015 / 0.13 / 0.35: over 99 days
+ * of real hours its speeds are 1.97 to 1.98 times model 62's from the 25th to the 90th percentile, and each band keeps its
+ * share (18 / 68 / 14 / 0 % against 18 / 67 / 14 / 1; PLAIN=1 npm run lagoon-calibrate). An hour of tide alone gains less.
  */
 export const PLAIN_LAGOON_BANDS = { slack: 0.03, mild: 0.26, strong: 0.7 };
 
