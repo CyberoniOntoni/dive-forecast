@@ -1500,7 +1500,8 @@ function otherAtollSaysNotSea(rasters: readonly FlowRaster[], at: number, lat: n
     if (other === at || rasters[other].regional) continue;
     const cell = cellAt(rasters[other], lat, lon);
     // What it only has as its neighbour's is that one's to say.
-    if (cell >= 0 && rasters[other].kind[cell] !== KIND_SEA && rasters[other].neighbour?.[cell] !== 1) return true;
+    if (cell < 0 || rasters[other].neighbour?.[cell] === 1) continue;
+    if (rasters[other].kind[cell] !== KIND_SEA || landAt(rasters[other], lat, lon)) return true;
   }
   return false;
 }
@@ -1536,7 +1537,7 @@ function nearerAtollSea(rasters: readonly FlowRaster[], at: number, lat: number,
   for (let other = 0; other < rasters.length; other += 1) {
     if (other === at || rasters[other].regional) continue;
     const cell = cellAt(rasters[other], lat, lon);
-    if (cell < 0 || rasters[other].kind[cell] !== KIND_SEA) continue;
+    if (cell < 0 || rasters[other].kind[cell] !== KIND_SEA || landAt(rasters[other], lat, lon)) continue;
     const edge = edgeKmAt(rasters[other], lat, lon);
     if (edge != null) {
       if (edge < bestEdge) {

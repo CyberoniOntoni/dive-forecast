@@ -1443,7 +1443,8 @@ object FlowField {
       if (other == at || rasters[other].regional) continue
       val cell = cellAt(rasters[other], lat, lon)
       // What it only has as its neighbour's is that one's to say.
-      if (cell >= 0 && rasters[other].kind[cell] != KIND_SEA && !isNeighbour(rasters[other], cell)) return true
+      if (cell < 0 || isNeighbour(rasters[other], cell)) continue
+      if (rasters[other].kind[cell] != KIND_SEA || landAt(rasters[other], lat, lon)) return true
     }
     return false
   }
@@ -1469,7 +1470,7 @@ object FlowField {
     for (other in rasters.indices) {
       if (other == at || rasters[other].regional) continue
       val cell = cellAt(rasters[other], lat, lon)
-      if (cell < 0 || rasters[other].kind[cell] != KIND_SEA) continue
+      if (cell < 0 || rasters[other].kind[cell] != KIND_SEA || landAt(rasters[other], lat, lon)) continue
       val edge = edgeKmAt(rasters[other], lat, lon)
       if (edge != null) {
         if (edge < bestEdge) {

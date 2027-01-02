@@ -10,6 +10,7 @@ import {
   KIND_LAND,
   KIND_SEA,
   landAt,
+  rasterAt,
   shoreBetween,
   stopsBetween,
   velocityAt,
@@ -696,6 +697,29 @@ describe("FlowParticles", () => {
       }
     }
     expect(handed).toBeGreaterThan(0);
+  });
+
+  it("places no particle on the sub-cells of a neighbour's reef where its cell is sea", () => {
+    // Each atoll's reef on the other's side reaches a little way into its cells: water to the other's raster.
+    const shift = 0.23;
+    const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
+    const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.598, 4.1, 73.6029)] }, []);
+    const b = buildFlowRaster({ ...atoll(uniformLagoon(0, 0), points), wayId: "2" }, { outline: east, islands: [], reefs: [reefTop(3.9, 73.6271, 4.1, 73.632)] }, []);
+    let reef = 0;
+    for (const rasters of [[a, b], [b, a]]) {
+      for (let lat = 3.92; lat < 4.08; lat += 0.0013) {
+        for (let lon = 73.595; lon < 73.635; lon += 0.0004) {
+          const at = rasterAt(rasters, lat, lon);
+          if (at >= 0) expect(landAt(rasters[at], lat, lon)).toBe(false);
+          if (landAt(a, lat, lon) && a.kind[cellAt(a, lat, lon)] === KIND_SEA) {
+            reef += 1;
+            expect(at, `${lat},${lon}`).toBe(-1);
+          }
+        }
+      }
+    }
+    expect(reef).toBeGreaterThan(0);
   });
 
   it("never steps a particle over a thin reef top, however long its step", () => {

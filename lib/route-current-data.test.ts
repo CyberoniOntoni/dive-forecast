@@ -151,4 +151,14 @@ describe("routeCurrent", () => {
       expect(knots).toBeLessThan(from * MS * 1.5);
     }
   });
+
+  it("takes a lagoon site's current only near its pin, which may stand in a narrow passage", async () => {
+    loadSite.mockResolvedValue({
+      bearing: 270, bearingSource: "override", siteType: "lagoon", forecastRoute: "lagoon", alongHeadingDeg: 0, unavailable: false, stale: false, fetchedAt: NOW,
+      hours: [{ time: wall(0), direction: "incoming", strength: "too_strong", confidence: "low", levelM: 0 }],
+    });
+    // A kilometre north of the route.
+    const { sources } = await routeCurrent(SEA_ROUTE, [{ id: "pin", name: "Pin", atollId: "none", lat: 3.009, lon: 75.02 } as Site], NOW);
+    expect(sources.some((source) => source.siteId === "pin")).toBe(false);
+  });
 });
