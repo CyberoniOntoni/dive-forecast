@@ -1478,7 +1478,16 @@ object FlowField {
     return false
   }
 
-  /** Bilinear velocity (knots) at a point into [out] (east, north); false off the raster. */
+  /** Whether two water cells meet at a side with no open part: a cell and the one north (or east) of it. */
+  private fun shutSide(raster: FlowRaster, cell: Int, northward: Boolean): Boolean {
+    val other = cell + (if (northward) raster.columns else 1)
+    return raster.kind[cell] != KIND_LAND && raster.kind[other] != KIND_LAND && FlowBalance.openShare(raster, cell, northward) == 0.0
+  }
+
+  /**
+   * Bilinear velocity (knots) at a point into [out] (east, north); false off the raster. Water behind a reef or an island
+   * on the cells' own shore has no say (lib/flow-raster.ts velocityAt).
+   */
   fun velocityAt(raster: FlowRaster, lat: Double, lon: Double, out: DoubleArray): Boolean {
     val y = (lat - raster.south) / raster.stepLat - 0.5
     val x = (lon - raster.west) / raster.stepLon - 0.5
@@ -1491,6 +1500,31 @@ object FlowField {
     val c01 = c00 + 1
     val c10 = c00 + raster.columns
     val c11 = c10 + 1
+    val shore = raster.shore
+    if (shore != null && c11 < shore.size && (shore[c00].toInt() != 0 || shore[c01].toInt() != 0 || shore[c10].toInt() != 0 || shore[c11].toInt() != 0)) {
+      val north = fy >= 0.5
+      val east = fx >= 0.5
+      val own = if (north) (if (east) c11 else c10) else if (east) c01 else c00
+      val beside = if (north) (if (east) c10 else c11) else if (east) c00 else c01
+      val along = if (north) (if (east) c01 else c00) else if (east) c11 else c10
+      val corner = if (north) (if (east) c00 else c01) else if (east) c10 else c11
+      val toBeside = !shutSide(raster, if (north) c10 else c00, false)
+      val toAlong = !shutSide(raster, if (east) c01 else c00, true)
+      val toCorner = (toBeside && !shutSide(raster, if (east) c00 else c01, true)) || (toAlong && !shutSide(raster, if (north) c00 else c10, false))
+      if (!toBeside || !toAlong || !toCorner) {
+        val away = if (east) 1 - fx else fx
+        val up = if (north) 1 - fy else fy
+        val wOwn = (1 - away) * (1 - up)
+        val wBeside = if (toBeside) away * (1 - up) else 0.0
+        val wAlong = if (toAlong) (1 - away) * up else 0.0
+        val wCorner = if (toCorner) away * up else 0.0
+        val sum = wOwn + wBeside + wAlong + wCorner
+        fun mixOpen(values: FloatArray) = (values[own] * wOwn + values[beside] * wBeside + values[along] * wAlong + values[corner] * wCorner) / sum
+        out[0] = mixOpen(raster.vEast)
+        out[1] = mixOpen(raster.vNorth)
+        return true
+      }
+    }
     // A raster one cell high or wide reads past its edge, as the web's typed arrays do (NaN).
     fun mix(values: FloatArray): Double {
       fun v(index: Int) = if (index < values.size) values[index].toDouble() else Double.NaN

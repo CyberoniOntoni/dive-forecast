@@ -1707,7 +1707,16 @@ function landBetween(raster: FlowRaster, from: number, to: number, ownOnly = fal
   return false;
 }
 
-/** Bilinear velocity (knots) at a point into `out` [east, north]; false off the raster. */
+/** Whether two water cells meet at a side with no open part: a cell and the one north (or east) of it. */
+function shutSide(raster: FlowRaster, cell: number, northward: boolean): boolean {
+  const other = cell + (northward ? raster.columns : 1);
+  return raster.kind[cell] !== KIND_LAND && raster.kind[other] !== KIND_LAND && openShare(raster, cell, northward) === 0;
+}
+
+/**
+ * Bilinear velocity (knots) at a point into `out` [east, north]; false off the raster. Water behind a reef or an island on
+ * the cells' own shore (no open side to it) has no say: it runs its own way on the other side.
+ */
 export function velocityAt(raster: FlowRaster, lat: number, lon: number, out: Float64Array | number[]): boolean {
   const y = (lat - raster.south) / raster.stepLat - 0.5;
   const x = (lon - raster.west) / raster.stepLon - 0.5;
@@ -1720,6 +1729,35 @@ export function velocityAt(raster: FlowRaster, lat: number, lon: number, out: Fl
   const c01 = c00 + 1;
   const c10 = c00 + raster.columns;
   const c11 = c10 + 1;
+  const { shore } = raster;
+  if (shore && (shore[c00] || shore[c01] || shore[c10] || shore[c11])) {
+    const north = fy >= 0.5;
+    const east = fx >= 0.5;
+    const own = north ? (east ? c11 : c10) : east ? c01 : c00;
+    const beside = north ? (east ? c10 : c11) : east ? c00 : c01;
+    const along = north ? (east ? c01 : c00) : east ? c11 : c10;
+    const corner = north ? (east ? c00 : c01) : east ? c10 : c11;
+    const row0 = north ? c10 : c00;
+    const row1 = north ? c00 : c10;
+    const column0 = east ? c01 : c00;
+    const column1 = east ? c00 : c01;
+    const toBeside = !shutSide(raster, row0, false);
+    const toAlong = !shutSide(raster, column0, true);
+    const toCorner = (toBeside && !shutSide(raster, column1, true)) || (toAlong && !shutSide(raster, row1, false));
+    if (!toBeside || !toAlong || !toCorner) {
+      const away = east ? 1 - fx : fx;
+      const up = north ? 1 - fy : fy;
+      const wOwn = (1 - away) * (1 - up);
+      const wBeside = toBeside ? away * (1 - up) : 0;
+      const wAlong = toAlong ? (1 - away) * up : 0;
+      const wCorner = toCorner ? away * up : 0;
+      const sum = wOwn + wBeside + wAlong + wCorner;
+      const mixOpen = (values: Float32Array) => (values[own] * wOwn + values[beside] * wBeside + values[along] * wAlong + values[corner] * wCorner) / sum;
+      out[0] = mixOpen(raster.vEast);
+      out[1] = mixOpen(raster.vNorth);
+      return true;
+    }
+  }
   const mix = (values: Float32Array) =>
     (values[c00] * (1 - fx) + values[c01] * fx) * (1 - fy) + (values[c10] * (1 - fx) + values[c11] * fx) * fy;
   out[0] = mix(raster.vEast);

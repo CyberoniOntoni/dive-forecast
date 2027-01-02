@@ -198,6 +198,8 @@ describe("shared drift at a channel site", () => {
     const pushed = await run(1.5);
     const calm = await run(0);
     expect(pushed.forecastRoute).toBe("lagoon");
+    // No solved path for a pin the file does not hold.
+    expect(pushed.plainLagoon).toBe(true);
     expect(calm.forecastRoute).toBe("lagoon");
     expect(JSON.stringify(pushed.hours)).not.toBe(JSON.stringify(calm.hours));
     clearLagoonMemo();

@@ -10,7 +10,7 @@ vi.mock("./load-site", () => ({ loadSite: (...args: unknown[]) => loadSite(...ar
 
 const { routeCurrent, samplePoints } = await import("./route-current-data");
 const { ALONG_REEF_BANDS_MS, STRAIT_BANDS_MS } = await import("./forecast");
-const { LAGOON_BANDS } = await import("./lagoon-flow");
+const { LAGOON_BANDS, PLAIN_LAGOON_BANDS } = await import("./lagoon-flow");
 const { currentHeading, currentKnots, STRENGTH_KNOTS } = await import("./route-current");
 
 const NOW = Date.UTC(2026, 9, 30, 3, 0);
@@ -129,12 +129,13 @@ describe("routeCurrent", () => {
   });
 
   it("takes a wall's and a lagoon site's band at that model's own speed, not a channel's", async () => {
-    const knotsAt = async (forecastRoute: "along-reef" | "strait" | "lagoon") => {
+    const knotsAt = async (forecastRoute: "along-reef" | "strait" | "lagoon", plainLagoon?: boolean) => {
       loadSite.mockResolvedValue({
         bearing: 270,
         bearingSource: "override",
         siteType: null,
         forecastRoute,
+        plainLagoon,
         alongHeadingDeg: 0,
         unavailable: false,
         stale: false,
@@ -150,6 +151,10 @@ describe("routeCurrent", () => {
       expect(knots).toBeGreaterThan(from * MS);
       expect(knots).toBeLessThan(from * MS * 1.5);
     }
+    // A lagoon pin with no solved path has lower bands.
+    const plain = await knotsAt("lagoon", true);
+    expect(plain).toBeGreaterThan(PLAIN_LAGOON_BANDS.strong * MS);
+    expect(plain).toBeLessThan(PLAIN_LAGOON_BANDS.strong * MS * 1.5);
   });
 
   it("takes a lagoon site's current only near its pin, which may stand in a narrow passage", async () => {

@@ -160,6 +160,7 @@ export function flowGoldenPlankton(input: FlowGoldenInput) {
     rows: grid.rows,
     share: grid.share,
     wet: digits(grid.wet),
+    shut: digits(grid.shut),
     // Every seventh cell is enough to tell.
     knots: thousandths(grid.knots.filter((_, at) => at % 7 === 0)),
     vx: thousandths(grid.vx.filter((_, at) => at % 7 === 0)),

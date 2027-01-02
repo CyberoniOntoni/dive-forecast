@@ -151,7 +151,7 @@ async function siteSource(site: Site, window: Window): Promise<SiteCurrent | nul
       loaded.alongHeadingDeg,
       loaded.outgoingBearingDeg ?? null,
     );
-    hours.push({ timeMs, strength: hour.strength, ...currentVector(heading, bandKnots(loaded.forecastRoute, hour.strength)) });
+    hours.push({ timeMs, strength: hour.strength, ...currentVector(heading, bandKnots(loaded.forecastRoute, hour.strength, loaded.plainLagoon)) });
   }
   if (hours.length === 0) return null;
   return { site, route: loaded.forecastRoute, source: { siteId: site.id, name: site.name, hours } };

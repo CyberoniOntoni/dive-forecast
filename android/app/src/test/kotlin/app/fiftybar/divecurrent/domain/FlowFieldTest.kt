@@ -84,6 +84,7 @@ class FlowFieldTest {
     val rows: Int,
     val share: Double,
     val wet: String,
+    val shut: String,
     val knots: List<Int>,
     val vx: List<Int>,
     val vy: List<Int>,
@@ -228,6 +229,7 @@ class FlowFieldTest {
     assertEquals(expected.rows, grid.rows)
     assertEquals(expected.share, grid.share, 1e-9)
     assertEquals(expected.wet, grid.wet.joinToString(""))
+    assertEquals(expected.shut, grid.shut.joinToString(""))
     fun assertSevenths(name: String, wanted: List<Int>, actual: FloatArray, within: Double) =
       wanted.forEachIndexed { at, value -> assertEquals("$name $at", value.toDouble(), actual[at * 7] * 1000.0, within) }
     assertSevenths("knots", expected.knots, grid.knots, 1.5)

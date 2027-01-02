@@ -335,6 +335,24 @@ describe("reef tops as the walls", () => {
     expect(raster.kind[cellAt(raster, 4.0, 73.402)]).toBe(KIND_LAGOON);
   });
 
+  it("reads no water from behind a thin reef crest into the water beside it", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [] }, []);
+    const left = cellAt(raster, 4.0, 73.5);
+    // A crest one sub-cell wide up the left cells' east side: a knot north on the left, a knot south on the right.
+    for (let cell = 0; cell < raster.kind.length; cell += 1) {
+      const column = cell % raster.columns;
+      raster.vEast[cell] = 0;
+      raster.vNorth[cell] = column <= left % raster.columns ? 1 : -1;
+      if (column === left % raster.columns) raster.shore![cell] = 0x8888;
+    }
+    const lon = (share: number) => raster.west + ((left % raster.columns) + share) * raster.stepLon;
+    const out = [0, 0];
+    velocityAt(raster, 4.0, lon(0.7), out);
+    expect(out[1]).toBeCloseTo(1);
+    velocityAt(raster, 4.0, lon(1.05), out);
+    expect(out[1]).toBeCloseTo(-1);
+  });
+
   it("leaves a passage its stream where reef covers a corner of its cell, without a solved lagoon too", () => {
     const bank = (south: number) => buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.598, south, 73.602)] }, [EAST_PASS]);
     const open = bank(3.95);
