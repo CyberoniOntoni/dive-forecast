@@ -163,6 +163,45 @@ describe("sign in by email code", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("gives the store-review account no points, badges or rank, whatever it posts and whoever dives its site", async () => {
+    vi.stubEnv("REVIEW_EMAIL", "review@50bar.app");
+    vi.stubEnv("REVIEW_CODE", "246810");
+    await requestSignIn("review@50bar.app");
+    await completeSignIn({ email: "review@50bar.app", code: "246810", nickname: "Play Review", acceptTerms: true });
+    const reviewer = (await getAccount())!.userId;
+    const added = await addSite({ name: "Review Thila", lat: 4.3, lon: 73.5 });
+    await submitRating("banana-reef", 4);
+    // An edit approved before the account was marked store-review is the one way it could hold an approved one.
+    await mutateStore((store) => {
+      store.siteEdits.push({
+        id: "old-edit",
+        siteId: "banana-reef",
+        userId: reviewer,
+        createdAt: "2026-09-26T08:00:00Z",
+        reviewedAt: "2026-09-26T09:00:00Z",
+        reviewerId: "someone-else",
+        status: "approved",
+        changes: { description: "A reef." },
+        based: {},
+      });
+    });
+
+    jar.clear();
+    await requestSignIn("other@example.com");
+    await completeSignIn({ email: "other@example.com", code: codeFromEmail(), nickname: "Bob", acceptTerms: true });
+    await addReport({ siteId: added.id, time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" });
+    expect(await getLeaderboard("all")).toMatchObject([{ nickname: "Bob", rank: 1 }]);
+    expect((await getSiteScouts()).scouts).toEqual([]);
+
+    jar.clear();
+    await requestSignIn("review@50bar.app");
+    await completeSignIn({ email: "review@50bar.app", code: "246810" });
+    const account = (await getAccount())!;
+    expect(account.stats).toEqual({ points: 0, monthPoints: 0, reports: 0, ratings: 0, edits: 0, sites: 0, atolls: 0, bestStreak: 0 });
+    expect(account.badges.filter((badge) => badge.earned)).toEqual([]);
+    expect(account).toMatchObject({ monthRank: null, allRank: null });
+  });
+
   it("signs a known diver straight in, and lets them rename", async () => {
     await requestSignIn("a@example.com");
     await completeSignIn({ email: "a@example.com", code: codeFromEmail(), nickname: "Ann", acceptTerms: true });

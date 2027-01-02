@@ -191,10 +191,10 @@ export type BadgeView = { id: BadgeId; label: string; detail: string; earned: bo
 export type DiverNumbers = Omit<DiverStats, "userId" | "nickname" | "badges">;
 
 function allDiverStats(store: StoreData): DiverStats[] {
-  // The store-review account's reports and ratings earn nothing (lib/review-account.ts).
-  const reviewers = storeReviewIds(store.users);
-  const ratings = store.ratings.filter((rating) => !(rating.userId && reviewers.has(rating.userId)));
-  return diverStats(countedReports(store), store.users, listMergedSites(), Date.now(), ratings, editsOnShownSites(store), reportPlaceOf());
+  // The store-review account (lib/review-account.ts) tries the forms; it is not a diver, so nothing it does earns
+  // points, a badge (not even "Site scout", when a diver reports at a site it added) or a rank.
+  const divers = store.users.filter((user) => !user.storeReview);
+  return diverStats(countedReports(store), divers, listMergedSites(), Date.now(), store.ratings, editsOnShownSites(store), reportPlaceOf());
 }
 
 /** One diver's numbers, every badge (earned or not) and their ranks, worked out from the whole store. */
@@ -276,9 +276,7 @@ export async function getLeaderboard(periodInput: unknown): Promise<LeaderboardR
   const period: LeaderboardPeriod = periodInput === "all" ? "all" : "month";
   const session = await currentSession();
   const store = readStore();
-  // The store-review account (lib/review-account.ts) tries the forms; it is not a diver to celebrate.
-  const reviewers = storeReviewIds(store.users);
-  return leaderboard(allDiverStats(store).filter((row) => !reviewers.has(row.userId)), period)
+  return leaderboard(allDiverStats(store), period)
     .slice(0, LEADERBOARD_SIZE)
     .map((row) => ({
       userId: row.userId,
