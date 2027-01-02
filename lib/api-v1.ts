@@ -64,7 +64,7 @@ import {
   type LegWords,
   type StopTone,
 } from "./plan-words";
-import { awardLine, POINTS, type ReportAward } from "./points-rules";
+import { awardLine, POINTS, ratingWorth, REVIEW_MIN_CHARS, type ReportAward } from "./points-rules";
 import type { RecentReportRow } from "./recent-reports";
 import { SIGN_IN_FIRST } from "./sign-in";
 import { ROUTE_LIMITED_RETRY_S } from "./boat-route-limits";
@@ -1263,6 +1263,11 @@ export type ApiReviews = {
   mine: ApiReview | null;
   /** What a first rating of a site earns, for "rate it for 3 points". */
   ratingPoints: number;
+  /** What a photo or a review of `reviewMinChars` characters adds to it. */
+  reviewPoints: number;
+  reviewMinChars: number;
+  /** What the signed-in diver's own rating is worth now, lost when they remove it. Null when not rated. */
+  myPoints: number | null;
   /** The limits the web form shows: characters in a review, photos on one. */
   reviewMaxChars: number;
   maxPhotos: number;
@@ -1289,6 +1294,9 @@ export function apiReviews(siteId: string, reviews: SiteReviews): ApiReviews {
     reviews: reviews.reviews.map(apiReview),
     mine: reviews.mine ? apiReview(reviews.mine) : null,
     ratingPoints: POINTS.rating,
+    reviewPoints: POINTS.review,
+    reviewMinChars: REVIEW_MIN_CHARS,
+    myPoints: reviews.mine ? ratingWorth(reviews.mine) : null,
     reviewMaxChars: REVIEW_MAX,
     maxPhotos: MAX_PHOTOS_PER_SITE,
   };
@@ -1332,7 +1340,7 @@ export type ApiScoreRow = {
 export type ApiScoreboard = {
   apiVersion: number;
   board: "month" | "all" | "sites";
-  /** "Current reporters" or "Site scouts". */
+  /** "Top contributors" or "Site scouts". */
   title: string;
   /** The line under the title, as the web board says it. */
   note: string;

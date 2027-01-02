@@ -649,6 +649,9 @@ stopped working, 404 for a site not on the map.
   ],
   "mine": null,
   "ratingPoints": 3,
+  "reviewPoints": 2,
+  "reviewMinChars": 100,
+  "myPoints": null,
   "reviewMaxChars": 1500,
   "maxPhotos": 6
 }
@@ -657,7 +660,8 @@ stopped working, 404 for a site not on the map.
 - `reviews` are other divers' with text or photos, newest first; `mine` is the signed-in diver's own (null signed out
   or unrated), so send the token to get it. Nicknames only, never a diver's id or email.
 - Photo `url`s are paths on the site's host. `ratingPoints` is what a first rating earns (removing it takes them away;
-  rating again gives them back, never anew).
+  rating again gives them back, never anew). `reviewPoints` is what a photo or a review of `reviewMinChars` characters
+  adds, and `myPoints` what the signed-in diver's own rating is worth now (null when not rated).
 - Without a token the answer is the same for everyone (the web's cookie is ignored here, so `mine` is null), with
   `Cache-Control: private, max-age=60`. With one, `private, no-store`; a token the server turns down (expired, or
   "Sign out everywhere") answers 401, so the app drops it and asks again without.
@@ -848,7 +852,7 @@ cookie is ignored and the answer is the same for everyone (`Cache-Control: priva
 
 ### `GET /api/v1/scoreboard?board=month|all|sites`
 
-`month` (the default) and `all` rank current reporters by points; `sites` ranks divers by the sites they added and
+`month` (the default) and `all` rank contributors by points; `sites` ranks divers by the sites they added and
 lists the newest sites.
 
 ```json
@@ -863,7 +867,7 @@ lists the newest sites.
 }
 ```
 
-On the reporters' boards `detail` reads "12 reports · 5 sites · 3 ratings · 2 ★", `score` is points and `unit` null;
+On the reporters' boards `detail` reads "12 reports · 5 sites · 3 ratings · 1 site edit · 1 pin fix · 2 sites added · 2 ★", `score` is points and `unit` null;
 `newest` is empty. At most 50 rows.
 
 ### `GET /api/v1/divers/{nickname}`

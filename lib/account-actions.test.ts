@@ -89,7 +89,7 @@ describe("sign in by email code", () => {
 
     await addReport({ siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" });
     const board = await getLeaderboard("all");
-    expect(board).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Manta", points: 20, reports: 1, ratings: 0, sites: 1, edits: 0, badges: 2, isMe: true }]);
+    expect(board).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Manta", points: 20, reports: 1, ratings: 0, sites: 1, edits: 0, pinFixes: 0, sitesAdded: 0, badges: 2, isMe: true }]);
     expect(JSON.stringify(board)).not.toContain("example.com");
     expect(await submitRating("banana-reef", 5)).toMatchObject({ ok: true });
     expect((await getLeaderboard("all"))[0]).toMatchObject({ points: 23, ratings: 1 });
@@ -197,7 +197,7 @@ describe("sign in by email code", () => {
     await requestSignIn("review@50bar.app");
     await completeSignIn({ email: "review@50bar.app", code: "246810" });
     const account = (await getAccount())!;
-    expect(account.stats).toEqual({ points: 0, monthPoints: 0, reports: 0, ratings: 0, edits: 0, sites: 0, atolls: 0, bestStreak: 0 });
+    expect(account.stats).toEqual({ points: 0, monthPoints: 0, reports: 0, ratings: 0, edits: 0, pinFixes: 0, sitesAdded: 0, sites: 0, atolls: 0, bestStreak: 0 });
     expect(account.badges.filter((badge) => badge.earned)).toEqual([]);
     expect(account).toMatchObject({ monthRank: null, allRank: null });
   });
@@ -242,6 +242,27 @@ describe("sign in by email code", () => {
       { id: first.id, name: "Ann Thila", userId: board.scouts[0].userId, nickname: "Ann" },
     ]);
     expect(JSON.stringify(board)).not.toContain("example.com");
+  });
+
+  it("counts an approved pin fix and an added site since published in the catalog, and nothing on a site taken down", async () => {
+    await requestSignIn("a@example.com");
+    await completeSignIn({ email: "a@example.com", code: codeFromEmail(), nickname: "Ann", acceptTerms: true });
+    const userId = (await getAccount())!.userId;
+    await mutateStore((store) => {
+      const pin = { atollId: "north-male", lat: 4.3, lon: 73.5, sourceUrl: "user", addedBy: userId, addedAt: "2026-09-20T04:00:00Z" };
+      store.sites.push({ ...pin, id: "banana-reef", name: "Published since" }, { ...pin, id: "gone", name: "Taken down", hidden: true });
+      const move = {
+        userId,
+        createdAt: "2026-09-21T04:00:00Z",
+        status: "approved" as const,
+        reviewedAt: "2026-09-21T05:00:00Z",
+        reviewerId: "mod",
+        from: { lat: 4.3, lon: 73.5 },
+        to: { lat: 4.31, lon: 73.5 },
+      };
+      store.pinMoves.push({ ...move, id: "m1", siteId: "fish-head" }, { ...move, id: "m2", siteId: "gone" });
+    });
+    expect(await getLeaderboard("month")).toMatchObject([{ nickname: "Ann", points: 15, pinFixes: 1, sitesAdded: 1, badges: 0 }]);
   });
 
   it("shows a diver's About me and numbers on their public page, never the email", async () => {

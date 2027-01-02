@@ -11,8 +11,8 @@ export type SiteScout = {
 };
 
 /**
- * The scoreboard's New sites board, kept apart from the points in points.ts: adding a site earns no points, so adding
- * pins is never a way up the points board.
+ * The scoreboard's New sites board: divers by the sites they added. What those sites earn on the points board is in
+ * points.ts (sitesAddedBy), capped per day.
  *
  * Divers who added dive sites, most first; ties go to the one whose sites other divers have reported at more, then by
  * name.

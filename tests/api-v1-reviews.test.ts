@@ -121,6 +121,8 @@ describe("API v1 ratings and reviews", () => {
       reviews: [],
       mine: null,
       ratingPoints: 3,
+      reviewPoints: 2,
+      reviewMinChars: 100,
       reviewMaxChars: 1500,
       maxPhotos: 6,
     });

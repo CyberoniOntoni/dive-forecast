@@ -107,7 +107,7 @@ describe("API v1 scoreboard, divers' pages and the account", () => {
     expect(open.status).toBe(200);
     expect(open.headers.get("cache-control")).toBe("private, max-age=60");
     const board = await open.json();
-    expect(board).toMatchObject({ board: "all", title: "Current reporters", newest: [] });
+    expect(board).toMatchObject({ board: "all", title: "Top contributors", newest: [] });
     expect(board.rows).toEqual([{ rank: 1, nickname: "Ann", detail: "1 rating", score: 3, unit: null, isMe: false }]);
     expect(JSON.stringify(board)).not.toMatch(/userId|example\.com/);
 

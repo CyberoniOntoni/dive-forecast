@@ -130,7 +130,7 @@ fun ScoreboardScreen(onBack: () -> Unit, onDiver: (String) -> Unit, onSite: (Str
       item {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            "The divers who make this forecast better: every current report after a dive sharpens the next diver's forecast, every rating helps others pick a site, and every new site puts another reef on the map.",
+            "The divers who make 50Bar better: every current report sharpens the next diver's forecast, and every description, pin fix, photo and new site helps others find the dive.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.foam.copy(alpha = 0.85f),
           )

@@ -146,7 +146,7 @@ class PinMoveViewModel(
         saved,
         done =
           when {
-            saved.mine?.status != "approved" -> "Thanks. A moderator will look at it and move the pin if it checks out."
+            saved.mine?.status != "approved" -> "Thanks. A moderator will look at it; if it checks out, the pin moves and you earn points."
             saved.moved -> "Saved. The pin is in its new place."
             else -> "Saved. The pin moves with the next catalog update."
           },

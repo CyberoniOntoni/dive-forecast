@@ -33,11 +33,11 @@ export default async function ScoreboardPage({
   return (
     <main className="mx-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8">
       <header className="rise-in flex min-w-0 flex-col gap-1">
-        <p className="eyebrow">Divers who report</p>
+        <p className="eyebrow">Divers who help</p>
         <h1 className="text-2xl font-semibold tracking-tight text-foam">Scoreboard</h1>
         <p className="text-sm leading-6 text-foam/80">
-          The divers who make this forecast better: every current report after a dive sharpens the next diver&apos;s
-          forecast, every rating helps others pick a site, and every new site puts another reef on the map.
+          The divers who make 50Bar better: every current report sharpens the next diver&apos;s forecast, and every
+          description, pin fix, photo and new site helps others find the dive.
         </p>
       </header>
       <nav aria-label="Board" className="flex gap-0.5 self-start rounded-full bg-foam/10 p-0.5 ring-1 ring-foam/15">

@@ -15,7 +15,7 @@ import {
   type SiteReviews as Reviews,
 } from "@/lib/actions";
 import { callError } from "@/lib/action-call";
-import { POINTS } from "@/lib/points-rules";
+import { POINTS, ratingWorth, REVIEW_MIN_CHARS } from "@/lib/points-rules";
 import { REVIEW_MAX } from "@/lib/site-details";
 import { MAX_PHOTOS_PER_SITE } from "@/lib/site-photos-limits";
 import { reviewDate, reviewSummaryLine } from "@/lib/review-words";
@@ -179,6 +179,12 @@ export function SiteReviews({
                 </button>
               ) : null}
 
+              {ratingWorth(mine) === POINTS.rating ? (
+                <p className="meta">
+                  A photo or a review of {REVIEW_MIN_CHARS} characters or more earns {POINTS.review} more points.
+                </p>
+              ) : null}
+
               {mine.photos.length > 0 ? (
                 <div className="flex flex-col gap-2">
                   <span className="text-sm font-medium text-foam">Your photos</span>
@@ -221,8 +227,8 @@ export function SiteReviews({
                 <div className="flex flex-col gap-2 rounded-xl border border-outgoing/50 p-3" role="group" aria-label="Remove your rating">
                   <p className="text-sm text-foam">
                     Remove your rating{mine.review ? ", review" : ""}
-                    {mine.photos.length ? " and photos" : ""}? You lose its {POINTS.rating} points; rating the site again
-                    gives them back.
+                    {mine.photos.length ? " and photos" : ""}? You lose its {ratingWorth(mine)} points; rating the site again
+                    gives back {POINTS.rating}.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button

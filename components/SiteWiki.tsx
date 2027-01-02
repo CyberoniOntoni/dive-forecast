@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { callError } from "@/lib/action-call";
-import { POINTS } from "@/lib/points-rules";
+import { FIRST_DESCRIPTION_MIN_CHARS, POINTS } from "@/lib/points-rules";
 import { ContentActions } from "./ContentActions";
 import { signInHref } from "@/lib/sign-in";
 import { creditJoiner, EDIT_NOTE_MAX, WIKI_LABELS, WIKI_MAX } from "@/lib/site-wiki-limits";
@@ -48,6 +48,8 @@ export function SiteWiki({ initial, siteName }: { initial: Wiki; siteName: strin
   const fields = wiki.adderTextHidden ? FIELDS.filter((field) => field !== "howToDive") : FIELDS;
   const empty = !wiki.texts.description && !wiki.texts.howToDive;
   const here = `/sites/${wiki.siteId}#about`;
+  /** The bonus is there to earn: nobody described the site yet. */
+  const firstDescription = !wiki.texts.description;
 
   function open() {
     // Start from the diver's own edit while it waits, so changing it does not lose what they wrote.
@@ -97,7 +99,11 @@ export function SiteWiki({ initial, siteName }: { initial: Wiki; siteName: strin
       (result) =>
         result.live
           ? "Saved. Your edit is live."
-          : `Thanks. A moderator will look at your edit; once approved it shows here with your name, and earns ${POINTS.edit} points.`,
+          : `Thanks. A moderator will look at your edit; once approved it shows here with your name, and earns ${POINTS.edit} points${
+              firstDescription && (result.wiki?.mine?.changes.description?.length ?? 0) >= FIRST_DESCRIPTION_MIN_CHARS
+                ? `, and ${POINTS.firstDescription} more if it is the site's first description`
+                : ""
+            }.`,
     );
   }
 
@@ -194,6 +200,12 @@ export function SiteWiki({ initial, siteName }: { initial: Wiki; siteName: strin
           ) : empty ? (
             <p className="copy">
               Nobody has written about {siteName} yet. Dived it? Say what it is like and how to dive it.
+            </p>
+          ) : null}
+          {firstDescription && !wiki.moderator && !pendingEdit ? (
+            <p className="meta">
+              The first description earns {POINTS.edit + POINTS.firstDescription} points once a moderator approves it, with{" "}
+              {FIRST_DESCRIPTION_MIN_CHARS} characters or more.
             </p>
           ) : null}
           {wiki.contributors.length > 0 ? (

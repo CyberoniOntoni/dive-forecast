@@ -1,5 +1,6 @@
 import { toMaldivesWall } from "./forecast";
 import { requireTermsAccepted } from "./moderation";
+import { FIRST_DESCRIPTION_MIN_CHARS } from "./points-rules";
 import { cleanText } from "./site-details";
 import { EDIT_NOTE_MAX, EDITS_PER_DAY, PENDING_EDITS_MAX, WIKI_LABELS, WIKI_MAX } from "./site-wiki-limits";
 import { diffWords, type DiffPart } from "./text-diff";
@@ -262,8 +263,13 @@ export function withdrawEdit(store: StoreData, userId: string, editId: string): 
  * rejects its waiting edits, but its approved ones stay as the record), so text on a page nobody can see earns nothing.
  */
 export function editsOnShownSites(store: Pick<StoreData, "sites" | "siteEdits">): SiteEdit[] {
+  return onShownSites(store, store.siteEdits);
+}
+
+/** The rows (site edits, pin moves) on sites not taken down. */
+export function onShownSites<T extends { siteId: string }>(store: Pick<StoreData, "sites">, rows: T[]): T[] {
   const hidden = new Set(store.sites.filter((site) => site.hidden).map((site) => site.id));
-  return hidden.size === 0 ? store.siteEdits : store.siteEdits.filter((edit) => !hidden.has(edit.siteId));
+  return hidden.size === 0 ? rows : rows.filter((row) => !hidden.has(row.siteId));
 }
 
 export type Contributor = { userId: string; nickname: string };
@@ -302,12 +308,16 @@ export function staleFields(edit: SiteEdit, live: Record<WikiField, string>): Wi
   return (Object.keys(edit.changes) as WikiField[]).filter((field) => (edit.based[field] ?? "") !== live[field]);
 }
 
+/** An approved edit that earns points: the Maldives day it went live, and whether it was the site's first description. */
+export type CountedEdit = { day: string; firstDescription: boolean };
+
 /**
- * The Maldives day of each diver's approved edits that earn points: at most `perDay` a day, by when each
- * went live. A moderator's own edit (approved by themselves) and an edit taken back earn nothing.
+ * Each diver's approved edits that earn points: at most `perDay` a day, by when each went live. A moderator's own edit
+ * (approved by themselves) and an edit taken back earn nothing. A first description is one
+ * that went live where the site had none, with FIRST_DESCRIPTION_MIN_CHARS or more.
  */
-export function countedEdits(edits: readonly SiteEdit[], perDay: number): Map<string, { day: string }[]> {
-  const byUser = new Map<string, { day: string }[]>();
+export function countedEdits(edits: readonly SiteEdit[], perDay: number): Map<string, CountedEdit[]> {
+  const byUser = new Map<string, CountedEdit[]>();
   const counted = new Map<string, number>();
   const ordered = edits
     .filter((edit) => edit.status === "approved" && !edit.revertedAt && edit.reviewedAt && edit.reviewerId !== edit.userId)
@@ -318,7 +328,8 @@ export function countedEdits(edits: readonly SiteEdit[], perDay: number): Map<st
     const today = counted.get(key) ?? 0;
     if (today >= perDay) continue;
     counted.set(key, today + 1);
-    byUser.set(edit.userId, [...(byUser.get(edit.userId) ?? []), { day }]);
+    const firstDescription = edit.replaced?.description === "" && (edit.changes.description?.length ?? 0) >= FIRST_DESCRIPTION_MIN_CHARS;
+    byUser.set(edit.userId, [...(byUser.get(edit.userId) ?? []), { day, firstDescription }]);
   }
   return byUser;
 }

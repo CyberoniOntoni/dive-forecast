@@ -45,7 +45,7 @@ A separate CI job builds the Android app. The other maintenance and calibration 
 
 ## Accounts and community
 
-Reading forecasts needs no account. Filing dive reports, rating and reviewing sites, adding sites and saving dive plans need a diver signed in with an emailed six-digit code (sent through Cloudflare Email Sending, Mailgun as fallback). Only nicknames are ever shown. Reports earn points and badges on the public [scoreboard](https://50bar.app/scoreboard), and each diver has a public page with an optional "About me".
+Reading forecasts needs no account. Filing dive reports, rating and reviewing sites, adding sites and saving dive plans need a diver signed in with an emailed six-digit code (sent through Cloudflare Email Sending, Mailgun as fallback). Only nicknames are ever shown. Reports, site texts, pin fixes, added sites and ratings earn points and badges on the public [scoreboard](https://50bar.app/scoreboard), and each diver has a public page with an optional "About me".
 
 Because divers post reviews, photos, sites and profiles, the app follows Google Play's user-generated content rules:
 
