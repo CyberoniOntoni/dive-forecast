@@ -73,9 +73,9 @@ type Mouth = { northward: boolean; at: number; inward: number; lengthM: number; 
  * a channel with a section (areaM2) or a stretch of open rim. Does nothing when none of them reaches it. A generator:
  * it stops every few milliseconds of work, so a page can draw and answer taps in between (lib/flow-layer.ts).
  * A neighbouring atoll in the sea margin (FlowRaster.neighbour) takes water in and lets it out at its own openings
- * (`beside`), whose sides the sea shares with it.
+ * (`beside`), whose sides the sea shares with it. Returns the depth it took each cell's water to have, metres.
  */
-export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[], rim: readonly FlowRim[], beside: FlowBeside = {}): Generator<void, void> {
+export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[], rim: readonly FlowRim[], beside: FlowBeside = {}): Generator<void, Float64Array | null> {
   const { rows, columns, kind, south, west, stepLat, stepLon } = raster;
   const size = rows * columns;
   const kmLon = (stepLat / stepLon) * KM_PER_DEG_LAT; // Cells are square on the ground.
@@ -96,7 +96,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   ];
   const own = openingsOf(channels, rim);
   const found = findMouths(raster, own, kmLon, cellM, false);
-  if (found.mouths.length === 0) return;
+  if (found.mouths.length === 0) return null;
   // Only those on the raster: one past its edge would take the nearest side it finds here.
   const onRaster = ({ lat, lon }: Opening) => lat >= south && lat <= raster.north && lon >= west && lon <= raster.east;
   const theirs = raster.neighbour ? openingsOf(beside.channels ?? [], beside.rim ?? []).filter(onRaster) : [];
@@ -243,6 +243,8 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
       raster.vEast[cell] /= fast;
     }
   }
+
+  return depth;
 
   function findMouths(of: FlowRaster, list: readonly Opening[], lonKm: number, sideM: number, neighbours: boolean): { mouths: Mouth[]; lengths: number[]; widths: number[]; ways: (Way | null)[] } {
     const sides: Mouth[] = [];

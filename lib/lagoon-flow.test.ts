@@ -201,7 +201,8 @@ describe("mainAxisDeg and lagoonStrength", () => {
     expect(lagoonStrength(0.05)).toBe("mild");
     expect(lagoonStrength(0.12)).toBe("mild");
     expect(lagoonStrength(0.3)).toBe("strong");
-    expect(lagoonStrength(0.7)).toBe("too_strong");
+    expect(lagoonStrength(0.7)).toBe("strong");
+    expect(lagoonStrength(1)).toBe("too_strong");
   });
 });
 

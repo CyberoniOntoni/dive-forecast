@@ -6,10 +6,10 @@ import { STRENGTHS, type HourForecast, type Strength } from "./types";
  * Lagoon current, m/s over a floor LAGOON_REF_DEPTH_M deep: slack below `slack`, then mild, strong, and very strong from
  * `strong` up. Lower than a channel's bands: a lagoon's drift a diver calls strong is a fraction of a pass's. Set for
  * the solved lagoon (lib/basin.ts, model 60) to keep the share of hours in each band the owner calibrated the model
- * before to (scripts/lagoon-calibrate.ts). Twice that from model 63 on, with the speeds: an opening's water spreads
- * over the half circle inside the rim (lagoonVelocity), where it was spread over a whole one.
+ * before to (scripts/lagoon-calibrate.ts). Set again in model 63 to keep those shares on the speeds of the water that
+ * goes round the reefs (lib/lagoon-paths.ts), twice as fast at the median and more in the narrows.
  */
-export const LAGOON_BANDS = { slack: 0.03, mild: 0.26, strong: 0.7 };
+export const LAGOON_BANDS = { slack: 0.03, mild: 0.3, strong: 1 };
 
 /**
  * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid

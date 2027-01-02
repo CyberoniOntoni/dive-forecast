@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { outlineNormal, readChannels } from "./channels";
 import { LAGOON_REF_DEPTH_M, lagoonVelocity } from "./lagoon-flow";
 import { lagoonPulls, parseLagoonPaths } from "./lagoon-paths";
+import { solveLagoonPaths } from "./lagoon-solve";
 import { readOpenRim } from "./open-rim";
 import { rimWayId } from "./rim";
 import { readCatalog } from "./store";
@@ -19,6 +20,17 @@ describe("data/lagoon-paths.json", () => {
       if (site.siteType !== "lagoon" || !wayId) continue;
       const openings = openingsOf(wayId);
       expect(lagoonPulls(site, wayId, openings), site.id).toHaveLength(openings.length);
+    }
+  });
+
+  it("is what the map's own walls and balance give today (npm run lagoon-paths)", () => {
+    // Rasdhoo, the quickest to solve: a change to the raster's walls, the reefs or the balance leaves the file behind.
+    const sites = catalog.sites.filter((site) => site.siteType === "lagoon" && wayOf.get(site.atollId) === "671807083");
+    const solved = solveLagoonPaths("671807083", sites)!;
+    expect(sites.length).toBeGreaterThan(3);
+    for (const site of sites) {
+      const held = lagoonPulls(site, "671807083", openingsOf("671807083"))!.flatMap((pull) => [pull.east, pull.north]);
+      solved.sites[site.id].pulls.forEach((value, index) => expect(held[index], site.id).toBeCloseTo(value, 3));
     }
   });
 
