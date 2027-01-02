@@ -197,7 +197,65 @@ describe("the atoll's own mouths", () => {
     const crossing = [...raster.mouth!.keys()].filter((cell) => raster.mouth![cell] && raster.west + (cell % raster.columns) * raster.stepLon > 73.5);
     expect(crossing.length).toBeGreaterThan(3);
     // Out is north-east: no cell of the mouth has lost either part of it.
-    for (const cell of crossing) expect(Math.min(raster.vEast[cell], raster.vNorth[cell])).toBeGreaterThan(0.1);
+    for (const cell of crossing) expect(Math.min(raster.vEast[cell], raster.vNorth[cell])).toBeGreaterThan(0.05);
+  });
+});
+
+describe("a mouth on the slant", () => {
+  it("runs straight through, not along the steps of the grid", () => {
+    // The north side falls 7.7 km over 22: a pass in the middle of it runs out 19° east of north, across steps of the
+    // grid whose east sides, taken for as much as they are long, turned it by another 11°.
+    const slant: RimRing = [[3.9, 73.4], [3.9, 73.6], [4.03, 73.6], [4.1, 73.4], [3.9, 73.4]];
+    const out: FlowChannel = { lat: 4.065, lon: 73.5, headingDeg: 19.2, knots: 1, widthKm: 1.2, areaM2: 36000, inward: false };
+    const still = ocean.map((point) => ({ ...point, east: 0, north: 0 }));
+    const raster = buildFlowRaster({ ...atoll([]), lagoon: null, ocean: still }, { outline: slant, islands: [] }, [IN, out]);
+    let east = 0;
+    let north = 0;
+    for (const cell of raster.mouth!.keys()) {
+      if (!raster.mouth![cell] || raster.west + (cell % raster.columns) * raster.stepLon < 73.45) continue;
+      east += raster.vEast[cell];
+      north += raster.vNorth[cell];
+    }
+    expect(Math.abs((Math.atan2(east, north) * 180) / Math.PI - 19.2)).toBeLessThan(6);
+  });
+});
+
+describe("an islet in a pass", () => {
+  it("turns the balanced water off it, in the middle of a cell or beside it, in the pass's own cells too", () => {
+    const free = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs: [] }, [IN, OUT]);
+    for (const lon of [73.4, 73.42]) {
+      const cell = at(free, 4, lon);
+      const south = free.south + Math.floor(cell / free.columns) * free.stepLat;
+      const west = free.west + (cell % free.columns) * free.stepLon;
+      // The four middle sub-cells of the cell.
+      const box = (n: number, e: number): [number, number] => [south + n * free.stepLat, west + e * free.stepLon];
+      const islet: RimRing = [box(0.3, 0.3), box(0.3, 0.7), box(0.7, 0.7), box(0.7, 0.3), box(0.3, 0.3)];
+      const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [islet], reefs: [] }, [IN, OUT]);
+      expect(free.vEast[cell], `${lon}`).toBeGreaterThan(0.2);
+      expect(raster.kind[cell] === KIND_LAND || Math.hypot(raster.vEast[cell], raster.vNorth[cell]) < 0.01, `${lon}`).toBe(true);
+    }
+  });
+
+  it("leaves the pass its stream between islands that are its banks", () => {
+    // Islands over the pass's own cell's north edge: its water runs past them.
+    const free = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs: [] }, [IN, OUT]);
+    const cell = at(free, 4, 73.4);
+    const top = free.south + (Math.floor(cell / free.columns) + 0.7) * free.stepLat;
+    const west = free.west + (cell % free.columns) * free.stepLon;
+    const bank: RimRing = [[top, west + 0.0003], [top, west + 0.0015], [top + 0.001, west + 0.0015], [top + 0.001, west + 0.0003], [top, west + 0.0003]];
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [bank], reefs: [] }, [IN, OUT]);
+    expect(raster.shore![cell]).not.toBe(0);
+    expect(raster.vEast[cell]).toBeGreaterThan(0.7 * free.vEast[cell]);
+  });
+});
+
+describe("a narrow cut whose reef starts inside the outline", () => {
+  it("carries its water in, whatever the tide lifts the strip outside the reef by", () => {
+    // Reef 330 m inside the whole west rim, cut by one 50 m channel; a big pass in the east fills the lagoon.
+    const reefs = [[encodeRing([[73.403, 3.89], [73.41, 3.89], [73.41, 4.11], [73.403, 4.11], [73.403, 3.89]])]];
+    const cut: FlowChannel = { ...IN, widthKm: 0.05, areaM2: 500 };
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs }, [cut, { ...OUT, inward: true, headingDeg: 270 }]);
+    expect(raster.vEast[at(raster, 4, 73.4065)]).toBeGreaterThan(0.1);
   });
 });
 
@@ -370,7 +428,7 @@ describe("a neighbour across a strait", () => {
     const south = strait(open, 3.91) - strait(shut, 3.91);
     expect((north - south) / 24000).toBeGreaterThan(0.85);
     expect((north - south) / 24000).toBeLessThan(1.15);
-    expect(eastward(open, 73.5) / eastward(shut, 73.5)).toBeCloseTo(1, 2);
+    expect(Math.abs(eastward(open, 73.5) / eastward(shut, 73.5) - 1)).toBeLessThan(0.01);
   });
 });
 

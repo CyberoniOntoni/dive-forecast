@@ -44,6 +44,8 @@ class WaterGrid(
   val vy = FloatArray(columns * rows)
   val knots = FloatArray(columns * rows)
   val wet = ByteArray(columns * rows)
+  /** Reef or land between a sample and the next one, though both are water: [SHUT_RIGHT], [SHUT_BELOW] or both. */
+  val shut = ByteArray(columns * rows)
   /** The share of the grid that is water. */
   var share = 0.0
 
@@ -59,16 +61,65 @@ class WaterGrid(
     val fy = max(0.0, min(1.0, gy - 0.5 - row))
     val at = row * columns + column
     // Land has no say, so it never slows the water beside it.
-    val a = (1 - fx) * (1 - fy) * wet[at]
-    val b = fx * (1 - fy) * wet[at + 1]
-    val c = (1 - fx) * fy * wet[at + columns]
-    val d = fx * fy * wet[at + columns + 1]
+    var a = (1 - fx) * (1 - fy) * wet[at]
+    var b = fx * (1 - fy) * wet[at + 1]
+    var c = (1 - fx) * fy * wet[at + columns]
+    var d = fx * fy * wet[at + columns + 1]
+    if (shut[at].toInt() != 0 || shut[at + 1].toInt() != 0 || shut[at + columns].toInt() != 0) {
+      // Nor has the water behind a reef.
+      val own = gy.toInt() * columns + gx.toInt()
+      if (!joined(own, at)) a = 0.0
+      if (!joined(own, at + 1)) b = 0.0
+      if (!joined(own, at + columns)) c = 0.0
+      if (!joined(own, at + columns + 1)) d = 0.0
+    }
     val sum = a + b + c + d
     if (!(sum > 0)) return false
     out[0] = (a * vx[at] + b * vx[at + 1] + c * vx[at + columns] + d * vx[at + columns + 1]) / sum
     out[1] = (a * vy[at] + b * vy[at + 1] + c * vy[at + columns] + d * vy[at + columns + 1]) / sum
     out[2] = (a * knots[at] + b * knots[at + 1] + c * knots[at + columns] + d * knots[at + columns + 1]) / sum
     return true
+  }
+
+  /** Whether water leads from one sample to another beside or cornering it (lib/flow-plankton.ts joined). */
+  private fun joined(from: Int, to: Int): Boolean {
+    if (wet[to].toInt() == 0) return false
+    if (from == to) return true
+    val columnFrom = from % columns
+    val columnTo = to % columns
+    val rowFrom = from / columns
+    val rowTo = to / columns
+    fun across(row: Int) = shut[row * columns + min(columnFrom, columnTo)].toInt() and SHUT_RIGHT == 0
+    fun down(column: Int) = shut[min(rowFrom, rowTo) * columns + column].toInt() and SHUT_BELOW == 0
+    if (rowFrom == rowTo) return across(rowFrom)
+    if (columnFrom == columnTo) return down(columnFrom)
+    return (wet[rowFrom * columns + columnTo].toInt() == 1 && across(rowFrom) && down(columnTo)) ||
+      (wet[rowTo * columns + columnFrom].toInt() == 1 && down(columnFrom) && across(rowTo))
+  }
+
+  private fun sampleAt(x: Double, y: Double): Int {
+    val column = floor((x - left) / cell).toInt()
+    val row = floor((y - top) / cell).toInt()
+    return if (column >= 0 && row >= 0 && column < columns && row < rows) row * columns + column else -1
+  }
+
+  /** Whether a mote can go straight from one point to another: water all the way, no reef between (lib/flow-plankton.ts wayOpen). */
+  fun wayOpen(x: Double, y: Double, nextX: Double, nextY: Double): Boolean {
+    val steps = max(1, ceil(max(abs(nextX - x), abs(nextY - y)) / cell).toInt())
+    var from = sampleAt(x, y)
+    for (step in 1..steps) {
+      val to = sampleAt(x + (nextX - x) * step / steps, y + (nextY - y) * step / steps)
+      if (to < 0 || wet[to].toInt() == 0) return false
+      if (from >= 0 && from != to && !joined(from, to)) return false
+      from = to
+    }
+    return true
+  }
+
+  companion object {
+    /** [shut]: no way straight to the sample on the right, and to the one below. */
+    const val SHUT_RIGHT = 1
+    const val SHUT_BELOW = 2
   }
 }
 
@@ -113,6 +164,7 @@ class WaterSampler(private val rasters: List<FlowRaster>, left: Double, top: Dou
   fun sample(): WaterGrid {
     val velocity = DoubleArray(2)
     var wet = 0
+    val drawn = IntArray(grid.columns * grid.rows) { -1 }
     for (row in 0 until grid.rows) {
       val lat = anchor.lat(grid.top + (row + 0.5) * grid.cell)
       for (column in 0 until grid.columns) {
@@ -127,13 +179,32 @@ class WaterSampler(private val rasters: List<FlowRaster>, left: Double, top: Dou
         grid.knots[into] = speed.toFloat()
         grid.wet[into] = 1
         wet += 1
+        drawn[into] = at
+        if (column > 0 && drawn[into - 1] >= 0 && between(drawn[into - 1], lat, anchor.lon(grid.left + (column - 0.5) * grid.cell), at, lat, lon)) {
+          grid.shut[into - 1] = (grid.shut[into - 1].toInt() or WaterGrid.SHUT_RIGHT).toByte()
+        }
+        if (row > 0 && drawn[into - grid.columns] >= 0 && between(drawn[into - grid.columns], anchor.lat(grid.top + (row - 0.5) * grid.cell), lon, at, lat, lon)) {
+          grid.shut[into - grid.columns] = (grid.shut[into - grid.columns].toInt() or WaterGrid.SHUT_BELOW).toByte()
+        }
       }
     }
     grid.share = wet.toDouble() / (grid.rows * grid.columns)
     return grid
   }
 
+  /** Whether reef or land lies between two samples, by the raster each is read from. */
+  private fun between(a: Int, latA: Double, lonA: Double, b: Int, latB: Double, lonB: Double): Boolean {
+    fun by(at: Int): Boolean {
+      val raster = rasters[at]
+      if (max(abs(latB - latA) / raster.stepLat, abs(lonB - lonA) / raster.stepLon) > SHUT_CELLS) return false
+      return FlowField.shoreBetween(raster, latA, lonA, latB, lonB, ownOnly = true)
+    }
+    return by(a) || (b != a && by(b))
+  }
+
   private companion object {
+    /** Samples farther apart than this many of a raster's cells are not searched between: whole reefs fall through there. */
+    const val SHUT_CELLS = 2
     /** Dp between samples of the water. */
     const val CELL_DP = 4.0
     /** The most samples. */
@@ -422,9 +493,7 @@ class Motes(
       }
       val nextX = px + numbers[into + 2] * seconds
       val nextY = py + numbers[into + 3] * seconds
-      val column = floor((nextX - grid.left) / grid.cell).toInt()
-      val row = floor((nextY - grid.top) / grid.cell).toInt()
-      if (column >= 0 && row >= 0 && column < grid.columns && row < grid.rows && grid.wet[row * grid.columns + column].toInt() == 1) {
+      if (grid.wayOpen(px, py, nextX, nextY)) {
         px = nextX
         py = nextY
         x[index] = px

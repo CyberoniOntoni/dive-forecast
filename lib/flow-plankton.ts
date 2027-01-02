@@ -3,12 +3,17 @@
  * forecast's own field at its own pace, each a point of light with the glow it leaves in the water behind it. Pure
  * drawing: where the water goes comes from lib/flow-raster.ts, and lib/flow-layer.ts says when.
  */
-import { eddyAt, eddyStrength, rasterAt, screenFactor, velocityAt, type FlowRaster } from "./flow-raster";
+import { eddyAt, eddyStrength, rasterAt, screenFactor, shoreBetween, velocityAt, type FlowRaster } from "./flow-raster";
 
 /** CSS pixels between samples of the water. */
 const CELL_PX = 4;
 /** The most samples: taking them holds the page up. */
 const MOST_CELLS = 60_000;
+/** WaterGrid.shut: no way straight to the sample on the right, and to the one below. */
+export const SHUT_RIGHT = 1;
+export const SHUT_BELOW = 2;
+/** Samples farther apart than this many of a raster's cells are not searched between: whole reefs fall through there. */
+const SHUT_CELLS = 2;
 
 /** The view's water, in pixels of the map at this zoom from a fixed corner near the view. */
 export type WaterGrid = {
@@ -22,6 +27,8 @@ export type WaterGrid = {
   vy: Float32Array;
   knots: Float32Array;
   wet: Uint8Array;
+  /** Reef or land between a sample and the next one, though both are water: SHUT_RIGHT, SHUT_BELOW or both. */
+  shut: Uint8Array;
   /** The share of the grid that is water. */
   share: number;
   /** The box the forecast covers: past it there is no water to draw, and the plankton thins out toward its sides. */
@@ -44,8 +51,16 @@ export function gridInParts(
   const columns = Math.max(2, Math.ceil(box.width / cell));
   const rows = Math.max(2, Math.ceil(box.height / cell));
   const cells = columns * rows;
-  const grid: WaterGrid = { left: box.left, top: box.top, cell, columns, rows, vx: new Float32Array(cells), vy: new Float32Array(cells), knots: new Float32Array(cells), wet: new Uint8Array(cells), share: 0, known };
+  const grid: WaterGrid = { left: box.left, top: box.top, cell, columns, rows, vx: new Float32Array(cells), vy: new Float32Array(cells), knots: new Float32Array(cells), wet: new Uint8Array(cells), shut: new Uint8Array(cells), share: 0, known };
   const velocity = [0, 0];
+  const drawn = new Int16Array(cells).fill(-1);
+  /** Whether reef or land lies between two samples, by the raster each is read from. */
+  const between = (a: number, latA: number, lonA: number, b: number, latB: number, lonB: number) =>
+    [a, ...(b === a ? [] : [b])].some((at) => {
+      const raster = rasters[at];
+      if (Math.max(Math.abs(latB - latA) / raster.stepLat, Math.abs(lonB - lonA) / raster.stepLon) > SHUT_CELLS) return false;
+      return shoreBetween(raster, latA, lonA, latB, lonB, true);
+    });
   let row = 0;
   return (budget) => {
     const until = performance.now() + budget;
@@ -62,12 +77,49 @@ export function gridInParts(
         grid.vy[into] = -velocity[1] * pace;
         grid.knots[into] = speed;
         grid.wet[into] = 1;
+        drawn[into] = at;
+        if (column > 0 && drawn[into - 1] >= 0 && between(drawn[into - 1], lat, toLon(box.left + (column - 0.5) * cell), at, lat, lon)) grid.shut[into - 1] |= SHUT_RIGHT;
+        if (row > 0 && drawn[into - columns] >= 0 && between(drawn[into - columns], toLat(box.top + (row - 0.5) * cell), lon, at, lat, lon)) grid.shut[into - columns] |= SHUT_BELOW;
         grid.share += 1 / cells;
       }
       row += 1;
     } while (row < rows && performance.now() < until);
     return row < rows ? null : grid;
   };
+}
+
+/** Whether water leads from one sample to another beside or cornering it with no reef or land between, either way round a corner. */
+function joined(grid: WaterGrid, from: number, to: number): boolean {
+  const { columns, shut, wet } = grid;
+  if (from === to) return wet[to] === 1;
+  const columnFrom = from % columns;
+  const columnTo = to % columns;
+  const rowFrom = (from - columnFrom) / columns;
+  const rowTo = (to - columnTo) / columns;
+  const across = (row: number) => (shut[row * columns + Math.min(columnFrom, columnTo)] & SHUT_RIGHT) === 0;
+  const down = (column: number) => (shut[Math.min(rowFrom, rowTo) * columns + column] & SHUT_BELOW) === 0;
+  if (!wet[to]) return false;
+  if (rowFrom === rowTo) return across(rowFrom);
+  if (columnFrom === columnTo) return down(columnFrom);
+  return (wet[rowFrom * columns + columnTo] === 1 && across(rowFrom) && down(columnTo)) || (wet[rowTo * columns + columnFrom] === 1 && down(columnFrom) && across(rowTo));
+}
+
+/** Whether a mote can go straight from one point to another: water all the way, and no reef or land between its samples. */
+export function wayOpen(grid: WaterGrid, x: number, y: number, nextX: number, nextY: number): boolean {
+  const sample = (px: number, py: number) => {
+    const column = Math.floor((px - grid.left) / grid.cell);
+    const row = Math.floor((py - grid.top) / grid.cell);
+    return column >= 0 && row >= 0 && column < grid.columns && row < grid.rows ? row * grid.columns + column : -1;
+  };
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(nextX - x), Math.abs(nextY - y)) / grid.cell));
+  let from = sample(x, y);
+  for (let step = 1; step <= steps; step += 1) {
+    const to = sample(x + ((nextX - x) * step) / steps, y + ((nextY - y) * step) / steps);
+    if (to < 0 || !grid.wet[to]) return false;
+    if (from >= 0 && from !== to && !joined(grid, from, to)) return false;
+    from = to;
+  }
+  return true;
 }
 
 /** The water at a point: pixels a second right and down, and knots, into `out`; false on land and off the grid. */
@@ -82,10 +134,18 @@ export function waterAt(grid: WaterGrid, x: number, y: number, out: Float64Array
   const fy = Math.max(0, Math.min(1, gy - 0.5 - row));
   const at = row * grid.columns + column;
   // Land has no say, so it never slows the water beside it.
-  const a = (1 - fx) * (1 - fy) * grid.wet[at];
-  const b = fx * (1 - fy) * grid.wet[at + 1];
-  const c = (1 - fx) * fy * grid.wet[at + grid.columns];
-  const d = fx * fy * grid.wet[at + grid.columns + 1];
+  let a = (1 - fx) * (1 - fy) * grid.wet[at];
+  let b = fx * (1 - fy) * grid.wet[at + 1];
+  let c = (1 - fx) * fy * grid.wet[at + grid.columns];
+  let d = fx * fy * grid.wet[at + grid.columns + 1];
+  if (grid.shut[at] || grid.shut[at + 1] || grid.shut[at + grid.columns]) {
+    // Nor has the water behind a reef.
+    const own = Math.floor(gy) * grid.columns + Math.floor(gx);
+    if (!joined(grid, own, at)) a = 0;
+    if (!joined(grid, own, at + 1)) b = 0;
+    if (!joined(grid, own, at + grid.columns)) c = 0;
+    if (!joined(grid, own, at + grid.columns + 1)) d = 0;
+  }
   const sum = a + b + c + d;
   if (!(sum > 0)) return false;
   const mix = (values: Float32Array) => (a * values[at] + b * values[at + 1] + c * values[at + grid.columns] + d * values[at + grid.columns + 1]) / sum;
@@ -318,9 +378,7 @@ export class Motes {
       }
       const nextX = x + numbers[into + 2] * seconds;
       const nextY = y + numbers[into + 3] * seconds;
-      const column = Math.floor((nextX - grid.left) / grid.cell);
-      const row = Math.floor((nextY - grid.top) / grid.cell);
-      if (column >= 0 && row >= 0 && column < grid.columns && row < grid.rows && grid.wet[row * grid.columns + column]) {
+      if (wayOpen(grid, x, y, nextX, nextY)) {
         x = this.x[index] = nextX;
         y = this.y[index] = nextY;
       } else {

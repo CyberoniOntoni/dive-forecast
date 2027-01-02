@@ -133,10 +133,12 @@ class FlowRaster(
   val columns: Int,
   /** The open sea between the atolls: a particle on it moves to an atoll's raster where one covers it. */
   val regional: Boolean = false,
+  /** False for the finer grid the walls are drawn on, which holds no water. */
+  moving: Boolean = true,
 ) {
   /** Knots, row-major from the south-west cell. */
-  val vEast = FloatArray(rows * columns)
-  val vNorth = FloatArray(rows * columns)
+  val vEast = FloatArray(if (moving) rows * columns else 0)
+  val vNorth = FloatArray(if (moving) rows * columns else 0)
   val kind = ByteArray(rows * columns)
   val gate = ByteArray(rows * columns)
   /** 1 where a cell is land because a neighbouring atoll is there ([FlowBeside.outlines]): that atoll's raster draws it. */
@@ -146,10 +148,13 @@ class FlowRaster(
   /** 1 at and round the neighbours' openings, where the balanced water runs in and out of them. */
   var neighbourPass: ByteArray? = null
   /**
-   * Where islands cover part of a cell that is not land: its 4 × 4 sub-cells (~50 m) whose centres an island covers,
+   * Where islands or reef tops cover part of a cell that is not land: its 4 × 4 sub-cells (~50 m) they cover or cut off,
    * bit (sub-row × 4 + sub-column) from the south-west (lib/flow-raster.ts shore). Null on the open sea.
    */
   var shore: ShortArray? = null
+
+  /** Those of [shore] that no island covers: reef, and water it cuts off. Null where no reef tops were drawn. */
+  var reefShore: ShortArray? = null
   /** The reef tops were drawn as land (but for the gates), so the outline itself is no wall. */
   var openRim = false
   var jets: List<FlowJet> = emptyList()
@@ -227,6 +232,7 @@ object FlowField {
   private const val FRINGE_REACH_KM = 1.0
   private const val PASSAGE_START_KM = 0.4
   private const val PASSAGE_MAX_KM = 3.0
+  private const val PASSAGE_HALF_KM = 0.075
   private const val PASSAGE_POOL_KM = 0.4
   private const val SEA_REACH_KM = 30.0
   /** How far past a neighbour's outline (degrees) its openings are looked for. */
@@ -402,11 +408,18 @@ object FlowField {
     return false
   }
 
+  /** The sub-cells along a cell's four sides. */
+  private const val SIDE_BITS = 0xf99f
+
   /** Covered sub-cells whose middle lies within this share of a cell of its centre are taken as spread round it. */
   private const val SHORE_SPREAD_KM_SHARE = 1.0 / 16
 
   /** A cell with at least this many of its 16 shore sub-cells on an island is land the water slides round. */
   private const val SHORE_SEED_BITS = 4
+  /** From this many covered sub-cells on, balanced water is turned off a cell's own shore in full. */
+  private const val SHORE_FULL_BITS = 4
+  /** A cell with fewer open sub-cells joined together than this, and no passage in it, is land. */
+  private const val WATER_MIN_BITS = 4
 
   private class Band(
     val distance: FloatArray,
@@ -711,10 +724,15 @@ object FlowField {
     east = raster.east
     fillRings(raster, raster.kind, listOf(outline), KIND_LAGOON)
     for (island in shapes.islands) fillRings(raster, raster.kind, listOf(island), KIND_LAND)
+    val reefTops = if (shapes.reefs.isNotEmpty()) drawWalls(raster, shapes.reefs, outline, shapes.islands, channels, frame) else null
     if (beside.outlines.isNotEmpty()) wallOffNeighbours(raster, beside.outlines)
-    raster.shore = shoreBits(raster, shapes.islands)
-    val reefTops = if (shapes.reefs.isNotEmpty()) reefMask(raster, shapes.reefs, frame) else null
-    if (reefTops != null) fringeIslands(raster, reefTops, outline, frame)
+    if (reefTops != null) {
+      // The neighbour's side of the sea is land here: nothing of this atoll's is left to mark in it.
+      val shore = raster.shore!!
+      for (cell in 0 until rows * columns) if (raster.kind[cell] == KIND_LAND) shore[cell] = 0
+    } else {
+      raster.shore = shoreBits(raster, shapes.islands)
+    }
     val wallLat = WALL_PIN_NEAR_KM / KM_PER_DEG_LAT
     val wallLon = WALL_PIN_NEAR_KM / frame.kmLon
     raster.wallReach = ApiFlowBox(south - wallLat, north + wallLat, west - wallLon, east + wallLon)
@@ -734,7 +752,8 @@ object FlowField {
     // An hour the lagoon's solution leaves out has `rim` too, but nothing in it to balance.
     val solved = atoll.rim != null && (atoll.rim.isNotEmpty() || channels.any { it.areaM2 != null })
     val turn = ringTurn(outline, frame)
-    val lagoon = atoll.lagoon?.let { grid -> decodeVectors(grid.vectors)?.let { (e, n) -> Lagoon(grid, e, n) } }
+    // A solved lagoon starts still: the balance leads each opening's water through it (lib/flow-raster.ts).
+    val lagoon = atoll.lagoon?.takeIf { !solved }?.let { grid -> decodeVectors(grid.vectors)?.let { (e, n) -> Lagoon(grid, e, n) } }
     // A solved lagoon's flow is in real knots already.
     val scale = if (atoll.rim != null) 1.0 else if (lagoon != null) lagoonScale(raster, lagoon, channels, frame) else DEFAULT_LAGOON_SCALE
     val nearLat = OCEAN_NEAR_KM / KM_PER_DEG_LAT
@@ -802,18 +821,6 @@ object FlowField {
 
     addFans(raster, channels, frame)
     applyBlend(raster, jetBlend(raster, channels, frame))
-    if (reefTops != null) {
-      // Only the passages open the reef: the fan's and jet's gate cells are the water in the mouth, not its banks.
-      val passage = cutPassages(raster, reefTops, channels, frame)
-      for (cell in 0 until rows * columns) {
-        if (reefTops[cell].toInt() == 0 || passage[cell].toInt() != 0) continue
-        raster.kind[cell] = KIND_LAND
-        raster.gate[cell] = 0
-        raster.vEast[cell] = 0f
-        raster.vNorth[cell] = 0f
-      }
-      raster.openRim = true
-    }
     if (solved) atoll.rim?.let { FlowBalance.balance(raster, channels, it, beside) }
     // After the balance, not before: it would keep the spin of the turn off the land (lib/flow-raster.ts).
     slideAroundLand(raster, frame)
@@ -846,13 +853,20 @@ object FlowField {
         if (d > 0 && shore < reach) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / reach))
       }
       // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
-      val bits = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
-      if (bits != 0) slideOffShore(raster, cell, bits, cellLatKm, cellLonKm)
+      val bits = shoreMet(raster, cell)
+      if (bits == 0) continue
+      // Balanced water is turned off it the less the smaller the corner it covers. In an
+      // opening what stands at the cell's sides is its banks: only an islet clear of them counts.
+      if (raster.mouth == null) {
+        slideOffShore(raster, cell, bits, cellLatKm, cellLonKm)
+      } else if ((raster.gate[cell].toInt() == 0 && raster.mouth?.get(cell)?.toInt() != 1) || bits and SIDE_BITS == 0) {
+        slideOffShore(raster, cell, bits, cellLatKm, cellLonKm, min(1.0, Integer.bitCount(bits).toDouble() / SHORE_FULL_BITS))
+      }
     }
   }
 
   /** lib/flow-raster.ts slideOffShore: toward the covered sub-cells' middle, or each in turn when spread round. */
-  private fun slideOffShore(raster: FlowRaster, cell: Int, bits: Int, cellLatKm: Double, cellLonKm: Double) {
+  private fun slideOffShore(raster: FlowRaster, cell: Int, bits: Int, cellLatKm: Double, cellLonKm: Double, balancedShare: Double? = null) {
     var subEast = 0.0
     var subNorth = 0.0
     var count = 0
@@ -866,9 +880,11 @@ object FlowField {
     val toNorth = subNorth / count * cellLatKm
     val d = sqrt(toEast * toEast + toNorth * toNorth)
     if (d >= SHORE_SPREAD_KM_SHARE * min(cellLatKm, cellLonKm)) {
-      takeInto(raster, cell, toEast / d, toNorth / d, 1.0)
+      takeInto(raster, cell, toEast / d, toNorth / d, balancedShare ?: 1.0)
       return
     }
+    // Banks on both sides: the balanced water runs between them. An islet in the middle touches no side and stops it.
+    if (balancedShare != null && bits and SIDE_BITS != 0) return
     for (bit in 0 until SHORE_SPLIT * SHORE_SPLIT) {
       if (bits and (1 shl bit) == 0) continue
       val east = (((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLonKm
@@ -886,16 +902,22 @@ object FlowField {
     raster.vNorth[cell] = (raster.vNorth[cell].toDouble() - into * share * north).toFloat()
   }
 
+  /** The covered sub-cells a cell's water runs into: in a gate only an island's (lib/flow-raster.ts shoreMet). */
+  private fun shoreMet(raster: FlowRaster, cell: Int): Int {
+    val covered = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
+    val reef = raster.reefShore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
+    return if (raster.gate[cell].toInt() != 0) covered and reef.inv() else covered
+  }
+
   /** Each cell's offset (rows, columns) to its nearest land cell by two sweeps (lib/flow-raster.ts nearestLand). */
   private fun nearestLand(raster: FlowRaster, cellLatKm: Double, cellLonKm: Double): Pair<ShortArray, ShortArray> {
     val rows = raster.rows
     val columns = raster.columns
     val dr = ShortArray(rows * columns) { NO_LAND }
     val dc = ShortArray(rows * columns) { NO_LAND }
-    val shore = raster.shore
     for (cell in 0 until rows * columns) {
       if (raster.neighbourPass?.get(cell)?.toInt() == 1 && raster.neighbour?.get(cell)?.toInt() == 1) continue
-      if (raster.kind[cell] == KIND_LAND || (shore != null && Integer.bitCount(shore[cell].toInt() and 0xFFFF) >= SHORE_SEED_BITS)) {
+      if (raster.kind[cell] == KIND_LAND || (raster.mouth == null && Integer.bitCount(shoreMet(raster, cell)) >= SHORE_SEED_BITS)) {
         dr[cell] = 0
         dc[cell] = 0
       }
@@ -967,32 +989,204 @@ object FlowField {
       for (column in 1 until columns - 1) {
         val cell = row * columns + column
         if (mask[cell].toInt() != 0 || outer[cell].toInt() != 0) continue
-        fun at(dr: Int, dc: Int) = mask[cell + dr * columns + dc].toInt() != 0
-        if ((at(-1, 0) && at(1, 0)) || (at(0, -1) && at(0, 1)) || (at(-1, -1) && at(1, 1)) || (at(-1, 1) && at(1, -1))) closed[cell] = 1
+        val below = cell - columns
+        val above = cell + columns
+        if (mask[below] + mask[above] == 2 || mask[cell - 1] + mask[cell + 1] == 2 || mask[below - 1] + mask[above + 1] == 2 || mask[below + 1] + mask[above - 1] == 2) closed[cell] = 1
       }
     }
     return closed
   }
 
-  private fun fringeIslands(raster: FlowRaster, reefTops: ByteArray, outline: FlowRing, frame: Frame) {
-    val rows = raster.rows
-    val columns = raster.columns
-    val kind = raster.kind
+  /** A reef flat one sub-cell wide round every island near the outline, on the finer grid [fine]. */
+  private fun fringeIslands(raster: FlowRaster, fine: FlowRaster, reefTops: ByteArray, outline: FlowRing, frame: Frame) {
+    val rows = fine.rows
+    val columns = fine.columns
+    val kind = fine.kind
     val band = reefBand(raster, outline, FRINGE_REACH_KM, frame)
     val add = ArrayList<Int>()
     for (row in 1 until rows - 1) {
+      val first = (row / SHORE_SPLIT) * raster.columns
       for (column in 1 until columns - 1) {
         val cell = row * columns + column
-        if (kind[cell] == KIND_LAND || reefTops[cell].toInt() != 0 || band.distance[cell] > FRINGE_REACH_KM) continue
-        for (next in intArrayOf(cell - 1, cell + 1, cell - columns, cell + columns)) {
-          if (kind[next] == KIND_LAND) {
-            add += cell
-            break
-          }
-        }
+        if (kind[cell] == KIND_LAND || reefTops[cell].toInt() != 0) continue
+        if (kind[cell - 1] != KIND_LAND && kind[cell + 1] != KIND_LAND && kind[cell - columns] != KIND_LAND && kind[cell + columns] != KIND_LAND) continue
+        if (band.distance[first + column / SHORE_SPLIT] <= FRINGE_REACH_KM) add += cell
       }
     }
     for (cell in add) reefTops[cell] = 1
+  }
+
+  /** The raster's box on sub-cells, SHORE_SPLIT a side of each cell: nothing drawn in it yet. */
+  private fun finer(raster: FlowRaster) =
+    FlowRaster(
+      raster.wayId, raster.south, raster.west, raster.north, raster.east, raster.stepLat / SHORE_SPLIT, raster.stepLon / SHORE_SPLIT,
+      raster.rows * SHORE_SPLIT, raster.columns * SHORE_SPLIT, moving = false,
+    )
+
+  /**
+   * Draws the reef tops and islands on ~50 m sub-cells and takes each cell's water from them: of its open sub-cells the
+   * largest patch joined side by side, the one with a channel's passage first (lib/flow-raster.ts drawWalls). Returns
+   * which cells have reef in them.
+   */
+  private fun drawWalls(raster: FlowRaster, reefs: List<List<FlowRing>>, outline: FlowRing, islands: List<FlowRing>, channels: List<FlowChannel>, frame: Frame): ByteArray {
+    val fine = finer(raster)
+    fillRings(fine, fine.kind, listOf(outline), KIND_LAGOON)
+    val lagoon = fine.kind.copyOf()
+    for (island in islands) fillRings(fine, fine.kind, listOf(island), KIND_LAND)
+    val reefTops = reefMask(fine, reefs, frame)
+    fringeIslands(raster, fine, reefTops, outline, frame)
+    val passage = cutPassages(fine, reefTops, channels, frame)
+    val rows = raster.rows
+    val columns = raster.columns
+    // An uncovered cell goes by its centre, whatever island was filled over it.
+    val lagoonCells = ByteArray(rows * columns)
+    fillRings(raster, lagoonCells, listOf(outline), KIND_LAGOON)
+    val bits = ShortArray(rows * columns)
+    val reefBits = ShortArray(rows * columns)
+    val hasReef = ByteArray(rows * columns)
+    val patch = IntArray(SHORE_SPLIT * SHORE_SPLIT)
+    val queue = IntArray(SHORE_SPLIT * SHORE_SPLIT)
+    val subs = IntArray(patch.size) { bit -> (bit / SHORE_SPLIT) * fine.columns + bit % SHORE_SPLIT }
+    for (row in 0 until rows) {
+      for (column in 0 until columns) {
+        val cell = row * columns + column
+        val corner = row * SHORE_SPLIT * fine.columns + column * SHORE_SPLIT
+        var covered = 0
+        var inPassage = false
+        for (bit in patch.indices) {
+          val sub = corner + subs[bit]
+          if (passage[sub].toInt() != 0) inPassage = true
+          if (reefTops[sub].toInt() != 0) hasReef[cell] = 1
+          val wall = fine.kind[sub] == KIND_LAND || (reefTops[sub].toInt() != 0 && passage[sub].toInt() == 0)
+          patch[bit] = if (wall) 0 else -1
+          if (wall) covered += 1
+        }
+        if (covered == 0) {
+          raster.kind[cell] = lagoonCells[cell]
+          if (inPassage) raster.gate[cell] = 1
+          continue
+        }
+        // The patches of open sub-cells, numbered from 1.
+        var best = 0
+        var bestSize = 0
+        var bestPasses = false
+        var id = 0
+        for (start in patch.indices) {
+          if (patch[start] != -1) continue
+          id += 1
+          var size = 0
+          var passes = false
+          fun visit(other: Int) {
+            if (patch[other] != -1) return
+            patch[other] = id
+            queue[size++] = other
+          }
+          visit(start)
+          var next = 0
+          while (next < size) {
+            val bit = queue[next++]
+            if (passage[corner + subs[bit]].toInt() != 0) passes = true
+            if (bit % SHORE_SPLIT > 0) visit(bit - 1)
+            if (bit % SHORE_SPLIT < SHORE_SPLIT - 1) visit(bit + 1)
+            if (bit >= SHORE_SPLIT) visit(bit - SHORE_SPLIT)
+            if (bit < patch.size - SHORE_SPLIT) visit(bit + SHORE_SPLIT)
+          }
+          if (if (passes == bestPasses) size > bestSize else passes) {
+            best = id
+            bestSize = size
+            bestPasses = passes
+          }
+        }
+        if (bestSize < WATER_MIN_BITS && !bestPasses) {
+          raster.kind[cell] = KIND_LAND
+          continue
+        }
+        var inside = 0
+        var cover = 0
+        var reefCover = 0
+        for (bit in patch.indices) {
+          if (patch[bit] == best) {
+            if (lagoon[corner + subs[bit]] == KIND_LAGOON) inside += 1
+          } else {
+            cover = cover or (1 shl bit)
+            if (fine.kind[corner + subs[bit]] != KIND_LAND) reefCover = reefCover or (1 shl bit)
+          }
+        }
+        bits[cell] = cover.toShort()
+        reefBits[cell] = reefCover.toShort()
+        raster.kind[cell] = if (2 * inside > bestSize) KIND_LAGOON else KIND_SEA
+        if (bestPasses) raster.gate[cell] = 1
+      }
+    }
+    raster.shore = bits
+    raster.reefShore = reefBits
+    raster.openRim = true
+    outsideReef(raster)
+    return hasReef
+  }
+
+  /** Water inside the outline but outside its reef lies within this many cells of the sea. */
+  private const val OUTSIDE_CELLS = 3
+
+  /**
+   * Makes sea of the water between the outline and the reef behind it, joined to the lagoon only through a channel's
+   * passage (lib/flow-raster.ts outsideReef).
+   */
+  private fun outsideReef(raster: FlowRaster) {
+    val rows = raster.rows
+    val columns = raster.columns
+    val kind = raster.kind
+    val size = rows * columns
+    val seen = BooleanArray(size)
+    val queue = IntArray(size)
+    fun nearSea(cell: Int): Boolean {
+      val row = cell / columns
+      val column = cell % columns
+      for (r in max(0, row - OUTSIDE_CELLS)..min(rows - 1, row + OUTSIDE_CELLS)) {
+        for (c in max(0, column - OUTSIDE_CELLS)..min(columns - 1, column + OUTSIDE_CELLS)) {
+          if (kind[r * columns + c] == KIND_SEA) return true
+        }
+      }
+      return false
+    }
+    val strips = ArrayList<IntArray>()
+    var largest = 0
+    for (start in 0 until size) {
+      if (kind[start] != KIND_LAGOON || raster.gate[start].toInt() != 0 || seen[start]) continue
+      var count = 1
+      var atSea = false
+      var atGate = false
+      var strip = true
+      seen[start] = true
+      queue[0] = start
+      fun visit(cell: Int, side: Int, northward: Boolean) {
+        if (kind[cell] == KIND_LAND || (kind[cell] == KIND_LAGOON && seen[cell])) return
+        if (FlowBalance.openShare(raster, side, northward) == 0.0) return
+        if (kind[cell] == KIND_LAGOON && raster.gate[cell].toInt() != 0) {
+          atGate = true
+          return
+        }
+        if (kind[cell] == KIND_SEA) {
+          atSea = true
+          return
+        }
+        seen[cell] = true
+        queue[count++] = cell
+      }
+      var next = 0
+      while (next < count) {
+        val cell = queue[next++]
+        if (strip && !nearSea(cell)) strip = false
+        if (cell + columns < size) visit(cell + columns, cell, true)
+        if (cell >= columns) visit(cell - columns, cell - columns, true)
+        if ((cell + 1) % columns != 0) visit(cell + 1, cell, false)
+        if (cell % columns != 0) visit(cell - 1, cell - 1, false)
+      }
+      largest = max(largest, count)
+      if (strip && atSea && atGate) strips += queue.copyOf(count)
+    }
+    // The largest water inside the outline is the lagoon, however near the sea.
+    for (cells in strips) if (cells.size < largest) for (cell in cells) kind[cell] = KIND_SEA
   }
 
   private fun wallNear(raster: FlowRaster, reefTops: ByteArray, lat: Double, lon: Double, km: Double, frame: Frame): Boolean {
@@ -1003,7 +1197,7 @@ object FlowField {
     for (row in rowFrom..rowTo) {
       for (column in columnFrom..columnTo) {
         val cell = row * raster.columns + column
-        if (reefTops[cell].toInt() != 0 || raster.kind[cell] == KIND_LAND) return true
+        if (reefTops[cell].toInt() != 0 || raster.kind[cell] == KIND_LAND || (raster.shore?.get(cell)?.toInt() ?: 0) != 0) return true
       }
     }
     return false
@@ -1012,14 +1206,14 @@ object FlowField {
   /**
    * Opens each channel's passage through the reef tops (as lib/flow-raster.ts cutPassages), only where reef shuts the
    * middle line: a gap whose middle is open water both ways is open, and the reef its other lines meet is its banks.
-   * Returns the cells opened, which also become gates.
+   * Returns the sub-cells opened, on the finer grid; the cells they are in become gates (drawWalls).
    */
   private fun cutPassages(raster: FlowRaster, reefTops: ByteArray, channels: List<FlowChannel>, frame: Frame): ByteArray {
     val passage = ByteArray(raster.rows * raster.columns)
-    val stepKm = CELL_KM / 2
+    val stepKm = CELL_KM / SHORE_SPLIT / 2
     for (site in channels) {
       if (!inRaster(raster, site.lat, site.lon)) continue
-      val half = max(widthOf(site) / 2, 0.15)
+      val half = max(widthOf(site) / 2, PASSAGE_HALF_KM)
       val radians = site.headingDeg * PI / 180
       val he = sin(radians)
       val hn = cos(radians)
@@ -1058,7 +1252,6 @@ object FlowField {
         for (way in intArrayOf(1, -1)) {
           for (cell in laneCells(across, way)) {
             passage[cell] = 1
-            raster.gate[cell] = 1
           }
         }
       }
@@ -1300,7 +1493,16 @@ object FlowField {
     return false
   }
 
-  /** Bilinear velocity (knots) at a point into [out] (east, north); false off the raster. */
+  /** Whether two water cells meet at a side with no open part: a cell and the one north (or east) of it. */
+  private fun shutSide(raster: FlowRaster, cell: Int, northward: Boolean): Boolean {
+    val other = cell + (if (northward) raster.columns else 1)
+    return raster.kind[cell] != KIND_LAND && raster.kind[other] != KIND_LAND && FlowBalance.openShare(raster, cell, northward) == 0.0
+  }
+
+  /**
+   * Bilinear velocity (knots) at a point into [out] (east, north); false off the raster. Water behind a reef or an island
+   * on the cells' own shore has no say (lib/flow-raster.ts velocityAt).
+   */
   fun velocityAt(raster: FlowRaster, lat: Double, lon: Double, out: DoubleArray): Boolean {
     val y = (lat - raster.south) / raster.stepLat - 0.5
     val x = (lon - raster.west) / raster.stepLon - 0.5
@@ -1313,6 +1515,34 @@ object FlowField {
     val c01 = c00 + 1
     val c10 = c00 + raster.columns
     val c11 = c10 + 1
+    val shore = raster.shore
+    if (shore != null && c11 < shore.size && (shore[c00].toInt() != 0 || shore[c01].toInt() != 0 || shore[c10].toInt() != 0 || shore[c11].toInt() != 0)) {
+      val north = fy >= 0.5
+      val east = fx >= 0.5
+      val own = if (north) (if (east) c11 else c10) else if (east) c01 else c00
+      val beside = if (north) (if (east) c10 else c11) else if (east) c00 else c01
+      val along = if (north) (if (east) c01 else c00) else if (east) c11 else c10
+      val corner = if (north) (if (east) c00 else c01) else if (east) c10 else c11
+      val toBeside = !shutSide(raster, if (north) c10 else c00, false)
+      val toAlong = !shutSide(raster, if (east) c01 else c00, true)
+      // Round a land cell there is no way.
+      val toCorner =
+        (toBeside && raster.kind[beside] != KIND_LAND && !shutSide(raster, if (east) c00 else c01, true)) ||
+          (toAlong && raster.kind[along] != KIND_LAND && !shutSide(raster, if (north) c00 else c10, false))
+      if (!toBeside || !toAlong || !toCorner) {
+        val away = if (east) 1 - fx else fx
+        val up = if (north) 1 - fy else fy
+        val wOwn = (1 - away) * (1 - up)
+        val wBeside = if (toBeside) away * (1 - up) else 0.0
+        val wAlong = if (toAlong) (1 - away) * up else 0.0
+        val wCorner = if (toCorner) away * up else 0.0
+        val sum = wOwn + wBeside + wAlong + wCorner
+        fun mixOpen(values: FloatArray) = (values[own] * wOwn + values[beside] * wBeside + values[along] * wAlong + values[corner] * wCorner) / sum
+        out[0] = mixOpen(raster.vEast)
+        out[1] = mixOpen(raster.vNorth)
+        return true
+      }
+    }
     // A raster one cell high or wide reads past its edge, as the web's typed arrays do (NaN).
     fun mix(values: FloatArray): Double {
       fun v(index: Int) = if (index < values.size) values[index].toDouble() else Double.NaN
@@ -1333,7 +1563,8 @@ object FlowField {
       if (other == at || rasters[other].regional) continue
       val cell = cellAt(rasters[other], lat, lon)
       // What it only has as its neighbour's is that one's to say.
-      if (cell >= 0 && rasters[other].kind[cell] != KIND_SEA && !isNeighbour(rasters[other], cell)) return true
+      if (cell < 0 || isNeighbour(rasters[other], cell)) continue
+      if (rasters[other].kind[cell] != KIND_SEA || landAt(rasters[other], lat, lon)) return true
     }
     return false
   }
@@ -1359,7 +1590,7 @@ object FlowField {
     for (other in rasters.indices) {
       if (other == at || rasters[other].regional) continue
       val cell = cellAt(rasters[other], lat, lon)
-      if (cell < 0 || rasters[other].kind[cell] != KIND_SEA) continue
+      if (cell < 0 || rasters[other].kind[cell] != KIND_SEA || landAt(rasters[other], lat, lon)) continue
       val edge = edgeKmAt(rasters[other], lat, lon)
       if (edge != null) {
         if (edge < bestEdge) {

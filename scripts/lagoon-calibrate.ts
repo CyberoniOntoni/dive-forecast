@@ -1,5 +1,6 @@
+import { lagoonPulls, type LagoonPull } from "../lib/lagoon-paths";
 import { approachPoints, ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { LAGOON_BANDS as PATH_BANDS, PLAIN_LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
 import { rimForAtoll, rimWayId } from "../lib/rim";
 import { outlineAtolls, outlineChannels, solvedLagoon } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
@@ -20,6 +21,7 @@ import { limited, longTidedSeries } from "./long-series";
  * 4. the spread of the speeds, to set LAGOON_BANDS, and the thilas near channels;
  * Reads and fills the same long-series cache as strength-calibrate.
  */
+const LAGOON_BANDS = process.env.PLAIN ? PLAIN_LAGOON_BANDS : PATH_BANDS;
 const KM_PER_DEG_LAT = 110.57;
 const KM_PER_DEG_LON = 111.32;
 
@@ -28,6 +30,7 @@ type Atoll = {
   ring: AtollRing;
   sources: LagoonSource[];
   sinks: Map<string, LagoonSink>;
+  pulls: Map<string, LagoonPull[] | null>;
   lagoon: Site[];
   channels: { site: Site }[];
 };
@@ -67,7 +70,7 @@ async function loadAtolls(): Promise<Atoll[]> {
     const solved = solvedLagoon({ rim, wayId: rimWayId(atoll) }, ring, channels, approach);
     if (!solved) continue;
     const sinks = new Map(lagoon.map((site) => [site.id, lagoonSink(site, rim)]));
-    atolls.push({ id: atoll.id, ring, sources: solved.sources, sinks, lagoon, channels });
+    atolls.push({ id: atoll.id, ring, sources: solved.sources, sinks, pulls: new Map(lagoon.map((site) => [site.id, lagoonPulls(site, rimWayId(atoll), solved.sources)])), lagoon, channels });
   }
   return atolls;
 }
@@ -105,7 +108,7 @@ async function main(): Promise<void> {
     for (const site of atoll.lagoon) {
       const byTime = new Map<string, { east: number; north: number }>();
       for (const time of times) {
-        const u = lagoonVelocity(site, atoll.sources, time, atoll.sinks.get(site.id));
+        const u = lagoonVelocity(site, atoll.sources, time, atoll.sinks.get(site.id), process.env.PLAIN ? null : atoll.pulls.get(site.id));
         if (u) byTime.set(time, u);
       }
       vectors.set(site.id, byTime);

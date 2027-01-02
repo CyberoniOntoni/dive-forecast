@@ -17,8 +17,11 @@ import type { ForecastRoute, MarineHour, Site } from "./types";
  * runs there at the boat's own speed. The forecast model itself is not touched.
  */
 
-/** How far from a site its forecast covers the route, km, by the model that made it. */
-const SITE_REACH_KM: Record<ForecastRoute, number> = { channel: 0.6, "along-reef": 1, strait: 1, lagoon: 2 };
+/**
+ * How far from a site its forecast covers the route, km, by the model that made it. A lagoon site's is its own narrows'
+ * (data/lagoon-paths.json): beside Old Virgin's passage the water runs at a tenth of it a kilometre off.
+ */
+const SITE_REACH_KM: Record<ForecastRoute, number> = { channel: 0.6, "along-reef": 1, strait: 1, lagoon: 0.6 };
 const FARTHEST_REACH_KM = Math.max(...Object.values(SITE_REACH_KM));
 /** Samples along the route, at most; the spacing grows on a long route. */
 const MAX_SAMPLES = 200;
@@ -148,7 +151,7 @@ async function siteSource(site: Site, window: Window): Promise<SiteCurrent | nul
       loaded.alongHeadingDeg,
       loaded.outgoingBearingDeg ?? null,
     );
-    hours.push({ timeMs, strength: hour.strength, ...currentVector(heading, bandKnots(loaded.forecastRoute, hour.strength)) });
+    hours.push({ timeMs, strength: hour.strength, ...currentVector(heading, bandKnots(loaded.forecastRoute, hour.strength, loaded.plainLagoon)) });
   }
   if (hours.length === 0) return null;
   return { site, route: loaded.forecastRoute, source: { siteId: site.id, name: site.name, hours } };

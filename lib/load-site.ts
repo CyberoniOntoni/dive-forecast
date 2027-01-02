@@ -22,6 +22,7 @@ import { applyAxisReports } from "./axis-reports";
 import { fetchWind } from "./wind";
 import { ringCentre, snapToWaveGrid } from "./wave-exposure";
 import { LAGOON_REF_DEPTH_M, lagoonDepthFactor, lagoonHours, lagoonSink, type LagoonSink, type LagoonSource } from "./lagoon-flow";
+import { lagoonPulls } from "./lagoon-paths";
 import { lagoonParts } from "./lagoon-parts";
 import { solveBasin, type Basin, type BasinOpening, type HeadPlace, type LagoonWind } from "./basin";
 import { readOpenRim, type OpenStretch } from "./open-rim";
@@ -65,6 +66,8 @@ export type SiteLoad = {
    * for a pin with flowFromSiteId). Null or absent when outgoing is opposite incoming.
    */
   outgoingBearingDeg?: number | null;
+  /** A lagoon site no solved path reaches (a pin added in the app, or moved): its bands are PLAIN_LAGOON_BANDS. */
+  plainLagoon?: boolean;
   hours: HourForecast[];
   unavailable: boolean;
   stale: boolean;
@@ -279,7 +282,7 @@ async function lagoonLoad(
   atoll: Atoll,
   marineHours: readonly MarineHour[],
   options: FetchOptions,
-): Promise<{ hours: HourForecast[]; axisDeg: number; staleSince: number | null } | null> {
+): Promise<{ hours: HourForecast[]; axisDeg: number; staleSince: number | null; plain: boolean } | null> {
   const rim = rimForAtoll(atoll);
   if (!rim) return null;
   const { sources, stale, reads } = await lagoonOf(atoll, mates, options);
@@ -295,8 +298,9 @@ async function lagoonLoad(
     const level = residual[index];
     return level == null ? [] : [{ time: hour.time, levelM: level }];
   });
-  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM));
-  return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg, staleSince: stale ? reads.oldest : null };
+  const pulls = lagoonPulls(site, rimWayId(atoll), sources);
+  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM), pulls);
+  return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg, staleSince: stale ? reads.oldest : null, plain: pulls == null };
 }
 
 /** Whether a head across the atoll drives the site at all: a channel in an atoll of its own. */
@@ -490,7 +494,7 @@ export async function loadSite(
   }
   if (route.route === "lagoon" && atoll) {
     const lagoon = await lagoonLoad(flow, mates, atoll, marine.hours, options);
-    if (lagoon) return loaded("lagoon", lagoon.axisDeg, onAxis(lagoon.hours, lagoon.axisDeg, "lagoon"), lagoon.staleSince);
+    if (lagoon) return { ...loaded("lagoon", lagoon.axisDeg, onAxis(lagoon.hours, lagoon.axisDeg, "lagoon"), lagoon.staleSince), ...(lagoon.plain ? { plainLagoon: true } : {}) };
   }
   // A channel, or a lagoon site whose atoll has no outline or ring yet. Inside the lagoon it is never that sure.
   const allowHigh = replayAllowsHigh() && route.route !== "lagoon";

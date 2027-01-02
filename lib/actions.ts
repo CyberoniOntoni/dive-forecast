@@ -12,7 +12,7 @@ import { forecastAtReport } from "./forecast-log";
 import { alongHeadingFor, loadSite, pastWindowBetter, reportTideForSite, type ReportTide, type SiteLoad } from "./load-site";
 import { loadOffshore, siteSeaState, type Offshore } from "./sea-state";
 import { MARINE_CACHE_TTL_MS, type FetchOptions } from "./marine";
-import { flowOutlineShapes, outlinesBeside, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
+import { outlinesBeside, shelterPoint, shelterShapes, shelterView, type ShelterView } from "./shelter-grid";
 import { ShelterLimited, WALL_HOUR } from "./shelter-limits";
 import { withReportedPins } from "./flow-field";
 import { flowHourInWindow, mapFlowField } from "./flow-field-cache";
@@ -24,7 +24,7 @@ import { recentReportRows, type RecentReportRow } from "./recent-reports";
 import { currentWallTime, timeZoneForSite, zoneLabel, type SiteTimeZone } from "./site-time";
 import { blockedIds, requireTermsAccepted } from "./moderation";
 import { ready, readyWith } from "./ready";
-import { readLagoonReefs, readReefBanks, readRimReefs } from "./rim-reefs";
+import { flowWalls } from "./flow-walls";
 import { runInBackground, workerEnv } from "./cloudflare";
 import { underLimit } from "./visitor-limit";
 import { currentSession, requestIpGroup, requireSession } from "./auth";
@@ -922,13 +922,10 @@ export async function getFlowShapes(
 ): Promise<{ outline: RimRing; islands: RimRing[]; reefs?: number[][][]; neighbours?: { wayId: string; outline: RimRing }[] } | null> {
   await readyWith("rim-reefs.json");
   if (typeof wayId !== "string" || !/^\d+$/.test(wayId)) throw new Error("Bad outline");
-  // Islands over the flow raster's whole sea margin (and a little more, for the box's longitude scale).
-  const shapes = flowOutlineShapes(wayId, SEA_MARGIN_KM + 1);
-  if (!shapes) return null;
+  const walls = flowWalls(wayId);
+  if (!walls) return null;
   const neighbours = outlinesBeside(wayId, SEA_MARGIN_KM + 1);
-  const walls = { ...shapes, ...(neighbours.length > 0 ? { neighbours } : {}), islands: [...shapes.islands, ...readLagoonReefs(wayId)] };
-  const reefs = readRimReefs().get(wayId);
-  return reefs && reefs.length > 0 ? { ...walls, reefs: [...reefs, ...readReefBanks(wayId)] } : walls;
+  return neighbours.length > 0 ? { ...walls, neighbours } : walls;
 }
 
 /** The sea state at one tapped spot of the layer. */

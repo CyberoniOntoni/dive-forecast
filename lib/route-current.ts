@@ -43,11 +43,14 @@ export const STRENGTH_KNOTS: Record<Strength, number> = { slack: 0, mild: 1.2, s
  * which start far lower. A boat steered against a channel's speed there would be sent well off its line.
  */
 const WALL_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.7, strong: 1.8, too_strong: 3 };
-const LAGOON_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.15, strong: 0.5, too_strong: 0.9 };
+const LAGOON_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.3, strong: 1.2, too_strong: 2.5 };
+/** And of the plain lagoon model's (PLAIN_LAGOON_BANDS), for a pin with no solved path. */
+const PLAIN_LAGOON_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.3, strong: 0.9, too_strong: 1.8 };
 const ROUTE_KNOTS: Record<ForecastRoute, Record<Strength, number>> = { channel: STRENGTH_KNOTS, strait: WALL_KNOTS, "along-reef": WALL_KNOTS, lagoon: LAGOON_KNOTS };
 
-/** A typical speed, knots, for a site forecast's band by the model it came from. */
-export const bandKnots = (route: ForecastRoute, strength: Strength): number => ROUTE_KNOTS[route][strength];
+/** A typical speed, knots, for a site forecast's band by the model it came from (`plainLagoon`: SiteLoad.plainLagoon). */
+export const bandKnots = (route: ForecastRoute, strength: Strength, plainLagoon = false): number =>
+  (route === "lagoon" && plainLagoon ? PLAIN_LAGOON_KNOTS : ROUTE_KNOTS[route])[strength];
 
 /** An hour's current counts for this long either side of its time. */
 const HOUR_REACH_MS = 90 * 60 * 1000;

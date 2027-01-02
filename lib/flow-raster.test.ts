@@ -10,6 +10,7 @@ import {
   KIND_LAND,
   KIND_SEA,
   landAt,
+  rasterAt,
   shoreBetween,
   stopsBetween,
   velocityAt,
@@ -325,6 +326,70 @@ describe("reef tops as the walls", () => {
     for (const lon of [73.5905, 73.6, 73.6095]) expect(wide.kind[cellAt(wide, 4.0, lon)], `wide at ${lon}`).not.toBe(KIND_LAND);
   });
 
+  it("takes the water between the outline and the reef behind it for the sea, not the lagoon", () => {
+    // The reef stands 330 m inside the east rim, with a narrow cut through it: the strip outside is joined to the lagoon
+    // only by the cut's passage. An open lagoon shore (the west rim, no reef) stays lagoon.
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.59, 4.1, 73.597)] }, [{ ...EAST_PASS, widthKm: 0.05 }]);
+    for (const lat of [3.93, 4.0, 4.07]) expect(raster.kind[cellAt(raster, lat, 73.5989)], `${lat}`).toBe(KIND_SEA);
+    expect(raster.kind[cellAt(raster, 4.0, 73.593)]).toBe(KIND_LAGOON);
+    expect(raster.kind[cellAt(raster, 4.0, 73.402)]).toBe(KIND_LAGOON);
+  });
+
+  it("keeps a tiny atoll's whole lagoon a lagoon, however near the sea all of it is", () => {
+    const small: RimRing = [[3.996, 73.496], [3.996, 73.504], [4.004, 73.504], [4.004, 73.496], [3.996, 73.496]];
+    const gap: FlowChannel = { ...EAST_PASS, lon: 73.504, widthKm: 0.1 };
+    for (const channels of [[], [gap]]) {
+      const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: small, islands: [], reefs: [reefTop(3.996, 73.5025, 4.004, 73.504)] }, channels);
+      expect(raster.kind[cellAt(raster, 4.0, 73.499)], `${channels.length}`).toBe(KIND_LAGOON);
+    }
+  });
+
+  it("draws the water into a narrow gap between reef banks, without a solved lagoon too", () => {
+    const into = (reefs: number[][][]) => {
+      const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs }, [{ ...EAST_PASS, widthKm: 0.3 }]);
+      return -speedAt(raster, 4.0, 73.6035).east;
+    };
+    const free = into([]);
+    expect(free).toBeGreaterThan(0.2);
+    expect(into([reefTop(3.9, 73.598, 3.9988, 73.6), reefTop(4.0012, 73.598, 4.1, 73.6)])).toBeGreaterThan(0.6 * free);
+  });
+
+  it("reads no water from behind a thin reef crest into the water beside it", () => {
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [] }, []);
+    const left = cellAt(raster, 4.0, 73.5);
+    // A crest one sub-cell wide up the left cells' east side: a knot north on the left, a knot south on the right.
+    for (let cell = 0; cell < raster.kind.length; cell += 1) {
+      const column = cell % raster.columns;
+      raster.vEast[cell] = 0;
+      raster.vNorth[cell] = column <= left % raster.columns ? 1 : -1;
+      if (column === left % raster.columns) raster.shore![cell] = 0x8888;
+    }
+    const lon = (share: number) => raster.west + ((left % raster.columns) + share) * raster.stepLon;
+    const out = [0, 0];
+    velocityAt(raster, 4.0, lon(0.7), out);
+    expect(out[1]).toBeCloseTo(1);
+    velocityAt(raster, 4.0, lon(1.05), out);
+    expect(out[1]).toBeCloseTo(-1);
+    // Nor round a land cell: one north of the left cell, near that corner.
+    raster.kind[left + raster.columns] = KIND_LAND;
+    raster.vNorth[left + raster.columns] = 0;
+    const row = Math.floor(left / raster.columns);
+    velocityAt(raster, raster.south + (row + 0.95) * raster.stepLat, lon(0.7), out);
+    expect(out[1]).toBeGreaterThan(0.3);
+    expect(out[1] / ((0.8 * 0.55) / (0.8 * 0.55 + 0.8 * 0.45))).toBeCloseTo(1, 2);
+  });
+
+  it("leaves a passage its stream where reef covers a corner of its cell, without a solved lagoon too", () => {
+    const bank = (south: number) => buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.598, south, 73.602)] }, [EAST_PASS]);
+    const open = bank(3.95);
+    const cell = cellAt(open, 4.0 - open.stepLat, 73.6);
+    // Reef up into the lowest quarter of a cell of the gap's, south of its middle.
+    const south = open.south + (Math.floor(cell / open.columns) + 0.3) * open.stepLat;
+    const beside = bank(south);
+    expect(beside.shore![cell]).not.toBe(0);
+    expect(Math.hypot(beside.vEast[cell], beside.vNorth[cell])).toBeGreaterThan(0.9 * Math.hypot(open.vEast[cell], open.vNorth[cell]));
+  });
+
   it("carries a gap's passage on past a pool in its reef flat", () => {
     // A reef flat 2.4 km thick with a pool about 330 m long on the gap's axis, just seaward of its point.
     const pooled = [reefTop(3.9, 73.588, 4.1, 73.61, boxRing(3.98, 73.602, 4.02, 73.605))];
@@ -339,11 +404,49 @@ describe("reef tops as the walls", () => {
     expect(slack.jets).toHaveLength(0);
   });
 
+  it("keeps a channel 300 m wide between two lagoon reefs open, however it lies on the grid", () => {
+    // Furanafushi and Kandu Oiy Giri: whole 200 m cells of reef shut it. Moved by a quarter of a cell at a time.
+    for (let shift = 0; shift < 4; shift += 1) {
+      const at = 73.5 + shift * 0.00045;
+      const pair = [...reefs, reefTop(3.96, at - 0.02, 4.04, at - 0.00135), reefTop(3.96, at + 0.00135, 4.04, at + 0.02)];
+      const raster = buildFlowRaster(atoll(uniformLagoon(0, 2)), { outline: RIM, islands: [], reefs: pair }, []);
+      for (let lat = 3.965; lat < 4.035; lat += 0.0005) {
+        expect(landAt(raster, lat, at), `${lat} ${at}`).toBe(false);
+        expect(shoreBetween(raster, lat, at, lat + 0.0005, at), `${lat} ${at}`).toBe(false);
+      }
+      expect(landAt(raster, 4, at - 0.0025)).toBe(true);
+      expect(landAt(raster, 4, at + 0.0025)).toBe(true);
+    }
+  });
+
+  it("keeps the whole of a wide passage through reef a gate, its fully open cells too", () => {
+    // 600 m wide through a reef 2 km thick: 0.9 km in, past half the width, the stream is not turned off the banks.
+    const thick = [reefTop(3.9, 73.582, 4.1, 73.602)];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: thick }, [{ ...EAST_PASS, widthKm: 0.6 }]);
+    const cell = cellAt(raster, 4.0, 73.5915);
+    expect(raster.kind[cell]).not.toBe(KIND_LAND);
+    expect(raster.shore![cell]).toBe(0);
+    expect(raster.gate[cell]).toBe(1);
+  });
+
+  it("draws a thin crest across the middle of its cells with water on one side only", () => {
+    // A crest some 30 m wide: a cell holds one velocity, so the cut-off strip behind it in the same cell is covered too.
+    const crest = [...reefs, reefTop(3.95, 73.5, 4.05, 73.5003)];
+    const raster = buildFlowRaster(atoll(uniformLagoon(2, 0)), { outline: RIM, islands: [], reefs: crest }, []);
+    for (let lat = 3.96; lat < 4.04; lat += 0.0011) {
+      for (let from = 73.4955; from < 73.4995; from += 0.0005) expect(shoreBetween(raster, lat, from, lat, from + 0.005)).toBe(true);
+      const cell = cellAt(raster, lat, 73.50015);
+      if (raster.kind[cell] === KIND_LAND) continue;
+      const sides = [0.125, 0.875].map((part) => landAt(raster, lat, raster.west + ((cell % raster.columns) + part) * raster.stepLon));
+      expect(sides).toContain(true);
+    }
+  });
+
   it("cuts no passage through a reef inside the lagoon behind a gap that is already open", () => {
     // No reef at the gap itself; an inner reef flat 0.8 km inside, on its axis.
     const inner = [...reefs, reefTop(3.95, 73.592, 4.05, 73.5935)];
     const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: inner }, [EAST_PASS]);
-    expect(raster.kind[cellAt(raster, 4.0, 73.5928)]).toBe(KIND_LAND);
+    expect(landAt(raster, 4.0, 73.5928)).toBe(true);
   });
 
   it("leaves the reef beside a gap measured wider than its water standing", () => {
@@ -658,6 +761,29 @@ describe("FlowParticles", () => {
       }
     }
     expect(handed).toBeGreaterThan(0);
+  });
+
+  it("places no particle on the sub-cells of a neighbour's reef where its cell is sea", () => {
+    // Each atoll's reef on the other's side reaches a little way into its cells: water to the other's raster.
+    const shift = 0.23;
+    const east: RimRing = RIM.map(([lat, lon]) => [lat, lon + shift]);
+    const points = [...ringOf(4.0, 73.5, 14, 2, 0), ...ringOf(4.0, 73.5 + shift, 14, 2, 0)];
+    const a = buildFlowRaster(atoll(uniformLagoon(0, 0), points), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.598, 4.1, 73.6029)] }, []);
+    const b = buildFlowRaster({ ...atoll(uniformLagoon(0, 0), points), wayId: "2" }, { outline: east, islands: [], reefs: [reefTop(3.9, 73.6271, 4.1, 73.632)] }, []);
+    let reef = 0;
+    for (const rasters of [[a, b], [b, a]]) {
+      for (let lat = 3.92; lat < 4.08; lat += 0.0013) {
+        for (let lon = 73.595; lon < 73.635; lon += 0.0004) {
+          const at = rasterAt(rasters, lat, lon);
+          if (at >= 0) expect(landAt(rasters[at], lat, lon)).toBe(false);
+          if (landAt(a, lat, lon) && a.kind[cellAt(a, lat, lon)] === KIND_SEA) {
+            reef += 1;
+            expect(at, `${lat},${lon}`).toBe(-1);
+          }
+        }
+      }
+    }
+    expect(reef).toBeGreaterThan(0);
   });
 
   it("never steps a particle over a thin reef top, however long its step", () => {
