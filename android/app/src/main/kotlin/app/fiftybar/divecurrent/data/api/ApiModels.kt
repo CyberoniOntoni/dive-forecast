@@ -731,6 +731,11 @@ data class ApiReviews(
   /** The signed-in diver's own; null signed out or not rated. */
   val mine: ApiReview? = null,
   val ratingPoints: Int = 3,
+  /** What a photo or a review of [reviewMinChars] adds; 0 from a server that gives nothing for them. */
+  val reviewPoints: Int = 0,
+  val reviewMinChars: Int = 100,
+  /** What this diver's rating is worth now, lost when they remove it. */
+  val myPoints: Int? = null,
   val reviewMaxChars: Int = 1500,
   val maxPhotos: Int = 6,
 )

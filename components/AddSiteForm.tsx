@@ -5,6 +5,7 @@ import Link from "next/link";
 import { whoAmI } from "@/lib/account-actions";
 import { callError } from "@/lib/action-call";
 import { submitSite } from "@/lib/actions";
+import { POINTS } from "@/lib/points-rules";
 import { DIVER_SITE_TYPES, HOW_TO_DIVE_MAX, MAX_DIVE_DEPTH_M } from "@/lib/site-details";
 import { MAX_PHOTOS_PER_SITE } from "@/lib/site-photos-limits";
 import { signInHref } from "@/lib/sign-in";
@@ -237,6 +238,9 @@ export function AddSiteForm({
       >
         {pending ? (progress ?? "Adding…") : preparing ? "Preparing photos…" : "Add site"}
       </button>
+      <p className="text-xs leading-5 text-foam/70">
+        A new site earns {POINTS.newSite} points, and {POINTS.siteReported} more once another diver reports there.
+      </p>
       <p className="text-xs leading-5 text-foam/70">Everything but the name is optional. The pin&apos;s position picks the forecast; near the atoll rim, where it could be a channel or a wall, the kind you pick decides.</p>
     </form>
   );

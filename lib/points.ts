@@ -1,12 +1,17 @@
 import { parseWall, toMaldivesWall } from "./forecast";
 import { flowLeadOf } from "./site-type";
+import { countedMoves } from "./pin-moves";
 import { countedEdits } from "./site-wiki";
 import {
   BADGES,
   EDITS_COUNTED_PER_DAY,
   FRESH_HOURS,
+  isWrittenReview,
+  NEW_SITES_PER_DAY,
   PATHFINDER_DAYS,
+  PIN_FIXES_PER_DAY,
   POINTS,
+  ratingWorth,
   RATINGS_PER_DAY,
   REPORTS_PER_DAY,
   SAME_DIVE_HOURS,
@@ -14,12 +19,13 @@ import {
   type BadgeId,
   type ReportAward,
 } from "./points-rules";
-import type { Rating, Report, Site, SiteEdit, User } from "./types";
+import type { PinMove, Rating, Report, Site, SiteEdit, User } from "./types";
 
 /**
- * Points and badges for signed-in divers' reports, worked out from the reports each time, never stored, so a rule can
- * change without a migration. They reward what makes the forecast better: reporting at all, reporting soon after the
- * dive, reporting where nobody has lately, and rating the sites. Agreement with the forecast earns nothing, so nobody is nudged to
+ * Points and badges for what signed-in divers contribute, worked out from the records each time, never stored, so a rule
+ * can change without a migration. They reward what makes the forecast better (reporting at all, soon after the dive, and
+ * where nobody has lately) and what makes the map better: ratings with their reviews and photos, site texts and pin fixes
+ * a moderator approved, and added sites. Agreement with the forecast earns nothing, so nobody is nudged to
  * report what the app expects.
  */
 
@@ -38,6 +44,10 @@ export type DiverStats = {
   ratings: number;
   /** Approved site edits that earned points. */
   edits: number;
+  /** Approved pin moves that earned points. */
+  pinFixes: number;
+  /** Sites added in the app, not taken down. */
+  sitesAdded: number;
   sites: number;
   atolls: number;
   /** Longest run of consecutive dive days with a counted report. */
@@ -104,13 +114,13 @@ export function reportAwards(reports: readonly Report[], placeOf: (siteId: strin
 }
 
 /**
- * The Maldives day and month of each signed-in diver's site ratings that earn points: one per site (the store keeps one
+ * Each signed-in diver's site ratings that earn points, with the Maldives day they count on: one per site (the store keeps one
  * per diver and site), at most RATINGS_PER_DAY a day by when each diver first rated the site. A removed rating earns
  * nothing; given again, it counts on its first day, so changing, removing and re-rating never earn more or move points
  * into this month.
  */
-export function countedRatings(ratings: readonly Rating[]): Map<string, { day: string }[]> {
-  const byUser = new Map<string, { day: string }[]>();
+export function countedRatings(ratings: readonly Rating[]): Map<string, { day: string; rating: Rating }[]> {
+  const byUser = new Map<string, { day: string; rating: Rating }[]>();
   const perDay = new Map<string, number>();
   const firstAt = (rating: Rating) => rating.firstRatedAt ?? rating.updatedAt;
   const ordered = [...ratings]
@@ -122,12 +132,56 @@ export function countedRatings(ratings: readonly Rating[]): Map<string, { day: s
     const today = perDay.get(dayKey) ?? 0;
     if (today >= RATINGS_PER_DAY) continue;
     perDay.set(dayKey, today + 1);
-    byUser.set(rating.userId!, [...(byUser.get(rating.userId!) ?? []), { day }]);
+    byUser.set(rating.userId!, [...(byUser.get(rating.userId!) ?? []), { day, rating }]);
   }
   return byUser;
 }
 
-/** Each signed-in diver's points, counts and badges. Divers with no reports, ratings, edits or badges are left out. */
+type AddedSite = Pick<Site, "id" | "addedBy" | "addedAt" | "hidden">;
+/** The sites a diver added: how many, how many another diver reported at, and what they earned, by day. */
+type SitesAdded = { count: number; reported: number; earned: { day: string; points: number }[] };
+
+/**
+ * What each diver's added sites earn: POINTS.newSite on the day each was added, for NEW_SITES_PER_DAY a day, and
+ * POINTS.siteReported on the day of the first counted report another diver filed at it (`awards` is in filing order). A
+ * site taken down earns nothing.
+ */
+function sitesAddedBy(sites: readonly AddedSite[], reports: readonly Report[], awards: ReadonlyMap<string, ReportAward>): Map<string, SitesAdded> {
+  const shown = sites.filter((site) => site.addedBy && !site.hidden);
+  const adderOf = new Map(shown.map((site) => [site.id, site.addedBy!]));
+  const byId = new Map(reports.map((report) => [report.id, report]));
+  const firstReport = new Map<string, string>();
+  for (const [id, award] of awards) {
+    const report = byId.get(id)!;
+    const adder = adderOf.get(report.siteId);
+    if (!adder || adder === report.userId || award.points === 0 || firstReport.has(report.siteId)) continue;
+    firstReport.set(report.siteId, report.time.slice(0, 10));
+  }
+  const byUser = new Map<string, SitesAdded>();
+  const perDay = new Map<string, number>();
+  for (const site of [...shown].sort((a, b) => (a.addedAt ?? "").localeCompare(b.addedAt ?? "") || a.id.localeCompare(b.id))) {
+    const row = byUser.get(site.addedBy!) ?? { count: 0, reported: 0, earned: [] };
+    byUser.set(site.addedBy!, row);
+    row.count += 1;
+    if (site.addedAt) {
+      const day = toMaldivesWall(site.addedAt).slice(0, 10);
+      const key = `${site.addedBy}|${day}`;
+      const today = perDay.get(key) ?? 0;
+      if (today < NEW_SITES_PER_DAY) {
+        perDay.set(key, today + 1);
+        row.earned.push({ day, points: POINTS.newSite });
+      }
+    }
+    const reported = firstReport.get(site.id);
+    if (reported) {
+      row.reported += 1;
+      row.earned.push({ day: reported, points: POINTS.siteReported });
+    }
+  }
+  return byUser;
+}
+
+/** Each signed-in diver's points, counts and badges. Divers who contributed nothing that counts are left out. */
 export function diverStats(
   reports: readonly Report[],
   users: readonly User[],
@@ -138,6 +192,9 @@ export function diverStats(
   siteEdits: readonly SiteEdit[] = [],
   /** The place each report is for (reportPlaceOf in lib/store.ts); by default only follower pins join their channel. */
   placeOf: (siteId: string) => string = flowLeadOf(sites),
+  pinMoves: readonly PinMove[] = [],
+  /** The sites added in the app, as stored: one since published in the catalog has lost its adder in `sites`. */
+  added: readonly AddedSite[] = sites,
 ): DiverStats[] {
   const awards = reportAwards(reports, placeOf);
   const rated = countedRatings(ratings);
@@ -147,6 +204,11 @@ export function diverStats(
     siteEdits.filter((edit) => !banned.has(edit.userId)),
     EDITS_COUNTED_PER_DAY,
   );
+  const moved = countedMoves(
+    pinMoves.filter((move) => !banned.has(move.userId)),
+    PIN_FIXES_PER_DAY,
+  );
+  const addedBy = sitesAddedBy(added, reports, awards);
   const atollOf = new Map(sites.map((site) => [site.id, site.atollId]));
   const month = toMaldivesWall(new Date(nowMs).toISOString()).slice(0, 7);
   const reportersBySite = new Map<string, Set<string>>();
@@ -163,20 +225,26 @@ export function diverStats(
       const mine = counted.map((report) => ({ report, award: awards.get(report.id)! }));
       const myRatings = rated.get(user.id) ?? [];
       const myEdits = edited.get(user.id) ?? [];
-      const points =
-        mine.reduce((sum, item) => sum + item.award.points, 0) + myRatings.length * POINTS.rating + myEdits.length * POINTS.edit;
-      const monthPoints =
-        mine.filter((item) => item.report.time.slice(0, 7) === month).reduce((sum, item) => sum + item.award.points, 0) +
-        myRatings.filter((item) => item.day.slice(0, 7) === month).length * POINTS.rating +
-        myEdits.filter((item) => item.day.slice(0, 7) === month).length * POINTS.edit;
+      const myMoves = moved.get(user.id) ?? [];
+      const mySites = addedBy.get(user.id) ?? { count: 0, reported: 0, earned: [] };
+      const earnings = [
+        ...mine.map((item) => ({ day: item.report.time, points: item.award.points })),
+        ...myRatings.map((item) => ({ day: item.day, points: ratingWorth(item.rating) })),
+        ...myEdits.map((item) => ({ day: item.day, points: POINTS.edit + (item.firstDescription ? POINTS.firstDescription : 0) })),
+        ...myMoves.map((item) => ({ day: item.day, points: POINTS.pinFix })),
+        ...mySites.earned,
+      ];
+      const sum = (items: readonly { points: number }[]) => items.reduce((total, item) => total + item.points, 0);
+      const points = sum(earnings);
+      const monthPoints = sum(earnings.filter((item) => item.day.slice(0, 7) === month));
       // Pins that show one forecast are one site here too, as the rules say.
       const siteIds = new Set(counted.map((report) => placeOf(report.siteId)));
       const atollIds = new Set(counted.map((report) => atollOf.get(report.siteId)).filter((id): id is string => id != null));
       const bestStreak = longestDayRun(counted.map((report) => report.time.slice(0, 10)));
       const fresh = mine.filter((item) => item.award.reasons.includes("fresh")).length;
-      const scout = sites.some(
+      const scout = added.some(
         (site) =>
-          site.addedBy === user.id && [...(reportersBySite.get(site.id) ?? [])].some((id) => id !== user.id),
+          site.addedBy === user.id && !site.hidden && [...(reportersBySite.get(site.id) ?? [])].some((id) => id !== user.id),
       );
       const earned: Record<BadgeId, boolean> = {
         "first-report": counted.length >= 1,
@@ -191,7 +259,13 @@ export function diverStats(
         "streak-7": bestStreak >= 7,
         "site-scout": scout,
         "ratings-10": myRatings.length >= 10,
+        "first-edit": myEdits.length >= 1,
         "edits-5": myEdits.length >= 5,
+        "edits-25": myEdits.length >= 25,
+        "pins-3": myMoves.length >= 3,
+        "sites-added-3": mySites.reported >= 3,
+        "photos-5": myRatings.filter((item) => item.rating.photos?.length).length >= 5,
+        "reviews-10": myRatings.filter((item) => isWrittenReview(item.rating)).length >= 10,
       };
       return {
         userId: user.id,
@@ -201,13 +275,15 @@ export function diverStats(
         reports: counted.length,
         ratings: myRatings.length,
         edits: myEdits.length,
+        pinFixes: myMoves.length,
+        sitesAdded: mySites.count,
         sites: siteIds.size,
         atolls: atollIds.size,
         bestStreak,
         badges: BADGES.map((badge) => badge.id).filter((id) => earned[id]),
       };
     })
-    .filter((stats) => stats.reports > 0 || stats.ratings > 0 || stats.edits > 0 || stats.badges.length > 0);
+    .filter((stats) => stats.points > 0 || stats.badges.length > 0);
 }
 
 export type LeaderboardPeriod = "month" | "all";

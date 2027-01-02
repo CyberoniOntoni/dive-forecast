@@ -1,3 +1,4 @@
+import { BadgeIcon } from "@/components/BadgeIcon";
 import type { BadgeId } from "@/lib/points-rules";
 
 /** A number tile on the account page and on a diver's public page. */
@@ -54,13 +55,11 @@ function BadgeList({ badges }: { badges: readonly BadgeCard[] }) {
       {badges.map((badge) => (
         <li
           key={badge.id}
-          className={`flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2 ${
+          className={`flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2 ${
             badge.earned ? "border-incoming/60 bg-incoming/10" : "border-foam/15"
           }`}
         >
-          <span aria-hidden="true" className={`pt-0.5 text-base ${badge.earned ? "text-incoming" : "text-foam/60"}`}>
-            {badge.earned ? "★" : "☆"}
-          </span>
+          <BadgeIcon id={badge.id} earned={badge.earned} />
           <span className="min-w-0">
             <span className={`block text-sm font-medium ${badge.earned ? "text-foam" : "text-foam/85"}`}>
               {badge.label}

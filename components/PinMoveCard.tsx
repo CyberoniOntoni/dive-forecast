@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PinPickerMap } from "./PinPickerMap";
 import { callError } from "@/lib/action-call";
+import { POINTS } from "@/lib/points-rules";
 import { signInHref } from "@/lib/sign-in";
 import { moveDistanceRefusal, moveSummary, PIN_NOTE_MAX, spotLabel } from "@/lib/pin-move-limits";
 import { askPinMove, withdrawPinMove, type PinMoveResult, type PinMoveView } from "@/lib/pin-move-actions";
@@ -80,7 +81,7 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
           ? result.moved
             ? "Saved. The pin is in its new place."
             : "Saved. The pin moves with the next catalog update."
-          : "Thanks. A moderator will look at it and move the pin if it checks out.",
+          : `Thanks. A moderator will look at it; if it checks out, the pin moves. Your first approved fix of this pin earns ${POINTS.pinFix} points.`,
     );
   }
 
@@ -130,7 +131,7 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
               ? view.catalog
                 ? "You are a moderator, so this is approved at once. A catalog pin moves with the next catalog update."
                 : "You are a moderator, so the pin moves at once."
-              : "A moderator checks every move against the satellite image before the pin moves."}{" "}
+              : `A moderator checks every move against the satellite image before the pin moves. Your first approved fix of this pin earns ${POINTS.pinFix} points.`}{" "}
             The <Link href="/terms" className={link}>content rules</Link> apply.
           </p>
           <div className="flex flex-wrap gap-2">

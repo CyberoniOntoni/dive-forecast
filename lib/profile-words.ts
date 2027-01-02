@@ -1,4 +1,15 @@
-import { EDITS_COUNTED_PER_DAY, FRESH_HOURS, PATHFINDER_DAYS, POINTS, RATINGS_PER_DAY, REPORTS_PER_DAY } from "./points-rules";
+import {
+  EDITS_COUNTED_PER_DAY,
+  FIRST_DESCRIPTION_MIN_CHARS,
+  FRESH_HOURS,
+  NEW_SITES_PER_DAY,
+  PATHFINDER_DAYS,
+  PIN_FIXES_PER_DAY,
+  POINTS,
+  RATINGS_PER_DAY,
+  REPORTS_PER_DAY,
+  REVIEW_MIN_CHARS,
+} from "./points-rules";
 
 /**
  * The scoreboard's and diver pages' words, shared by the web pages (app/scoreboard, app/divers, app/account) and the
@@ -7,13 +18,23 @@ import { EDITS_COUNTED_PER_DAY, FRESH_HOURS, PATHFINDER_DAYS, POINTS, RATINGS_PE
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "12 reports · 5 sites · 3 ratings · 1 site edit · 2 ★" under a reporter's nickname. */
-export function reporterDetail(row: { reports: number; sites: number; ratings: number; edits?: number; badges: number }): string {
+/** "12 reports · 5 sites · 3 ratings · 1 site edit · 1 pin fix · 2 sites added · 2 ★" under a diver's nickname. */
+export function reporterDetail(row: {
+  reports: number;
+  sites: number;
+  ratings: number;
+  edits?: number;
+  pinFixes?: number;
+  sitesAdded?: number;
+  badges: number;
+}): string {
   return [
     row.reports ? count(row.reports, "report", "reports") : null,
     row.reports ? count(row.sites, "site", "sites") : null,
     row.ratings ? count(row.ratings, "rating", "ratings") : null,
     row.edits ? count(row.edits, "site edit", "site edits") : null,
+    row.pinFixes ? count(row.pinFixes, "pin fix", "pin fixes") : null,
+    row.sitesAdded ? count(row.sitesAdded, "site added", "sites added") : null,
     row.badges ? `${row.badges} ★` : null,
   ]
     .filter(Boolean)
@@ -39,8 +60,12 @@ export function pointsRuleLines(): string[] {
     `${POINTS.report} points for each current report.`,
     `+${POINTS.fresh} when you file it within ${FRESH_HOURS} hours of the dive, while it is fresh.`,
     `+${POINTS.pathfinder} when nobody had reported that site in the ${PATHFINDER_DAYS} days before your dive (a channel and the pins that show its forecast count as one site).`,
-    `${POINTS.rating} points for rating a site, once per site, up to ${RATINGS_PER_DAY} ratings a day.`,
     `${POINTS.edit} points for each edit to a site's description or how to dive it that a moderator approves, up to ${EDITS_COUNTED_PER_DAY} a day.`,
+    `+${POINTS.firstDescription} when yours is the site's first description, with ${FIRST_DESCRIPTION_MIN_CHARS} characters or more.`,
+    `${POINTS.pinFix} points for moving a wrong pin, once a moderator approves it, once per site and up to ${PIN_FIXES_PER_DAY} a day. Moving a pin you added earns nothing.`,
+    `${POINTS.newSite} points for adding a dive site, up to ${NEW_SITES_PER_DAY} a day, and +${POINTS.siteReported} once another diver reports there.`,
+    `${POINTS.rating} points for rating a site, once per site, up to ${RATINGS_PER_DAY} ratings a day.`,
+    `+${POINTS.review} when your rating has a photo or a review of ${REVIEW_MIN_CHARS} characters or more. It counts on the day you first rated the site.`,
     `Up to ${REPORTS_PER_DAY} reports a day count, and one per dive. Agreeing with the forecast earns nothing: report what you felt.`,
   ];
 }
@@ -58,9 +83,9 @@ export function boardWords(board: BoardId): { title: string; note: string; empty
     };
   }
   return {
-    title: "Current reporters",
-    note: "Points for each report, more for reporting soon after the dive and at sites nobody has reported lately, and for rating the sites you dived.",
-    empty: `No reports ${board === "month" ? "this month " : ""}yet. Be the first: open a site after your dive and report the current.`,
+    title: "Top contributors",
+    note: "Points for current reports, most of all soon after the dive and at sites nobody has reported lately. Describing sites, fixing pins, adding sites, ratings, reviews and photos count too.",
+    empty: `No points ${board === "month" ? "this month " : ""}yet. Be the first: open a site after your dive and report the current.`,
   };
 }
 

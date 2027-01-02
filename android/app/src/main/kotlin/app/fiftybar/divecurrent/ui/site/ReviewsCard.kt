@@ -121,6 +121,13 @@ internal fun ReviewsCard(state: ReviewsUiState, signedIn: Boolean, viewModel: Re
               Text(if (state.draft.isBlank()) "Clear review" else if (mine.review != null) "Save changes" else "Save review")
             }
           }
+          if (card.reviewPoints > 0 && card.myPoints == card.ratingPoints) {
+            Text(
+              "A photo or a review of ${card.reviewMinChars} characters or more earns ${card.reviewPoints} more points.",
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.dim,
+            )
+          }
           if (mine.photos.isNotEmpty()) {
             Text("Your photos", style = MaterialTheme.typography.labelLarge)
             PhotoRow(mine.photos, viewModel::photoUrl, label = { "Your photo ${it + 1}" }, onRemove = if (state.busy) null else viewModel::removePhoto)
@@ -194,7 +201,7 @@ internal fun ReviewsCard(state: ReviewsUiState, signedIn: Boolean, viewModel: Re
             append("Remove your rating")
             if (mine.review != null) append(", review")
             if (mine.photos.isNotEmpty()) append(" and photos")
-            append("? You lose its ${card.ratingPoints} points; rating the site again gives them back.")
+            append("? You lose its ${card.myPoints ?: card.ratingPoints} points; rating the site again gives back ${card.ratingPoints}.")
           }
         )
       },

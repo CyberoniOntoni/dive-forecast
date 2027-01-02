@@ -1,3 +1,4 @@
+import { toMaldivesWall } from "./forecast";
 import { requireTermsAccepted } from "./moderation";
 import {
   metresBetween,
@@ -174,6 +175,31 @@ export function reviewMove(
   move.reviewerId = moderatorId;
   if (words) move.rejectReason = words;
   return move;
+}
+
+/**
+ * The Maldives day each diver's approved pin moves that earn points were approved: one per site, and at most `perDay`
+ * sent on one day (not approved on one: a moderator may read many at once). A move approved by the one who asked (their
+ * own added pin, or a moderator's own) earns nothing.
+ */
+export function countedMoves(moves: readonly PinMove[], perDay: number): Map<string, { day: string }[]> {
+  const byUser = new Map<string, { day: string }[]>();
+  const perUserDay = new Map<string, number>();
+  const seen = new Set<string>();
+  const ordered = moves
+    .filter((move) => move.status === "approved" && move.reviewedAt && move.reviewerId !== move.userId)
+    .sort((a, b) => a.reviewedAt!.localeCompare(b.reviewedAt!) || a.id.localeCompare(b.id));
+  for (const move of ordered) {
+    const day = toMaldivesWall(move.reviewedAt!).slice(0, 10);
+    const siteKey = `${move.userId}|${move.siteId}`;
+    const dayKey = `${move.userId}|${toMaldivesWall(move.createdAt).slice(0, 10)}`;
+    const today = perUserDay.get(dayKey) ?? 0;
+    if (seen.has(siteKey) || today >= perDay) continue;
+    seen.add(siteKey);
+    perUserDay.set(dayKey, today + 1);
+    byUser.set(move.userId, [...(byUser.get(move.userId) ?? []), { day }]);
+  }
+  return byUser;
 }
 
 /** The diver takes back their own request while it is still waiting. False when there is no such request of theirs. */

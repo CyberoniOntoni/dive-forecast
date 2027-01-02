@@ -12,7 +12,7 @@ import {
   setSessionCookie,
 } from "./auth";
 import { mailRoutes, sendLoginEmail } from "./email";
-import { editsOnShownSites } from "./site-wiki";
+import { editsOnShownSites, onShownSites } from "./site-wiki";
 import { diverStats, leaderboard, type DiverStats, type LeaderboardPeriod } from "./points";
 import { BADGES, type BadgeId } from "./points-rules";
 import { ready } from "./ready";
@@ -194,7 +194,17 @@ function allDiverStats(store: StoreData): DiverStats[] {
   // The store-review account (lib/review-account.ts) tries the forms; it is not a diver, so nothing it does earns
   // points, a badge (not even "Site scout", when a diver reports at a site it added) or a rank.
   const divers = store.users.filter((user) => !user.storeReview);
-  return diverStats(countedReports(store), divers, listMergedSites(), Date.now(), store.ratings, editsOnShownSites(store), reportPlaceOf());
+  return diverStats(
+    countedReports(store),
+    divers,
+    listMergedSites(),
+    Date.now(),
+    store.ratings,
+    editsOnShownSites(store),
+    reportPlaceOf(),
+    onShownSites(store, store.pinMoves),
+    store.sites,
+  );
 }
 
 /** One diver's numbers, every badge (earned or not) and their ranks, worked out from the whole store. */
@@ -208,6 +218,8 @@ function diverSummary(store: StoreData, userId: string) {
     reports: mine?.reports ?? 0,
     ratings: mine?.ratings ?? 0,
     edits: mine?.edits ?? 0,
+    pinFixes: mine?.pinFixes ?? 0,
+    sitesAdded: mine?.sitesAdded ?? 0,
     sites: mine?.sites ?? 0,
     atolls: mine?.atolls ?? 0,
     bestStreak: mine?.bestStreak ?? 0,
@@ -264,6 +276,9 @@ export type LeaderboardRow = {
   sites: number;
   /** Approved site edits that earned points. */
   edits: number;
+  /** Approved pin moves that earned points. */
+  pinFixes: number;
+  sitesAdded: number;
   badges: number;
   isMe: boolean;
 };
@@ -287,6 +302,8 @@ export async function getLeaderboard(periodInput: unknown): Promise<LeaderboardR
       ratings: row.ratings,
       sites: row.sites,
       edits: row.edits,
+      pinFixes: row.pinFixes,
+      sitesAdded: row.sitesAdded,
       badges: row.badges.length,
       isMe: row.userId === session?.userId,
     }));

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +49,7 @@ import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.ui.appAccount
 import app.fiftybar.divecurrent.data.SignedOutException
 import app.fiftybar.divecurrent.data.api.FlagBody
+import app.fiftybar.divecurrent.ui.components.BadgeIcon
 import app.fiftybar.divecurrent.ui.components.BlockDialog
 import app.fiftybar.divecurrent.ui.components.ContentActions
 import app.fiftybar.divecurrent.ui.components.ReportDialog
@@ -249,14 +252,14 @@ internal fun StatGrid(stats: List<Stat>) {
   }
 }
 
-/** Badges as the web's grid: earned ones lit (★), the rest dimmed (☆). */
+/** Badges as the web's grid: each with its medal, in color once earned. */
 @Composable
 internal fun BadgeList(badges: List<ApiBadge>) {
   val colors = CurrentTheme.colors
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     for (badge in badges) {
-      Row(Modifier.fillMaxWidth()) {
-        Text(if (badge.earned) "★ " else "☆ ", color = if (badge.earned) colors.incoming else colors.foam.copy(alpha = 0.5f))
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        BadgeIcon(badge.id, badge.earned, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
           Text(
             badge.label + if (badge.earned) "" else " (not yet)",

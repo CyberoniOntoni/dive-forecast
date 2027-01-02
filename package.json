@@ -15,6 +15,7 @@
     "lint": "eslint --ignore-pattern \".agents/**\"",
     "test": "vitest run",
     "replay": "tsx scripts/replay-cli.ts",
+    "badge-icons": "tsx scripts/badge-icons.ts",
     "benchmark": "tsx scripts/benchmark.ts",
     "verify": "tsx scripts/verify-reports.ts",
     "d1:export": "tsx scripts/d1-export.ts",
