@@ -220,6 +220,16 @@ describe("a mouth on the slant", () => {
   });
 });
 
+describe("a narrow cut whose reef starts inside the outline", () => {
+  it("carries its water in, whatever the tide lifts the strip outside the reef by", () => {
+    // Reef 330 m inside the whole west rim, cut by one 50 m channel; a big pass in the east fills the lagoon.
+    const reefs = [[encodeRing([[73.403, 3.89], [73.41, 3.89], [73.41, 4.11], [73.403, 4.11], [73.403, 3.89]])]];
+    const cut: FlowChannel = { ...IN, widthKm: 0.05, areaM2: 500 };
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs }, [cut, { ...OUT, inward: true, headingDeg: 270 }]);
+    expect(raster.vEast[at(raster, 4, 73.4065)]).toBeGreaterThan(0.1);
+  });
+});
+
 describe("the current along the reef", () => {
   const north = ocean.map((point) => ({ ...point, east: 0, north: 0.4 }));
   const northward = (raster: FlowRaster, lat: number) => raster.vNorth[at(raster, lat, 73.605)];

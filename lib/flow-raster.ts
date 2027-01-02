@@ -24,7 +24,7 @@
  * The open sea between the atolls is one more, coarser raster (buildSeaRaster); particles pass between it and the
  * atolls' rasters.
  */
-import { balanceFlow, LAGOON_DEPTH_M, SEA_DEPTH_M, SECTION_TO_CORE, showCores } from "./flow-balance";
+import { balanceFlow, LAGOON_DEPTH_M, openShare, SEA_DEPTH_M, SECTION_TO_CORE, showCores } from "./flow-balance";
 import { decodeRing } from "./atlas-overlays";
 import { decodeVectors, type FlowAtoll, type FlowReef, type FlowRim, type FlowSea } from "./flow-wire";
 import type { RimRing } from "./rim";
@@ -176,6 +176,8 @@ export type FlowRaster = {
    * stops there (landAt) and passes between cells only where neither side is covered (balanceFlow). Absent on the open-sea raster, whose islands are boxes.
    */
   shore?: Uint16Array;
+  /** Those of `shore` that no island covers: reef, and water it cuts off. Absent where no reef tops were drawn. */
+  reefShore?: Uint16Array;
   /** The channels running at FEED_MIN_KNOTS or faster this hour (a mild reef-flat gap included, slack left out): where particles are fed in, so each channel shows its stream. */
   jets: { lat: number; lon: number; east: number; north: number; widthKm: number }[];
   /**
@@ -840,8 +842,10 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
       const shore = Math.max(0, d - half);
       if (d > 0 && shore < reach) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / reach));
     }
-    // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
-    const bits = raster.shore ? raster.shore[cell] : 0;
+    // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells. In a gate the
+    // reef is its passage's bank, so only an islet counts.
+    const covered = raster.shore ? raster.shore[cell] : 0;
+    const bits = raster.gate[cell] && raster.reefShore ? covered & ~raster.reefShore[cell] : covered;
     if (bits === 0) continue;
     // The balance has led the water through the open part of the cell's sides already: what still runs at the cell's own
     // shore is turned off it, the less the smaller the corner it covers, and not at all where the cell is an opening.
@@ -1138,6 +1142,7 @@ function* drawWalls(
   const lagoonCells = new Uint8Array(rows * columns);
   fillRing({ ...raster, kind: lagoonCells }, outline, KIND_LAGOON);
   const bits = new Uint16Array(rows * columns);
+  const reefBits = new Uint16Array(rows * columns);
   const hasReef = new Uint8Array(rows * columns);
   const patch = new Int8Array(SHORE_SPLIT * SHORE_SPLIT);
   const queue = new Int8Array(SHORE_SPLIT * SHORE_SPLIT);
@@ -1202,15 +1207,76 @@ function* drawWalls(
       let inside = 0;
       for (let bit = 0; bit < patch.length; bit += 1) {
         if (patch[bit] === best) inside += lagoon[corner + subs[bit]] === KIND_LAGOON ? 1 : 0;
-        else bits[cell] |= 1 << bit;
+        else {
+          bits[cell] |= 1 << bit;
+          if (fine.kind[corner + subs[bit]] !== KIND_LAND) reefBits[cell] |= 1 << bit;
+        }
       }
       raster.kind[cell] = 2 * inside > bestSize ? KIND_LAGOON : KIND_SEA;
       if (bestPasses) raster.gate[cell] = 1;
     }
   }
   raster.shore = bits;
+  raster.reefShore = reefBits;
   raster.openRim = true;
+  outsideReef(raster);
   return hasReef;
+}
+
+/** Water inside the outline but outside its reef lies within this many cells of the sea. */
+const OUTSIDE_CELLS = 3;
+
+/**
+ * Makes sea of the water between the outline and the reef behind it, where the outline runs a little outside the reef:
+ * water joined to the lagoon only through a channel's passage, no cell of it farther than OUTSIDE_CELLS from the sea. Taken as
+ * lagoon it rose with the tide, and a narrow passage's water went to fill it instead of running in (Thiladhunmathi's
+ * 40 m cut at 5.345° N, 2 Jan 2027). The channel's mouth is then where its passage starts.
+ */
+function outsideReef(raster: FlowRaster): void {
+  const { rows, columns, kind, gate } = raster;
+  const size = rows * columns;
+  const seen = new Uint8Array(size);
+  const queue = new Int32Array(size);
+  const nearSea = (cell: number) => {
+    const row = Math.floor(cell / columns);
+    const column = cell % columns;
+    for (let r = Math.max(0, row - OUTSIDE_CELLS); r <= Math.min(rows - 1, row + OUTSIDE_CELLS); r += 1) {
+      for (let c = Math.max(0, column - OUTSIDE_CELLS); c <= Math.min(columns - 1, column + OUTSIDE_CELLS); c += 1) {
+        if (kind[r * columns + c] === KIND_SEA) return true;
+      }
+    }
+    return false;
+  };
+  const strips: number[] = [];
+  for (let start = 0; start < size; start += 1) {
+    if (kind[start] !== KIND_LAGOON || gate[start] || seen[start]) continue;
+    let count = 0;
+    let atSea = false;
+    let strip = true;
+    const visit = (cell: number, side: number, northward: boolean) => {
+      if (kind[cell] === KIND_LAND || (kind[cell] === KIND_LAGOON && (gate[cell] || seen[cell])) || openShare(raster, side, northward) === 0) return;
+      if (kind[cell] === KIND_SEA) {
+        atSea = true;
+        return;
+      }
+      seen[cell] = 1;
+      queue[count] = cell;
+      count += 1;
+    };
+    seen[start] = 1;
+    queue[0] = start;
+    count = 1;
+    for (let next = 0; next < count; next += 1) {
+      const cell = queue[next];
+      if (strip && !nearSea(cell)) strip = false;
+      if (cell + columns < size) visit(cell + columns, cell, true);
+      if (cell >= columns) visit(cell - columns, cell - columns, true);
+      if ((cell + 1) % columns !== 0) visit(cell + 1, cell, false);
+      if (cell % columns !== 0) visit(cell - 1, cell - 1, false);
+    }
+    if (strip && atSea) for (let next = 0; next < count; next += 1) strips.push(queue[next]);
+  }
+  for (const cell of strips) kind[cell] = KIND_SEA;
 }
 
 /** Whether reef or an island lies within `km` of a point. */

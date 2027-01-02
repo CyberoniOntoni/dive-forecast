@@ -326,6 +326,26 @@ describe("reef tops as the walls", () => {
     for (const lon of [73.5905, 73.6, 73.6095]) expect(wide.kind[cellAt(wide, 4.0, lon)], `wide at ${lon}`).not.toBe(KIND_LAND);
   });
 
+  it("takes the water between the outline and the reef behind it for the sea, not the lagoon", () => {
+    // The reef stands 330 m inside the east rim, with a narrow cut through it: the strip outside is joined to the lagoon
+    // only by the cut's passage. An open lagoon shore (the west rim, no reef) stays lagoon.
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.59, 4.1, 73.597)] }, [{ ...EAST_PASS, widthKm: 0.05 }]);
+    for (const lat of [3.93, 4.0, 4.07]) expect(raster.kind[cellAt(raster, lat, 73.5989)], `${lat}`).toBe(KIND_SEA);
+    expect(raster.kind[cellAt(raster, 4.0, 73.593)]).toBe(KIND_LAGOON);
+    expect(raster.kind[cellAt(raster, 4.0, 73.402)]).toBe(KIND_LAGOON);
+  });
+
+  it("leaves a passage its stream where reef covers a corner of its cell, without a solved lagoon too", () => {
+    const bank = (south: number) => buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: [reefTop(3.9, 73.598, south, 73.602)] }, [EAST_PASS]);
+    const open = bank(3.95);
+    const cell = cellAt(open, 4.0 - open.stepLat, 73.6);
+    // Reef up into the lowest quarter of a cell of the gap's, south of its middle.
+    const south = open.south + (Math.floor(cell / open.columns) + 0.3) * open.stepLat;
+    const beside = bank(south);
+    expect(beside.shore![cell]).not.toBe(0);
+    expect(Math.hypot(beside.vEast[cell], beside.vNorth[cell])).toBeGreaterThan(0.9 * Math.hypot(open.vEast[cell], open.vNorth[cell]));
+  });
+
   it("carries a gap's passage on past a pool in its reef flat", () => {
     // A reef flat 2.4 km thick with a pool about 330 m long on the gap's axis, just seaward of its point.
     const pooled = [reefTop(3.9, 73.588, 4.1, 73.61, boxRing(3.98, 73.602, 4.02, 73.605))];

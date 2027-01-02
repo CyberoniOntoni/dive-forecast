@@ -152,6 +152,9 @@ class FlowRaster(
    * bit (sub-row × 4 + sub-column) from the south-west (lib/flow-raster.ts shore). Null on the open sea.
    */
   var shore: ShortArray? = null
+
+  /** Those of [shore] that no island covers: reef, and water it cuts off. Null where no reef tops were drawn. */
+  var reefShore: ShortArray? = null
   /** The reef tops were drawn as land (but for the gates), so the outline itself is no wall. */
   var openRim = false
   var jets: List<FlowJet> = emptyList()
@@ -847,7 +850,10 @@ object FlowField {
         if (d > 0 && shore < reach) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / reach))
       }
       // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
-      val bits = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
+      // In a gate the reef is its passage's bank, so only an islet counts.
+      val covered = raster.shore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
+      val reefBits = raster.reefShore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
+      val bits = if (raster.gate[cell].toInt() != 0) covered and reefBits.inv() else covered
       if (bits == 0) continue
       // Balanced water is turned off it the less the smaller the corner it covers, and not at all in an opening.
       if (raster.mouth == null) {
@@ -1029,6 +1035,7 @@ object FlowField {
     val lagoonCells = ByteArray(rows * columns)
     fillRings(raster, lagoonCells, listOf(outline), KIND_LAGOON)
     val bits = ShortArray(rows * columns)
+    val reefBits = ShortArray(rows * columns)
     val hasReef = ByteArray(rows * columns)
     val patch = IntArray(SHORE_SPLIT * SHORE_SPLIT)
     val queue = IntArray(SHORE_SPLIT * SHORE_SPLIT)
@@ -1089,21 +1096,82 @@ object FlowField {
         }
         var inside = 0
         var cover = 0
+        var reefCover = 0
         for (bit in patch.indices) {
           if (patch[bit] == best) {
             if (lagoon[corner + subs[bit]] == KIND_LAGOON) inside += 1
           } else {
             cover = cover or (1 shl bit)
+            if (fine.kind[corner + subs[bit]] != KIND_LAND) reefCover = reefCover or (1 shl bit)
           }
         }
         bits[cell] = cover.toShort()
+        reefBits[cell] = reefCover.toShort()
         raster.kind[cell] = if (2 * inside > bestSize) KIND_LAGOON else KIND_SEA
         if (bestPasses) raster.gate[cell] = 1
       }
     }
     raster.shore = bits
+    raster.reefShore = reefBits
     raster.openRim = true
+    outsideReef(raster)
     return hasReef
+  }
+
+  /** Water inside the outline but outside its reef lies within this many cells of the sea. */
+  private const val OUTSIDE_CELLS = 3
+
+  /**
+   * Makes sea of the water between the outline and the reef behind it, joined to the lagoon only through a channel's
+   * passage (lib/flow-raster.ts outsideReef).
+   */
+  private fun outsideReef(raster: FlowRaster) {
+    val rows = raster.rows
+    val columns = raster.columns
+    val kind = raster.kind
+    val size = rows * columns
+    val seen = BooleanArray(size)
+    val queue = IntArray(size)
+    fun nearSea(cell: Int): Boolean {
+      val row = cell / columns
+      val column = cell % columns
+      for (r in max(0, row - OUTSIDE_CELLS)..min(rows - 1, row + OUTSIDE_CELLS)) {
+        for (c in max(0, column - OUTSIDE_CELLS)..min(columns - 1, column + OUTSIDE_CELLS)) {
+          if (kind[r * columns + c] == KIND_SEA) return true
+        }
+      }
+      return false
+    }
+    val strips = ArrayList<Int>()
+    for (start in 0 until size) {
+      if (kind[start] != KIND_LAGOON || raster.gate[start].toInt() != 0 || seen[start]) continue
+      var count = 1
+      var atSea = false
+      var strip = true
+      seen[start] = true
+      queue[0] = start
+      fun visit(cell: Int, side: Int, northward: Boolean) {
+        if (kind[cell] == KIND_LAND || (kind[cell] == KIND_LAGOON && (raster.gate[cell].toInt() != 0 || seen[cell]))) return
+        if (FlowBalance.openShare(raster, side, northward) == 0.0) return
+        if (kind[cell] == KIND_SEA) {
+          atSea = true
+          return
+        }
+        seen[cell] = true
+        queue[count++] = cell
+      }
+      var next = 0
+      while (next < count) {
+        val cell = queue[next++]
+        if (strip && !nearSea(cell)) strip = false
+        if (cell + columns < size) visit(cell + columns, cell, true)
+        if (cell >= columns) visit(cell - columns, cell - columns, true)
+        if ((cell + 1) % columns != 0) visit(cell + 1, cell, false)
+        if (cell % columns != 0) visit(cell - 1, cell - 1, false)
+      }
+      if (strip && atSea) for (at in 0 until count) strips += queue[at]
+    }
+    for (cell in strips) kind[cell] = KIND_SEA
   }
 
   private fun wallNear(raster: FlowRaster, reefTops: ByteArray, lat: Double, lon: Double, km: Double, frame: Frame): Boolean {

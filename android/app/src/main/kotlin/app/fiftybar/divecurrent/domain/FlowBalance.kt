@@ -46,7 +46,7 @@ internal object FlowBalance {
   private class Mouths(val mouths: List<Mouth>, val lengths: DoubleArray, val widths: DoubleArray, val ways: List<Way?>)
 
   /** How much of a cell's north (or east) side is open water on both sides of it, 0 to 1 (lib/flow-balance.ts openShare). */
-  private fun openShare(raster: FlowRaster, cell: Int, northward: Boolean): Double {
+  fun openShare(raster: FlowRaster, cell: Int, northward: Boolean): Double {
     val shore = raster.shore ?: return 1.0
     val here = shore[cell].toInt() and 0xFFFF
     val there = shore[cell + (if (northward) raster.columns else 1)].toInt() and 0xFFFF

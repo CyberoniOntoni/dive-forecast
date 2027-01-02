@@ -49,7 +49,7 @@ type Way = { north: number; east: number; lengthM: number };
 const STRAIGHT_SHARE = 0.65;
 
 /** How much of a cell's north (or east) side is open water on both sides of it, 0 to 1 (FlowRaster.shore). */
-function openShare(raster: FlowRaster, cell: number, northward: boolean): number {
+export function openShare(raster: FlowRaster, cell: number, northward: boolean): number {
   const { shore } = raster;
   if (!shore) return 1;
   const here = shore[cell];
