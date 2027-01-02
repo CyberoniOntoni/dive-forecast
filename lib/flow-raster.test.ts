@@ -351,6 +351,13 @@ describe("reef tops as the walls", () => {
     expect(out[1]).toBeCloseTo(1);
     velocityAt(raster, 4.0, lon(1.05), out);
     expect(out[1]).toBeCloseTo(-1);
+    // Nor round a land cell: one north of the left cell, near that corner.
+    raster.kind[left + raster.columns] = KIND_LAND;
+    raster.vNorth[left + raster.columns] = 0;
+    const row = Math.floor(left / raster.columns);
+    velocityAt(raster, raster.south + (row + 0.95) * raster.stepLat, lon(0.7), out);
+    expect(out[1]).toBeGreaterThan(0.3);
+    expect(out[1] / ((0.8 * 0.55) / (0.8 * 0.55 + 0.8 * 0.45))).toBeCloseTo(1, 2);
   });
 
   it("leaves a passage its stream where reef covers a corner of its cell, without a solved lagoon too", () => {

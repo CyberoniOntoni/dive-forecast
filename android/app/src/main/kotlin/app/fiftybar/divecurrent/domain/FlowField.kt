@@ -408,6 +408,9 @@ object FlowField {
     return false
   }
 
+  /** The sub-cells along a cell's four sides. */
+  private const val SIDE_BITS = 0xf99f
+
   /** Covered sub-cells whose middle lies within this share of a cell of its centre are taken as spread round it. */
   private const val SHORE_SPREAD_KM_SHARE = 1.0 / 16
 
@@ -855,10 +858,11 @@ object FlowField {
       val reefBits = raster.reefShore?.get(cell)?.toInt()?.and(0xFFFF) ?: 0
       val bits = if (raster.gate[cell].toInt() != 0) covered and reefBits.inv() else covered
       if (bits == 0) continue
-      // Balanced water is turned off it the less the smaller the corner it covers, and not at all in an opening.
+      // Balanced water is turned off it the less the smaller the corner it covers. In an
+      // opening what stands at the cell's sides is its banks: only an islet clear of them counts.
       if (raster.mouth == null) {
         slideOffShore(raster, cell, bits, cellLatKm, cellLonKm)
-      } else if (raster.gate[cell].toInt() == 0 && raster.mouth?.get(cell)?.toInt() != 1) {
+      } else if ((raster.gate[cell].toInt() == 0 && raster.mouth?.get(cell)?.toInt() != 1) || bits and SIDE_BITS == 0) {
         slideOffShore(raster, cell, bits, cellLatKm, cellLonKm, min(1.0, Integer.bitCount(bits).toDouble() / SHORE_FULL_BITS))
       }
     }
@@ -882,8 +886,8 @@ object FlowField {
       takeInto(raster, cell, toEast / d, toNorth / d, balancedShare ?: 1.0)
       return
     }
-    // Banks on both sides: the balanced water runs between them.
-    if (balancedShare != null) return
+    // Banks on both sides: the balanced water runs between them. An islet in the middle touches no side and stops it.
+    if (balancedShare != null && bits and SIDE_BITS != 0) return
     for (bit in 0 until SHORE_SPLIT * SHORE_SPLIT) {
       if (bits and (1 shl bit) == 0) continue
       val east = (((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLonKm
@@ -1510,7 +1514,10 @@ object FlowField {
       val corner = if (north) (if (east) c00 else c01) else if (east) c10 else c11
       val toBeside = !shutSide(raster, if (north) c10 else c00, false)
       val toAlong = !shutSide(raster, if (east) c01 else c00, true)
-      val toCorner = (toBeside && !shutSide(raster, if (east) c00 else c01, true)) || (toAlong && !shutSide(raster, if (north) c00 else c10, false))
+      // Round a land cell there is no way.
+      val toCorner =
+        (toBeside && raster.kind[beside] != KIND_LAND && !shutSide(raster, if (east) c00 else c01, true)) ||
+          (toAlong && raster.kind[along] != KIND_LAND && !shutSide(raster, if (north) c00 else c10, false))
       if (!toBeside || !toAlong || !toCorner) {
         val away = if (east) 1 - fx else fx
         val up = if (north) 1 - fy else fy

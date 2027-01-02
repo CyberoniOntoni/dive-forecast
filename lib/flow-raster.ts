@@ -848,9 +848,10 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
     const bits = raster.gate[cell] && raster.reefShore ? covered & ~raster.reefShore[cell] : covered;
     if (bits === 0) continue;
     // The balance has led the water through the open part of the cell's sides already: what still runs at the cell's own
-    // shore is turned off it, the less the smaller the corner it covers, and not at all where the cell is an opening.
-    if (!raster.mouth) slideOffShore(raster, cell, bits, cellLatKm, cellLonKm);
-    else if (!raster.gate[cell] && !raster.mouth[cell]) slideOffShore(raster, cell, bits, cellLatKm, cellLonKm, Math.min(1, bitCount(bits) / SHORE_FULL_BITS));
+    // shore is turned off it, the less the smaller the corner it covers. In an opening what stands at the cell's sides
+    // is its banks, islands too (a 40 m cut between two would lose its stream): only an islet clear of them counts.
+    if (raster.mouth && (raster.gate[cell] || raster.mouth[cell]) && (bits & SIDE_BITS) !== 0) continue;
+    slideOffShore(raster, cell, bits, cellLatKm, cellLonKm, raster.mouth ? Math.min(1, bitCount(bits) / SHORE_FULL_BITS) : undefined);
   }
 }
 
@@ -876,8 +877,9 @@ function slideOffShore(raster: FlowRaster, cell: number, bits: number, cellLatKm
     takeInto(raster, cell, toEast / d, toNorth / d, balancedShare ?? 1);
     return;
   }
-  // Banks on both sides: the balanced water runs between them.
-  if (balancedShare != null) return;
+  // Banks on both sides: the balanced water runs between them. An islet in the middle touches no side, so the balance
+  // has not seen it, and it stops the water as it does unbalanced.
+  if (balancedShare != null && (bits & SIDE_BITS) !== 0) return;
   for (let bit = 0; bit < SHORE_SPLIT * SHORE_SPLIT; bit += 1) {
     if ((bits & (1 << bit)) === 0) continue;
     const east = (((bit % SHORE_SPLIT) + 0.5) / SHORE_SPLIT - 0.5) * cellLonKm;
@@ -887,6 +889,8 @@ function slideOffShore(raster: FlowRaster, cell: number, bits: number, cellLatKm
   }
 }
 
+/** The sub-cells along a cell's four sides. */
+const SIDE_BITS = 0xf99f;
 /** Covered sub-cells whose middle lies within this share of a cell of its centre are taken as spread round it. */
 const SHORE_SPREAD_KM_SHARE = 1 / 16;
 
@@ -1743,7 +1747,10 @@ export function velocityAt(raster: FlowRaster, lat: number, lon: number, out: Fl
     const column1 = east ? c00 : c01;
     const toBeside = !shutSide(raster, row0, false);
     const toAlong = !shutSide(raster, column0, true);
-    const toCorner = (toBeside && !shutSide(raster, column1, true)) || (toAlong && !shutSide(raster, row1, false));
+    // Round a land cell there is no way.
+    const toCorner =
+      (toBeside && raster.kind[beside] !== KIND_LAND && !shutSide(raster, column1, true)) ||
+      (toAlong && raster.kind[along] !== KIND_LAND && !shutSide(raster, row1, false));
     if (!toBeside || !toAlong || !toCorner) {
       const away = east ? 1 - fx : fx;
       const up = north ? 1 - fy : fy;

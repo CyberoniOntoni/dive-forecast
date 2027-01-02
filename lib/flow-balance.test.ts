@@ -220,6 +220,35 @@ describe("a mouth on the slant", () => {
   });
 });
 
+describe("an islet in a pass", () => {
+  it("turns the balanced water off it, in the middle of a cell or beside it, in the pass's own cells too", () => {
+    const free = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs: [] }, [IN, OUT]);
+    for (const lon of [73.4, 73.42]) {
+      const cell = at(free, 4, lon);
+      const south = free.south + Math.floor(cell / free.columns) * free.stepLat;
+      const west = free.west + (cell % free.columns) * free.stepLon;
+      // The four middle sub-cells of the cell.
+      const box = (n: number, e: number): [number, number] => [south + n * free.stepLat, west + e * free.stepLon];
+      const islet: RimRing = [box(0.3, 0.3), box(0.3, 0.7), box(0.7, 0.7), box(0.7, 0.3), box(0.3, 0.3)];
+      const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [islet], reefs: [] }, [IN, OUT]);
+      expect(free.vEast[cell], `${lon}`).toBeGreaterThan(0.2);
+      expect(raster.kind[cell] === KIND_LAND || Math.hypot(raster.vEast[cell], raster.vNorth[cell]) < 0.01, `${lon}`).toBe(true);
+    }
+  });
+
+  it("leaves the pass its stream between islands that are its banks", () => {
+    // Islands over the pass's own cell's north edge: its water runs past them.
+    const free = buildFlowRaster(atoll([]), { outline: RIM, islands: [], reefs: [] }, [IN, OUT]);
+    const cell = at(free, 4, 73.4);
+    const top = free.south + (Math.floor(cell / free.columns) + 0.7) * free.stepLat;
+    const west = free.west + (cell % free.columns) * free.stepLon;
+    const bank: RimRing = [[top, west + 0.0003], [top, west + 0.0015], [top + 0.001, west + 0.0015], [top + 0.001, west + 0.0003], [top, west + 0.0003]];
+    const raster = buildFlowRaster(atoll([]), { outline: RIM, islands: [bank], reefs: [] }, [IN, OUT]);
+    expect(raster.shore![cell]).not.toBe(0);
+    expect(raster.vEast[cell]).toBeGreaterThan(0.7 * free.vEast[cell]);
+  });
+});
+
 describe("a narrow cut whose reef starts inside the outline", () => {
   it("carries its water in, whatever the tide lifts the strip outside the reef by", () => {
     // Reef 330 m inside the whole west rim, cut by one 50 m channel; a big pass in the east fills the lagoon.
