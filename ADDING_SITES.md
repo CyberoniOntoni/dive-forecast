@@ -68,7 +68,7 @@ Interior wrecks and thilas with no pass have no channel axis. Set the direction 
 
    Store the closed ring as `[lat, lon]` pairs, five decimals. Two atolls can share one way, as North and South Ari do.
 3. The test "has a stored rim for every atoll" fails until this is done. The outline is OpenStreetMap data under ODbL.
-4. Rebuild what reads the outlines: `npm run atoll-openings -- --from-tiles --ways WAY_ID` (reef gaps for a lagoon atoll only, walked on the map's simplified Atlas tiles and marked `fromTiles`; with the Atlas GeoPackage in `data/sources/aca/`, the source of record, drop `--from-tiles`), `npm run shoals`, `npm run rim-reefs`, then `npm run shelter-grid`.
+4. Rebuild what reads the outlines: `npm run atoll-openings -- --from-tiles --ways WAY_ID` (reef gaps for a lagoon atoll only, walked on the map's simplified Atlas tiles and marked `fromTiles`; with the Atlas GeoPackage in `data/sources/aca/`, the source of record, drop `--from-tiles`), `npm run shoals`, `npm run rim-reefs`, then `npm run shelter-grid` and `npm run lagoon-paths`.
 
 ## 5. Site type
 
@@ -80,7 +80,7 @@ Every site has a type: rim pass, channel thila, channel corner, outer reef, lago
 - **A curved channel:** add `outgoingBearingDeg` when the water leaves in a different direction from the one it enters by, as at HP Reef.
 - **Outer reef:** a wall with land or solid reef behind it runs along the reef, shown as a compass direction. A wall within 0.8 km of a pass pin in the same atoll keeps the across-rim model instead, because the channel's draw takes over there. The name doesn't matter: a wall called "Corner" that really is a wall stays outer reef if set by hand.
 - **A wall next to a pass that the owner says runs along the reef** (outside an island ridge, off the channel's draw): add `"alongReef": true` to the outer-reef site.
-- **Lagoon:** a compass direction from the flow through the atoll's rim and channels. It never shows high confidence. When the owner says which line the flow runs along, set `flowAxisDeg` (degrees in [0, 180), "incoming" runs toward it).
+- **Lagoon:** a compass direction from the flow through the atoll's rim and channels. It never shows high confidence. After adding or moving one, run `npm run lagoon-paths` (the way each opening's water reaches it round the reefs) and `npm run lagoon-depths -- --write <grid.nc>`. When the owner says which line the flow runs along, set `flowAxisDeg` (degrees in [0, 180), "incoming" runs toward it).
 - **A pin on a channel's wall that the outline puts in the lagoon, and should show that channel's forecast:** type it `pass` by hand and set `flowFromSiteId` to the channel's site id (Coral Garden → `kondey-kandu`).
 - **Strait wall:** a wall of an ocean strait between atolls (Vaadhoo Kandu), running east or west with the monsoon and tide. It is never derived; set it by hand (`"siteType": "strait-wall"`, `"siteTypeSource": "manual"`).
 

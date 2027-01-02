@@ -22,6 +22,7 @@ import { applyAxisReports } from "./axis-reports";
 import { fetchWind } from "./wind";
 import { ringCentre, snapToWaveGrid } from "./wave-exposure";
 import { LAGOON_REF_DEPTH_M, lagoonDepthFactor, lagoonHours, lagoonSink, type LagoonSink, type LagoonSource } from "./lagoon-flow";
+import { lagoonPulls } from "./lagoon-paths";
 import { lagoonParts } from "./lagoon-parts";
 import { solveBasin, type Basin, type BasinOpening, type HeadPlace, type LagoonWind } from "./basin";
 import { readOpenRim, type OpenStretch } from "./open-rim";
@@ -295,7 +296,7 @@ async function lagoonLoad(
     const level = residual[index];
     return level == null ? [] : [{ time: hour.time, levelM: level }];
   });
-  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM));
+  const forecast = lagoonHours(site, sources, levels, sink, site.flowAxisDeg, lagoonDepthFactor(site.gridFloorDepthM), lagoonPulls(site, rimWayId(atoll), sources));
   return forecast.axisDeg == null || forecast.hours.length === 0 ? null : { hours: forecast.hours, axisDeg: forecast.axisDeg, staleSince: stale ? reads.oldest : null };
 }
 

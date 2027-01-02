@@ -589,6 +589,17 @@ The owner still saw water go in circles inside Thiladhunmathi and Miladhunmadulu
 - **The ocean.** The forecast's own samples, 3 and 15 km off the reefs, agree with the ocean model. The map's open sea did not: blended from the 12 points round each atoll, it was off by 0.8 knots on average and 20° at the median, and missed the streams between the atolls (2 to 3 knots west at 4.9 to 5° N, 2.7° N, and in the One and Half Degree Channel). It now comes from the model on a 1/6° grid (`lib/ocean-grid.ts`): 0.1 knots, 1°.
 - **Raa and Baa.** Each atoll's raster knew only its own reefs, so in the strait each drew the sea running through the other, and the 160,000 m³/s Baa sends in there was missing from Raa's side. Each now has the other's outline as a wall with its openings in it.
 
+### 4.18 The lagoon's water goes round its reefs (2027-01-02, model 63)
+
+The owner saw the channel between Furanafushi and Kandu Oiy Giri blank on the map, Chicken Island's arrow against the water beside it, square blanks in many places, and water on land by Himmafushi.
+
+- **The blanks and the water on land** were the map's: reef tops and passages drawn in whole 200 m cells. They are drawn on 50 m sub-cells now (FORECAST_MODEL.md § The map's current-flow animation).
+- **The arrow** was the forecast's. The lagoon model let each opening's water spread from a point through an empty lagoon. Chicken Island lies 1 km inside a mouth 3.3 km wide, right beside a reef: the nearest opening's middle is south-east of it, the reef turns the water north-west along itself, and the model ran it west-south-west through the reef.
+- **The fix.** For each opening alone the map's own balance is solved on the map's own raster: its water in across its mouth, the same water taken up evenly by the lagoon, nothing through reef or land (`scripts/lagoon-paths.ts`). That is potential flow, so the forecast adds the openings up by their speeds of the hour. Nothing was fitted.
+- **Half a circle.** The plain model spread a source over 2π. An opening stands in a wall, so its water has π. Against the solved paths the old speed was 1.97 times too low at the median, 0.98 with the half circle. The speeds doubled, so the bands did.
+- **What changed over a week** (116 sites, 22,156 hours): heading by 14° at the median, over 90° in 1.9 % of hours. At Old Virgin the whole of a narrow channel's water passes the pin between two reefs, and the speed is six times what it was.
+- **Not checked against dives:** there are no logged dives at lagoon sites with a direction. The lagoon has one depth here; a deep basin beside a shallow one would take more of the water.
+
 ## 5. Stage C: Empirical Diver Calibration & Local Quirks (Long-Term)
 
 ### 5.1 The Opposite Neighbor Challenge

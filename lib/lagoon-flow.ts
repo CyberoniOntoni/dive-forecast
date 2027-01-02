@@ -1,3 +1,4 @@
+import type { LagoonPull } from "./lagoon-paths";
 import { pointInRing, type RimRing } from "./rim";
 import { STRENGTHS, type HourForecast, type Strength } from "./types";
 
@@ -5,9 +6,10 @@ import { STRENGTHS, type HourForecast, type Strength } from "./types";
  * Lagoon current, m/s over a floor LAGOON_REF_DEPTH_M deep: slack below `slack`, then mild, strong, and very strong from
  * `strong` up. Lower than a channel's bands: a lagoon's drift a diver calls strong is a fraction of a pass's. Set for
  * the solved lagoon (lib/basin.ts, model 60) to keep the share of hours in each band the owner calibrated the model
- * before to (scripts/lagoon-calibrate.ts).
+ * before to (scripts/lagoon-calibrate.ts). Twice that from model 63 on, with the speeds: an opening's water spreads
+ * over the half circle inside the rim (lagoonVelocity), where it was spread over a whole one.
  */
-export const LAGOON_BANDS = { slack: 0.015, mild: 0.13, strong: 0.35 };
+export const LAGOON_BANDS = { slack: 0.03, mild: 0.26, strong: 0.7 };
 
 /**
  * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid
@@ -113,7 +115,9 @@ export function sinkAt(site: Point, cells: SinkCells): LagoonSink {
 
 /**
  * Lagoon current at a point and hour: each opening's exchange spreading from it (in) or drawing toward it (out),
- * as a 2-D source, and the same water taken up evenly by the lagoon surface (the sink). East and north components.
+ * as a 2-D source against the rim's wall, so over half a circle, and the same water taken up evenly by the lagoon surface
+ * (the sink). East and north components.
+ * With `pulls` (each source's, lib/lagoon-paths.ts) the water instead goes the way it finds round the reefs and islands.
  * Null when fewer than half the rim openings have that hour (half of all openings when there is no rim).
  */
 export function lagoonVelocity(
@@ -121,6 +125,7 @@ export function lagoonVelocity(
   sources: readonly LagoonSource[],
   time: string,
   sink?: LagoonSink,
+  pulls?: readonly LagoonPull[] | null,
 ): { east: number; north: number } | null {
   let east = 0;
   let north = 0;
@@ -128,18 +133,24 @@ export function lagoonVelocity(
   let rimCount = 0;
   let rimPresent = 0;
   let exchange = 0;
-  for (const source of sources) {
+  for (let index = 0; index < sources.length; index += 1) {
+    const source = sources[index];
     const onRim = isRimOpening(source);
     if (onRim) rimCount += 1;
     const q = source.flow.get(time);
     if (q == null) continue;
     present += 1;
     if (onRim) rimPresent += 1;
+    if (pulls) {
+      east += q * source.weightKm * pulls[index].east;
+      north += q * source.weightKm * pulls[index].north;
+      continue;
+    }
     exchange += q * source.weightKm;
     const dx = (site.lon - source.lon) * KM_PER_DEG_LON * Math.cos((site.lat * Math.PI) / 180);
     const dy = (site.lat - source.lat) * KM_PER_DEG_LAT;
     const r = Math.max(MIN_DISTANCE_KM, Math.hypot(dx, dy));
-    const scale = (q * source.weightKm) / (2 * Math.PI * r * r);
+    const scale = (q * source.weightKm) / (Math.PI * r * r);
     east += scale * dx;
     north += scale * dy;
   }
@@ -147,7 +158,8 @@ export function lagoonVelocity(
   // Counted on the rim, so a lagoon with many channel pins (Ari: 31 against 24 rim points) neither drops an hour
   // the rim alone has nor runs on channels alone.
   if (present === 0 || (rimCount > 0 ? rimPresent * 2 < rimCount : present * 2 < sources.length)) return null;
-  if (sink && sink.areaKm2 > 0) {
+  // The lagoon's rise is in the pulls already.
+  if (!pulls && sink && sink.areaKm2 > 0) {
     const density = exchange / sink.areaKm2;
     east += density * sink.east;
     north += density * sink.north;
@@ -194,9 +206,10 @@ export function lagoonHours(
   sink?: LagoonSink,
   fixedAxisDeg?: number,
   depthFactor = 1,
+  pulls?: readonly LagoonPull[] | null,
 ): LagoonForecast {
   const flows = levels
-    .map((level) => ({ level, u: lagoonVelocity(site, sources, level.time, sink) }))
+    .map((level) => ({ level, u: lagoonVelocity(site, sources, level.time, sink, pulls) }))
     .filter((item): item is { level: { time: string; levelM: number }; u: { east: number; north: number } } => item.u != null);
   if (flows.length === 0) return { hours: [], axisDeg: null };
   const axisDeg = fixedAxisDeg ?? mainAxisDeg(flows.map((item) => item.u));

@@ -31,13 +31,34 @@ internal object FlowBalance {
   private const val POOL_MIN_M3S = 5.0
   /** The web's Math.SQRT2. */
   private const val SQRT2 = 1.4142135623730951
+  /** Sub-cells a side of a cell in [FlowRaster.shore]. */
+  private const val SPLIT = 4
+  private const val STRAIGHT_SHARE = 0.65
 
   private class Opening(val lat: Double, val lon: Double, val halfKm: Double, val inflowM3s: Double, val areaM2: Double)
 
   /** One cell side on the outline between a sea and a lagoon cell; [inward] is 1 where north or east of it is the lagoon. */
   private class Mouth(val northward: Boolean, val at: Int, val inward: Int, val lengthM: Double, val opening: Int)
 
-  private class Mouths(val mouths: List<Mouth>, val lengths: DoubleArray, val widths: DoubleArray)
+  /** The way into the lagoon through a mouth, a unit vector, and the mouth's width across it, metres. */
+  private class Way(val north: Double, val east: Double, val lengthM: Double)
+
+  private class Mouths(val mouths: List<Mouth>, val lengths: DoubleArray, val widths: DoubleArray, val ways: List<Way?>)
+
+  /** How much of a cell's north (or east) side is open water on both sides of it, 0 to 1 (lib/flow-balance.ts openShare). */
+  private fun openShare(raster: FlowRaster, cell: Int, northward: Boolean): Double {
+    val shore = raster.shore ?: return 1.0
+    val here = shore[cell].toInt() and 0xFFFF
+    val there = shore[cell + (if (northward) raster.columns else 1)].toInt() and 0xFFFF
+    if (here == 0 && there == 0) return 1.0
+    var open = 0
+    for (at in 0 until SPLIT) {
+      val mine = if (northward) (SPLIT - 1) * SPLIT + at else at * SPLIT + SPLIT - 1
+      val theirs = if (northward) at else at * SPLIT
+      if (here and (1 shl mine) == 0 && there and (1 shl theirs) == 0) open += 1
+    }
+    return open.toDouble() / SPLIT
+  }
 
   private fun openingsOf(channels: List<FlowChannel>, rim: List<ApiFlowRim>): List<Opening> {
     val openings = ArrayList<Opening>()
@@ -99,6 +120,7 @@ internal object FlowBalance {
         ownMouths.mouths + other.mouths.map { Mouth(it.northward, it.at, it.inward, it.lengthM, it.opening + own.size) },
         ownMouths.lengths + other.lengths,
         ownMouths.widths + other.widths,
+        ownMouths.ways + other.ways,
       )
     val mouths = found.mouths
 
@@ -119,7 +141,7 @@ internal object FlowBalance {
     val fluxEast = DoubleArray(size)
     val easeNorth = DoubleArray(size)
     val easeEast = DoubleArray(size)
-    fun sideDepth(a: Int, b: Int) = (2 * depth[a] * depth[b]) / (depth[a] + depth[b])
+    fun sideDepth(a: Int, b: Int) = ((2 * depth[a] * depth[b]) / (depth[a] + depth[b])) * openShare(raster, a, b - a == columns)
     for (row in 0 until rows) {
       for (column in 0 until columns) {
         val cell = row * columns + column
@@ -138,7 +160,10 @@ internal object FlowBalance {
     val counted = BooleanArray(openings.size)
     for (mouth in mouths) {
       val opening = openings[mouth.opening]
-      val share = (opening.inflowM3s * mouth.lengthM) / found.lengths[mouth.opening]
+      // Each side of a slanted mouth passes water by how much it faces the mouth's way.
+      val way = found.ways[mouth.opening]
+      val facing = if (way != null) mouth.inward * (if (mouth.northward) way.north else way.east) else 1.0
+      val share = (opening.inflowM3s * mouth.lengthM * facing) / (way?.lengthM ?: found.lengths[mouth.opening])
       (if (mouth.northward) fluxNorth else fluxEast)[mouth.at] += mouth.inward * share
       if (!counted[mouth.opening] && mouth.opening < own.size) inflow += opening.inflowM3s
       counted[mouth.opening] = true
@@ -190,10 +215,12 @@ internal object FlowBalance {
       val westOpen = left >= 0 && (easeEast[left] > 0 || mouthEast[left])
       val inFromEdge = ((min(min(row, rows - 1 - row), min(column, columns - 1 - column)) + 0.5) * cellM) / 1000 / EDGE_KM
       val share = if (kind[cell] == FlowField.KIND_SEA && inFromEdge < 1) inFromEdge else 1.0
-      val sidesNorth = max(1, (if (northOpen) 1 else 0) + (if (southOpen) 1 else 0))
-      val sidesEast = max(1, (if (eastOpen) 1 else 0) + (if (westOpen) 1 else 0))
-      val vNorth = ((if (northOpen) north[cell] else 0.0) + (if (southOpen) north[below] else 0.0)) / sidesNorth
-      val vEast = ((if (eastOpen) east[cell] else 0.0) + (if (westOpen) east[left] else 0.0)) / sidesEast
+      val shareN = if (northOpen) openShare(raster, cell, true) else 0.0
+      val shareS = if (southOpen) openShare(raster, below, true) else 0.0
+      val shareE = if (eastOpen) openShare(raster, cell, false) else 0.0
+      val shareW = if (westOpen) openShare(raster, left, false) else 0.0
+      val vNorth = if (shareN + shareS > 0) (north[cell] * shareN + (if (below >= 0) north[below] * shareS else 0.0)) / (shareN + shareS) else 0.0
+      val vEast = if (shareE + shareW > 0) (east[cell] * shareE + (if (left >= 0) east[left] * shareW else 0.0)) / (shareE + shareW) else 0.0
       raster.vNorth[cell] = (vNorth * share + raster.vNorth[cell].toDouble() * (1 - share)).toFloat()
       raster.vEast[cell] = (vEast * share + raster.vEast[cell].toDouble() * (1 - share)).toFloat()
       val ownNorth = raster.vNorth[cell].toDouble()
@@ -224,6 +251,8 @@ internal object FlowBalance {
       val a = kindOf(cell)
       val b = kindOf(other)
       if (a == b || a == FlowField.KIND_LAND || b == FlowField.KIND_LAND) return
+      val openM = sideM * openShare(raster, cell, northward)
+      if (openM == 0.0) return
       val lat = raster.south + ((cell / columns) + (if (northward) 1.0 else 0.5)) * raster.stepLat
       val lon = raster.west + ((cell % columns) + (if (northward) 0.5 else 1.0)) * raster.stepLon
       var best = -1
@@ -235,7 +264,7 @@ internal object FlowBalance {
           bestKm = km
         }
       }
-      sides += Mouth(northward, cell, if (b == FlowField.KIND_LAGOON) 1 else -1, sideM, best)
+      sides += Mouth(northward, cell, if (b == FlowField.KIND_LAGOON) 1 else -1, openM, best)
       lats += lat
       lons += lon
     }
@@ -276,11 +305,16 @@ internal object FlowBalance {
     val northSums = DoubleArray(list.size)
     val eastSums = DoubleArray(list.size)
     for (mouth in found) {
-      (if (mouth.northward) northSums else eastSums)[mouth.opening] += mouth.inward * sideM
-      sums[mouth.opening] += sideM
+      (if (mouth.northward) northSums else eastSums)[mouth.opening] += mouth.inward * mouth.lengthM
+      sums[mouth.opening] += mouth.lengthM
     }
     val widths = DoubleArray(list.size) { max(sums[it] / SQRT2, sqrt(northSums[it] * northSums[it] + eastSums[it] * eastSums[it])) }
-    return Mouths(found, sums, widths)
+    val ways =
+      list.indices.map { index ->
+        val lengthM = sqrt(northSums[index] * northSums[index] + eastSums[index] * eastSums[index])
+        if (lengthM > STRAIGHT_SHARE * sums[index]) Way(northSums[index] / lengthM, eastSums[index] / lengthM, lengthM) else null
+      }
+    return Mouths(found, sums, widths, ways)
   }
 
   private class Pool(val cells: IntArray, val kind: Byte, val surplus: Double, val open: Boolean)

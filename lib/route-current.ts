@@ -43,7 +43,7 @@ export const STRENGTH_KNOTS: Record<Strength, number> = { slack: 0, mild: 1.2, s
  * which start far lower. A boat steered against a channel's speed there would be sent well off its line.
  */
 const WALL_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.7, strong: 1.8, too_strong: 3 };
-const LAGOON_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.15, strong: 0.5, too_strong: 0.9 };
+const LAGOON_KNOTS: Record<Strength, number> = { slack: 0, mild: 0.3, strong: 0.9, too_strong: 1.7 };
 const ROUTE_KNOTS: Record<ForecastRoute, Record<Strength, number>> = { channel: STRENGTH_KNOTS, strait: WALL_KNOTS, "along-reef": WALL_KNOTS, lagoon: LAGOON_KNOTS };
 
 /** A typical speed, knots, for a site forecast's band by the model it came from. */

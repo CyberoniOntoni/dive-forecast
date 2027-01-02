@@ -37,10 +37,34 @@ const POOL_MIN_M3S = 5;
  * section's mean was about 0.6: 4.5 to 6.
  */
 export const SECTION_TO_CORE = 3.65;
+/** Sub-cells a side of a cell in FlowRaster.shore. */
+const SPLIT = 4;
 /** The core spreads out to the water's mean speed over the channel's width from its gap, within these, km. */
 const CORE_KM: readonly [number, number] = [0.6, 1.5];
 
 type Opening = { lat: number; lon: number; halfKm: number; inflowM3s: number; areaM2: number };
+/** The way into the lagoon through a mouth, a unit vector, and the mouth's width across it, metres. */
+type Way = { north: number; east: number; lengthM: number };
+/** A straight mouth's width is at least 0.71 of its sides' length, however it lies on the grid; one below this turns a corner. */
+const STRAIGHT_SHARE = 0.65;
+
+/** How much of a cell's north (or east) side is open water on both sides of it, 0 to 1 (FlowRaster.shore). */
+function openShare(raster: FlowRaster, cell: number, northward: boolean): number {
+  const { shore } = raster;
+  if (!shore) return 1;
+  const here = shore[cell];
+  const there = shore[cell + (northward ? raster.columns : 1)];
+  if (here === 0 && there === 0) return 1;
+  let open = 0;
+  for (let at = 0; at < SPLIT; at += 1) {
+    // The last row of this cell's sub-cells against the first of the next, or the last column against the first.
+    const mine = northward ? (SPLIT - 1) * SPLIT + at : at * SPLIT + SPLIT - 1;
+    const theirs = northward ? at : at * SPLIT;
+    if ((here & (1 << mine)) === 0 && (there & (1 << theirs)) === 0) open += 1;
+  }
+  return open / SPLIT;
+}
+
 /** One cell side on the outline between a sea and a lagoon cell. `inward` is 1 where north or east of it is the lagoon. */
 type Mouth = { northward: boolean; at: number; inward: number; lengthM: number; opening: number };
 
@@ -101,6 +125,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   const mouths = [...found.mouths, ...other.mouths.map((mouth) => ({ ...mouth, opening: mouth.opening + own.length }))];
   const lengths = [...found.lengths, ...other.lengths];
   const widths = [...found.widths, ...other.widths];
+  const ways = [...found.ways, ...other.ways];
   yield;
 
   const depth = new Float64Array(size);
@@ -123,7 +148,8 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   const fluxEast = new Float64Array(size);
   const easeNorth = new Float64Array(size);
   const easeEast = new Float64Array(size);
-  const sideDepth = (a: number, b: number) => (2 * depth[a] * depth[b]) / (depth[a] + depth[b]);
+  // A side partly covered by reef or an island passes that much less water: its depth times its open share.
+  const sideDepth = (a: number, b: number) => ((2 * depth[a] * depth[b]) / (depth[a] + depth[b])) * openShare(raster, a, b - a === columns);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const cell = row * columns + column;
@@ -141,7 +167,11 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
   let inflow = 0;
   const counted = openings.map(() => false);
   for (const { northward, at, inward, lengthM, opening } of mouths) {
-    const share = (openings[opening].inflowM3s * lengthM) / lengths[opening];
+    // The outline runs in steps along the grid: water going straight through a slanted mouth crosses each side by how
+    // much it faces that way. Shared out evenly, every step turned the water its own way.
+    const way = ways[opening];
+    const facing = way ? inward * (northward ? way.north : way.east) : 1;
+    const share = (openings[opening].inflowM3s * lengthM * facing) / (way ? way.lengthM : lengths[opening]);
     (northward ? fluxNorth : fluxEast)[at] += inward * share;
     if (!counted[opening] && opening < own.length) inflow += openings[opening].inflowM3s;
     counted[opening] = true;
@@ -186,7 +216,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     if (easeEast[cell] > 0) east[cell] = speed(fluxEast[cell] + easeEast[cell] * (pressure[cell] - pressure[cell + 1]), easeEast[cell]);
     else if (isMouthEast[cell]) east[cell] = speed(fluxEast[cell], sideDepth(cell, cell + 1));
   }
-  // A cell runs at the mean of its open sides.
+  // A cell runs at the mean of its sides, each by how much of it is open.
   for (let cell = 0; cell < size; cell += 1) {
     if (kind[cell] === KIND_LAND) continue;
     const below = cell - columns;
@@ -199,8 +229,12 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     const column = cell % columns;
     const inFromEdge = ((Math.min(row, rows - 1 - row, column, columns - 1 - column) + 0.5) * cellM) / 1000 / EDGE_KM;
     const share = kind[cell] === KIND_SEA && inFromEdge < 1 ? inFromEdge : 1;
-    const vNorth = ((northOpen ? north[cell] : 0) + (southOpen ? north[below] : 0)) / Math.max(1, Number(northOpen) + Number(southOpen));
-    const vEast = ((eastOpen ? east[cell] : 0) + (westOpen ? east[left] : 0)) / Math.max(1, Number(eastOpen) + Number(westOpen));
+    const shareN = northOpen ? openShare(raster, cell, true) : 0;
+    const shareS = southOpen ? openShare(raster, below, true) : 0;
+    const shareE = eastOpen ? openShare(raster, cell, false) : 0;
+    const shareW = westOpen ? openShare(raster, left, false) : 0;
+    const vNorth = shareN + shareS > 0 ? (north[cell] * shareN + (below >= 0 ? north[below] * shareS : 0)) / (shareN + shareS) : 0;
+    const vEast = shareE + shareW > 0 ? (east[cell] * shareE + (left >= 0 ? east[left] * shareW : 0)) / (shareE + shareW) : 0;
     raster.vNorth[cell] = vNorth * share + raster.vNorth[cell] * (1 - share);
     raster.vEast[cell] = vEast * share + raster.vEast[cell] * (1 - share);
     const fast = Math.sqrt(raster.vNorth[cell] * raster.vNorth[cell] + raster.vEast[cell] * raster.vEast[cell]) / TOP_KNOTS;
@@ -210,7 +244,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     }
   }
 
-  function findMouths(of: FlowRaster, list: readonly Opening[], lonKm: number, sideM: number, neighbours: boolean): { mouths: Mouth[]; lengths: number[]; widths: number[] } {
+  function findMouths(of: FlowRaster, list: readonly Opening[], lonKm: number, sideM: number, neighbours: boolean): { mouths: Mouth[]; lengths: number[]; widths: number[]; ways: (Way | null)[] } {
     const sides: Mouth[] = [];
     const places: { lat: number; lon: number }[] = [];
     const awayKm = (opening: Opening, { lat, lon }: { lat: number; lon: number }) => {
@@ -224,6 +258,8 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
       const a = kindOf(cell);
       const b = kindOf(other);
       if (a === b || a === KIND_LAND || b === KIND_LAND) return;
+      const openM = sideM * openShare(of, cell, northward);
+      if (openM === 0) return;
       const place = {
         lat: south + (Math.floor(cell / columns) + (northward ? 1 : 0.5)) * stepLat,
         lon: west + ((cell % columns) + (northward ? 0.5 : 1)) * stepLon,
@@ -237,7 +273,7 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
           bestKm = km;
         }
       });
-      sides.push({ northward, at: cell, inward: b === KIND_LAGOON ? 1 : -1, lengthM: sideM, opening: best });
+      sides.push({ northward, at: cell, inward: b === KIND_LAGOON ? 1 : -1, lengthM: openM, opening: best });
       places.push(place);
     };
     for (let row = 0; row < rows; row += 1) {
@@ -275,14 +311,19 @@ export function* balanceFlow(raster: FlowRaster, channels: readonly FlowChannel[
     const sums = list.map(() => 0);
     const northSums = list.map(() => 0);
     const eastSums = list.map(() => 0);
-    for (const { northward, inward, opening } of found) {
-      (northward ? northSums : eastSums)[opening] += inward * sideM;
-      sums[opening] += sideM;
+    for (const { northward, inward, lengthM, opening } of found) {
+      (northward ? northSums : eastSums)[opening] += inward * lengthM;
+      sums[opening] += lengthM;
     }
     // The sides follow the grid, so on a slant they add up to more than the mouth is wide; their sum as a vector is its
     // width. Round a corner that sum falls short, but no straight mouth's sides are more than √2 times it.
     const widths = sums.map((sum, index) => Math.max(sum / Math.SQRT2, Math.sqrt(northSums[index] * northSums[index] + eastSums[index] * eastSums[index])));
-    return { mouths: found, lengths: sums, widths };
+    // The way in, square to the mouth as a whole. None where its sides face round a corner: there each takes its even share.
+    const ways = sums.map((sum, index): Way | null => {
+      const lengthM = Math.sqrt(northSums[index] * northSums[index] + eastSums[index] * eastSums[index]);
+      return lengthM > STRAIGHT_SHARE * sum ? { north: northSums[index] / lengthM, east: eastSums[index] / lengthM, lengthM } : null;
+    });
+    return { mouths: found, lengths: sums, widths, ways };
   }
 }
 

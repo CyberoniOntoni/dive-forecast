@@ -339,11 +339,39 @@ describe("reef tops as the walls", () => {
     expect(slack.jets).toHaveLength(0);
   });
 
+  it("keeps a channel 300 m wide between two lagoon reefs open, however it lies on the grid", () => {
+    // Furanafushi and Kandu Oiy Giri: whole 200 m cells of reef shut it. Moved by a quarter of a cell at a time.
+    for (let shift = 0; shift < 4; shift += 1) {
+      const at = 73.5 + shift * 0.00045;
+      const pair = [...reefs, reefTop(3.96, at - 0.02, 4.04, at - 0.00135), reefTop(3.96, at + 0.00135, 4.04, at + 0.02)];
+      const raster = buildFlowRaster(atoll(uniformLagoon(0, 2)), { outline: RIM, islands: [], reefs: pair }, []);
+      for (let lat = 3.965; lat < 4.035; lat += 0.0005) {
+        expect(landAt(raster, lat, at), `${lat} ${at}`).toBe(false);
+        expect(shoreBetween(raster, lat, at, lat + 0.0005, at), `${lat} ${at}`).toBe(false);
+      }
+      expect(landAt(raster, 4, at - 0.0025)).toBe(true);
+      expect(landAt(raster, 4, at + 0.0025)).toBe(true);
+    }
+  });
+
+  it("draws a thin crest across the middle of its cells with water on one side only", () => {
+    // A crest some 30 m wide: a cell holds one velocity, so the cut-off strip behind it in the same cell is covered too.
+    const crest = [...reefs, reefTop(3.95, 73.5, 4.05, 73.5003)];
+    const raster = buildFlowRaster(atoll(uniformLagoon(2, 0)), { outline: RIM, islands: [], reefs: crest }, []);
+    for (let lat = 3.96; lat < 4.04; lat += 0.0011) {
+      for (let from = 73.4955; from < 73.4995; from += 0.0005) expect(shoreBetween(raster, lat, from, lat, from + 0.005)).toBe(true);
+      const cell = cellAt(raster, lat, 73.50015);
+      if (raster.kind[cell] === KIND_LAND) continue;
+      const sides = [0.125, 0.875].map((part) => landAt(raster, lat, raster.west + ((cell % raster.columns) + part) * raster.stepLon));
+      expect(sides).toContain(true);
+    }
+  });
+
   it("cuts no passage through a reef inside the lagoon behind a gap that is already open", () => {
     // No reef at the gap itself; an inner reef flat 0.8 km inside, on its axis.
     const inner = [...reefs, reefTop(3.95, 73.592, 4.05, 73.5935)];
     const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: inner }, [EAST_PASS]);
-    expect(raster.kind[cellAt(raster, 4.0, 73.5928)]).toBe(KIND_LAND);
+    expect(landAt(raster, 4.0, 73.5928)).toBe(true);
   });
 
   it("leaves the reef beside a gap measured wider than its water standing", () => {
