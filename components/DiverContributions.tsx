@@ -23,7 +23,7 @@ export function DiverTexts({ rows }: { rows: readonly { siteId: string; name: st
     <Card id="descriptions-heading" title="Site descriptions">
       <Folded
         rows={rows.map((row) => (
-          <li key={row.siteId} className="flex min-w-0 items-baseline justify-between gap-3 py-2.5">
+          <li key={row.siteId} className="flex min-w-0 items-baseline justify-between gap-3 py-2.5 last:pb-0">
             <SiteLink id={row.siteId} name={row.name} anchor="#about" />
             <Link
               href={`/sites/${row.siteId}/history`}
@@ -46,7 +46,7 @@ export function DiverReviews({ rows }: { rows: readonly DiverReviewRow[] }) {
     <Card id="diver-reviews-heading" title="Reviews and photos">
       <Folded
         rows={rows.map((row) => (
-          <li key={row.siteId} className="flex min-w-0 flex-col gap-1 py-2.5">
+          <li key={row.siteId} className="flex min-w-0 flex-col gap-1 py-2.5 last:pb-0">
             <SiteLink id={row.siteId} name={row.name} />
             <span className="meta">{row.detail}</span>
             {row.review ? <p className="line-clamp-4 whitespace-pre-line break-words text-sm leading-6 text-foam/90">{row.review}</p> : null}
@@ -74,7 +74,7 @@ export function DiverSites({ rows }: { rows: readonly DiverSiteRow[] }) {
     <Card id="added-sites-heading" title="Sites added">
       <Folded
         rows={rows.map((row) => (
-          <li key={row.siteId} className="flex min-w-0 flex-col gap-0.5 py-2.5">
+          <li key={row.siteId} className="flex min-w-0 flex-col gap-0.5 py-2.5 last:pb-0">
             <SiteLink id={row.siteId} name={row.name} />
             {row.detail ? <span className="meta">{row.detail}</span> : null}
           </li>
@@ -87,7 +87,7 @@ export function DiverSites({ rows }: { rows: readonly DiverSiteRow[] }) {
 function ReportItem({ row }: { row: DiverReportRow }) {
   const match = row.forecast ? MATCH[row.forecast.match] : null;
   return (
-    <li className="flex min-w-0 flex-col gap-0.5 py-2.5">
+    <li className="flex min-w-0 flex-col gap-0.5 py-2.5 last:pb-0">
       <SiteLink id={row.siteId} name={row.siteName} />
       <span className="text-sm text-foam">
         {row.way}, {row.strength}
