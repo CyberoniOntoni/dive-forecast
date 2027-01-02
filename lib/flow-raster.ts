@@ -1148,8 +1148,10 @@ function* drawWalls(
       const cell = row * columns + column;
       const corner = row * SHORE_SPLIT * fine.columns + column * SHORE_SPLIT;
       let covered = 0;
+      let inPassage = false;
       for (let bit = 0; bit < patch.length; bit += 1) {
         const sub = corner + subs[bit];
+        if (passage[sub]) inPassage = true;
         if (reefTops[sub]) hasReef[cell] = 1;
         const wall = fine.kind[sub] === KIND_LAND || (reefTops[sub] === 1 && passage[sub] === 0);
         patch[bit] = wall ? 0 : -1;
@@ -1157,6 +1159,7 @@ function* drawWalls(
       }
       if (covered === 0) {
         raster.kind[cell] = lagoonCells[cell];
+        if (inPassage) raster.gate[cell] = 1;
         continue;
       }
       // The patches of open sub-cells, numbered from 1.

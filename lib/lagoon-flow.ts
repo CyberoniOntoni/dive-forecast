@@ -12,6 +12,12 @@ import { STRENGTHS, type HourForecast, type Strength } from "./types";
 export const LAGOON_BANDS = { slack: 0.03, mild: 0.3, strong: 1 };
 
 /**
+ * The same for the plain model, which a pin that data/lagoon-paths.json does not cover runs on (lagoonVelocity without
+ * pulls): it knows no narrows, so its fast hours are slower. Twice model 62's 0.015 / 0.13 / 0.35, as its speeds are.
+ */
+export const PLAIN_LAGOON_BANDS = { slack: 0.03, mild: 0.26, strong: 0.7 };
+
+/**
  * The lagoon floor the bands were calibrated at, metres: the median lagoon site's floor on the Rasheed (2021) grid
  * (`gridFloorDepthM`, readings under GRID_FLOOR_LIMIT_M counted as that limit). The model spreads each opening's
  * exchange as water per metre of width; over a deeper floor the same water moves slower, over a shallower one faster.
@@ -183,10 +189,10 @@ export function mainAxisDeg(vectors: readonly { east: number; north: number }[])
   return ((heading % 180) + 180) % 180;
 }
 
-export function lagoonStrength(speed: number): Strength {
-  if (speed < LAGOON_BANDS.slack) return STRENGTHS[0];
-  if (speed < LAGOON_BANDS.mild) return "mild";
-  if (speed < LAGOON_BANDS.strong) return "strong";
+export function lagoonStrength(speed: number, bands = LAGOON_BANDS): Strength {
+  if (speed < bands.slack) return STRENGTHS[0];
+  if (speed < bands.mild) return "mild";
+  if (speed < bands.strong) return "strong";
   return "too_strong";
 }
 
@@ -219,7 +225,7 @@ export function lagoonHours(
     return {
       time: level.time,
       direction: along >= 0 ? ("incoming" as const) : ("outgoing" as const),
-      strength: lagoonStrength(Math.abs(along) * depthFactor),
+      strength: lagoonStrength(Math.abs(along) * depthFactor, pulls ? LAGOON_BANDS : PLAIN_LAGOON_BANDS),
       confidence: "low" as const,
       levelM: level.levelM,
     };

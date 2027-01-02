@@ -354,6 +354,16 @@ describe("reef tops as the walls", () => {
     }
   });
 
+  it("keeps the whole of a wide passage through reef a gate, its fully open cells too", () => {
+    // 600 m wide through a reef 2 km thick: 0.9 km in, past half the width, the stream is not turned off the banks.
+    const thick = [reefTop(3.9, 73.582, 4.1, 73.602)];
+    const raster = buildFlowRaster(atoll(uniformLagoon(0, 0)), { outline: RIM, islands: [], reefs: thick }, [{ ...EAST_PASS, widthKm: 0.6 }]);
+    const cell = cellAt(raster, 4.0, 73.5915);
+    expect(raster.kind[cell]).not.toBe(KIND_LAND);
+    expect(raster.shore![cell]).toBe(0);
+    expect(raster.gate[cell]).toBe(1);
+  });
+
   it("draws a thin crest across the middle of its cells with water on one side only", () => {
     // A crest some 30 m wide: a cell holds one velocity, so the cut-off strip behind it in the same cell is covered too.
     const crest = [...reefs, reefTop(3.95, 73.5, 4.05, 73.5003)];

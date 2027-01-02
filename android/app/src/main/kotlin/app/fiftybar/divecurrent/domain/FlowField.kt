@@ -1038,8 +1038,10 @@ object FlowField {
         val cell = row * columns + column
         val corner = row * SHORE_SPLIT * fine.columns + column * SHORE_SPLIT
         var covered = 0
+        var inPassage = false
         for (bit in patch.indices) {
           val sub = corner + subs[bit]
+          if (passage[sub].toInt() != 0) inPassage = true
           if (reefTops[sub].toInt() != 0) hasReef[cell] = 1
           val wall = fine.kind[sub] == KIND_LAND || (reefTops[sub].toInt() != 0 && passage[sub].toInt() == 0)
           patch[bit] = if (wall) 0 else -1
@@ -1047,6 +1049,7 @@ object FlowField {
         }
         if (covered == 0) {
           raster.kind[cell] = lagoonCells[cell]
+          if (inPassage) raster.gate[cell] = 1
           continue
         }
         // The patches of open sub-cells, numbered from 1.

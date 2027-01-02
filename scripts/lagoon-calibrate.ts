@@ -1,6 +1,6 @@
 import { lagoonPulls, type LagoonPull } from "../lib/lagoon-paths";
 import { approachPoints, ringLevelFromSeries, ringSamples, type AtollRing } from "../lib/atoll-ring";
-import { LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
+import { LAGOON_BANDS as PATH_BANDS, PLAIN_LAGOON_BANDS, lagoonDepthFactor, lagoonSink, lagoonVelocity, mainAxisDeg, type LagoonSink, type LagoonSource } from "../lib/lagoon-flow";
 import { rimForAtoll, rimWayId } from "../lib/rim";
 import { outlineAtolls, outlineChannels, solvedLagoon } from "../lib/load-site";
 import { readCatalog } from "../lib/store";
@@ -21,6 +21,7 @@ import { limited, longTidedSeries } from "./long-series";
  * 4. the spread of the speeds, to set LAGOON_BANDS, and the thilas near channels;
  * Reads and fills the same long-series cache as strength-calibrate.
  */
+const LAGOON_BANDS = process.env.PLAIN ? PLAIN_LAGOON_BANDS : PATH_BANDS;
 const KM_PER_DEG_LAT = 110.57;
 const KM_PER_DEG_LON = 111.32;
 

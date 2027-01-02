@@ -206,6 +206,17 @@ describe("mainAxisDeg and lagoonStrength", () => {
   });
 });
 
+describe("lagoonHours", () => {
+  it("bands a pin the solved paths do not cover on the plain model's own edges", () => {
+    // 0.8 m/s: very strong on the plain model, strong on the paths' faster speeds.
+    const levels = [{ time: TIME, levelM: 0 }];
+    const one = [source(4.0, 73.4, 0.8 * Math.PI, 1)];
+    const at = { lat: 4.0, lon: 73.4 + 1 / (111.32 * Math.cos((4 * Math.PI) / 180)) };
+    expect(lagoonHours(at, one, levels).hours[0].strength).toBe("too_strong");
+    expect(lagoonHours(at, one, levels, undefined, undefined, 1, [{ east: 1 / Math.PI, north: 0 }]).hours[0].strength).toBe("strong");
+  });
+});
+
 describe("lagoon reports", () => {
   const base: Report = { id: "r", siteId: "thila", time: "2026-09-02T10:00", direction: "incoming", strength: "mild" };
 

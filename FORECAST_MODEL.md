@@ -236,7 +236,7 @@ The flow at a wall, in m/s toward the east along the strait's axis:
   | strong | below 1 m/s |
   | very strong | 1 m/s and above |
 
-  Model 63 set them again (0.015 / 0.13 / 0.35 before) to keep the share of hours in each on its faster speeds: in the week of 2 Jan 2027 slack 13 %, mild 66 %, strong 20 %, very strong 2 % (model 62: 12, 66, 20 and 2).
+  Model 63 set them again (0.015 / 0.13 / 0.35 before) to keep the share of hours in each on its faster speeds: in the week of 2 Jan 2027 slack 13 %, mild 66 %, strong 20 %, very strong 2 % (model 62: 12, 66, 20 and 2). A pin on the plain model has edges of its own, 0.03 / 0.26 / 0.7 m/s (`PLAIN_LAGOON_BANDS`), twice the old ones as its speeds are: it knows no narrows, so its fast hours are slower.
 
   Since model 60 this is a speed over a 22 m floor. Its edges then kept its hours spread much as the owner calibrated the first lagoon model (slack 10 %, mild 71 %, strong 18 %, `HYDRODYNAMICS_PLAN.md` §4.10), judged on 99 days to the end of 2026 (half of the hours under 0.056 m/s, a tenth over 0.17); in the strong NE monsoon week of 30 Dec they are 9, 65, 25 and 1 %. Before, it was an index with no unit, with edges at 0.015 / 0.13 / 0.29 (model 46) and 0.02 / 0.2 / 0.55 (before that).
 - **Confidence** is low, or medium with reports (see "Reports at walls, the strait and the lagoon").
@@ -334,7 +334,7 @@ The strength bands (`RANGE_BANDS_M`), the slack slope and K were set while the d
 | `ALONG_REEF_BANDS_MS` | 0.15 / 0.5 / 1.3 | `forecast.ts` | §4.6, §4.9 |
 | `CHANNEL_FUNNEL_KM` | 0.8 km | `site-type.ts` | owner, §4.6 |
 | Ring points | 12, at least 9 for a level | `atoll-ring.ts` | §4.8 |
-| `LAGOON_BANDS` | 0.03 / 0.3 / 1 m/s | `lagoon-flow.ts` | the shares of the owner's bands (§4.10) on the solved lagoon's speeds over 99 days, model 60; the same shares on model 63's speeds over the week of 2 Jan 2027 |
+| `LAGOON_BANDS`, `PLAIN_LAGOON_BANDS` | 0.03 / 0.3 / 1 m/s; 0.03 / 0.26 / 0.7 | `lagoon-flow.ts` | the shares of the owner's bands (§4.10) on the solved lagoon's speeds over 99 days, model 60; the same shares on model 63's speeds over the week of 2 Jan 2027 |
 | `CHANNEL_BANDS_MS` | 0.08 / 0.25 / 0.65 m/s | `forecast.ts` | the section's mean at the owner's two strong Kandooma dives; about a tenth of hours slack and 4 % very strong in the week of 30 Dec 2026, model 60 |
 | `DISCHARGE`, `openingLengthM`, `PRESSURE_ROUND` | 0.5; 800 m + 1.3 × width; cos θ + 2 cos 2θ | `basin.ts` | the first two fitted on 17 openings of the Huvadhoo flow simulation; the third the textbook cylinder with a wake, about as good from (1, 2) to (1.5, 3), model 60; since model 62 only for an atoll with no outline |
 | `TOP_SPEED_UP` | 2 | `flow-round.ts` | the fastest water runs along an atoll's side over the current: a circle's, past which it lets go of the reef, model 62 |
