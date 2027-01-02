@@ -167,11 +167,16 @@ describe("points for the map: texts, pins, added sites, reviews and photos", () 
     expect(ann({ edits: [edit("s1", { changes: { howToDive: "x".repeat(300) }, replaced: { howToDive: "" } })] })!.points).toBe(5);
     expect(ann({ edits: [edit("s1", { revertedAt: "2026-10-02T00:00:00Z" })] })).toBeUndefined();
     expect(ann({ edits: [edit("s1", { reviewerId: "a" })] })).toBeUndefined();
+    // Four sent over two days and all approved in one evening: the limit is on the days they were sent.
+    const sent = ["s1", "s2", "s3", "s4"].map((id, index) => edit(id, { createdAt: index < 2 ? "2026-09-28T04:00:00Z" : "2026-09-29T04:00:00Z" }));
+    expect(ann({ edits: sent })!.points).toBe(60);
+    expect(ann({ edits: ["s1", "s2", "s3", "s4"].map((id) => edit(id)) })!.points).toBe(45);
   });
 
   it("pays approved pin fixes, one per site and three a day, never one's own or a banned diver's", () => {
     const four = ["s1", "s2", "s3", "s4"].map((id) => move(id));
     expect(ann({ moves: four })).toMatchObject({ points: 30, pinFixes: 3, badges: ["pins-3"] });
+    expect(ann({ moves: four.map((item, index) => ({ ...item, createdAt: `2026-09-2${index}T04:00:00Z` })) })!.pinFixes).toBe(4);
     expect(ann({ moves: [move("m1", { siteId: "s1" }), move("m2", { siteId: "s1", reviewedAt: "2026-10-05T05:00:00Z" })] })!.pinFixes).toBe(1);
     expect(ann({ moves: [move("s1", { reviewerId: "a" }), move("s2", { status: "pending" }), move("s3", { status: "rejected" })] })).toBeUndefined();
     expect(ann({ moves: four, who: [{ ...users[0], bannedAt: "2026-10-02T00:00:00Z" }] })).toBeUndefined();

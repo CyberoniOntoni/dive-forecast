@@ -178,8 +178,8 @@ export function reviewMove(
 }
 
 /**
- * The Maldives day of each diver's approved pin moves that earn points: at most `perDay` a day and one per site, by when
- * each was approved. A move approved by the one who asked (their own added pin, or a moderator's own) earns nothing.
+ * The Maldives day of each diver's approved pin moves that earn points: one per site and at most `perDay`
+ * sent on one day (not approved on one: a moderator may read many at once). A move approved by the one who asked (their own added pin, or a moderator's own) earns nothing.
  */
 export function countedMoves(moves: readonly PinMove[], perDay: number): Map<string, { day: string }[]> {
   const byUser = new Map<string, { day: string }[]>();
@@ -191,7 +191,7 @@ export function countedMoves(moves: readonly PinMove[], perDay: number): Map<str
   for (const move of ordered) {
     const day = toMaldivesWall(move.reviewedAt!).slice(0, 10);
     const siteKey = `${move.userId}|${move.siteId}`;
-    const dayKey = `${move.userId}|${day}`;
+    const dayKey = `${move.userId}|${toMaldivesWall(move.createdAt).slice(0, 10)}`;
     const today = perUserDay.get(dayKey) ?? 0;
     if (seen.has(siteKey) || today >= perDay) continue;
     seen.add(siteKey);
