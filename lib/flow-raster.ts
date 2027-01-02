@@ -842,10 +842,8 @@ function slideAroundLand(raster: FlowRaster, frame: Frame): void {
       const shore = Math.max(0, d - half);
       if (d > 0 && shore < reach) takeInto(raster, cell, toEast / d, toNorth / d, 1 - smooth(shore / reach));
     }
-    // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells. In a gate the
-    // reef is its passage's bank, so only an islet counts.
-    const covered = raster.shore ? raster.shore[cell] : 0;
-    const bits = raster.gate[cell] && raster.reefShore ? covered & ~raster.reefShore[cell] : covered;
+    // An island in the cell itself, however small: none of the flow runs on into its covered sub-cells.
+    const bits = shoreMet(raster, cell);
     if (bits === 0) continue;
     // The balance has led the water through the open part of the cell's sides already: what still runs at the cell's own
     // shore is turned off it, the less the smaller the corner it covers. In an opening what stands at the cell's sides
@@ -907,6 +905,12 @@ const SHORE_SEED_BITS = 4;
 /** From this many covered sub-cells on, balanced water is turned off a cell's own shore in full. */
 const SHORE_FULL_BITS = 4;
 
+/** The covered sub-cells a cell's water runs into. In a gate the reef is its passage's bank, so only an island counts. */
+function shoreMet(raster: FlowRaster, cell: number): number {
+  const covered = raster.shore ? raster.shore[cell] : 0;
+  return raster.gate[cell] && raster.reefShore ? covered & ~raster.reefShore[cell] : covered;
+}
+
 function bitCount(bits: number): number {
   let count = 0;
   for (let rest = bits; rest !== 0; rest &= rest - 1) count += 1;
@@ -929,7 +933,7 @@ function nearestLand(raster: FlowRaster, cellLatKm: number, cellLonKm: number): 
     if (raster.neighbourPass?.[cell] && raster.neighbour?.[cell]) continue;
     // An island covering a quarter of a cell or more counts too, so water slides round islets smaller than a cell.
     // Not in a balanced raster, whose water already goes by the open part of such a cell.
-    if (kind[cell] === KIND_LAND || (raster.shore != null && !raster.mouth && bitCount(raster.shore[cell]) >= SHORE_SEED_BITS)) {
+    if (kind[cell] === KIND_LAND || (raster.shore != null && !raster.mouth && bitCount(shoreMet(raster, cell)) >= SHORE_SEED_BITS)) {
       dr[cell] = 0;
       dc[cell] = 0;
     }
@@ -1251,14 +1255,20 @@ function outsideReef(raster: FlowRaster): void {
     }
     return false;
   };
-  const strips: number[] = [];
+  const strips: number[][] = [];
+  let largest = 0;
   for (let start = 0; start < size; start += 1) {
     if (kind[start] !== KIND_LAGOON || gate[start] || seen[start]) continue;
     let count = 0;
     let atSea = false;
+    let atGate = false;
     let strip = true;
     const visit = (cell: number, side: number, northward: boolean) => {
-      if (kind[cell] === KIND_LAND || (kind[cell] === KIND_LAGOON && (gate[cell] || seen[cell])) || openShare(raster, side, northward) === 0) return;
+      if (kind[cell] === KIND_LAND || (kind[cell] === KIND_LAGOON && seen[cell]) || openShare(raster, side, northward) === 0) return;
+      if (kind[cell] === KIND_LAGOON && gate[cell]) {
+        atGate = true;
+        return;
+      }
       if (kind[cell] === KIND_SEA) {
         atSea = true;
         return;
@@ -1278,9 +1288,11 @@ function outsideReef(raster: FlowRaster): void {
       if ((cell + 1) % columns !== 0) visit(cell + 1, cell, false);
       if (cell % columns !== 0) visit(cell - 1, cell - 1, false);
     }
-    if (strip && atSea) for (let next = 0; next < count; next += 1) strips.push(queue[next]);
+    largest = Math.max(largest, count);
+    if (strip && atSea && atGate) strips.push(Array.from(queue.subarray(0, count)));
   }
-  for (const cell of strips) kind[cell] = KIND_SEA;
+  // A small atoll's whole lagoon may lie that near the sea: the largest water inside the outline is the lagoon.
+  for (const cells of strips) if (cells.length < largest) for (const cell of cells) kind[cell] = KIND_SEA;
 }
 
 /** Whether reef or an island lies within `km` of a point. */
