@@ -229,6 +229,7 @@ fun MainNavigation(startPlanId: String? = null, linkedPlanId: String? = null, on
                 if (backStack.getOrNull(backStack.size - 2) == AccountKey) leave() else push(AccountKey)
               },
               onSignIn = { push(SignInKey) },
+              onSite = { id -> push(SiteKey(id)) },
             )
           }
           entry<PlansKey> { key ->

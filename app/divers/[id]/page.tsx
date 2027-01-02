@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ContentActions } from "@/components/ContentActions";
+import { DiverReports, DiverReviews, DiverSites, DiverTexts } from "@/components/DiverContributions";
 import { BadgeGrid, Stat } from "@/components/ProfileParts";
 import { UnblockButton } from "@/components/UnblockButton";
 import { currentSession } from "@/lib/auth";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: diver ? `${diver.nickname} · 50Bar` : "Diver · 50Bar" };
 }
 
-/** A diver's public page, opened from their nickname on the scoreboard. Nickname, About me, numbers, badges. */
+/** A diver's public page, opened from their nickname on the scoreboard. Nickname, About me, numbers, badges, reports, site texts, reviews, added sites. */
 export default async function DiverPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const diver = await getDiverProfile(id);
@@ -78,6 +79,10 @@ export default async function DiverPage({ params }: { params: Promise<{ id: stri
           <BadgeGrid badges={diver.badges} own={diver.isMe} />
         </section>
       ) : null}
+      <DiverReports rows={diver.contributions.reports} forecastLine={diver.contributions.forecastLine} />
+      <DiverTexts rows={diver.contributions.descriptions} />
+      <DiverReviews rows={diver.contributions.reviews} />
+      <DiverSites rows={diver.contributions.addedSites} />
     </main>
   );
 }

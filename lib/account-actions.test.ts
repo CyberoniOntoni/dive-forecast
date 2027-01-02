@@ -89,7 +89,7 @@ describe("sign in by email code", () => {
 
     await addReport({ siteId: "banana-reef", time: "2026-09-27T08:00", direction: "outgoing", strength: "mild" });
     const board = await getLeaderboard("all");
-    expect(board).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Manta", points: 20, reports: 1, ratings: 0, sites: 1, edits: 0, pinFixes: 0, sitesAdded: 0, badges: 2, isMe: true }]);
+    expect(board).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Manta", points: 20, reports: 1, ratings: 0, sites: 1, edits: 0, pinFixes: 0, sitesAdded: 0, badges: [{ id: "first-report", label: "First report" }, { id: "pathfinder", label: "Pathfinder" }], isMe: true }]);
     expect(JSON.stringify(board)).not.toContain("example.com");
     expect(await submitRating("banana-reef", 5)).toMatchObject({ ok: true });
     expect((await getLeaderboard("all"))[0]).toMatchObject({ points: 23, ratings: 1 });
@@ -236,7 +236,7 @@ describe("sign in by email code", () => {
 
     jar.clear();
     const board = await getSiteScouts();
-    expect(board.scouts).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Ann", sites: 2, reportedByOthers: 1, isMe: false }]);
+    expect(board.scouts).toEqual([{ userId: expect.any(String), rank: 1, nickname: "Ann", sites: 2, reportedByOthers: 1, badges: [{ id: "site-scout", label: "Site scout" }], isMe: false }]);
     expect(board.newest).toEqual([
       { id: second.id, name: "Ann Corner", userId: board.scouts[0].userId, nickname: "Ann" },
       { id: first.id, name: "Ann Thila", userId: board.scouts[0].userId, nickname: "Ann" },
@@ -262,7 +262,7 @@ describe("sign in by email code", () => {
       };
       store.pinMoves.push({ ...move, id: "m1", siteId: "fish-head" }, { ...move, id: "m2", siteId: "gone" });
     });
-    expect(await getLeaderboard("month")).toMatchObject([{ nickname: "Ann", points: 15, pinFixes: 1, sitesAdded: 1, badges: 0 }]);
+    expect(await getLeaderboard("month")).toMatchObject([{ nickname: "Ann", points: 15, pinFixes: 1, sitesAdded: 1, badges: [] }]);
   });
 
   it("shows a diver's About me and numbers on their public page, never the email", async () => {
@@ -289,6 +289,64 @@ describe("sign in by email code", () => {
     expect(profile!.badges.map((badge) => badge.id)).toContain("first-report");
     expect(JSON.stringify(profile)).not.toContain("example.com");
     expect(await getDiverProfile("nobody")).toBeNull();
+  });
+
+  it("lists a diver's reports with the forecast's verdict, the sites they wrote about and the ones they added, and hides them from a blocker", async () => {
+    await requestSignIn("a@example.com");
+    await completeSignIn({ email: "a@example.com", code: codeFromEmail(), nickname: "Ann", acceptTerms: true });
+    const userId = (await getAccount())!.userId;
+    await requestSignIn("b@example.com");
+    await completeSignIn({ email: "b@example.com", code: codeFromEmail(), nickname: "Bob", acceptTerms: true });
+    const bob = (await getAccount())!.userId;
+    await mutateStore((store) => {
+      const pin = { atollId: "north-male", lat: 4.3, lon: 73.5, sourceUrl: "user", addedBy: userId, addedAt: "2026-09-20T04:00:00Z" };
+      store.sites.push({ ...pin, id: "old-pin", name: "Old pin" }, { ...pin, id: "gone", name: "Taken down", hidden: true }, { ...pin, id: "new-pin", name: "New pin" });
+      const dive = { userId, direction: "outgoing" as const, strength: "mild" as const };
+      const said = (direction: "incoming" | "outgoing") => ({ shown: { direction, strength: "mild" as const } }) as never;
+      store.reports.push(
+        { ...dive, id: "r1", siteId: "banana-reef", time: "2026-09-20T08:00", predicted: said("outgoing") },
+        { ...dive, id: "r2", siteId: "banana-reef", time: "2026-09-22T08:00", predicted: said("incoming") },
+        { ...dive, id: "r3", siteId: "old-pin", time: "2026-09-21T08:00" },
+        { ...dive, id: "r4", siteId: "gone", time: "2026-09-23T08:00" },
+        { ...dive, id: "r5", siteId: "banana-reef", time: "2026-09-24T08:00", hiddenAt: "2026-09-25T00:00:00Z" },
+        { ...dive, id: "r6", siteId: "old-pin", time: "2026-09-25T08:00", userId: bob },
+      );
+      const edit = { userId, createdAt: "2026-09-20T04:00:00Z", status: "approved" as const, reviewerId: "mod", changes: { description: "A reef." }, based: {} };
+      store.siteEdits.push(
+        { ...edit, id: "e1", siteId: "fish-head", reviewedAt: "2026-09-20T05:00:00Z" },
+        { ...edit, id: "e2", siteId: "banana-reef", reviewedAt: "2026-09-21T05:00:00Z" },
+        { ...edit, id: "e3", siteId: "fish-head", reviewedAt: "2026-09-22T05:00:00Z" },
+        { ...edit, id: "e4", siteId: "new-pin", status: "pending" },
+        { ...edit, id: "e5", siteId: "old-pin", reviewedAt: "2026-09-22T05:00:00Z", revertedAt: "2026-09-23T05:00:00Z" },
+        { ...edit, id: "e6", siteId: "gone", reviewedAt: "2026-09-22T05:00:00Z" },
+      );
+      const rating = { userId, score: 4, updatedAt: "2026-09-20T04:00:00Z" };
+      store.ratings.push(
+        { ...rating, siteId: "banana-reef", review: "Good.", photos: [{ id: "p1", addedBy: userId, addedAt: "2026-09-20T04:00:00Z" }] },
+        { ...rating, siteId: "fish-head" },
+        { ...rating, siteId: "gone", review: "Gone." },
+        { ...rating, siteId: "old-pin", removedAt: "2026-09-21T04:00:00Z" },
+      );
+    });
+    const shown = (await getDiverProfile(userId))!.contributions;
+    expect(shown.reports.map((row) => [row.siteName, row.time, row.forecast?.match ?? null])).toEqual([
+      ["Banana Reef", "2026-09-22T08:00", "miss"],
+      ["Old pin", "2026-09-21T08:00", null],
+      ["Banana Reef", "2026-09-20T08:00", "match"],
+    ]);
+    expect(shown.forecastLine).toBe("The forecast matched 1 of 2 reports (1 more has no forecast saved).");
+    expect(shown.descriptions.map((row) => row.siteId)).toEqual(["fish-head", "banana-reef"]);
+    expect(shown.reviews).toMatchObject([{ siteId: "banana-reef", detail: "Rated 4 of 5 · 1 photo · Sep 2026", review: "Good.", photos: [{ id: "p1" }] }]);
+    expect(shown.reviews).toHaveLength(1);
+    expect(shown.addedSites).toEqual([
+      { siteId: "new-pin", name: "New pin", detail: "North Male · added Sep 2026" },
+      { siteId: "old-pin", name: "Old pin", detail: "North Male · added Sep 2026 · reported by other divers" },
+    ]);
+
+    await mutateStore((store) => {
+      store.users.find((user) => user.id === bob)!.blocked = [userId];
+    });
+    expect((await getDiverProfile(userId))!.contributions).toEqual({ reports: [], forecastLine: null, descriptions: [], reviews: [], addedSites: [] });
   });
 
   it("says so when the email cannot be sent", async () => {

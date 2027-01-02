@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BadgeIcon } from "@/components/BadgeIcon";
 import type { BadgeId } from "@/lib/points-rules";
 
@@ -11,6 +12,23 @@ export function Stat({ label, value, note = null }: { label: string; value: numb
         {note ? <span className="ml-2 text-sm font-normal text-foam/75">{note}</span> : null}
       </span>
     </div>
+  );
+}
+
+/** A diver's earned badges as a row of small medals on the scoreboard; it opens the badges on their page. */
+export function BadgeStrip({ badges, nickname, href }: { badges: readonly { id: BadgeId; label: string }[]; nickname: string; href: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={`${nickname}'s badges: ${badges.map((badge) => badge.label).join(", ")}`}
+      className="-ml-1 flex w-fit max-w-full flex-wrap gap-1 rounded-lg p-1 hover:bg-foam/10"
+    >
+      {badges.map((badge) => (
+        <span key={badge.id} title={badge.label} className="inline-flex">
+          <BadgeIcon id={badge.id} earned className="h-7 w-7" />
+        </span>
+      ))}
+    </Link>
   );
 }
 

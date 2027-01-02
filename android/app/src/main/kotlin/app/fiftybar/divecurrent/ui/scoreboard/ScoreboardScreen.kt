@@ -4,11 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,6 +51,7 @@ import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.data.api.ApiScoreRow
 import app.fiftybar.divecurrent.data.api.ApiScoreboard
 import app.fiftybar.divecurrent.ui.appAccount
+import app.fiftybar.divecurrent.ui.components.BadgeIcon
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -194,16 +198,19 @@ fun ScoreboardScreen(onBack: () -> Unit, onDiver: (String) -> Unit, onSite: (Str
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScoreRow(row: ApiScoreRow, onClick: () -> Unit) {
   val colors = CurrentTheme.colors
   val medal = listOf("🥇", "🥈", "🥉").getOrNull(row.rank - 1)
+  val words = row.contributions ?: row.detail
   val spoken =
     buildString {
       append("Rank ${row.rank}, ${row.nickname}")
       if (row.isMe) append(" (you)")
       append(", ${row.score} ${row.unit ?: "points"}")
-      if (row.detail.isNotBlank()) append(", ${row.detail.replace("★", "badges")}")
+      if (words.isNotBlank()) append(", ${words.replace("★", "badges")}")
+      if (row.badges.isNotEmpty()) append(", badges: ${row.badges.joinToString { it.label }}")
     }
   Row(
     Modifier.fillMaxWidth()
@@ -232,7 +239,16 @@ private fun ScoreRow(row: ApiScoreRow, onClick: () -> Unit) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.7f))
+      if (words.isNotBlank()) Text(words, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.7f))
+      if (row.badges.isNotEmpty()) {
+        FlowRow(
+          Modifier.padding(top = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          for (badge in row.badges) BadgeIcon(badge.id, earned = true, Modifier.size(28.dp))
+        }
+      }
     }
     Text("${row.score}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
     row.unit?.let { Text(" $it", style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.7f)) }

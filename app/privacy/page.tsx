@@ -81,20 +81,21 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong className="text-foam">Dive reports</strong>: the site, the time you were in the water, the current&rsquo;s
-            direction and strength, and the forecast shown for that hour. They are public under your nickname and train
-            the forecast.
+            direction and strength, and the forecast shown for that hour. They are public under your nickname, on the
+            site&rsquo;s page and together on your public diver page, and train the forecast.
           </li>
           <li>
-            <strong className="text-foam">Ratings, reviews and photos</strong> of dive sites, public under your nickname.
+            <strong className="text-foam">Ratings, reviews and photos</strong> of dive sites, public under your nickname on the site&rsquo;s page;
+            reviews and photos are listed on your public diver page too.
           </li>
           <li>
             <strong className="text-foam">Dive sites</strong> you add: position, name, kind, depths, notes and photos,
-            public on the map.
+            public on the map and listed on your public diver page.
           </li>
           <li>
             <strong className="text-foam">Edits to site texts</strong>: what you write about a site and how to dive it, with
             your note to the moderators. Moderators see it with your nickname; once one approves it, the text is public on the
-            site, your nickname is credited there and on its history page, and it stays as a revision of that text. Edits
+            site, your nickname is credited there, on its history page and on your public diver page, and it stays as a revision of that text. Edits
             waiting for review, or not accepted, are shown only to you and the moderators.
           </li>
           <li>

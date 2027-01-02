@@ -1330,6 +1330,10 @@ export type ApiScoreRow = {
   nickname: string;
   /** "12 reports · 5 sites · 3 ratings · 2 ★", or "3 reported by other divers". */
   detail: string;
+  /** `detail` without the count of badges, for an app that shows `badges` as icons. */
+  contributions: string;
+  /** Earned badges, in the order the badge list has them. */
+  badges: { id: string; label: string }[];
   score: number;
   /** "site" or "sites" on the new-sites board; null where the score is points. */
   unit: string | null;
@@ -1369,6 +1373,16 @@ export type ApiDiver = {
   allRank: number | null;
   /** Earned badges only. */
   badges: { id: string; label: string; detail: string }[];
+  /** Their reports, newest first, as a site's page words them; empty for a diver the viewer blocked, as the three lists below. */
+  recentReports: (Omit<ApiRecentReport, "by" | "beforeAxis"> & { siteId: string; siteName: string })[];
+  /** "The forecast matched 3 of 4 reports."; null when no report has a forecast saved. */
+  forecastLine: string | null;
+  /** Sites with a text of theirs a moderator approved, newest first. */
+  descriptions: { siteId: string; name: string }[];
+  /** Their ratings with words or photos, newest first; `detail` "Rated 4 of 5 · 2 photos · Dec 2026". */
+  reviews: { siteId: string; name: string; detail: string; review: string | null }[];
+  /** The sites they added, newest first. */
+  addedSites: { siteId: string; name: string; detail: string }[];
   /** The signed-in diver's own page (always false without a token). */
   isMe: boolean;
   /** The signed-in diver blocked this one (always false without a token): the app hides the About me. */

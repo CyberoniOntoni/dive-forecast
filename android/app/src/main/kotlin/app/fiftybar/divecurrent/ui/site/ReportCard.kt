@@ -59,6 +59,16 @@ internal fun ReportDateDialog(initial: LocalDate, onPicked: (LocalDate) -> Unit,
   }
 }
 
+/** How a report compares with the forecast for its hour, as the web words it. */
+internal fun matchWords(match: String?): String? =
+  when (match) {
+    "match" -> "forecast matched"
+    "close" -> "right way, strength off"
+    "strength" -> "strength off"
+    "miss" -> "forecast had the other way"
+    else -> null
+  }
+
 /** Divers' newest reports, as the site page lists them, with what the forecast said at that hour. */
 @Composable
 internal fun RecentReportsCard(reports: List<ApiRecentReport>?, offlineSavedAt: Long?) {
@@ -83,14 +93,7 @@ internal fun RecentReportsCard(reports: List<ApiRecentReport>?, offlineSavedAt: 
         val meta = listOfNotNull(report.`when`, report.ago, report.by?.let { "by $it" })
         Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.75f))
         val f = report.forecast
-        val verdict =
-          when (f?.match) {
-            "match" -> "forecast matched"
-            "close" -> "right way, strength off"
-            "strength" -> "strength off"
-            "miss" -> "forecast had the other way"
-            else -> null
-          }
+        val verdict = matchWords(f?.match)
         Text(
           if (f == null) "No forecast saved"
           else "Forecast: ${f.way}, ${f.strength}" + (verdict?.let { " · $it" } ?: ""),

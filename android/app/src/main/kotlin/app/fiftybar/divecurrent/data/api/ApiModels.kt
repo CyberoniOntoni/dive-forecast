@@ -273,7 +273,7 @@ data class ApiRecentReport(
   val by: String? = null,
 )
 
-/** What the site showed at the report's hour; `match` is match | close | miss. */
+/** What the site showed at the report's hour; `match` is match | close | strength | miss. */
 @Serializable data class ApiReportForecast(val way: String, val strength: String, val match: String)
 
 @Serializable data class ApiCodeSent(val apiVersion: Int, val newUser: Boolean = false)
@@ -796,13 +796,33 @@ data class ApiScoreRow(
   val rank: Int,
   val nickname: String,
   val detail: String = "",
+  /** [detail] without the count of badges, shown beside their icons; null from a server that sends none. */
+  val contributions: String? = null,
+  val badges: List<ApiBadgeName> = emptyList(),
   val score: Int = 0,
   /** "site" or "sites" on the sites board; null where the score is points. */
   val unit: String? = null,
   val isMe: Boolean = false,
 )
 
+@Serializable data class ApiBadgeName(val id: String, val label: String)
+
 @Serializable data class ApiNewSite(val siteId: String, val name: String, val nickname: String)
+
+/** A report on a diver's page: the site, and the words of [ApiRecentReport]. */
+@Serializable
+data class ApiDiverReport(
+  val siteId: String,
+  val siteName: String,
+  val `when`: String,
+  val ago: String,
+  val way: String,
+  val strength: String,
+  val forecast: ApiReportForecast? = null,
+)
+
+/** A site a diver described, reviewed or added, with the line under its name and, on a review, its words. */
+@Serializable data class ApiDiverSite(val siteId: String, val name: String, val detail: String = "", val review: String? = null)
 
 /** GET /api/v1/divers/{nickname}: a diver's public page. */
 @Serializable
@@ -822,6 +842,13 @@ data class ApiDiver(
   val allRank: Int? = null,
   /** Earned badges only. */
   val badges: List<ApiBadge> = emptyList(),
+  /** Their reports, newest first; empty for a diver you blocked, as the lists below. */
+  val recentReports: List<ApiDiverReport> = emptyList(),
+  /** "The forecast matched 3 of 4 reports."; null when none has a forecast saved. */
+  val forecastLine: String? = null,
+  val descriptions: List<ApiDiverSite> = emptyList(),
+  val reviews: List<ApiDiverSite> = emptyList(),
+  val addedSites: List<ApiDiverSite> = emptyList(),
   val isMe: Boolean = false,
   /** The signed-in diver blocked this one: `about` comes empty. */
   val blockedByMe: Boolean = false,
