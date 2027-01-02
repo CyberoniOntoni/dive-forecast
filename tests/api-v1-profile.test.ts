@@ -108,7 +108,7 @@ describe("API v1 scoreboard, divers' pages and the account", () => {
     expect(open.headers.get("cache-control")).toBe("private, max-age=60");
     const board = await open.json();
     expect(board).toMatchObject({ board: "all", title: "Top contributors", newest: [] });
-    expect(board.rows).toEqual([{ rank: 1, nickname: "Ann", detail: "1 rating", score: 3, unit: null, isMe: false }]);
+    expect(board.rows).toEqual([{ rank: 1, nickname: "Ann", detail: "1 rating", contributions: "1 rating", badges: [], score: 3, unit: null, isMe: false }]);
     expect(JSON.stringify(board)).not.toMatch(/userId|example\.com/);
 
     const mine = await getScoreboard(call("/api/v1/scoreboard?board=all", { token }));
@@ -117,9 +117,11 @@ describe("API v1 scoreboard, divers' pages and the account", () => {
     expect((await getScoreboard(call("/api/v1/scoreboard", { token: "not-a-token" }))).status).toBe(401);
 
     const { site: added } = await (await addSite(call("/api/v1/sites", { token, body: { name: "Test Thila", lat: 4.25, lon: 73.45 } }))).json();
+    const page = await (await getDiver(call("/api/v1/divers/Ann"), diver("Ann"))).json();
+    expect(page).toMatchObject({ recentReports: [], forecastLine: null, descriptions: [], addedSites: [{ siteId: added.id, name: "Test Thila" }] });
     const sites = await (await getScoreboard(call("/api/v1/scoreboard?board=sites"))).json();
     expect(sites).toMatchObject({ board: "sites", title: "Site scouts" });
-    expect(sites.rows).toEqual([{ rank: 1, nickname: "Ann", detail: "0 reported by other divers", score: 1, unit: "site", isMe: false }]);
+    expect(sites.rows).toEqual([{ rank: 1, nickname: "Ann", detail: "0 reported by other divers", contributions: "0 reported by other divers", badges: [], score: 1, unit: "site", isMe: false }]);
     expect(sites.newest).toEqual([{ siteId: added.id, name: "Test Thila", nickname: "Ann" }]);
   });
 

@@ -862,20 +862,29 @@ lists the newest sites.
   "title": "Site scouts",
   "note": "Divers who added dive sites to the map, and how many of those other divers have since reported at.",
   "empty": "No sites added yet. …",
-  "rows": [{ "rank": 1, "nickname": "Manta", "detail": "2 reported by other divers", "score": 3, "unit": "sites", "isMe": false }],
+  "rows": [{ "rank": 1, "nickname": "Manta", "detail": "2 reported by other divers", "contributions": "2 reported by other divers", "badges": [{ "id": "site-scout", "label": "Site scout" }], "score": 3, "unit": "sites", "isMe": false }],
   "newest": [{ "siteId": "user-…", "name": "Test Thila", "nickname": "Manta" }]
 }
 ```
 
 On the reporters' boards `detail` reads "12 reports · 5 sites · 3 ratings · 1 site edit · 1 pin fix · 2 sites added · 2 ★", `score` is points and `unit` null;
-`newest` is empty. At most 50 rows.
+`newest` is empty. At most 50 rows. `badges` are the diver's earned badges, for icons, and `contributions` is `detail`
+without the "2 ★".
 
 ### `GET /api/v1/divers/{nickname}`
 
 Any case. `{"apiVersion": 1, "nickname": "Manta", "about": "…", "sinceLine": "Diving with us since Oct 2026 · #3 all
-time", "points": 40, "reports": 2, "reportSites": 2, "ratings": 1, "siteEdits": 0, "sitesAdded": 0, "allRank": 3, "badges": [{"id":
-"first-report", "label": "First report", "detail": "Filed a first current report"}], "isMe": false}`: earned badges
-only, never the email. 404 for a nickname nobody has (a renamed diver's old one included).
+time", "points": 40, "reports": 2, "reportSites": 2, "ratings": 1, "siteEdits": 0, "sitesAdded": 0, "allRank": 3,
+"badges": [{"id": "first-report", "label": "First report", "detail": "Filed a first current report"}],
+"recentReports": [{"siteId": "banana-reef", "siteName": "Banana Reef", "time": "2026-12-30T09:00", "when": "Wed 30 Dec
+09:00", "ago": "3 days ago", "way": "Incoming", "strength": "strong", "forecast": {"way": "Incoming", "strength":
+"mild", "match": "match"}}], "forecastLine": "The forecast matched 1 of 1 report.", "descriptions": [{"siteId":
+"fish-head", "name": "Fish Head"}], "reviews": [{"siteId": "fish-head", "name": "Fish Head", "detail": "Rated 4 of 5 ·
+2 photos · Dec 2026", "review": "…"}], "addedSites": [{"siteId": "user-…", "name": "Test Thila", "detail": "North Male
+· added Dec 2026"}], "isMe": false}`: earned badges only, never the email. `recentReports` (worded as a site's reports
+are), `descriptions` (sites with an approved text of theirs), `reviews` (ratings with words or photos) and
+`addedSites` are newest first, at most 50 each, without sites taken down; all four are empty for a diver the asker
+blocked. 404 for a nickname nobody has (a renamed diver's old one included).
 
 ### `PUT /api/v1/me/about`, `PUT /api/v1/me/nickname`
 

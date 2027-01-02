@@ -1,13 +1,14 @@
+import { MATCH_WORDS } from "@/lib/diver-contributions";
 import type { RecentReportRow, ReportMatch } from "@/lib/recent-reports";
 
-const MATCH: Record<ReportMatch, { mark: string; label: string; tone: string }> = {
-  match: { mark: "✓", label: "forecast matched", tone: "text-incoming" },
-  close: { mark: "≈", label: "right way, strength off", tone: "text-outgoing" },
-  strength: { mark: "≈", label: "strength off", tone: "text-outgoing" },
-  miss: { mark: "✗", label: "forecast had the other way", tone: "text-[var(--stop-text)]" },
+export const MATCH: Record<ReportMatch, { mark: string; label: string; tone: string }> = {
+  match: { mark: "✓", label: MATCH_WORDS.match, tone: "text-incoming" },
+  close: { mark: "≈", label: MATCH_WORDS.close, tone: "text-outgoing" },
+  strength: { mark: "≈", label: MATCH_WORDS.strength, tone: "text-outgoing" },
+  miss: { mark: "✗", label: MATCH_WORDS.miss, tone: "text-[var(--stop-text)]" },
 };
 
-function capital(value: string): string {
+export function capital(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 

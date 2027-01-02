@@ -15,7 +15,10 @@ import { mailRoutes, sendLoginEmail } from "./email";
 import { editsOnShownSites, onShownSites } from "./site-wiki";
 import { diverStats, leaderboard, type DiverStats, type LeaderboardPeriod } from "./points";
 import { BADGES, type BadgeId } from "./points-rules";
+import { badgeNames, diverContributions, NO_CONTRIBUTIONS, type BadgeName, type DiverContributions } from "./diver-contributions";
+import { toMaldivesWall } from "./forecast";
 import { ready } from "./ready";
+import { atollNamesById } from "./site-labels";
 import { siteScouts } from "./site-scouts";
 import { reviewCodeFor, reviewEmail } from "./review-account";
 import { hashLoginCode, newLoginCode } from "./session-token";
@@ -24,7 +27,7 @@ import { localPath } from "./sign-in";
 import { appSetting } from "./cloudflare";
 import { hasAcceptedTerms, isModeratorEmail, requireTermsAccepted } from "./moderation";
 import { deletePhotoBytes } from "./site-photos";
-import { countedReports, listMergedSites, mutateStore, readStore, reportPlaceOf } from "./store";
+import { countedReports, listedSites, listMergedSites, mutateStore, readCatalog, readStore, reportPlaceOf } from "./store";
 import type { StoreData } from "./types";
 
 export type SignInStep = { ok: boolean; error: string | null; newUser?: boolean; needsNickname?: boolean; needsTerms?: boolean };
@@ -279,7 +282,8 @@ export type LeaderboardRow = {
   /** Approved pin moves that earned points. */
   pinFixes: number;
   sitesAdded: number;
-  badges: number;
+  /** Earned badges, for the icons under the nickname. */
+  badges: BadgeName[];
   isMe: boolean;
 };
 
@@ -304,12 +308,12 @@ export async function getLeaderboard(periodInput: unknown): Promise<LeaderboardR
       edits: row.edits,
       pinFixes: row.pinFixes,
       sitesAdded: row.sitesAdded,
-      badges: row.badges.length,
+      badges: badgeNames(row.badges),
       isMe: row.userId === session?.userId,
     }));
 }
 
-export type SiteScoutRow = { userId: string; rank: number; nickname: string; sites: number; reportedByOthers: number; isMe: boolean };
+export type SiteScoutRow = { userId: string; rank: number; nickname: string; sites: number; reportedByOthers: number; badges: BadgeName[]; isMe: boolean };
 export type NewSiteRow = { id: string; name: string; userId: string; nickname: string };
 
 const NEW_SITES = 8;
@@ -321,6 +325,7 @@ export async function getSiteScouts(): Promise<{ scouts: SiteScoutRow[]; newest:
   const store = readStore();
   const nickname = new Map(store.users.map((user) => [user.id, user.nickname]));
   const reviewers = storeReviewIds(store.users);
+  const badges = new Map(allDiverStats(store).map((row) => [row.userId, row.badges]));
   const scouts = siteScouts(store.sites, store.users.filter((user) => !reviewers.has(user.id)), countedReports(store))
     .slice(0, LEADERBOARD_SIZE)
     .map((row) => ({
@@ -329,6 +334,7 @@ export async function getSiteScouts(): Promise<{ scouts: SiteScoutRow[]; newest:
       nickname: row.nickname,
       sites: row.sites,
       reportedByOthers: row.reportedByOthers,
+      badges: badgeNames(badges.get(row.userId) ?? []),
       isMe: row.userId === session?.userId,
     }));
   // Store order is the order sites were added.
@@ -353,9 +359,11 @@ export type DiverProfile = {
   isMe: boolean;
   /** The signed-in diver blocked this one: the page hides their About me. */
   blockedByMe: boolean;
+  /** Their reports, site texts, reviews and added sites; empty for a diver the viewer blocked. */
+  contributions: DiverContributions;
 };
 
-/** A diver's public page: nickname, About me, numbers and earned badges. Never the email. Null for an unknown id. */
+/** A diver's public page: nickname, About me, numbers, earned badges, reports and added sites. Never the email. Null for an unknown id. */
 export async function getDiverProfile(userId: unknown): Promise<DiverProfile | null> {
   await ready();
   if (typeof userId !== "string" || !userId) return null;
@@ -366,6 +374,7 @@ export async function getDiverProfile(userId: unknown): Promise<DiverProfile | n
   // The store-review account has no public page: only it sees its own.
   if (user.storeReview && session?.userId !== user.id) return null;
   const { stats, badges, allRank } = diverSummary(store, user.id);
+  const blockedByMe = Boolean(session && store.users.find((item) => item.id === session.userId)?.blocked?.includes(user.id));
   return {
     nickname: user.nickname,
     about: user.about ?? "",
@@ -375,6 +384,20 @@ export async function getDiverProfile(userId: unknown): Promise<DiverProfile | n
     allRank,
     badges: badges.filter((badge) => badge.earned),
     isMe: session?.userId === user.id,
-    blockedByMe: Boolean(session && store.users.find((item) => item.id === session.userId)?.blocked?.includes(user.id)),
+    blockedByMe,
+    contributions: blockedByMe
+      ? NO_CONTRIBUTIONS
+      : diverContributions(
+          user.id,
+          // The store-review account sees its own reports here, as on a site's page; nobody else gets this far.
+          user.storeReview ? store.reports.filter((report) => !report.hiddenAt) : countedReports(store),
+          listedSites(session?.userId ?? null),
+          store.sites,
+          // A banned diver gets no credit for texts, as on the site itself.
+          user.bannedAt ? [] : store.siteEdits,
+          store.ratings,
+          atollNamesById(readCatalog().atolls),
+          toMaldivesWall(new Date().toISOString()),
+        ),
   };
 }

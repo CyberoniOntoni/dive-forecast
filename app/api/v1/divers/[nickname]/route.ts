@@ -7,7 +7,7 @@ import { readStore } from "@/lib/store";
 
 /**
  * A diver's public page, found by nickname (unique, any case), so no diver id ever reaches the app. Nickname, About
- * me, numbers and earned badges; never the email. API.md § GET /api/v1/divers/{nickname}.
+ * me, numbers, earned badges, reports and added sites; never the email. API.md § GET /api/v1/divers/{nickname}.
  */
 export async function GET(request: Request, context: { params: Promise<{ nickname: string }> }) {
   return apiHandler(async () => {
@@ -38,6 +38,11 @@ export async function GET(request: Request, context: { params: Promise<{ nicknam
       sitesAdded: diver.sitesAdded,
       allRank: diver.allRank,
       badges: diver.badges.map((badge) => ({ id: badge.id, label: badge.label, detail: badge.detail })),
+      recentReports: diver.contributions.reports,
+      forecastLine: diver.contributions.forecastLine,
+      descriptions: diver.contributions.descriptions,
+      reviews: diver.contributions.reviews.map(({ siteId, name, detail, review }) => ({ siteId, name, detail, review })),
+      addedSites: diver.contributions.addedSites,
       isMe: viewer?.userId === user.id,
       blockedByMe: diver.blockedByMe,
     };

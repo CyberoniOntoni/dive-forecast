@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BadgeStrip } from "@/components/ProfileParts";
 import { getLeaderboard, getSiteScouts } from "@/lib/account-actions";
 import { currentSession } from "@/lib/auth";
+import type { BadgeName } from "@/lib/diver-contributions";
 import { boardWords, reporterDetail, scoutDetail, sitesUnit } from "@/lib/profile-words";
 import { ready } from "@/lib/ready";
 import { signInHref } from "@/lib/sign-in";
@@ -89,7 +91,8 @@ async function ReportsBoard({ period }: { period: "month" | "all" }) {
                 rank={row.rank}
                 nickname={row.nickname}
                 isMe={row.isMe}
-                detail={reporterDetail(row)}
+                detail={reporterDetail({ ...row, badges: 0 })}
+                badges={row.badges}
                 score={row.points}
               />
             ))}
@@ -123,6 +126,7 @@ async function SitesBoard() {
                   nickname={row.nickname}
                   isMe={row.isMe}
                   detail={scoutDetail(row)}
+                  badges={row.badges}
                   score={row.sites}
                   unit={sitesUnit(row.sites)}
                 />
@@ -163,6 +167,7 @@ function Row({
   nickname,
   isMe,
   detail,
+  badges,
   score,
   unit,
 }: {
@@ -171,6 +176,7 @@ function Row({
   nickname: string;
   isMe: boolean;
   detail: string;
+  badges: readonly BadgeName[];
   score: number;
   unit?: string;
 }) {
@@ -184,7 +190,8 @@ function Row({
           {nickname}
           {isMe ? <span className="text-foam/70"> (you)</span> : null}
         </Link>
-        <span className="block text-xs text-foam/70">{detail}</span>
+        {detail ? <span className="block text-xs text-foam/70">{detail}</span> : null}
+        {badges.length ? <BadgeStrip badges={badges} nickname={nickname} href={`/divers/${userId}#badges-heading`} /> : null}
       </span>
       <span className="shrink-0 text-right">
         <span className="font-mono text-base font-semibold tabular-nums text-foam">{score}</span>

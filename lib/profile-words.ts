@@ -26,7 +26,8 @@ export function reporterDetail(row: {
   edits?: number;
   pinFixes?: number;
   sitesAdded?: number;
-  badges: number;
+  /** Left out where the badges show as icons. */
+  badges?: number;
 }): string {
   return [
     row.reports ? count(row.reports, "report", "reports") : null,

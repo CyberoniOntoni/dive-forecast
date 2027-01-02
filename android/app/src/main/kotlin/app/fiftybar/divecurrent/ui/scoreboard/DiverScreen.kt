@@ -1,6 +1,7 @@
 package app.fiftybar.divecurrent.ui.scoreboard
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +48,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fiftybar.divecurrent.data.AccountRepository
 import app.fiftybar.divecurrent.data.api.ApiBadge
 import app.fiftybar.divecurrent.data.api.ApiDiver
+import app.fiftybar.divecurrent.data.api.ApiDiverReport
+import app.fiftybar.divecurrent.data.api.ApiDiverSite
 import app.fiftybar.divecurrent.data.api.ApiException
 import app.fiftybar.divecurrent.ui.appAccount
 import app.fiftybar.divecurrent.data.SignedOutException
@@ -53,6 +58,7 @@ import app.fiftybar.divecurrent.ui.components.BadgeIcon
 import app.fiftybar.divecurrent.ui.components.BlockDialog
 import app.fiftybar.divecurrent.ui.components.ContentActions
 import app.fiftybar.divecurrent.ui.components.ReportDialog
+import app.fiftybar.divecurrent.ui.site.matchWords
 import app.fiftybar.divecurrent.ui.theme.CurrentTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,10 +130,16 @@ class DiverViewModel(private val nickname: String, private val account: AccountR
   }
 }
 
-/** A diver's public page, as the web's (app/divers): nickname, About me, numbers and earned badges. */
+/** A diver's public page, as the web's (app/divers): nickname, About me, numbers, badges, reports, site texts, reviews, added sites. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiverScreen(nickname: String, onBack: () -> Unit, onAccount: () -> Unit, onSignIn: () -> Unit = onAccount) {
+fun DiverScreen(
+  nickname: String,
+  onBack: () -> Unit,
+  onAccount: () -> Unit,
+  onSignIn: () -> Unit = onAccount,
+  onSite: (String) -> Unit = {},
+) {
   val account = appAccount()
   val viewModel: DiverViewModel = viewModel(key = "diver/$nickname") { DiverViewModel(nickname, account) }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -187,6 +199,10 @@ fun DiverScreen(nickname: String, onBack: () -> Unit, onAccount: () -> Unit, onS
         Text("Badges", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         BadgeList(diver.badges)
       }
+      DiverReports(diver.recentReports, diver.forecastLine, onSite)
+      DiverSites("Site descriptions", diver.descriptions, onSite)
+      DiverSites("Reviews and photos", diver.reviews, onSite)
+      DiverSites("Sites added", diver.addedSites, onSite)
       if (!diver.isMe && !diver.blockedByMe) {
         ContentActions(
           onReport = { if (viewModel.signedIn) reporting = true else onSignIn() },
@@ -215,6 +231,74 @@ fun DiverScreen(nickname: String, onBack: () -> Unit, onAccount: () -> Unit, onS
         viewModel.block(true)
       },
     )
+  }
+}
+
+/** How many rows show before "Show more", as the web folds them. */
+private const val ROWS_SHOWN = 5
+
+/** A titled card of rows, the first [ROWS_SHOWN] of them until asked for the rest. Nothing when there are none. */
+@Composable
+private fun <T> FoldedCard(title: String, rows: List<T>, note: String? = null, row: @Composable (T) -> Unit) {
+  if (rows.isEmpty()) return
+  val colors = CurrentTheme.colors
+  var all by rememberSaveable(title) { mutableStateOf(false) }
+  Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+  ProfileCard {
+    note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.foam.copy(alpha = 0.8f)) }
+    (if (all) rows else rows.take(ROWS_SHOWN)).forEachIndexed { index, item ->
+      if (index > 0 || note != null) HorizontalDivider(color = colors.foam.copy(alpha = 0.08f))
+      row(item)
+    }
+    if (!all && rows.size > ROWS_SHOWN) {
+      TextButton(onClick = { all = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("${rows.size - ROWS_SHOWN} more") }
+    }
+  }
+}
+
+/** A diver's reports, each with what the forecast said for its hour. A tap opens the site. */
+@Composable
+private fun DiverReports(reports: List<ApiDiverReport>, forecastLine: String?, onSite: (String) -> Unit) {
+  val colors = CurrentTheme.colors
+  FoldedCard("Current reports", reports, note = forecastLine) { report ->
+    SiteRow(report.siteName, onClick = { onSite(report.siteId) }) {
+      Text("${report.way}, ${report.strength}", style = MaterialTheme.typography.bodyMedium)
+      Text("${report.`when`} · ${report.ago}", style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.75f))
+      val f = report.forecast
+      Text(
+        if (f == null) "No forecast saved"
+        else "Forecast: ${f.way}, ${f.strength}" + (matchWords(f.match)?.let { " · $it" } ?: ""),
+        style = MaterialTheme.typography.bodySmall,
+        color = when (f?.match) {
+          "match" -> colors.incoming
+          "miss" -> colors.stop
+          else -> colors.foam.copy(alpha = 0.75f)
+        },
+      )
+    }
+  }
+}
+
+/** Sites a diver described, reviewed or added. A tap opens the site. */
+@Composable
+private fun DiverSites(title: String, sites: List<ApiDiverSite>, onSite: (String) -> Unit) {
+  val colors = CurrentTheme.colors
+  FoldedCard(title, sites) { site ->
+    SiteRow(site.name, onClick = { onSite(site.siteId) }) {
+      if (site.detail.isNotBlank()) Text(site.detail, style = MaterialTheme.typography.bodySmall, color = colors.foam.copy(alpha = 0.75f))
+      site.review?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+    }
+  }
+}
+
+@Composable
+private fun SiteRow(name: String, onClick: () -> Unit, under: @Composable () -> Unit) {
+  Column(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    under()
   }
 }
 
