@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -48,14 +49,14 @@ internal fun BadgeIcon(id: String, earned: Boolean, modifier: Modifier = Modifie
   val paths = remember(art) { art.shapes.map { it.path.toPath() } }
   val frame = remember(art) { art.frame.toPath() }
   fun tone(argb: Long) = if (earned) Color(argb) else grayOf(argb)
-  val alpha = if (earned) 1f else LOCKED_ALPHA
-  Canvas(modifier) {
+  // On the whole medal, not each path: see-through paths would show the ones under them.
+  Canvas(modifier.alpha(if (earned) 1f else LOCKED_ALPHA)) {
     scale(size.minDimension / SIDE, pivot = Offset.Zero) {
-      drawPath(frame, Brush.verticalGradient(listOf(tone(art.top), tone(art.bottom)), startY = 0f, endY = SIDE), alpha = alpha)
-      drawPath(frame, tone(art.rim), alpha = alpha, style = Stroke(RIM_WIDTH, join = StrokeJoin.Round))
+      drawPath(frame, Brush.verticalGradient(listOf(tone(art.top), tone(art.bottom)), startY = 0f, endY = SIDE))
+      drawPath(frame, tone(art.rim), style = Stroke(RIM_WIDTH, join = StrokeJoin.Round))
       art.shapes.forEachIndexed { index, shape ->
-        if (shape.line > 0f) drawPath(paths[index], tone(shape.color), alpha = alpha, style = Stroke(shape.line, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        else drawPath(paths[index], tone(shape.color), alpha = alpha)
+        if (shape.line > 0f) drawPath(paths[index], tone(shape.color), style = Stroke(shape.line, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        else drawPath(paths[index], tone(shape.color))
       }
     }
   }

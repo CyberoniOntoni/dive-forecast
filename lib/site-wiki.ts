@@ -312,10 +312,10 @@ export function staleFields(edit: SiteEdit, live: Record<WikiField, string>): Wi
 export type CountedEdit = { day: string; firstDescription: boolean };
 
 /**
- * Each diver's approved edits that earn points: at most `perDay` sent on one day, so a
- * moderator who reads a week's edits in one evening costs nobody points. They count on the day they went live. A
- * moderator's own edit (approved by themselves) and an edit taken back earn nothing. A first description is one
- * that went live where the site had none, with FIRST_DESCRIPTION_MIN_CHARS or more.
+ * Each diver's approved edits that earn points: at most `perDay` sent on one day, so a moderator who reads a week's
+ * edits in one evening costs nobody points. They count on the day they went live. A moderator's own edit (approved by
+ * themselves) and an edit taken back earn nothing. A first description is one that went live where the site had none,
+ * with FIRST_DESCRIPTION_MIN_CHARS or more.
  */
 export function countedEdits(edits: readonly SiteEdit[], perDay: number): Map<string, CountedEdit[]> {
   const byUser = new Map<string, CountedEdit[]>();

@@ -147,9 +147,7 @@ class PinMoveViewModel(
         done =
           when {
             saved.mine?.status != "approved" ->
-              // Points are for a diver's first approved fix of a site.
-              if (s.form?.mine?.status == "approved") "Thanks. A moderator will look at it; if it checks out, the pin moves."
-              else "Thanks. A moderator will look at it; if it checks out, the pin moves and you earn points."
+              "Thanks. A moderator will look at it; if it checks out, the pin moves. Your first approved fix of this pin earns points."
             saved.moved -> "Saved. The pin is in its new place."
             else -> "Saved. The pin moves with the next catalog update."
           },

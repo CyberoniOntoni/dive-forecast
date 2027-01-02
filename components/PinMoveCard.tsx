@@ -34,8 +34,6 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
   const here = `/sites/${view.siteId}#pin`;
   const changed =
     picked?.lat !== pendingMove?.to.lat || picked?.lon !== pendingMove?.to.lon || note !== (pendingMove?.note ?? "");
-  /** Points are for a diver's first approved fix of a site (countedMoves). */
-  const earns = view.mine?.status !== "approved";
   const tooFar = picked ? moveDistanceRefusal(view.pin, picked) : null;
 
   function start() {
@@ -83,7 +81,7 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
           ? result.moved
             ? "Saved. The pin is in its new place."
             : "Saved. The pin moves with the next catalog update."
-          : `Thanks. A moderator will look at it; if it checks out, the pin moves${earns ? ` and you earn ${POINTS.pinFix} points` : ""}.`,
+          : `Thanks. A moderator will look at it; if it checks out, the pin moves. Your first approved fix of this pin earns ${POINTS.pinFix} points.`,
     );
   }
 
@@ -133,7 +131,7 @@ export function PinMoveCard({ initial, siteName }: { initial: PinMoveView; siteN
               ? view.catalog
                 ? "You are a moderator, so this is approved at once. A catalog pin moves with the next catalog update."
                 : "You are a moderator, so the pin moves at once."
-              : `A moderator checks every move against the satellite image before the pin moves.${earns ? ` An approved fix earns ${POINTS.pinFix} points.` : ""}`}{" "}
+              : `A moderator checks every move against the satellite image before the pin moves. Your first approved fix of this pin earns ${POINTS.pinFix} points.`}{" "}
             The <Link href="/terms" className={link}>content rules</Link> apply.
           </p>
           <div className="flex flex-wrap gap-2">

@@ -178,8 +178,9 @@ export function reviewMove(
 }
 
 /**
- * The Maldives day of each diver's approved pin moves that earn points: one per site and at most `perDay`
- * sent on one day (not approved on one: a moderator may read many at once). A move approved by the one who asked (their own added pin, or a moderator's own) earns nothing.
+ * The Maldives day each diver's approved pin moves that earn points were approved: one per site, and at most `perDay`
+ * sent on one day (not approved on one: a moderator may read many at once). A move approved by the one who asked (their
+ * own added pin, or a moderator's own) earns nothing.
  */
 export function countedMoves(moves: readonly PinMove[], perDay: number): Map<string, { day: string }[]> {
   const byUser = new Map<string, { day: string }[]>();
